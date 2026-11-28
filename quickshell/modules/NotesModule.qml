@@ -5,6 +5,8 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../"
+import "matusnip" as Matus
+import "matusctrl" as MatusCtrl
 
 FocusScope {
     id: notes
@@ -21,12 +23,29 @@ FocusScope {
     property string feedback: ""
     property bool actionFailed: false
 
+    readonly property color panelColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+    readonly property color rowColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+    readonly property color iconBtnBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+
     // Word and character count statistics
     readonly property int charCount: editor ? editor.length : 0
     readonly property int wordCount: {
         if (!editor || !editor.text) return 0;
         var t = editor.text.trim();
         return t.length === 0 ? 0 : t.split(/\s+/).length;
+    }
+
+    component NLabel: Text {
+        property int weightAxis: 430
+        property bool tabular: false
+        font.family: "Google Sans Flex"
+        font.pixelSize: 13
+        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
+        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
+        font.features: tabular ? ({ "tnum": 1 }) : ({})
+        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferNoHinting
+        color: Theme.text
     }
 
     function forceNotesFocus() {
@@ -133,7 +152,7 @@ FocusScope {
         }
         onExited: code => {
             notes.actionFailed = code !== 0;
-            notes.feedback = code === 0 ? (action === "copy-stdin" ? "Copied" : "Exported")
+            notes.feedback = code === 0 ? (action === "copy-stdin" ? "Copied to clipboard" : "Exported successfully")
                 : (action === "copy-stdin" ? "Couldn't copy to clipboard." : "Couldn't export to that path.");
             if (code === 0 && action === "export-stdin") notes.closeExport();
             feedbackTimer.restart();
@@ -142,8 +161,14 @@ FocusScope {
 
     Timer {
         id: feedbackTimer
-        interval: 3600
+        interval: 3400
         onTriggered: notes.feedback = ""
+    }
+
+    Timer {
+        id: confirmClearTimer
+        interval: 3500
+        onTriggered: notes.confirmingClear = false
     }
 
     // ========================================================
@@ -151,327 +176,469 @@ FocusScope {
     // ========================================================
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
-        anchors.topMargin: 12
-        anchors.bottomMargin: 12
-        spacing: 9
+        anchors.margins: 14
+        spacing: 10
 
-        // 1. M3 Top App Bar
+        // 1. Borderless Matushell Top Header
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
-            spacing: 8
+            Layout.preferredHeight: 34
+            spacing: 10
 
-            // Back / Close Button
-            IrisIconButton {
-                buttonSize: 30
-                buttonRadius: 15
-                flat: true
-                icon: "arrow_back"
-                iconSize: 16
-                iconColor: Theme.alpha(Theme.text, 0.72)
+            Matus.MatusIconButton {
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                buttonSize: 32
+                iconSize: 17
+                iconName: "arrow_back"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Leap
+                bgColor: notes.iconBtnBg
+                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                iconColor: Theme.alpha(Theme.text, 0.85)
+                hoverIconColor: Theme.text
+                rippleColor: Theme.accent
                 Accessible.role: Accessible.Button
                 Accessible.name: "Close Notes"
                 onClicked: notes.close()
             }
 
-            // Title & Live Status
             ColumnLayout {
                 spacing: 0
                 Layout.alignment: Qt.AlignVCenter
 
-                Text {
+                NLabel {
                     text: "Notes"
-                    font.family: Theme.fontFamilyBody
-                    font.pixelSize: 16
-                    font.weight: Font.Bold
-                    color: Theme.text
-                    renderType: Text.NativeRendering
+                    font.pixelSize: 15
+                    weightAxis: 480
                 }
 
-                Text {
+                NLabel {
                     text: {
                         if (notes.store.error) return notes.store.error;
                         if (notes.feedback) return notes.feedback;
                         if (!notes.store.loaded) return "Loading notes…";
                         if (notes.store.saving) return "Saving…";
-                        return "Auto-saved locally";
+                        return notes.activeTab === 0 ? "Quick scratchpad" : "Task checklist";
                     }
-                    font.family: Theme.fontFamilyBody
                     font.pixelSize: 10
-                    font.weight: Font.Medium
+                    weightAxis: 430
                     color: {
                         if (notes.store.error || (notes.feedback && notes.actionFailed)) return Theme.error;
                         if (notes.feedback) return Theme.success;
                         if (notes.store.saving) return Theme.accent;
-                        return Theme.alpha(Theme.text, 0.45);
+                        return Theme.subtext;
                     }
-                    renderType: Text.NativeRendering
                 }
             }
 
             Item { Layout.fillWidth: true }
 
-            // M3 Action Toolbar
+            // Expressive Circular Action Toolbar
             RowLayout {
-                spacing: 4
+                spacing: 6
 
-                // Copy Action
-                M3IconButton {
-                    glyph: "content_copy"
-                    tooltip: "Copy " + (notes.activeTab === 0 ? "note" : "tasks")
-                    enabled: notes.store.loaded && !transfer.running
+                Matus.MatusIconButton {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    buttonSize: 32
+                    iconSize: 16
+                    iconName: "content_copy"
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Morph
+                    clickable: notes.store.loaded && !transfer.running
+                    opacity: clickable ? 1.0 : 0.40
+                    bgColor: notes.iconBtnBg
+                    hoverColor: Qt.alpha(Theme.accent, 0.22)
+                    iconColor: Theme.alpha(Theme.text, 0.85)
+                    hoverIconColor: Theme.text
+                    rippleColor: Theme.accent
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Copy " + (notes.activeTab === 0 ? "note" : "tasks")
+                    ToolTip.delay: 450
                     onClicked: notes.runAction("copy-stdin")
                 }
 
-                // Export Action
-                M3IconButton {
-                    glyph: "download"
-                    tooltip: "Export note (Ctrl+S)"
-                    enabled: notes.store.loaded && !transfer.running
+                Matus.MatusIconButton {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    buttonSize: 32
+                    iconSize: 16
+                    iconName: "download"
                     active: notes.exportOpen
-                    onClicked: notes.showExport()
+                    iconFill: notes.exportOpen ? 1 : 0
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Morph
+                    clickable: notes.store.loaded && !transfer.running
+                    opacity: clickable ? 1.0 : 0.40
+                    bgColor: notes.exportOpen ? Theme.accent : notes.iconBtnBg
+                    hoverColor: notes.exportOpen ? Theme.accent : Qt.alpha(Theme.accent, 0.22)
+                    iconColor: notes.exportOpen ? Theme.onAccent : Theme.alpha(Theme.text, 0.85)
+                    hoverIconColor: notes.exportOpen ? Theme.onAccent : Theme.text
+                    rippleColor: notes.exportOpen ? Theme.onAccent : Theme.accent
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Export (Ctrl+S)"
+                    ToolTip.delay: 450
+                    onClicked: notes.exportOpen ? notes.closeExport() : notes.showExport()
                 }
 
-                // Clear Note / Clear Done (with confirmation pill)
-                Rectangle {
-                    Layout.preferredHeight: 30
-                    Layout.preferredWidth: notes.confirmingClear ? confirmClearRow.implicitWidth + 14 : 30
-                    radius: 15
-                    color: notes.confirmingClear ? Theme.alpha(Theme.error, 0.20) : "transparent"
-                    Behavior on Layout.preferredWidth { NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    RowLayout {
-                        id: confirmClearRow
-                        anchors.centerIn: parent
-                        spacing: 4
-
-                        MaterialSymbol {
-                            text: notes.confirmingClear ? "warning" : "delete_sweep"
-                            iconSize: 15
-                            color: notes.confirmingClear ? Theme.error : Theme.alpha(Theme.text, 0.70)
-                        }
-
-                        Text {
-                            visible: notes.confirmingClear
-                            text: "Clear?"
-                            font.family: Theme.fontFamilyBody
-                            font.pixelSize: 11
-                            font.weight: Font.Bold
-                            color: Theme.error
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        enabled: notes.store.loaded && (notes.activeTab === 0 ? editor.length > 0 : notes.store.completedCount > 0)
-                        onClicked: {
-                            if (!notes.confirmingClear) {
-                                notes.confirmingClear = true;
-                                return;
-                            }
-                            if (notes.activeTab === 0) editor.clear();
-                            else notes.store.clearCompleted();
-                            notes.confirmingClear = false;
-                            notes.forceNotesFocus();
-                        }
+                Matus.MatusIconButton {
+                    visible: !notes.confirmingClear
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    buttonSize: 32
+                    iconSize: 16
+                    iconName: "delete_sweep"
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Morph
+                    clickable: notes.store.loaded && (notes.activeTab === 0 ? editor.length > 0 : notes.store.completedCount > 0)
+                    opacity: clickable ? 1.0 : 0.40
+                    bgColor: notes.iconBtnBg
+                    hoverColor: Qt.alpha(Theme.error, 0.22)
+                    iconColor: Theme.alpha(Theme.text, 0.85)
+                    hoverIconColor: Theme.error
+                    rippleColor: Theme.error
+                    ToolTip.visible: hovered
+                    ToolTip.text: notes.activeTab === 0 ? "Clear note" : "Clear completed"
+                    ToolTip.delay: 450
+                    onClicked: {
+                        notes.confirmingClear = true;
+                        confirmClearTimer.restart();
                     }
                 }
 
-                // Pin Panel Toggle
-                M3IconButton {
-                    glyph: "push_pin"
-                    tooltip: notes.isPinned ? "Unpin (close on click away)" : "Pin (stay open)"
+                MatusCtrl.MatusExpressiveButton {
+                    visible: notes.confirmingClear
+                    Layout.preferredHeight: 32
+                    buttonHeight: 32
+                    fixedRounding: true
+                    fixedRadius: 16
+                    horizontalPadding: 11
+                    fontSize: 12
+                    fontWeightAxis: 440
+                    iconSize: 15
+                    iconName: "warning"
+                    text: "Clear?"
+                    active: true
+                    accentColor: Theme.error
+                    onAccentColor: "#101014"
+                    onClicked: {
+                        if (notes.activeTab === 0) editor.clear();
+                        else notes.store.clearCompleted();
+                        notes.confirmingClear = false;
+                        confirmClearTimer.stop();
+                        notes.forceNotesFocus();
+                    }
+                }
+
+                Matus.MatusIconButton {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    buttonSize: 32
+                    iconSize: 16
+                    iconName: "push_pin"
                     active: notes.isPinned
+                    iconFill: notes.isPinned ? 1 : 0
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Morph
+                    bgColor: notes.isPinned ? Theme.accent : notes.iconBtnBg
+                    hoverColor: notes.isPinned ? Theme.accent : Qt.alpha(Theme.accent, 0.22)
+                    iconColor: notes.isPinned ? Theme.onAccent : Theme.alpha(Theme.text, 0.85)
+                    hoverIconColor: notes.isPinned ? Theme.onAccent : Theme.text
+                    rippleColor: notes.isPinned ? Theme.onAccent : Theme.accent
+                    ToolTip.visible: hovered
+                    ToolTip.text: notes.isPinned ? "Unpin panel" : "Pin panel open"
+                    ToolTip.delay: 450
                     onClicked: notes.isPinned = !notes.isPinned
                 }
 
-                // Wide / Narrow Mode Toggle
-                M3IconButton {
-                    glyph: notes.isWideMode ? "close_fullscreen" : "open_in_full"
-                    tooltip: notes.isWideMode ? "Standard width" : "Wide view"
+                Matus.MatusIconButton {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    buttonSize: 32
+                    iconSize: 16
+                    iconName: notes.isWideMode ? "close_fullscreen" : "open_in_full"
                     active: notes.isWideMode
+                    iconFill: notes.isWideMode ? 1 : 0
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Morph
+                    bgColor: notes.isWideMode ? Theme.accent : notes.iconBtnBg
+                    hoverColor: notes.isWideMode ? Theme.accent : Qt.alpha(Theme.accent, 0.22)
+                    iconColor: notes.isWideMode ? Theme.onAccent : Theme.alpha(Theme.text, 0.85)
+                    hoverIconColor: notes.isWideMode ? Theme.onAccent : Theme.text
+                    rippleColor: notes.isWideMode ? Theme.onAccent : Theme.accent
+                    ToolTip.visible: hovered
+                    ToolTip.text: notes.isWideMode ? "Standard width" : "Wide view"
+                    ToolTip.delay: 450
                     onClicked: notes.isWideMode = !notes.isWideMode
                 }
             }
         }
 
-        // 2. M3 Segmented Navigation & Stats Chips Row
+        // 2. Animated Sliding Pill Segmented Bar + Task Progress
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 34
-            spacing: 6
+            spacing: 10
 
-            // Segmented Chips Container
             Rectangle {
+                id: navTrack
                 Layout.preferredHeight: 34
-                Layout.preferredWidth: tabsRow.implicitWidth + 6
+                Layout.preferredWidth: 248
                 radius: 17
-                color: Theme.alpha(Theme.text, 0.05)
+                color: Qt.alpha(Theme.text, 0.055)
 
-                RowLayout {
-                    id: tabsRow
-                    anchors.centerIn: parent
-                    spacing: 2
+                readonly property real segW: (width - 6) / 2
 
-                    // Scratchpad Chip
-                    M3TabChip {
-                        text: "Scratchpad"
-                        glyph: "edit_note"
-                        selected: notes.activeTab === 0
-                        onClicked: notes.activeTab = 0
+                Rectangle {
+                    x: 3 + notes.activeTab * navTrack.segW
+                    y: 3
+                    width: navTrack.segW
+                    height: parent.height - 6
+                    radius: 14
+                    color: Theme.accent
+
+                    Behavior on x {
+                        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                    }
+                }
+
+                Row {
+                    anchors.fill: parent
+                    anchors.margins: 3
+
+                    // Tab 0: Scratchpad
+                    Item {
+                        width: navTrack.segW
+                        height: navTrack.height - 6
+                        readonly property bool active: notes.activeTab === 0
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            MaterialSymbol {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "edit_note"
+                                iconSize: 15
+                                fill: parent.parent.active ? 1 : 0
+                                color: parent.parent.active ? Theme.onAccent : (scratchM.containsMouse ? Theme.text : Theme.subtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
+                            }
+
+                            NLabel {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Scratchpad"
+                                font.pixelSize: 12
+                                weightAxis: parent.parent.active ? 480 : 420
+                                color: parent.parent.active ? Theme.onAccent : (scratchM.containsMouse ? Theme.text : Theme.subtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
+                            }
+                        }
+
+                        MouseArea {
+                            id: scratchM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: notes.activeTab = 0
+                        }
                     }
 
-                    // Tasks Chip with Count Badge
-                    M3TabChip {
-                        text: "Tasks"
-                        glyph: "checklist"
-                        badgeCount: notes.store.tasks ? notes.store.tasks.count : 0
-                        selected: notes.activeTab === 1
-                        onClicked: notes.activeTab = 1
+                    // Tab 1: Tasks
+                    Item {
+                        width: navTrack.segW
+                        height: navTrack.height - 6
+                        readonly property bool active: notes.activeTab === 1
+                        readonly property int taskTotal: notes.store.tasks ? notes.store.tasks.count : 0
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 5
+
+                            MaterialSymbol {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "checklist"
+                                iconSize: 15
+                                fill: parent.parent.active ? 1 : 0
+                                color: parent.parent.active ? Theme.onAccent : (tasksM.containsMouse ? Theme.text : Theme.subtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
+                            }
+
+                            NLabel {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Tasks"
+                                font.pixelSize: 12
+                                weightAxis: parent.parent.active ? 480 : 420
+                                color: parent.parent.active ? Theme.onAccent : (tasksM.containsMouse ? Theme.text : Theme.subtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
+                            }
+
+                            Rectangle {
+                                visible: parent.parent.taskTotal > 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.max(18, taskBadgeTxt.implicitWidth + 8)
+                                height: 16
+                                radius: 8
+                                color: parent.parent.active ? Qt.alpha(Theme.onAccent, 0.20) : Qt.alpha(Theme.text, 0.10)
+
+                                NLabel {
+                                    id: taskBadgeTxt
+                                    anchors.centerIn: parent
+                                    text: String(parent.parent.parent.taskTotal)
+                                    font.pixelSize: 10
+                                    weightAxis: 450
+                                    tabular: true
+                                    color: parent.parent.parent.active ? Theme.onAccent : Theme.subtext
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: tasksM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: notes.activeTab = 1
+                        }
                     }
                 }
             }
 
             Item { Layout.fillWidth: true }
 
-            // When on Tasks: Progress Bar and Progress Pill
+            // Linear Task Progress Indicator
             RowLayout {
                 visible: notes.activeTab === 1 && notes.store.tasks && notes.store.tasks.count > 0
                 spacing: 8
 
-                Text {
-                    text: notes.store.completedCount + " of " + notes.store.tasks.count + " completed"
-                    font.family: Theme.fontFamilyBody
+                NLabel {
+                    text: notes.store.completedCount + " / " + notes.store.tasks.count + " done"
                     font.pixelSize: 11
-                    font.weight: Font.Medium
-                    color: Theme.alpha(Theme.text, 0.60)
-                    renderType: Text.NativeRendering
+                    weightAxis: 430
+                    tabular: true
+                    color: Theme.subtext
                 }
 
-                // M3 Linear Progress Bar
                 Rectangle {
-                    Layout.preferredWidth: 64
+                    Layout.preferredWidth: 74
                     Layout.preferredHeight: 6
                     radius: 3
-                    color: Theme.alpha(Theme.text, 0.10)
+                    color: Qt.alpha(Theme.text, 0.10)
 
                     Rectangle {
                         height: parent.height
                         radius: 3
                         color: Theme.accent
                         width: Math.max(0, Math.min(parent.width, parent.width * (notes.store.completedCount / Math.max(1, notes.store.tasks.count))))
-                        Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                     }
                 }
             }
         }
 
-        // 3. Inline Export Card (collapsible)
+        // 3. Inline Export Bar (borderless tonal card + MatusExpressiveButton)
         Rectangle {
             id: exportCard
             visible: notes.exportOpen
             Layout.fillWidth: true
-            Layout.preferredHeight: visible ? 42 : 0
-            radius: 12
-            color: Theme.alpha(Theme.text, 0.06)
+            Layout.preferredHeight: visible ? 46 : 0
+            radius: 16
+            color: notes.panelColor
             clip: true
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 10
+                anchors.leftMargin: 12
                 anchors.rightMargin: 10
                 spacing: 8
 
                 MaterialSymbol {
                     text: "drive_file_move"
-                    iconSize: 16
+                    iconSize: 17
                     color: Theme.accent
                 }
 
                 TextField {
                     id: exportField
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 30
+                    Layout.preferredHeight: 32
                     text: notes.exportPath
-                    placeholderText: "Export file path (e.g. ~/Documents/notes.txt)"
+                    placeholderText: "Export path (e.g. ~/Documents/notes.txt)"
                     selectByMouse: true
                     color: Theme.text
                     placeholderTextColor: Theme.alpha(Theme.text, 0.40)
-                    font.family: Theme.fontFamilyBody
+                    font.family: "Google Sans Flex"
                     font.pixelSize: 12
                     background: Rectangle {
-                        color: Theme.alpha(Theme.text, 0.06)
-                        radius: 8
+                        color: Qt.alpha(Theme.text, 0.06)
+                        radius: 10
                     }
                     onAccepted: notes.runAction("export-stdin", text)
                 }
 
-                Button {
-                    Layout.preferredHeight: 28
-                    Layout.preferredWidth: browseRow.implicitWidth + 14
-                    hoverEnabled: true
+                MatusCtrl.MatusExpressiveButton {
+                    Layout.preferredHeight: 30
+                    buttonHeight: 30
+                    fixedRounding: true
+                    fixedRadius: 15
+                    horizontalPadding: 11
+                    fontSize: 12
+                    fontWeightAxis: 440
+                    iconSize: 15
+                    iconName: "folder_open"
+                    text: "Browse"
                     onClicked: picker.open()
-                    background: Rectangle {
-                        radius: 8
-                        color: parent.hovered ? Theme.alpha(Theme.text, 0.12) : Theme.alpha(Theme.text, 0.06)
-                    }
-                    contentItem: RowLayout {
-                        id: browseRow
-                        anchors.centerIn: parent
-                        spacing: 4
-                        MaterialSymbol { text: "folder_open"; iconSize: 14; color: Theme.alpha(Theme.text, 0.80) }
-                        Text { text: "Browse"; font.pixelSize: 11; font.weight: Font.Medium; color: Theme.text }
-                    }
                 }
 
-                Button {
-                    Layout.preferredHeight: 28
-                    Layout.preferredWidth: saveRow.implicitWidth + 16
-                    hoverEnabled: true
+                MatusCtrl.MatusExpressiveButton {
+                    Layout.preferredHeight: 30
+                    buttonHeight: 30
+                    fixedRounding: true
+                    fixedRadius: 15
+                    horizontalPadding: 12
+                    fontSize: 12
+                    fontWeightAxis: 450
+                    iconSize: 15
+                    iconName: "save"
+                    text: "Save"
+                    active: true
                     enabled: !transfer.running && exportField.text.trim() !== ""
                     onClicked: notes.runAction("export-stdin", exportField.text)
-                    background: Rectangle {
-                        radius: 8
-                        color: parent.enabled ? Theme.accent : Theme.alpha(Theme.accent, 0.35)
-                    }
-                    contentItem: RowLayout {
-                        id: saveRow
-                        anchors.centerIn: parent
-                        spacing: 4
-                        MaterialSymbol { text: "save"; iconSize: 14; color: Theme.colors.bg ?? "#12141c" }
-                        Text { text: "Save"; font.pixelSize: 11; font.weight: Font.Bold; color: Theme.colors.bg ?? "#12141c" }
-                    }
                 }
 
-                IrisIconButton {
-                    buttonSize: 26
-                    buttonRadius: 13
+                Matus.MatusIconButton {
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    buttonSize: 28
+                    iconSize: 15
+                    iconName: "close"
                     flat: true
-                    icon: "close"
-                    iconSize: 14
-                    iconColor: Theme.alpha(Theme.text, 0.60)
+                    iconColor: Theme.subtext
+                    hoverIconColor: Theme.text
                     onClicked: notes.closeExport()
                 }
             }
         }
 
-        // 4. Main Content Surface (StackLayout)
+        // 4. Main Content Stack
         StackLayout {
             currentIndex: notes.activeTab
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            // === TAB 0: M3 GOOGLE KEEP STYLE SCRATCHPAD ===
+            // === TAB 0: SCRATCHPAD ===
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 16
-                color: Theme.alpha(Theme.colors.card_bg || Theme.text, 0.45)
+                radius: 18
+                color: notes.panelColor
 
                 ScrollView {
                     anchors.fill: parent
@@ -479,10 +646,10 @@ FocusScope {
                     clip: true
                     ScrollBar.vertical: ScrollBar {
                         policy: ScrollBar.AsNeeded
-                        width: 6
+                        width: 5
                         contentItem: Rectangle {
-                            radius: 3
-                            color: Theme.alpha(Theme.text, 0.25)
+                            radius: 2.5
+                            color: Qt.alpha(Theme.text, 0.24)
                         }
                     }
 
@@ -492,49 +659,49 @@ FocusScope {
                         readOnly: !notes.store.loaded
                         selectByMouse: true
                         wrapMode: TextEdit.Wrap
-                        leftPadding: 16
-                        rightPadding: 16
-                        topPadding: 14
-                        bottomPadding: 14
+                        leftPadding: 14
+                        rightPadding: 14
+                        topPadding: 12
+                        bottomPadding: 12
                         textFormat: TextEdit.PlainText
                         placeholderText: notes.store.loaded ? "Take a note…" : "Loading note…"
-                        placeholderTextColor: Theme.alpha(Theme.text, 0.35)
-                        font.family: Theme.fontFamilyBody
+                        placeholderTextColor: Theme.alpha(Theme.text, 0.36)
+                        font.family: "Google Sans Flex"
                         font.pixelSize: 14
                         color: Theme.text
-                        selectionColor: Theme.alpha(Theme.accent, 0.35)
+                        selectionColor: Qt.alpha(Theme.accent, 0.32)
                         selectedTextColor: Theme.text
                         background: null
-                        renderType: Text.NativeRendering
+                        renderType: Text.QtRendering
                         onTextChanged: notes.store.edit(text)
                     }
                 }
             }
 
-            // === TAB 1: M3 ANDROID TASKS / CHECKLIST ===
+            // === TAB 1: TASKS CHECKLIST ===
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 8
 
-                // Task Input Pill Bar
+                // Borderless Task Input Pill
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 40
                     radius: 20
-                    color: newTask.activeFocus ? Theme.alpha(Theme.text, 0.09) : Theme.alpha(Theme.text, 0.05)
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                    color: newTask.activeFocus ? Qt.alpha(Theme.text, 0.085) : Qt.alpha(Theme.text, 0.055)
+                    Behavior on color { ColorAnimation { duration: 120 } }
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 8
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 6
                         spacing: 8
 
                         MaterialSymbol {
                             text: "add_task"
-                            iconSize: 16
-                            color: newTask.activeFocus ? Theme.accent : Theme.alpha(Theme.text, 0.50)
+                            iconSize: 17
+                            color: newTask.activeFocus ? Theme.accent : Theme.subtext
                         }
 
                         TextField {
@@ -545,63 +712,53 @@ FocusScope {
                             selectByMouse: true
                             enabled: notes.store.loaded
                             color: Theme.text
-                            placeholderTextColor: Theme.alpha(Theme.text, 0.38)
-                            font.family: Theme.fontFamilyBody
-                            font.pixelSize: 12
+                            placeholderTextColor: Theme.alpha(Theme.text, 0.40)
+                            font.family: "Google Sans Flex"
+                            font.pixelSize: 13
                             background: Item {}
-                            renderType: Text.NativeRendering
+                            renderType: Text.QtRendering
                             onAccepted: notes.submitTask()
                         }
 
-                        // Add Button Pill
-                        Rectangle {
-                            Layout.preferredHeight: 28
-                            Layout.preferredWidth: addBtnText.implicitWidth + 16
-                            radius: 14
+                        MatusCtrl.MatusExpressiveButton {
                             visible: newTask.text.trim().length > 0
-                            color: Theme.accent
-
-                            Text {
-                                id: addBtnText
-                                anchors.centerIn: parent
-                                text: "Add"
-                                font.family: Theme.fontFamilyBody
-                                font.pixelSize: 11
-                                font.weight: Font.Bold
-                                color: Theme.colors.bg ?? "#12141c"
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: notes.submitTask()
-                            }
+                            Layout.preferredHeight: 28
+                            buttonHeight: 28
+                            fixedRounding: true
+                            fixedRadius: 14
+                            horizontalPadding: 12
+                            fontSize: 12
+                            fontWeightAxis: 450
+                            iconSize: 15
+                            iconName: "add"
+                            text: "Add"
+                            active: true
+                            onClicked: notes.submitTask()
                         }
                     }
                 }
 
-                // Tasks List Card
+                // Tonal Tasks Card Container
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 16
-                    color: Theme.alpha(Theme.colors.card_bg || Theme.text, 0.45)
+                    radius: 18
+                    color: notes.panelColor
 
                     ListView {
                         id: taskList
                         anchors.fill: parent
                         anchors.margins: 8
                         clip: true
-                        spacing: 3
+                        spacing: 5
                         boundsBehavior: Flickable.StopAtBounds
                         model: notes.store.tasks
                         ScrollBar.vertical: ScrollBar {
                             policy: ScrollBar.AsNeeded
-                            width: 6
+                            width: 5
                             contentItem: Rectangle {
-                                radius: 3
-                                color: Theme.alpha(Theme.text, 0.25)
+                                radius: 2.5
+                                color: Qt.alpha(Theme.text, 0.24)
                             }
                         }
 
@@ -613,38 +770,52 @@ FocusScope {
                             required property int index
                             required property string text
                             required property bool done
+
                             width: taskList.width
-                            height: 40
-                            radius: 10
-                            color: taskHover.hovered ? Theme.alpha(Theme.text, 0.05) : "transparent"
+                            height: 44
+                            radius: 14
+                            color: taskHover.hovered
+                                ? Qt.alpha(Theme.text, 0.085)
+                                : (task.done ? Qt.alpha(Theme.text, 0.025) : notes.rowColor)
                             Behavior on color { ColorAnimation { duration: 110 } }
 
                             HoverHandler { id: taskHover }
 
+                            Matus.MatusRipple {
+                                id: taskRipple
+                                anchors.fill: parent
+                                cornerRadius: task.radius
+                                rippleColor: task.done ? Theme.subtext : Theme.accent
+                            }
+
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 8
+                                anchors.leftMargin: 12
                                 anchors.rightMargin: 8
                                 spacing: 10
+                                z: 2
 
-                                // M3 Checkbox
+                                // Circular M3 Animated Checkbox
                                 Rectangle {
                                     id: chkBox
-                                    Layout.preferredWidth: 20
-                                    Layout.preferredHeight: 20
-                                    radius: 6
-                                    color: task.done ? Theme.accent : Theme.alpha(Theme.text, 0.12)
-                                    Behavior on color { ColorAnimation { duration: 140 } }
+                                    Layout.preferredWidth: 22
+                                    Layout.preferredHeight: 22
+                                    radius: 11
+                                    color: task.done ? Theme.accent : Qt.alpha(Theme.text, 0.10)
+                                    scale: chkMouse.pressed ? 0.88 : (chkMouse.containsMouse ? 1.06 : 1.0)
+                                    Behavior on color { ColorAnimation { duration: 130 } }
+                                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
 
                                     MaterialSymbol {
                                         anchors.centerIn: parent
                                         visible: task.done
                                         text: "check"
                                         iconSize: 14
-                                        color: Theme.colors.bg ?? "#12141c"
+                                        color: Theme.onAccent
                                     }
 
                                     MouseArea {
+                                        id: chkMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
@@ -652,210 +823,129 @@ FocusScope {
                                     }
                                 }
 
-                                // Task Description
-                                Text {
+                                // Task Label (clickable whole row)
+                                NLabel {
                                     Layout.fillWidth: true
                                     text: task.text
                                     textFormat: Text.PlainText
-                                    color: task.done ? Theme.alpha(Theme.text, 0.40) : Theme.text
-                                    font.family: Theme.fontFamilyBody
-                                    font.pixelSize: 12
+                                    font.pixelSize: 13
+                                    weightAxis: 430
                                     font.strikeout: task.done
+                                    color: task.done ? Theme.alpha(Theme.text, 0.42) : Theme.text
                                     elide: Text.ElideRight
-                                    renderType: Text.NativeRendering
 
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
+                                        onPressed: (mouse) => {
+                                            var p = mapToItem(task, mouse.x, mouse.y);
+                                            taskRipple.triggerRipple(p.x, p.y);
+                                        }
                                         onClicked: notes.store.toggleTask(task.index)
                                     }
                                 }
 
-                                // Delete Button (visible on hover)
-                                IrisIconButton {
-                                    buttonSize: 26
-                                    buttonRadius: 13
+                                // Hover Delete Action
+                                Matus.MatusIconButton {
+                                    visible: taskHover.hovered
+                                    Layout.preferredWidth: 28
+                                    Layout.preferredHeight: 28
+                                    buttonSize: 28
+                                    iconSize: 15
+                                    iconName: "delete_outline"
                                     flat: true
-                                    icon: "delete_outline"
-                                    iconSize: 14
-                                    iconColor: taskHover.hovered ? Theme.alpha(Theme.error, 0.85) : "transparent"
+                                    iconColor: Theme.alpha(Theme.error, 0.85)
+                                    hoverIconColor: Theme.error
+                                    rippleColor: Theme.error
                                     onClicked: notes.store.removeTask(task.index)
                                 }
                             }
                         }
                     }
 
-                    // Empty State Card
+                    // Empty State
                     ColumnLayout {
                         anchors.centerIn: parent
                         visible: notes.store.loaded && notes.store.tasks.count === 0
-                        spacing: 8
+                        spacing: 10
 
-                        MaterialSymbol {
+                        Rectangle {
                             Layout.alignment: Qt.AlignHCenter
-                            text: "checklist_rtl"
-                            iconSize: 38
-                            color: Theme.alpha(Theme.accent, 0.40)
+                            width: 48
+                            height: 48
+                            radius: 24
+                            color: Qt.alpha(Theme.accent, 0.14)
+
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: "checklist_rtl"
+                                iconSize: 24
+                                color: Theme.accent
+                            }
                         }
 
-                        Text {
+                        NLabel {
                             Layout.alignment: Qt.AlignHCenter
-                            text: "All caught up!"
-                            font.family: Theme.fontFamilyBody
+                            text: "All caught up"
                             font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                            color: Theme.alpha(Theme.text, 0.70)
-                            renderType: Text.NativeRendering
+                            weightAxis: 460
+                            color: Theme.text
                         }
 
-                        Text {
+                        NLabel {
                             Layout.alignment: Qt.AlignHCenter
-                            text: "Add a task above to build your checklist."
-                            font.family: Theme.fontFamilyBody
+                            text: "Add a task above to build your checklist"
                             font.pixelSize: 11
-                            color: Theme.alpha(Theme.text, 0.40)
-                            renderType: Text.NativeRendering
+                            weightAxis: 420
+                            color: Theme.subtext
                         }
                     }
                 }
             }
         }
 
-        // 5. Professional M3 Footer Status Bar
+        // 5. Clean Footer Telemetry Bar
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 18
             spacing: 8
 
-            Text {
+            NLabel {
                 text: notes.activeTab === 0
-                    ? notes.charCount + (notes.charCount === 1 ? " character" : " characters") + (notes.wordCount > 0 ? " • " + notes.wordCount + (notes.wordCount === 1 ? " word" : " words") : "")
+                    ? notes.charCount + (notes.charCount === 1 ? " char" : " chars") + (notes.wordCount > 0 ? "  ·  " + notes.wordCount + (notes.wordCount === 1 ? " word" : " words") : "")
                     : notes.store.completedCount + " of " + notes.store.tasks.count + " completed"
-                font.family: Theme.fontFamilyBody
                 font.pixelSize: 11
-                color: Theme.alpha(Theme.text, 0.45)
-                renderType: Text.NativeRendering
+                weightAxis: 420
+                tabular: true
+                color: Theme.subtext
             }
 
             Item { Layout.fillWidth: true }
 
-            Text {
-                text: notes.store.error || notes.feedback
-                    || (!notes.store.loaded ? "Loading…" : notes.store.saving ? "Saving…" : "Saved locally")
-                font.family: Theme.fontFamilyBody
-                font.pixelSize: 11
-                color: notes.store.error || (notes.feedback && notes.actionFailed) ? Theme.error
-                    : notes.feedback ? Theme.success
-                    : notes.store.saving ? Theme.accent
-                    : Theme.alpha(Theme.text, 0.45)
-                renderType: Text.NativeRendering
-            }
-        }
-    }
+            RowLayout {
+                spacing: 6
 
-    // ========================================================
-    // REUSABLE M3 SUBCOMPONENTS
-    // ========================================================
-    component M3TabChip: Rectangle {
-        id: chip
-        required property string text
-        required property string glyph
-        property int badgeCount: -1
-        required property bool selected
-        signal clicked()
+                Rectangle {
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: notes.store.error || (notes.feedback && notes.actionFailed) ? Theme.error
+                        : notes.feedback ? Theme.success
+                        : notes.store.saving ? Theme.accent
+                        : Theme.alpha(Theme.accent, 0.65)
+                }
 
-        Layout.preferredHeight: 28
-        Layout.preferredWidth: chipRow.implicitWidth + 18
-        radius: 14
-        color: chip.selected ? Theme.alpha(Theme.accent, 0.22) : (chipHover.hovered ? Theme.alpha(Theme.text, 0.08) : "transparent")
-        Behavior on color { ColorAnimation { duration: 120 } }
-
-        HoverHandler { id: chipHover }
-
-        RowLayout {
-            id: chipRow
-            anchors.centerIn: parent
-            spacing: 5
-
-            MaterialSymbol {
-                text: chip.glyph
-                iconSize: 15
-                color: chip.selected ? Theme.accent : Theme.alpha(Theme.text, 0.65)
-            }
-
-            Text {
-                text: chip.text
-                font.family: Theme.fontFamilyBody
-                font.pixelSize: 12
-                font.weight: chip.selected ? Font.Bold : Font.Medium
-                color: chip.selected ? Theme.accent : Theme.alpha(Theme.text, 0.75)
-                renderType: Text.NativeRendering
-            }
-
-            // Optional Badge Count Pill
-            Rectangle {
-                visible: chip.badgeCount > 0
-                Layout.preferredHeight: 16
-                Layout.preferredWidth: badgeText.implicitWidth + 8
-                radius: 8
-                color: chip.selected ? Theme.accent : Theme.alpha(Theme.text, 0.14)
-
-                Text {
-                    id: badgeText
-                    anchors.centerIn: parent
-                    text: chip.badgeCount.toString()
-                    font.family: Theme.fontFamilyBody
-                    font.pixelSize: 9
-                    font.weight: Font.Bold
-                    color: chip.selected ? (Theme.colors.bg ?? "#12141c") : Theme.alpha(Theme.text, 0.85)
-                    renderType: Text.NativeRendering
+                NLabel {
+                    text: notes.store.error || notes.feedback
+                        || (!notes.store.loaded ? "Loading…" : notes.store.saving ? "Saving…" : "Saved locally")
+                    font.pixelSize: 11
+                    weightAxis: 420
+                    color: notes.store.error || (notes.feedback && notes.actionFailed) ? Theme.error
+                        : notes.feedback ? Theme.success
+                        : notes.store.saving ? Theme.accent
+                        : Theme.subtext
                 }
             }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: chip.clicked()
-        }
-    }
-
-    component M3IconButton: Rectangle {
-        id: btn
-        required property string glyph
-        property string tooltip: ""
-        property bool active: false
-        property bool enabled: true
-        signal clicked()
-
-        Layout.preferredWidth: 30
-        Layout.preferredHeight: 30
-        radius: 15
-        color: btn.active
-            ? Theme.alpha(Theme.accent, 0.22)
-            : (btnHover.hovered && btn.enabled ? Theme.alpha(Theme.text, 0.09) : "transparent")
-        opacity: btn.enabled ? 1.0 : 0.40
-        Behavior on color { ColorAnimation { duration: 110 } }
-
-        HoverHandler { id: btnHover }
-
-        MaterialSymbol {
-            anchors.centerIn: parent
-            text: btn.glyph
-            iconSize: 15
-            color: btn.active ? Theme.accent : Theme.alpha(Theme.text, 0.75)
-        }
-
-        ToolTip.visible: btn.tooltip !== "" && btnHover.hovered
-        ToolTip.text: btn.tooltip
-        ToolTip.delay: 400
-
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: btn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            enabled: btn.enabled
-            onClicked: btn.clicked()
         }
     }
 }

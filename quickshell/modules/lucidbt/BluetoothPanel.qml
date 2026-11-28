@@ -5,6 +5,8 @@ import Quickshell.Bluetooth
 import Quickshell.Io
 import ".." as Connectivity
 import "." as BtUi
+import "../matusnip" as Matus
+import "../matusctrl" as MatusCtrl
 
 Item {
     id: root
@@ -235,22 +237,27 @@ Item {
             }
         }
 
-        Item {
+        Rectangle {
             visible: root.btEnabled
             width: parent.width
-            height: BtUi.Theme.dp(34)
+            height: 46
+            radius: 16
+            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
 
-            LText {
+            Matus.MatusText {
                 anchors.left: parent.left
-                anchors.leftMargin: BtUi.Theme.dp(6)
+                anchors.leftMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
-                role: "bodyMedium"
-                color: BtUi.Theme.subtext
+                size: 13
+                weight: Matus.MatusText.Weight.Regular
+                axes: ({ "wght": 450, "wdth": 100 })
+                color: Matus.Theming.surfaceOn
                 text: BtUi.I18n.tr("Visible to other devices")
             }
 
             Connectivity.ConnectivityToggle {
                 anchors.right: parent.right
+                anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 powered: !!(root.adapter && root.adapter.discoverable)
                 enabled: root.btEnabled
@@ -260,7 +267,6 @@ Item {
                         root.adapter.discoverable = !powered;
                 }
             }
-
         }
 
         Rectangle {
@@ -301,18 +307,17 @@ Item {
 
             Column {
                 width: parent.width
-                spacing: BtUi.Theme.dp(3)
+                spacing: 8
                 visible: root.connectedDevices.length > 0
 
-                Text {
+                Matus.MatusText {
                     text: BtUi.I18n.tr("Connected")
-                    color: BtUi.Theme.subtext
-                    font.family: BtUi.Theme.fontFamily
-                    font.bold: true
-                    font.pixelSize: BtUi.Theme.fs(12)
-                    font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(12), 600, 0)
-                    leftPadding: BtUi.Theme.dp(4)
-                    bottomPadding: BtUi.Theme.dp(3)
+                    color: Matus.Theming.surfaceVariantOn
+                    size: 12
+                    weight: Matus.MatusText.Weight.Medium
+                    axes: ({ "wght": 500, "wdth": 100 })
+                    leftPadding: 4
+                    bottomPadding: 2
                 }
 
                 Repeater {
@@ -328,18 +333,17 @@ Item {
 
             Column {
                 width: parent.width
-                spacing: BtUi.Theme.dp(3)
+                spacing: 8
                 visible: root.pairedDevices.length > 0
 
-                Text {
+                Matus.MatusText {
                     text: BtUi.I18n.tr("Paired")
-                    color: BtUi.Theme.subtext
-                    font.family: BtUi.Theme.fontFamily
-                    font.bold: true
-                    font.pixelSize: BtUi.Theme.fs(12)
-                    font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(12), 600, 0)
-                    leftPadding: BtUi.Theme.dp(4)
-                    bottomPadding: BtUi.Theme.dp(3)
+                    color: Matus.Theming.surfaceVariantOn
+                    size: 12
+                    weight: Matus.MatusText.Weight.Medium
+                    axes: ({ "wght": 500, "wdth": 100 })
+                    leftPadding: 4
+                    bottomPadding: 2
                 }
 
                 Repeater {
@@ -355,18 +359,17 @@ Item {
 
             Column {
                 width: parent.width
-                spacing: BtUi.Theme.dp(3)
+                spacing: 8
                 visible: root.nearbyDevices.length > 0
 
-                Text {
+                Matus.MatusText {
                     text: BtUi.I18n.tr("Nearby")
-                    color: BtUi.Theme.subtext
-                    font.family: BtUi.Theme.fontFamily
-                    font.bold: true
-                    font.pixelSize: BtUi.Theme.fs(12)
-                    font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(12), 600, 0)
-                    leftPadding: BtUi.Theme.dp(4)
-                    bottomPadding: BtUi.Theme.dp(3)
+                    color: Matus.Theming.surfaceVariantOn
+                    size: 12
+                    weight: Matus.MatusText.Weight.Medium
+                    axes: ({ "wght": 500, "wdth": 100 })
+                    leftPadding: 4
+                    bottomPadding: 2
                 }
 
                 Repeater {
@@ -462,92 +465,93 @@ Item {
         }
 
         Rectangle {
+            id: devCard
+            readonly property bool isPressed: rowArea.containsPress
+            readonly property bool isHovered: rowArea.containsMouse
+            readonly property color elevatedBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+
             width: parent.width
-            height: BtUi.Theme.dp(50)
-            radius: BtUi.Theme.rad(12)
-            color: devItem.isConnected
-                ? BtUi.Theme.alpha(BtUi.Theme.accent, devItem.isExpanded || rowArea.containsMouse ? 0.18 : 0.13)
-                : (devItem.isExpanded || rowArea.containsMouse ? BtUi.Theme.alpha(BtUi.Theme.text, 0.08) : BtUi.Theme.alpha(BtUi.Theme.text, 0.045))
+            height: 54
+            radius: 16
+            color: devItem.isConnected ? Matus.Theming.primary : devCard.elevatedBg
+            scale: devCard.isPressed ? 0.985 : 1.0
+            transformOrigin: Item.Center
 
-            Behavior on radius {
-                NumberAnimation {
-                    duration: BtUi.Theme.durFastSpatial
-                    easing.type: Easing.Bezier
-                    easing.bezierCurve: BtUi.Theme.curveDefaultSpatial
-                }
+            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
+            Rectangle {
+                anchors.fill: parent
+                radius: devCard.radius
+                color: Matus.Theming.withAlpha(
+                    devItem.isConnected ? Matus.Theming.primaryOn : Matus.Theming.surfaceOn,
+                    devCard.isPressed ? Matus.Theming.opacityPress : (devCard.isHovered ? Matus.Theming.opacityHover : 0)
+                )
+                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+            }
+
+            Matus.MatusRipple {
+                id: devRipple
+                anchors.fill: parent
+                cornerRadius: devCard.radius
+                rippleColor: devItem.isConnected ? Matus.Theming.primaryOn : Matus.Theming.primary
             }
 
             Row {
                 anchors.fill: parent
-                anchors.leftMargin: BtUi.Theme.dp(10)
-                anchors.rightMargin: BtUi.Theme.dp(14)
-                spacing: BtUi.Theme.dp(12)
+                anchors.leftMargin: 10
+                anchors.rightMargin: 14
+                spacing: 12
+                z: 2
 
                 Item {
-                    width: BtUi.Theme.dp(36)
-                    height: BtUi.Theme.dp(36)
+                    width: 34
+                    height: 34
                     anchors.verticalCenter: parent.verticalCenter
 
                     Rectangle {
                         anchors.fill: parent
-                        radius: BtUi.Theme.dp(18)
-                        color: BtUi.Theme.alpha(devItem.isConnected ? BtUi.Theme.accent : BtUi.Theme.text, 0.10)
+                        radius: width / 2
+                        color: devItem.isConnected
+                            ? Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.16)
+                            : (devItem.isPaired
+                                ? Matus.Theming.primary
+                                : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.08))
 
                         Behavior on color {
-                            ColorAnimation {
-                                duration: BtUi.Theme.barMs(150)
-                            }
-
+                            Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
                         }
-
                     }
 
-                    Icon {
+                    Matus.MatusIcon {
                         anchors.centerIn: parent
-                        name: ({"headphones": "headphones", "phone": "smartphone", "laptop": "computer", "speaker": "speaker", "keyboard": "keyboard", "mouse": "mouse"})[devItem.iconKind] || "bluetooth"
-                        size: BtUi.Theme.dp(20)
-                        fill: devItem.isConnected ? 1 : 0
-                        color: devItem.isConnected ? BtUi.Theme.accent : BtUi.Theme.text
+                        text: ({"headphones": "headphones", "phone": "smartphone", "laptop": "computer", "speaker": "speaker", "keyboard": "keyboard", "mouse": "mouse"})[devItem.iconKind] || "bluetooth"
+                        font.pixelSize: 19
+                        fill: (devItem.isConnected || devItem.isPaired) ? 1 : 0
+                        color: (devItem.isConnected || devItem.isPaired) ? Matus.Theming.primaryOn : Matus.Theming.surfaceVariantOn
                     }
-
-                    Rectangle {
-                        id: btDot
-
-                        visible: devItem.isConnected
-                        width: BtUi.Theme.dp(8)
-                        height: BtUi.Theme.dp(8)
-                        radius: BtUi.Theme.dp(4)
-                        color: BtUi.Theme.success
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: -BtUi.Theme.dp(2)
-
-                    }
-
                 }
 
                 Column {
-                    width: parent.width - BtUi.Theme.dp(36) - BtUi.Theme.dp(20) - BtUi.Theme.dp(24)
+                    width: parent.width - 34 - 24 - 30
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
 
-                    Text {
+                    Matus.MatusText {
                         width: parent.width
                         text: root.deviceName(devItem.modelData)
-                        color: BtUi.Theme.text
-                        font.family: BtUi.Theme.fontFamily
-                        font.bold: true
-                        font.pixelSize: BtUi.Theme.fs(13)
-                        font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(13), 560, 0)
+                        color: devItem.isConnected ? Matus.Theming.primaryOn : Matus.Theming.surfaceOn
+                        size: 14
+                        weight: Matus.MatusText.Weight.Medium
+                        axes: ({ "wght": 480, "wdth": 100 })
                         elide: Text.ElideRight
                     }
 
                     Row {
                         width: parent.width
-                        spacing: BtUi.Theme.dp(6)
+                        spacing: 6
 
-                        Text {
+                        Matus.MatusText {
                             anchors.verticalCenter: parent.verticalCenter
                             text: {
                                 if (devItem.isPairing)
@@ -565,18 +569,18 @@ Item {
 
                                 return root.namedDevice(devItem.modelData) ? BtUi.I18n.tr("Available") : devItem.modelData.address;
                             }
-                            color: devItem.isConnected ? BtUi.Theme.accent : BtUi.Theme.subtext
-                            font.family: BtUi.Theme.fontFamily
-                            font.pixelSize: BtUi.Theme.fs(10)
-                            font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(10), 420, 0)
+                            color: devItem.isConnected ? Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.85) : Matus.Theming.surfaceVariantOn
+                            size: 12
+                            weight: Matus.MatusText.Weight.Regular
+                            axes: ({ "wght": 420, "wdth": 100 })
                         }
 
                         Rectangle {
                             visible: devItem.isConnected && devItem.modelData.batteryAvailable
-                            width: BtUi.Theme.dp(22)
-                            height: BtUi.Theme.dp(5)
-                            radius: BtUi.Theme.dp(2)
-                            color: BtUi.Theme.bgTrack
+                            width: 24
+                            height: 5
+                            radius: 2.5
+                            color: Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.25)
                             anchors.verticalCenter: parent.verticalCenter
 
                             Rectangle {
@@ -584,56 +588,39 @@ Item {
 
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(BtUi.Theme.dp(2), parent.width * Math.max(0, Math.min(1, pct)))
+                                width: Math.max(2, parent.width * Math.max(0, Math.min(1, pct)))
                                 height: parent.height
-                                radius: BtUi.Theme.dp(2)
-                                color: pct < 0.2 ? BtUi.Theme.error : BtUi.Theme.success
+                                radius: 2.5
+                                color: pct < 0.2 ? BtUi.Theme.error : Matus.Theming.primaryOn
                             }
-
                         }
-
                     }
-
                 }
 
-                Icon {
-                    name: "expand_more"
-                    size: BtUi.Theme.dp(20)
-                    color: BtUi.Theme.subtext
+                Matus.MatusIcon {
+                    text: "expand_more"
+                    font.pixelSize: 20
+                    color: devItem.isConnected ? Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.85) : Matus.Theming.surfaceVariantOn
                     anchors.verticalCenter: parent.verticalCenter
                     rotation: devItem.isExpanded ? 180 : 0
 
                     Behavior on rotation {
-                        NumberAnimation {
-                            duration: BtUi.Theme.barMs(200)
-                            easing.type: Easing.OutCubic
-                        }
-
+                        Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
                     }
-
                 }
-
             }
 
             MouseArea {
                 id: rowArea
-
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
+                onPressed: (mouse) => devRipple.triggerRipple(mouse.x, mouse.y)
                 onClicked: {
                     devItem.renaming = false;
                     root.expandedKey = devItem.isExpanded ? "" : devItem.modelData.address;
                 }
             }
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: BtUi.Theme.barMs(150)
-                }
-
-            }
-
         }
 
         Connectivity.ConnectivityDisclosure {
@@ -648,140 +635,74 @@ Item {
                 id: expandContent
 
                 width: parent.width
-                leftPadding: BtUi.Theme.dp(14)
-                rightPadding: BtUi.Theme.dp(14)
-                topPadding: BtUi.Theme.dp(6)
-                bottomPadding: BtUi.Theme.dp(14)
-                spacing: BtUi.Theme.dp(9)
+                leftPadding: 8
+                rightPadding: 8
+                topPadding: 8
+                bottomPadding: 10
+                spacing: 10
                 opacity: expandArea.reveal
                 enabled: devItem.isExpanded
 
                 Row {
                     width: parent.width - expandContent.leftPadding - expandContent.rightPadding
-                    height: BtUi.Theme.dp(32)
-                    spacing: BtUi.Theme.dp(8)
+                    height: 36
+                    spacing: 8
 
-                    Rectangle {
+                    MatusCtrl.MatusExpressiveButton {
                         id: primaryBtn
-
                         readonly property bool busy: devItem.isPairing || devItem.isConnecting
 
-                        width: devItem.group === "nearby" ? parent.width : (parent.width - BtUi.Theme.dp(8)) / 2
+                        width: devItem.group === "nearby" ? parent.width : (parent.width - 8) / 2
                         height: parent.height
-                        radius: BtUi.Theme.dp(999)
-                        color: busy 
-                            ? BtUi.Theme.alpha(BtUi.Theme.text, 0.14)
-                            : (devItem.isConnected 
-                                ? (primaryArea.containsMouse ? Qt.darker(BtUi.Theme.accent, 1.15) : BtUi.Theme.accent) 
-                                : (primaryArea.containsMouse ? BtUi.Theme.accentHover : BtUi.Theme.accent))
-                        opacity: busy ? 0.7 : 1
-                        scale: primaryArea.pressed ? 0.96 : 1
+                        buttonHeight: 36
+                        fixedRounding: true
+                        fixedRadius: 12
+                        horizontalPadding: 14
+                        fontSize: 13
+                        fontWeightAxis: 480
+                        active: !busy
+                        enabled: !busy
+                        text: {
+                            if (devItem.isPairing)
+                                return BtUi.I18n.tr("Pairing…");
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: {
-                                if (devItem.isPairing)
-                                    return BtUi.I18n.tr("Pairing…");
+                            if (devItem.isConnecting)
+                                return BtUi.I18n.tr("Connecting…");
 
-                                if (devItem.isConnecting)
-                                    return BtUi.I18n.tr("Connecting…");
+                            if (devItem.group === "nearby")
+                                return BtUi.I18n.tr("Pair");
 
-                                if (devItem.group === "nearby")
-                                    return BtUi.I18n.tr("Pair");
-
-                                return devItem.isConnected ? BtUi.I18n.tr("Disconnect") : BtUi.I18n.tr("Connect");
-                            }
-                            color: primaryBtn.busy ? BtUi.Theme.subtext : BtUi.Theme.cOnPrimary
-                            font.family: BtUi.Theme.fontFamily
-                            font.bold: true
-                            font.pixelSize: BtUi.Theme.fs(12)
-                            font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(12), 640, 0)
+                            return devItem.isConnected ? BtUi.I18n.tr("Disconnect") : BtUi.I18n.tr("Connect");
                         }
-
-                        MouseArea {
-                            id: primaryArea
-
-                            anchors.fill: parent
-                            enabled: !primaryBtn.busy
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                devItem.actionFailed = false;
-                                if (devItem.group === "nearby")
-                                    BtUi.Bt.pair(devItem.modelData);
-                                else if (devItem.isConnected)
-                                    devItem.modelData.disconnect();
-                                else
-                                    devItem.modelData.connect();
-                            }
+                        onClicked: {
+                            devItem.actionFailed = false;
+                            if (devItem.group === "nearby")
+                                BtUi.Bt.pair(devItem.modelData);
+                            else if (devItem.isConnected)
+                                devItem.modelData.disconnect();
+                            else
+                                devItem.modelData.connect();
                         }
-
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: BtUi.Theme.barMs(120)
-                            }
-
-                        }
-
-                        Behavior on scale {
-                            NumberAnimation {
-                                duration: BtUi.Theme.barMs(90)
-                                easing.type: Easing.OutQuad
-                            }
-
-                        }
-
                     }
 
-                    Rectangle {
+                    MatusCtrl.MatusExpressiveButton {
                         id: forgetBtn
-
                         visible: devItem.group !== "nearby"
-                        width: (parent.width - BtUi.Theme.dp(8)) / 2
+                        width: (parent.width - 8) / 2
                         height: parent.height
-                        radius: BtUi.Theme.dp(999)
-                        color: forgetArea.containsMouse ? BtUi.Theme.alpha(BtUi.Theme.error, 0.20) : BtUi.Theme.alpha(BtUi.Theme.text, 0.08)
-                        scale: forgetArea.pressed ? 0.96 : 1
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: BtUi.I18n.tr("Forget")
-                            color: BtUi.Theme.text
-                            font.family: BtUi.Theme.fontFamily
-                            font.bold: true
-                            font.pixelSize: BtUi.Theme.fs(12)
-                            font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(12), 640, 0)
+                        buttonHeight: 36
+                        fixedRounding: true
+                        fixedRadius: 12
+                        horizontalPadding: 14
+                        fontSize: 13
+                        fontWeightAxis: 460
+                        active: false
+                        text: BtUi.I18n.tr("Forget")
+                        onClicked: {
+                            root.expandedKey = "";
+                            devItem.modelData.forget();
                         }
-
-                        MouseArea {
-                            id: forgetArea
-
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                root.expandedKey = "";
-                                devItem.modelData.forget();
-                            }
-                        }
-
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: BtUi.Theme.barMs(120)
-                            }
-
-                        }
-
-                        Behavior on scale {
-                            NumberAnimation {
-                                duration: BtUi.Theme.barMs(90)
-                                easing.type: Easing.OutQuad
-                            }
-
-                        }
-
                     }
-
                 }
 
                 Text {

@@ -1,0 +1,12 @@
+[Unit]
+Description=Restore the saved Dynamic You battery charge limit
+After=systemd-modules-load.service
+ConditionPathExists=/var/lib/dynamic-you/charge-limit
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/dynamic-you-battery restore_threshold
+TimeoutStartSec=25
+
+[Install]
+WantedBy=multi-user.target

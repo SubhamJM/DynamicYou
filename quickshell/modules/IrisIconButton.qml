@@ -1,14 +1,10 @@
 import QtQuick
 import "../"
+import "matusnip" as Matus
 
-// Modular, high-performance icon button inspired by MatusIconButton
-// Features:
-// - Stateful interactive touch feedback (hover scale, press spring)
-// - Active / toggled mode with accent container styling
-// - Spinning animator for loading / WiFi scanning
-// - Variable font Material Symbols + App Icon theme integration
-// - Fast color transitions with zero frame drops
-Rectangle {
+// Modular expressive icon button powered by Matushell MaterialShape + MatusRipple
+// Preserves full IrisIconButton API across Calendar, Notes, TaskManager, Notifications, ToolDeck, and Battery.
+Item {
     id: root
 
     // --- Public API ---
@@ -30,56 +26,90 @@ Rectangle {
 
     // Color tokens
     property color iconColor: root.active && !root.flat
-        ? (Theme.colors.bg ?? "#000000")
-        : (Theme.colors.text_primary ?? "#ffffff")
-    property color activeIconColor: Theme.colors.bg ?? "#000000"
+        ? Matus.Theming.primaryOn
+        : Matus.Theming.surfaceOn
+    property color activeIconColor: Matus.Theming.primaryOn
     property var hoverIconColor: null
 
     property color backgroundColor: root.flat
         ? "transparent"
-        : (root.active ? (Theme.accent ?? "#7aa2f7") : Qt.rgba(255, 255, 255, 0.06))
+        : (root.active ? Matus.Theming.primary : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55))
     property color backgroundHoverColor: root.flat
-        ? Qt.rgba(255, 255, 255, 0.10)
-        : (root.active ? Qt.lighter(Theme.accent ?? "#7aa2f7", 1.1) : Qt.rgba(255, 255, 255, 0.12))
+        ? Qt.rgba(Matus.Theming.surfaceOn.r, Matus.Theming.surfaceOn.g, Matus.Theming.surfaceOn.b, 0.12)
+        : (root.active ? Qt.lighter(Matus.Theming.primary, 1.08) : Matus.Theming.surfaceContainerHighest)
     property color backgroundPressedColor: root.flat
-        ? Qt.rgba(255, 255, 255, 0.18)
-        : (root.active ? Qt.darker(Theme.accent ?? "#7aa2f7", 1.1) : Qt.rgba(255, 255, 255, 0.20))
+        ? Qt.rgba(Matus.Theming.surfaceOn.r, Matus.Theming.surfaceOn.g, Matus.Theming.surfaceOn.b, 0.20)
+        : (root.active ? Qt.darker(Matus.Theming.primary, 1.08) : Matus.Theming.surfaceContainerHighest)
+
+    readonly property bool useCookieShape: root.buttonRadius >= (height / 2 - 2) && (!root.flat || mouseArea.containsMouse || root.active)
 
     signal clicked()
     signal rightClicked()
 
     implicitWidth: buttonSize
     implicitHeight: buttonSize
-    radius: buttonRadius
+    width: buttonSize
+    height: buttonSize
 
-    // Background color resolution with smooth transition
-    color: {
-        if (!root.clickable || !root.enabled) return Qt.rgba(255, 255, 255, 0.03);
-        if (mouseArea.pressed) return root.backgroundPressedColor;
-        if (mouseArea.containsMouse) return root.backgroundHoverColor;
-        return root.backgroundColor;
-    }
-
-    Behavior on color {
-        ColorAnimation { duration: (typeof Theme !== "undefined" && Theme.animFast) ? Theme.animFast : 100 }
-    }
-
-    // Interactive scale feedback (spring compression on click, subtle lift on hover)
-    scale: (!root.clickable || !root.enabled) ? 1.0 : (mouseArea.pressed ? 0.92 : (mouseArea.containsMouse ? 1.04 : 1.0))
+    scale: (!root.clickable || !root.enabled) ? 1.0 : (mouseArea.pressed ? 0.96 : (mouseArea.containsMouse ? 1.015 : 1.0))
     Behavior on scale {
-        NumberAnimation {
-            duration: (typeof Theme !== "undefined" && Theme.animFast) ? Theme.animFast : 100
-            easing.type: Easing.OutQuad
+        Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
+    }
+
+    // Circular / Cookie9Sided Expressive Shape Backdrop
+    Matus.MaterialShape {
+        id: cookieBg
+        anchors.centerIn: parent
+        width: parent.width
+        height: parent.height
+        visible: root.useCookieShape
+        shape: (mouseArea.containsMouse && root.clickable && root.enabled) || root.active
+            ? Matus.MaterialShape.Shape.Cookie9Sided
+            : Matus.MaterialShape.Shape.Circle
+        color: {
+            if (!root.clickable || !root.enabled) return Qt.rgba(1, 1, 1, 0.03);
+            if (mouseArea.pressed) return root.backgroundPressedColor;
+            if (mouseArea.containsMouse) return root.backgroundHoverColor;
+            return root.backgroundColor;
         }
+        Behavior on color {
+            Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
+        }
+    }
+
+    // Fallback Rounded Rect Backdrop (for callers passing non-circular buttonRadius)
+    Rectangle {
+        anchors.fill: parent
+        radius: root.buttonRadius
+        visible: !root.useCookieShape
+        color: {
+            if (!root.clickable || !root.enabled) return Qt.rgba(1, 1, 1, 0.03);
+            if (mouseArea.pressed) return root.backgroundPressedColor;
+            if (mouseArea.containsMouse) return root.backgroundHoverColor;
+            return root.backgroundColor;
+        }
+        Behavior on color {
+            Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
+        }
+    }
+
+    // GLSL Shader Ripple
+    Matus.MatusRipple {
+        id: ripple
+        anchors.fill: parent
+        cornerRadius: root.buttonRadius
+        rippleColor: root.active ? root.activeIconColor : Matus.Theming.primary
+        z: 1
     }
 
     // Smart Iris Icon child
     IrisIcon {
         id: iconItem
+        z: 2
         anchors.centerIn: parent
         icon: root.icon !== "" ? root.icon : root.glyph
         iconSize: root.iconSize
-        fill: root.fill
+        fill: root.fill > 0 ? root.fill : (root.active ? 1 : 0)
         color: {
             if (!root.clickable || !root.enabled) return Qt.rgba(255, 255, 255, 0.3);
             if (mouseArea.containsMouse && root.hoverIconColor !== null) return root.hoverIconColor;
@@ -91,25 +121,18 @@ Rectangle {
         fallbackSymbol: root.fallbackSymbol
     }
 
-    // Press highlight
-    Rectangle {
-        id: pressHighlight
-        anchors.fill: parent
-        radius: root.radius
-        color: root.active ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(255, 255, 255, 0.16)
-        opacity: mouseArea.pressed ? 1.0 : 0.0
-        Behavior on opacity {
-            NumberAnimation { duration: 120 }
-        }
-    }
-
     MouseArea {
         id: mouseArea
+        z: 3
         anchors.fill: parent
         hoverEnabled: true
         enabled: root.clickable && root.enabled
         cursorShape: (root.clickable && root.enabled) ? Qt.PointingHandCursor : Qt.ArrowCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onPressed: (mouse) => {
+            if (root.clickable && root.enabled)
+                ripple.triggerRipple(mouse.x, mouse.y);
+        }
         onClicked: (mouse) => {
             if (mouse.button === Qt.RightButton) {
                 root.rightClicked();

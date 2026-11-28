@@ -293,6 +293,7 @@ def install_deps(selected, browser):
         subprocess.run([helper, "-S", "--needed", browser_package], check=True)
     if runtime_version("qs") < (0, 3, 2):
         raise ValueError("Install Quickshell 0.3.2 or later with Quickshell.Networking support, then run the installer again.")
+    subprocess.run(["sudo", "bash", str(ROOT / "scripts/install-battery-limit.sh")], check=True)
 
 
 def configure_services(explicit, interactive):

@@ -34,9 +34,9 @@ Rectangle {
     property bool clickable: true
     property bool leapOnActiveHover: false
     property bool nudgeOnHover: true
-    property real hoverScale: 1.05
-    property real pressScale: 0.94
-    property real nudgeY: Math.round(-1.5 * Theming.paddingMultiplier)
+    property real hoverScale: 1.02
+    property real pressScale: 0.96
+    property real nudgeY: -0.7 * Theming.paddingMultiplier
     property alias hovered: ma.containsMouse
 
     // --- Local State ---
@@ -80,7 +80,7 @@ Rectangle {
     transformOrigin: Item.Center
 
     transform: Translate {
-        y: (root.nudgeOnHover && root.clickable) ? (ma.containsPress ? Math.round(1 * Theming.paddingMultiplier) : (ma.containsMouse ? root.nudgeY : 0)) : 0
+        y: (root.nudgeOnHover && root.clickable) ? (ma.containsPress ? 0.5 * Theming.paddingMultiplier : (ma.containsMouse ? root.nudgeY : 0)) : 0
 
         Behavior on y {
             MatusAnim {

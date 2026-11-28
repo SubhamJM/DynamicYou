@@ -4,6 +4,8 @@ import Quickshell.Io
 import Quickshell.Networking
 import ".." as Connectivity
 import "." as WifiUi
+import "../matusnip" as Matus
+import "../matusctrl" as MatusCtrl
 
 Item {
     id: root
@@ -41,8 +43,8 @@ Item {
 
     }
 
-    // shared so the pill and the list can't drift apart
-    component WifiStrengthGlyph: Icon {
+    // Crisp native-rendered Material Symbols strength glyph
+    component WifiStrengthGlyph: Matus.MatusIcon {
         id: wsg
 
         property real strength: 0
@@ -50,8 +52,8 @@ Item {
         readonly property real normalizedStrength: wsg.strength <= 1 ? wsg.strength * 100 : wsg.strength
         readonly property int level: wsg.normalizedStrength >= 80 ? 4 : (wsg.normalizedStrength >= 60 ? 3 : (wsg.normalizedStrength >= 40 ? 2 : (wsg.normalizedStrength >= 20 ? 1 : 0)))
 
-        name: wsg.showOff ? "signal_wifi_off" : ["signal_wifi_0_bar", "network_wifi_1_bar", "network_wifi_2_bar", "network_wifi_3_bar", "signal_wifi_4_bar"][wsg.level]
-        size: WifiUi.Theme.dp(20)
+        text: wsg.showOff ? "signal_wifi_off" : ["signal_wifi_0_bar", "network_wifi_1_bar", "network_wifi_2_bar", "network_wifi_3_bar", "signal_wifi_4_bar"][wsg.level]
+        font.pixelSize: 19
         fill: 1
     }
 
@@ -127,136 +129,116 @@ Item {
         }
 
         Rectangle {
+            id: rowCard
+            readonly property bool isPressed: rowArea.containsPress
+            readonly property bool isHovered: rowArea.containsMouse
+            readonly property color elevatedBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+
             width: parent.width
-            height: WifiUi.Theme.dp(50)
-            radius: WifiUi.Theme.rad(12)
-            color: netItem.isConnected
-                ? WifiUi.Theme.alpha(WifiUi.Theme.accent, netItem.isExpanded || rowArea.containsMouse ? 0.18 : 0.13)
-                : (netItem.isExpanded || rowArea.containsMouse ? WifiUi.Theme.alpha(WifiUi.Theme.text, 0.08) : WifiUi.Theme.alpha(WifiUi.Theme.text, 0.045))
+            height: 54
+            radius: 16
+            color: netItem.isConnected ? Matus.Theming.primary : rowCard.elevatedBg
+            scale: rowCard.isPressed ? 0.985 : 1.0
+            transformOrigin: Item.Center
 
-            Behavior on radius {
-                NumberAnimation {
-                    duration: WifiUi.Theme.durFastSpatial
-                    easing.type: Easing.Bezier
-                    easing.bezierCurve: WifiUi.Theme.curveDefaultSpatial
+            Behavior on scale {
+                Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
+            }
+            Behavior on color {
+                Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: rowCard.radius
+                color: Matus.Theming.withAlpha(
+                    netItem.isConnected ? Matus.Theming.primaryOn : Matus.Theming.surfaceOn,
+                    rowCard.isPressed ? Matus.Theming.opacityPress : (rowCard.isHovered ? Matus.Theming.opacityHover : 0)
+                )
+                Behavior on color {
+                    Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
                 }
+            }
 
+            Matus.MatusRipple {
+                id: rowRipple
+                anchors.fill: parent
+                cornerRadius: rowCard.radius
+                rippleColor: netItem.isConnected ? Matus.Theming.primaryOn : Matus.Theming.primary
             }
 
             Row {
                 anchors.fill: parent
-                anchors.leftMargin: WifiUi.Theme.dp(14)
-                anchors.rightMargin: WifiUi.Theme.dp(14)
-                spacing: WifiUi.Theme.dp(14)
+                anchors.leftMargin: 10
+                anchors.rightMargin: 14
+                spacing: 12
+                z: 2
 
-                Item {
-                    width: WifiUi.Theme.dp(20)
-                    height: WifiUi.Theme.dp(20)
+                Rectangle {
+                    width: 34
+                    height: 34
+                    radius: width / 2
                     anchors.verticalCenter: parent.verticalCenter
+                    color: netItem.isConnected
+                        ? Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.16)
+                        : (netItem.isTrusted
+                            ? Matus.Theming.primary
+                            : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.08))
 
                     WifiStrengthGlyph {
                         anchors.centerIn: parent
                         strength: netItem.modelData.signalStrength || 0
-                        color: netItem.isConnected ? WifiUi.Theme.accent : WifiUi.Theme.subtext
+                        color: (netItem.isConnected || netItem.isTrusted) ? Matus.Theming.primaryOn : Matus.Theming.surfaceVariantOn
                     }
-
-                    Rectangle {
-                        id: netDot
-
-                        visible: netItem.isConnected
-                        width: WifiUi.Theme.dp(6)
-                        height: WifiUi.Theme.dp(6)
-                        radius: WifiUi.Theme.dp(3)
-                        color: WifiUi.Theme.success
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: -1
-
-                        // visible is the effective one, so a closed panel stops the pulse
-                        // instead of driving a repaint every frame for nobody
-                        SequentialAnimation on opacity {
-                            running: netDot.visible
-                            loops: Animation.Infinite
-
-                            NumberAnimation {
-                                to: 0.35
-                                duration: WifiUi.Theme.barMs(700)
-                                easing.type: Easing.InOutQuad
-                            }
-
-                            NumberAnimation {
-                                to: 1
-                                duration: WifiUi.Theme.barMs(700)
-                                easing.type: Easing.InOutQuad
-                            }
-
-                        }
-
-                    }
-
                 }
 
                 Column {
-                    width: parent.width - WifiUi.Theme.dp(20) - WifiUi.Theme.dp(18) - WifiUi.Theme.dp(28)
+                    width: parent.width - 34 - 24 - 30
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
 
-                    Text {
+                    Matus.MatusText {
                         width: parent.width
                         text: netItem.modelData.name
-                        color: WifiUi.Theme.text
-                        font.family: WifiUi.Theme.fontFamily
-                        font.bold: true
-                        font.pixelSize: WifiUi.Theme.fs(13)
-                        font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(13), 560, 0)
+                        color: netItem.isConnected ? Matus.Theming.primaryOn : Matus.Theming.surfaceOn
+                        size: 14
+                        weight: Matus.MatusText.Weight.Medium
+                        axes: ({ "wght": 480, "wdth": 100 })
                         elide: Text.ElideRight
                     }
 
-                    Text {
+                    Matus.MatusText {
+                        width: parent.width
                         text: netItem.isConnected ? WifiUi.I18n.tr("Connected · %1", root.strengthLabel(root.pct(netItem.modelData.signalStrength || 0))) : root.strengthLabel(root.pct(netItem.modelData.signalStrength || 0)) + (netItem.isSecured ? "" : WifiUi.I18n.tr(" · Open"))
-                        color: netItem.isConnected ? WifiUi.Theme.accent : WifiUi.Theme.subtext
-                        font.family: WifiUi.Theme.fontFamily
-                        font.pixelSize: WifiUi.Theme.fs(11)
-                        font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(11), 420, 0)
+                        color: netItem.isConnected ? Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.85) : Matus.Theming.surfaceVariantOn
+                        size: 12
+                        weight: Matus.MatusText.Weight.Regular
+                        axes: ({ "wght": 420, "wdth": 100 })
+                        elide: Text.ElideRight
                     }
-
                 }
 
-                Icon {
-                    name: "expand_more"
-                    size: WifiUi.Theme.dp(20)
-                    color: WifiUi.Theme.subtext
+                Matus.MatusIcon {
+                    text: "expand_more"
+                    font.pixelSize: 20
+                    color: netItem.isConnected ? Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.85) : Matus.Theming.surfaceVariantOn
                     anchors.verticalCenter: parent.verticalCenter
                     rotation: netItem.isExpanded ? 180 : 0
 
                     Behavior on rotation {
-                        NumberAnimation {
-                            duration: WifiUi.Theme.barMs(200)
-                            easing.type: Easing.OutCubic
-                        }
-
+                        Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
                     }
-
                 }
-
             }
 
             MouseArea {
                 id: rowArea
-
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
+                onPressed: (mouse) => rowRipple.triggerRipple(mouse.x, mouse.y)
                 onClicked: root.expandedKey = netItem.isExpanded ? "" : netItem.modelData.name
             }
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: WifiUi.Theme.barMs(150)
-                }
-
-            }
-
         }
 
         Connectivity.ConnectivityDisclosure {
@@ -271,11 +253,11 @@ Item {
                 id: expandContent
 
                 width: parent.width
-                leftPadding: WifiUi.Theme.dp(14)
-                rightPadding: WifiUi.Theme.dp(14)
-                topPadding: WifiUi.Theme.dp(6)
-                bottomPadding: WifiUi.Theme.dp(14)
-                spacing: WifiUi.Theme.dp(10)
+                leftPadding: 8
+                rightPadding: 8
+                topPadding: 8
+                bottomPadding: 10
+                spacing: 10
                 opacity: expandArea.reveal
                 enabled: netItem.isExpanded
 
@@ -331,179 +313,84 @@ Item {
 
                 Row {
                     width: parent.width - expandContent.leftPadding - expandContent.rightPadding
-                    height: WifiUi.Theme.dp(32)
-                    spacing: WifiUi.Theme.dp(8)
+                    height: 36
+                    spacing: 8
 
-                    Rectangle {
+                    MatusCtrl.MatusExpressiveButton {
                         id: connectBtn
-
-                        width: netItem.canShare ? (parent.width - shareBtn.width - WifiUi.Theme.dp(16)) / 2 : parent.width
+                        width: netItem.canShare ? (parent.width - shareBtn.width - 16) / 2 : parent.width
                         height: parent.height
-                        radius: WifiUi.Theme.dp(999)
-                        color: netItem.isConnecting 
-                            ? WifiUi.Theme.alpha(WifiUi.Theme.text, 0.14)
-                            : (netItem.isConnected 
-                                ? (connectArea.containsMouse ? Qt.darker(WifiUi.Theme.accent, 1.15) : WifiUi.Theme.accent) 
-                                : (connectArea.containsMouse ? WifiUi.Theme.accentHover : WifiUi.Theme.accent))
-                        scale: connectArea.pressed ? 0.96 : 1
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: netItem.isConnecting ? WifiUi.I18n.tr("Connecting...") : (netItem.isConnected ? WifiUi.I18n.tr("Disconnect") : WifiUi.I18n.tr("Connect"))
-                            color: netItem.isConnecting ? WifiUi.Theme.subtext : WifiUi.Theme.cOnPrimary
-                            font.family: WifiUi.Theme.fontFamily
-                            font.bold: true
-                            font.pixelSize: WifiUi.Theme.fs(12)
-                            font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(12), 640, 0)
-                        }
-
-                        MouseArea {
-                            id: connectArea
-
-                            anchors.fill: parent
-                            enabled: !netItem.isConnecting
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (netItem.isConnected) {
-                                    netItem.modelData.disconnect();
-                                } else if (netItem.showPasswordInput) {
-                                    if (passwordInput.text.length > 0)
-                                        root.submitPassword(netItem.modelData, passwordInput.text);
-
-                                } else if (!netItem.isTrusted && netItem.isSecured) {
-                                    root.setUiState(netItem.modelData.name, {
-                                        "showPasswordInput": true,
-                                        "connectFailed": false
-                                    });
-                                } else {
-                                    root.attemptConnect(netItem.modelData);
-                                }
-                            }
-                        }
-
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: WifiUi.Theme.barMs(120)
-                            }
-
-                        }
-
-                        Behavior on scale {
-                            NumberAnimation {
-                                duration: WifiUi.Theme.barMs(90)
-                                easing.type: Easing.OutQuad
-                            }
-
-                        }
-
-                    }
-
-                    Rectangle {
-                        id: forgetBtn
-
-                        visible: netItem.canShare
-                        width: (parent.width - shareBtn.width - WifiUi.Theme.dp(16)) / 2
-                        height: parent.height
-                        radius: WifiUi.Theme.dp(999)
-                        color: forgetArea.containsMouse ? WifiUi.Theme.alpha(WifiUi.Theme.error, 0.20) : WifiUi.Theme.alpha(WifiUi.Theme.text, 0.08)
-                        scale: forgetArea.pressed ? 0.96 : 1
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: WifiUi.I18n.tr("Forget Network")
-                            color: WifiUi.Theme.text
-                            font.family: WifiUi.Theme.fontFamily
-                            font.bold: true
-                            font.pixelSize: WifiUi.Theme.fs(12)
-                            font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(12), 640, 0)
-                        }
-
-                        MouseArea {
-                            id: forgetArea
-
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (netItem.isConnected)
-                                    netItem.modelData.disconnect();
-
-                                netItem.modelData.forget();
+                        buttonHeight: 36
+                        fixedRounding: true
+                        fixedRadius: 12
+                        horizontalPadding: 14
+                        fontSize: 13
+                        fontWeightAxis: 480
+                        active: !netItem.isConnecting
+                        enabled: !netItem.isConnecting
+                        text: netItem.isConnecting ? WifiUi.I18n.tr("Connecting...") : (netItem.isConnected ? WifiUi.I18n.tr("Disconnect") : WifiUi.I18n.tr("Connect"))
+                        onClicked: {
+                            if (netItem.isConnected) {
+                                netItem.modelData.disconnect();
+                            } else if (netItem.showPasswordInput) {
+                                if (passwordInput.text.length > 0)
+                                    root.submitPassword(netItem.modelData, passwordInput.text);
+                            } else if (!netItem.isTrusted && netItem.isSecured) {
                                 root.setUiState(netItem.modelData.name, {
-                                    "showPasswordInput": false,
-                                    "connectFailed": false,
-                                    "attemptedWithNewPassword": false,
-                                    "isUntrustedAttempt": false,
-                                    "passwordText": "",
-                                    "failReason": ""
+                                    "showPasswordInput": true,
+                                    "connectFailed": false
                                 });
+                            } else {
+                                root.attemptConnect(netItem.modelData);
                             }
                         }
-
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: WifiUi.Theme.barMs(120)
-                            }
-
-                        }
-
-                        Behavior on scale {
-                            NumberAnimation {
-                                duration: WifiUi.Theme.barMs(90)
-                                easing.type: Easing.OutQuad
-                            }
-
-                        }
-
                     }
 
-                    Rectangle {
-                        id: shareBtn
-
+                    MatusCtrl.MatusExpressiveButton {
+                        id: forgetBtn
                         visible: netItem.canShare
-                        width: WifiUi.Theme.dp(32)
-                        height: WifiUi.Theme.dp(32)
-                        radius: WifiUi.Theme.dp(999)
-                        color: netItem.sharing 
-                            ? (shareArea.containsMouse ? Qt.darker(WifiUi.Theme.accent, 1.15) : WifiUi.Theme.accent) 
-                            : (shareArea.containsMouse ? WifiUi.Theme.alpha(WifiUi.Theme.text, 0.12) : WifiUi.Theme.alpha(WifiUi.Theme.text, 0.07))
-                        scale: shareArea.pressed ? 0.94 : 1
+                        width: (parent.width - shareBtn.width - 16) / 2
+                        height: parent.height
+                        buttonHeight: 36
+                        fixedRounding: true
+                        fixedRadius: 12
+                        horizontalPadding: 14
+                        fontSize: 13
+                        fontWeightAxis: 460
+                        active: false
+                        text: WifiUi.I18n.tr("Forget Network")
+                        onClicked: {
+                            if (netItem.isConnected)
+                                netItem.modelData.disconnect();
 
-                        Icon {
-                            anchors.centerIn: parent
-                            name: "qr_code"
-                            size: WifiUi.Theme.dp(18)
-                            fill: netItem.sharing ? 1 : 0
-                            color: netItem.sharing ? WifiUi.Theme.cOnPrimary : WifiUi.Theme.text
+                            netItem.modelData.forget();
+                            root.setUiState(netItem.modelData.name, {
+                                "showPasswordInput": false,
+                                "connectFailed": false,
+                                "attemptedWithNewPassword": false,
+                                "isUntrustedAttempt": false,
+                                "passwordText": "",
+                                "failReason": ""
+                            });
                         }
-
-                        MouseArea {
-                            id: shareArea
-
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: netItem.sharing = !netItem.sharing
-                        }
-
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: WifiUi.Theme.barMs(120)
-                            }
-
-                        }
-
-                        Behavior on scale {
-                            NumberAnimation {
-                                duration: WifiUi.Theme.barMs(90)
-                                easing.type: Easing.OutQuad
-                            }
-
-                        }
-
                     }
 
+                    Matus.MatusIconButton {
+                        id: shareBtn
+                        visible: netItem.canShare
+                        buttonSize: 36
+                        iconSize: 18
+                        iconName: "qr_code"
+                        iconFill: netItem.sharing ? 1 : 0
+                        active: netItem.sharing
+                        restShape: Matus.MaterialShape.Shape.Circle
+                        morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                        engage: Matus.MatusIconButton.Engage.Leap
+                        nudgeOnHover: false
+                        hoverScale: 1.0
+                        bgColor: netItem.sharing ? null : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                        onClicked: netItem.sharing = !netItem.sharing
+                    }
                 }
 
                 Loader {
@@ -1084,45 +971,22 @@ Item {
 
             }
 
-            Rectangle {
+            MatusCtrl.MatusExpressiveButton {
                 visible: root.ethernetConnected
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: WifiUi.Theme.dp(78)
-                height: WifiUi.Theme.dp(26)
-                radius: WifiUi.Theme.dp(999)
-                color: ethDisconnectArea.containsMouse ? WifiUi.Theme.alpha(WifiUi.Theme.error, 0.20) : WifiUi.Theme.alpha(WifiUi.Theme.text, 0.08)
-
-                Text {
-                    anchors.centerIn: parent
-                    text: WifiUi.I18n.tr("Disconnect")
-                    color: WifiUi.Theme.text
-                    font.family: WifiUi.Theme.fontFamily
-                    font.bold: true
-                    font.pixelSize: WifiUi.Theme.fs(10)
-                    font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(10), 640, 0)
+                width: 96
+                height: 32
+                buttonHeight: 32
+                fixedRounding: true
+                fixedRadius: 12
+                fontSize: 12
+                fontWeightAxis: 460
+                text: WifiUi.I18n.tr("Disconnect")
+                onClicked: {
+                    if (root.wiredDevice && root.wiredDevice.network)
+                        root.wiredDevice.network.disconnect();
                 }
-
-                MouseArea {
-                    id: ethDisconnectArea
-
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.wiredDevice && root.wiredDevice.network)
-                            root.wiredDevice.network.disconnect();
-
-                    }
-                }
-
-                Behavior on color {
-                    ColorAnimation {
-                        duration: WifiUi.Theme.barMs(120)
-                    }
-
-                }
-
             }
 
         }
@@ -1181,18 +1045,17 @@ Item {
 
             Column {
                 width: parent.width
-                spacing: WifiUi.Theme.dp(3)
+                spacing: 8
                 visible: root.connectedNetworks.length > 0
 
-                Text {
+                Matus.MatusText {
                     text: WifiUi.I18n.tr("Connected")
-                    color: WifiUi.Theme.subtext
-                    font.family: WifiUi.Theme.fontFamily
-                    font.bold: true
-                    font.pixelSize: WifiUi.Theme.fs(12)
-                    font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(12), 600, 0)
-                    leftPadding: WifiUi.Theme.dp(4)
-                    bottomPadding: WifiUi.Theme.dp(3)
+                    color: Matus.Theming.surfaceVariantOn
+                    size: 12
+                    weight: Matus.MatusText.Weight.Medium
+                    axes: ({ "wght": 500, "wdth": 100 })
+                    leftPadding: 4
+                    bottomPadding: 2
                 }
 
                 Repeater {
@@ -1210,18 +1073,17 @@ Item {
 
             Column {
                 width: parent.width
-                spacing: WifiUi.Theme.dp(3)
+                spacing: 8
                 visible: root.savedNetworks.length > 0
 
-                Text {
+                Matus.MatusText {
                     text: WifiUi.I18n.tr("Saved")
-                    color: WifiUi.Theme.subtext
-                    font.family: WifiUi.Theme.fontFamily
-                    font.bold: true
-                    font.pixelSize: WifiUi.Theme.fs(12)
-                    font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(12), 600, 0)
-                    leftPadding: WifiUi.Theme.dp(4)
-                    bottomPadding: WifiUi.Theme.dp(3)
+                    color: Matus.Theming.surfaceVariantOn
+                    size: 12
+                    weight: Matus.MatusText.Weight.Medium
+                    axes: ({ "wght": 500, "wdth": 100 })
+                    leftPadding: 4
+                    bottomPadding: 2
                 }
 
                 Repeater {
@@ -1238,18 +1100,17 @@ Item {
 
             Column {
                 width: parent.width
-                spacing: WifiUi.Theme.dp(3)
+                spacing: 8
                 visible: root.nearbyNetworks.length > 0
 
-                Text {
+                Matus.MatusText {
                     text: WifiUi.I18n.tr("Nearby")
-                    color: WifiUi.Theme.subtext
-                    font.family: WifiUi.Theme.fontFamily
-                    font.bold: true
-                    font.pixelSize: WifiUi.Theme.fs(12)
-                    font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(12), 600, 0)
-                    leftPadding: WifiUi.Theme.dp(4)
-                    bottomPadding: WifiUi.Theme.dp(3)
+                    color: Matus.Theming.surfaceVariantOn
+                    size: 12
+                    weight: Matus.MatusText.Weight.Medium
+                    axes: ({ "wght": 500, "wdth": 100 })
+                    leftPadding: 4
+                    bottomPadding: 2
                 }
 
                 Repeater {
@@ -1408,67 +1269,39 @@ Item {
                     }
 
                     Row {
-                        spacing: WifiUi.Theme.dp(8)
-                        height: WifiUi.Theme.dp(28)
+                        spacing: 8
+                        height: 34
 
-                        Rectangle {
-                            width: WifiUi.Theme.dp(90)
+                        MatusCtrl.MatusExpressiveButton {
+                            width: 104
                             height: parent.height
-                            radius: WifiUi.Theme.dp(999)
-                            color: hiddenConnectArea.containsMouse ? WifiUi.Theme.accentHover : WifiUi.Theme.accent
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: WifiUi.I18n.tr("Connect")
-                                color: WifiUi.Theme.cOnPrimary
-                                font.family: WifiUi.Theme.fontFamily
-                                font.bold: true
-                                font.pixelSize: WifiUi.Theme.fs(11)
-                                font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(11), 640, 0)
-                            }
-
-                            MouseArea {
-                                id: hiddenConnectArea
-
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.connectHidden()
-                            }
-
+                            buttonHeight: 34
+                            fixedRounding: true
+                            fixedRadius: 12
+                            fontSize: 12
+                            fontWeightAxis: 480
+                            active: true
+                            text: WifiUi.I18n.tr("Connect")
+                            onClicked: root.connectHidden()
                         }
 
-                        Rectangle {
-                            width: WifiUi.Theme.dp(70)
+                        MatusCtrl.MatusExpressiveButton {
+                            width: 88
                             height: parent.height
-                            radius: WifiUi.Theme.dp(999)
-                            color: cancelArea.containsMouse ? WifiUi.Theme.alpha(WifiUi.Theme.text, 0.12) : WifiUi.Theme.alpha(WifiUi.Theme.text, 0.07)
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: WifiUi.I18n.tr("Cancel")
-                                color: WifiUi.Theme.text
-                                font.family: WifiUi.Theme.fontFamily
-                                font.bold: true
-                                font.pixelSize: WifiUi.Theme.fs(11)
-                                font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(11), 640, 0)
+                            buttonHeight: 34
+                            fixedRounding: true
+                            fixedRadius: 12
+                            fontSize: 12
+                            fontWeightAxis: 460
+                            active: false
+                            text: WifiUi.I18n.tr("Cancel")
+                            onClicked: {
+                                root.hiddenFormOpen = false;
+                                root.hiddenFailed = false;
+                                hiddenSsidInput.text = "";
+                                hiddenPskInput.text = "";
                             }
-
-                            MouseArea {
-                                id: cancelArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.hiddenFormOpen = false;
-                                    root.hiddenFailed = false;
-                                    hiddenSsidInput.text = "";
-                                    hiddenPskInput.text = "";
-                                }
-                            }
-
                         }
-
                     }
 
                 }

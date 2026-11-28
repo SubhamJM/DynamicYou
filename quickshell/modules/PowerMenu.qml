@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import "../"
+import "matusnip" as Matus
 
 FocusScope {
     id: powerMenu
@@ -54,9 +55,13 @@ FocusScope {
             return (Theme.colors && Theme.colors.error) ? Theme.colors.error : "#f38ba8";
         }
         if (role === "warn") {
-            return (Theme.colors && Theme.colors.warning) ? Theme.colors.warning : "#f2b866";
+            return (Theme.colors && Theme.colors.warning) ? Theme.colors.warning : "#e2b06b";
         }
         return Theme.accent || "#7aa2f7";
+    }
+
+    function onColorFor(c) {
+        return (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722) > 0.52 ? "#101014" : "#ffffff";
     }
 
     function triggerAction(idx) {
@@ -109,13 +114,13 @@ FocusScope {
 
     component MatusIcon: Text {
         property bool filled: false
-        property int weightAxis: 500
+        property int weightAxis: 480
         font.family: Theme.fontFamilyIcon
-        font.pixelSize: 20
+        font.pixelSize: 19
         font.variableAxes: ({
             "FILL": filled ? 1 : 0,
             "GRAD": Theme.fontIconGrad,
-            "opsz": 24,
+            "opsz": 20,
             "wght": weightAxis
         })
         renderType: Text.CurveRendering
@@ -124,12 +129,12 @@ FocusScope {
         verticalAlignment: Text.AlignVCenter
     }
 
-    component MatusLabel: Text {
-        property int weightAxis: 560
+    component PLabel: Text {
+        property int weightAxis: 450
         font.family: "Google Sans Flex"
-        font.pixelSize: 11
-        font.weight: Font.DemiBold
-        font.variableAxes: ({ "wght": weightAxis })
+        font.pixelSize: 12
+        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
+        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
         renderType: Text.QtRendering
         font.hintingPreference: Font.PreferNoHinting
     }
@@ -137,61 +142,37 @@ FocusScope {
     RowLayout {
         anchors.fill: parent
         anchors.margins: 14
-        spacing: 0
+        spacing: 10
 
-        // Back button to previous panel or idle
-        Rectangle {
-            id: backBtn
-            Layout.preferredWidth: 32
-            Layout.preferredHeight: 32
-            Layout.alignment: Qt.AlignVCenter
-            radius: 16
-            color: backMouse.pressed
-                ? Qt.alpha(Theme.text, 0.16)
-                : (backMouse.containsMouse ? Qt.alpha(Theme.text, 0.11) : Qt.alpha(Theme.text, 0.06))
-            scale: backMouse.pressed ? 0.92 : 1.0
-
-            Behavior on color { ColorAnimation { duration: 120 } }
-            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-
-            MatusIcon {
-                anchors.centerIn: parent
-                text: "arrow_back"
-                font.pixelSize: 17
-                filled: backMouse.containsMouse
-                color: backMouse.containsMouse ? Theme.text : Qt.alpha(Theme.text, 0.78)
-            }
-
-            MouseArea {
-                id: backMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    var target = (root.previousExpandedMode && root.previousExpandedMode !== "powermenu")
-                        ? root.previousExpandedMode : "idle";
-                    if (target === "idle") root.collapseToIdle();
-                    else root.switchMode(target, true);
-                }
-            }
-        }
-
-        Item { Layout.preferredWidth: 10 }
-
-        Rectangle {
-            Layout.preferredWidth: 1
+        // Expressive MatusIconButton Back Trigger
+        Matus.MatusIconButton {
+            Layout.preferredWidth: 34
             Layout.preferredHeight: 34
             Layout.alignment: Qt.AlignVCenter
-            color: Qt.alpha(Theme.text, 0.10)
+            buttonSize: 34
+            iconSize: 17
+            iconName: "arrow_back"
+            restShape: Matus.MaterialShape.Shape.Circle
+            morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+            engage: Matus.MatusIconButton.Engage.Leap
+            bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+            hoverColor: Qt.alpha(Theme.accent, 0.22)
+            iconColor: Theme.alpha(Theme.text, 0.85)
+            hoverIconColor: Theme.text
+            rippleColor: Theme.accent
+            onClicked: {
+                var target = (root.previousExpandedMode && root.previousExpandedMode !== "powermenu")
+                    ? root.previousExpandedMode : "idle";
+                if (target === "idle") root.collapseToIdle();
+                else root.switchMode(target, true);
+            }
         }
 
-        Item { Layout.preferredWidth: 12 }
-
-        // 5 balanced Matushell squircle tiles (hold 400ms or Enter/shortcut to trigger)
+        // 5 Zenith + Matushell expressive tiles (hold 400ms or Enter/shortcut to trigger)
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 6
+            spacing: 8
 
             Repeater {
                 model: powerMenu.actionsList
@@ -205,30 +186,47 @@ FocusScope {
                     readonly property bool isHot: isFocused || tileMouse.containsMouse
                     readonly property bool isDanger: modelData.role === "danger"
                     readonly property color roleColor: powerMenu.colorForRole(modelData.role)
+                    readonly property color onRoleColor: powerMenu.onColorFor(roleColor)
                     property real progress: 0.0
                     readonly property bool isCharging: progress > 0.001
 
+                    readonly property real targetRadius: tileMouse.pressed ? 11 : (isHot ? 18 : 24)
+                    readonly property color baseTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 16
+                    topLeftRadius: targetRadius
+                    topRightRadius: targetRadius
+                    bottomLeftRadius: targetRadius
+                    bottomRightRadius: targetRadius
                     clip: true
 
                     color: tileMouse.pressed
                         ? Qt.alpha(roleColor, 0.24)
                         : (isHot
-                            ? Qt.alpha(roleColor, 0.14)
-                            : (isDanger ? Qt.alpha(roleColor, 0.07) : Qt.alpha(Theme.text, 0.06)))
-                    border.width: 1
-                    border.color: isCharging
-                        ? Qt.alpha(roleColor, 0.72)
-                        : (isHot
-                            ? Qt.alpha(roleColor, 0.42)
-                            : (isDanger ? Qt.alpha(roleColor, 0.16) : Qt.alpha(Theme.text, 0.06)))
-                    scale: tileMouse.pressed ? 0.96 : 1.0
+                            ? Qt.alpha(roleColor, 0.16)
+                            : (isDanger ? Qt.alpha(roleColor, 0.11) : baseTileBg))
+                    border.width: 0
 
-                    Behavior on color { ColorAnimation { duration: 130 } }
-                    Behavior on border.color { ColorAnimation { duration: 130 } }
-                    Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    scale: tileMouse.pressed ? 0.98 : (tileMouse.containsMouse ? 1.01 : 1.0)
+                    transformOrigin: Item.Center
+
+                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+
+                    Matus.MatusRipple {
+                        id: tileRipple
+                        anchors.fill: parent
+                        topLeftRadius: tile.topLeftRadius
+                        topRightRadius: tile.topRightRadius
+                        bottomLeftRadius: tile.bottomLeftRadius
+                        bottomRightRadius: tile.bottomRightRadius
+                        rippleColor: tile.roleColor
+                    }
 
                     NumberAnimation on progress {
                         id: chargeAnim
@@ -253,26 +251,29 @@ FocusScope {
                         color: Qt.alpha(tile.roleColor, 0.22)
                     }
 
-                    // Bottom charging bar
+                    // Bottom rounded progress indicator bar
                     Rectangle {
                         anchors.left: parent.left
                         anchors.bottom: parent.bottom
+                        anchors.leftMargin: 8
+                        anchors.bottomMargin: 5
                         height: 3
-                        width: parent.width * tile.progress
+                        radius: 1.5
+                        width: Math.max(0, (parent.width - 16) * tile.progress)
                         visible: tile.isCharging
                         color: tile.roleColor
                     }
 
-                    // Subtle keycap accelerator in top-right corner
-                    MatusLabel {
+                    // Subtle keycap accelerator letter in top-right corner
+                    PLabel {
                         anchors.top: parent.top
                         anchors.right: parent.right
-                        anchors.topMargin: 6
-                        anchors.rightMargin: 8
+                        anchors.topMargin: 9
+                        anchors.rightMargin: 11
                         text: tile.modelData.keyHint
                         font.pixelSize: 9
-                        weightAxis: 620
-                        color: tile.isHot ? Qt.alpha(tile.roleColor, 0.90) : Qt.alpha(Theme.text, 0.32)
+                        weightAxis: 480
+                        color: tile.isHot ? Qt.alpha(tile.roleColor, 0.90) : Qt.alpha(Theme.text, 0.36)
 
                         Behavior on color { ColorAnimation { duration: 130 } }
                     }
@@ -280,31 +281,32 @@ FocusScope {
                     Column {
                         anchors.centerIn: parent
                         anchors.verticalCenterOffset: 2
-                        spacing: 5
+                        spacing: 6
+                        z: 2
 
                         MatusIcon {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: tile.modelData.icon
                             font.pixelSize: 22
-                            filled: tile.isHot || tile.isCharging
-                            weightAxis: tile.isHot ? 550 : 480
-                            color: (tile.isHot || tile.isDanger)
+                            filled: tile.isHot || tile.isCharging || tile.isDanger
+                            weightAxis: 480
+                            color: (tile.isHot || tile.isCharging || tile.isDanger)
                                 ? tile.roleColor
-                                : Qt.alpha(Theme.text, 0.86)
-                            scale: tileMouse.pressed ? 0.94 : (tile.isHot ? 1.06 : 1.0)
+                                : Qt.alpha(Theme.text, 0.88)
+                            scale: tileMouse.pressed ? 0.94 : (tile.isHot ? 1.03 : 1.0)
 
                             Behavior on color { ColorAnimation { duration: 130 } }
-                            Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                         }
 
-                        MatusLabel {
+                        PLabel {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: tile.modelData.label
                             font.pixelSize: 11
-                            weightAxis: tile.isHot ? 620 : 540
+                            weightAxis: tile.isHot ? 480 : 440
                             color: tile.isHot
                                 ? Theme.text
-                                : (tile.isDanger ? Qt.alpha(tile.roleColor, 0.90) : Qt.alpha(Theme.text, 0.72))
+                                : (tile.isDanger ? Qt.alpha(tile.roleColor, 0.92) : Qt.alpha(Theme.text, 0.78))
 
                             Behavior on color { ColorAnimation { duration: 130 } }
                         }
@@ -316,9 +318,10 @@ FocusScope {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onEntered: powerMenu.currentIndex = tile.index
-                        onPressed: {
+                        onPressed: (mouse) => {
                             powerMenu.currentIndex = tile.index;
                             tile.progress = 0.0;
+                            tileRipple.triggerRipple(mouse.x, mouse.y);
                             chargeAnim.restart();
                         }
                         onReleased: {

@@ -2,12 +2,15 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../"
+import "matusnip" as Matus
+import "matusctrl" as MatusCtrl
 
 ColumnLayout {
     id: panel
     required property var hotspot
-    spacing: 8
+    spacing: 10
 
+    readonly property color cardBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
     readonly property string networkName: nameField.text.trim()
     readonly property bool validPassword: /^[ -~]{8,63}$/.test(passwordField.text) || /^[0-9a-fA-F]{64}$/.test(passwordField.text)
     readonly property bool validCredentials: networkName !== "" && validPassword
@@ -21,26 +24,27 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 62
-        radius: 12
-        color: Theme.surfaceHigh
+        radius: 18
+        color: panel.cardBg
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 14
-            anchors.rightMargin: 14
+            anchors.leftMargin: 10
+            anchors.rightMargin: 12
             spacing: 10
 
             Rectangle {
-                Layout.preferredWidth: 34
-                Layout.preferredHeight: 34
-                radius: 10
-                color: panel.hotspot.active ? Theme.primaryContainer : Theme.surfaceHighest
+                Layout.preferredWidth: 40
+                Layout.preferredHeight: 40
+                radius: width / 2
+                color: panel.hotspot.active ? Theme.accent : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.08)
 
                 MaterialSymbol {
                     anchors.centerIn: parent
                     text: "wifi_tethering"
-                    iconSize: 19
-                    color: panel.hotspot.active ? Theme.fgPrimaryContainer : Theme.subtext
+                    fill: panel.hotspot.active ? 1 : 0
+                    iconSize: 20
+                    color: panel.hotspot.active ? Theme.onAccent : Theme.subtext
                 }
             }
 
@@ -52,8 +56,8 @@ ColumnLayout {
                     text: "Personal Hotspot"
                     color: Theme.text
                     font.family: Theme.fontFamilyBody
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
+                    font.pixelSize: 14
+                    font.weight: Font.Normal
                 }
                 Text {
                     Layout.fillWidth: true
@@ -66,7 +70,7 @@ ColumnLayout {
                     }
                     color: Theme.subtext
                     font.family: Theme.fontFamilyBody
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     elide: Text.ElideRight
                 }
             }
@@ -86,8 +90,8 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: fields.implicitHeight + 24
-        radius: 12
-        color: Theme.surfaceHigh
+        radius: 18
+        color: panel.cardBg
 
         ColumnLayout {
             id: fields
@@ -122,28 +126,29 @@ ColumnLayout {
                     Accessible.name: "Hotspot password"
                 }
 
-                Button {
+                Matus.MatusIconButton {
                     id: reveal
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    padding: 0
-                    checkable: true
+                    Layout.preferredWidth: 34
+                    Layout.preferredHeight: 34
+                    buttonSize: 34
+                    iconSize: 16
+                    active: showPw
+                    property bool showPw: false
+                    iconName: showPw ? "visibility_off" : "visibility"
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Leap
+                    bgColor: Theme.bg
+                    hoverColor: Qt.alpha(Theme.accent, 0.22)
+                    iconColor: Theme.subtext
+                    hoverIconColor: Theme.text
                     enabled: panel.editable
-                    hoverEnabled: true
-                    Accessible.name: checked ? "Hide password" : "Show password"
-                    ToolTip.visible: hovered
+                    Accessible.name: showPw ? "Hide password" : "Show password"
+                    ToolTip.visible: reveal.hovered
                     ToolTip.text: Accessible.name
-                    background: Rectangle {
-                        radius: 8
-                        color: reveal.hovered || reveal.checked ? Theme.surfaceHighest : Theme.bg
-                    }
-                    contentItem: Item {
-                        MaterialSymbol {
-                            anchors.centerIn: parent
-                            text: reveal.checked ? "visibility_off" : "visibility"
-                            iconSize: 15
-                            color: Theme.subtext
-                        }
+                    onClicked: {
+                        passwordField.echoMode = (passwordField.echoMode === TextInput.Password) ? TextInput.Normal : TextInput.Password;
+                        showPw = !showPw;
                     }
                 }
             }
@@ -167,34 +172,26 @@ ColumnLayout {
         font.pixelSize: 11
     }
 
-    Button {
+    MatusCtrl.MatusExpressiveButton {
         id: saveButton
         Layout.fillWidth: true
-        Layout.preferredHeight: 32
-        padding: 0
+        Layout.preferredHeight: 40
+        buttonHeight: 40
+        fixedRounding: true
+        fixedRadius: 14
+        fontSize: 13
+        fontWeightAxis: 480
         text: "Save Settings"
+        active: panel.editable && panel.edited && panel.validCredentials
         enabled: panel.editable && panel.edited && panel.validCredentials
-        background: Rectangle {
-            radius: 8
-            color: saveButton.enabled ? Theme.accent : Theme.surfaceHigh
-        }
-        contentItem: Text {
-            text: saveButton.text
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            color: saveButton.enabled ? Theme.fgPrimary : Theme.subtext
-            font.family: Theme.fontFamilyBody
-            font.pixelSize: 12
-            font.weight: Font.DemiBold
-        }
         onClicked: panel.hotspot.request("set-config", panel.credentials())
     }
 
     component FieldLabel: Text {
         color: Theme.subtext
         font.family: Theme.fontFamilyBody
-        font.pixelSize: 11
-        font.weight: Font.DemiBold
+        font.pixelSize: 12
+        font.weight: Font.Normal
     }
 
     component SettingsField: TextField {

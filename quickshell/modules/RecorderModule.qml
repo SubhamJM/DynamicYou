@@ -4,6 +4,8 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../"
+import "matusnip" as Matus
+import "matusctrl" as MatusCtrl
 
 ColumnLayout {
     id: recorder
@@ -14,7 +16,7 @@ ColumnLayout {
     readonly property string videoFolder: root.recSaveDirectory.replace(/^~/, Quickshell.env("HOME"))
     readonly property bool isRecording: root.isScreenRecording
     readonly property bool isPaused: root.isScreenRecordingPaused
-    readonly property color panelColor: Theme.alpha(Theme.text, 0.055)
+    readonly property color panelColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
     readonly property color outlineColor: Theme.alpha(Theme.text, 0.10)
     readonly property color secondaryText: Theme.alpha(Theme.text, 0.72)
     readonly property color liveColor: isPaused ? secondaryText : Theme.error
@@ -489,54 +491,36 @@ ColumnLayout {
         }
     }
 
-    component CaptureButton: Controls.Button {
+    component CaptureButton: MatusCtrl.MatusExpressiveButton {
         id: button
         required property string glyph
         property bool filled: false
         property bool iconOnly: false
         property color tone: Theme.accent
-        property color onTone: Theme.fgPrimary
+        property color onTone: Theme.onAccent
 
-        implicitWidth: iconOnly ? 30 : Math.max(36, caption.implicitWidth + 45)
-        implicitHeight: iconOnly ? 30 : 35
-        padding: 0
-        hoverEnabled: true
+        showText: !iconOnly
+        Layout.preferredWidth: iconOnly ? 32 : -1
+        Layout.preferredHeight: iconOnly ? 32 : 40
+        implicitWidth: iconOnly ? 32 : Math.max(36, 120)
+        implicitHeight: iconOnly ? 32 : 40
+        buttonHeight: iconOnly ? 32 : 40
+        fixedRounding: !iconOnly
+        fixedRadius: 14
+        pressedRadius: 16
+        horizontalPadding: iconOnly ? 0 : 14
+        fontSize: 12
+        fontWeightAxis: 470
+        iconSize: iconOnly ? 16 : 18
+        centered: true
+        iconName: button.glyph
+        active: button.filled
+        accentColor: button.tone
+        onAccentColor: button.onTone
+
         Accessible.name: text
-        Controls.ToolTip.visible: iconOnly && hovered
+        Controls.ToolTip.visible: iconOnly && button.isHovered
         Controls.ToolTip.text: text
         Controls.ToolTip.delay: 450
-
-        contentItem: Item {
-            Row {
-                anchors.centerIn: parent
-                spacing: 6
-
-                MaterialSymbol {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: button.glyph
-                    iconSize: button.iconOnly ? 16 : 18
-                    color: button.filled && button.enabled ? button.onTone : button.tone
-                }
-
-                Text {
-                    id: caption
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: !button.iconOnly
-                    text: button.text
-                    color: button.filled && button.enabled ? button.onTone : Theme.text
-                    font.family: Theme.fontFamilyBody
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                }
-            }
-        }
-
-        background: Rectangle {
-            radius: button.iconOnly ? 10 : 12
-            color: button.filled && button.enabled ? button.tone
-                : Theme.alpha(Theme.text, button.down ? 0.15 : button.hovered ? 0.11 : button.iconOnly ? 0.02 : 0.06)
-            opacity: button.enabled ? 1 : 0.5
-            Behavior on color { ColorAnimation { duration: 120 } }
-        }
     }
 }

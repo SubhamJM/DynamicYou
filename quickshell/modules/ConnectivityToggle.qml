@@ -1,37 +1,86 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import qs
+import "matusnip" as Matus
 
+// Matushell MatusToggleSwitch port (chunky morphing thumb + inline check + FastSpatial spring slide, borderless)
 Controls.AbstractButton {
     id: toggle
     required property bool powered
 
-    implicitWidth: 54
-    implicitHeight: 36
+    property real _progress: powered ? 1 : 0
+    onPoweredChanged: _progress = powered ? 1 : 0
+
+    Behavior on _progress {
+        Matus.MatusAnim {
+            type: Matus.MatusAnim.FastSpatial
+        }
+    }
+
+    implicitWidth: 50
+    implicitHeight: 32
     hoverEnabled: true
     Accessible.role: Accessible.CheckBox
     Accessible.checkable: true
     Accessible.checked: powered
 
     background: Rectangle {
+        id: track
         anchors.centerIn: parent
-        width: 36
-        height: 20
-        radius: 10
+        width: 48
+        height: 26
+        radius: 13
+        clip: true
+        border.width: 0
         color: toggle.powered
-            ? (toggle.hovered ? Qt.lighter(Theme.accent, 1.08) : Theme.accent)
-            : (toggle.hovered ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.09))
-        opacity: toggle.enabled ? 1 : 0.5
-        Behavior on color { ColorAnimation { duration: 120 } }
+            ? Theme.accent
+            : (toggle.hovered
+                ? Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.24)
+                : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.16))
+        opacity: toggle.enabled ? 1 : 0.45
+        scale: toggle.down ? 0.94 : (toggle.hovered ? 1.03 : 1.0)
+
+        Behavior on scale {
+            Matus.MatusAnim {
+                type: Matus.MatusAnim.FastSpatial
+            }
+        }
+        Behavior on color {
+            Matus.MatusColorAnim {
+                type: Matus.MatusAnim.FastEffects
+            }
+        }
 
         Rectangle {
+            id: thumb
+            readonly property real clampedProgress: Math.min(1, Math.max(0, toggle._progress))
+            readonly property real uncheckedSize: 14
+            readonly property real checkedSize: 20
+            readonly property real currentSize: uncheckedSize + (checkedSize - uncheckedSize) * clampedProgress
+            readonly property real minX: 6
+            readonly property real maxX: track.width - checkedSize - 3
+
+            width: currentSize
+            height: currentSize
+            radius: height / 2
             anchors.verticalCenter: parent.verticalCenter
-            x: toggle.powered ? parent.width - width - 3 : 3
-            width: 14
-            height: 14
-            radius: 7
-            color: toggle.powered ? (Theme.colors.bg ?? "#12141c") : Theme.alpha(Theme.text, 0.60)
-            Behavior on x { NumberAnimation { duration: Theme.ms(120) } }
+            x: minX + (maxX - minX) * toggle._progress
+            color: toggle.powered ? Theme.onAccent : Theme.alpha(Theme.text, 0.68)
+
+            Matus.MatusIcon {
+                anchors.centerIn: parent
+                text: (toggle.powered && thumb.clampedProgress >= 0.85) ? "check" : (thumb.clampedProgress > 0.15 && thumb.clampedProgress < 0.85 ? "remove" : "")
+                font.pixelSize: Math.round(thumb.currentSize * 0.68)
+                fill: 1
+                color: Theme.accent
+                opacity: Math.min(1, Math.max(0, (thumb.clampedProgress - 0.3) / 0.7))
+            }
+
+            Behavior on color {
+                Matus.MatusColorAnim {
+                    type: Matus.MatusAnim.FastEffects
+                }
+            }
         }
     }
 }

@@ -5,6 +5,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
 import "../"
+import "matusnip" as Matus
+import "matusctrl" as MatusCtrl
 
 Item {
     id: batteryModule
@@ -21,7 +23,7 @@ Item {
     // Theming & Color Tokens
     readonly property color textSecondary: Theme.alpha(Theme.text, 0.72)
     readonly property color textMuted: Theme.alpha(Theme.text, 0.45)
-    readonly property color panelColor: Theme.alpha(Theme.text, 0.055)
+    readonly property color panelColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
     readonly property color dividerColor: Theme.alpha(Theme.text, 0.05)
     readonly property color chargingColor: (typeof Theme !== "undefined" && Theme.success) ? Theme.success : "#4ade80"
     readonly property color warningColor: "#ecc46e"
@@ -262,7 +264,7 @@ Item {
             Label {
                 text: "Power & Battery"
                 font.pixelSize: 15
-                font.weight: Font.DemiBold
+                font.weight: Font.Normal
                 color: Theme.text
             }
 
@@ -432,88 +434,37 @@ Item {
             }
         }
 
-        // 3. Power Profile Selector
+        // 3. Power Profile Selector (MatusConnectedToggleRow with neighbor push/squeeze physics)
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 7
 
             Label {
-                Layout.leftMargin: 2
+                Layout.leftMargin: 4
                 text: "POWER PROFILE"
                 color: batteryModule.textSecondary
                 font.pixelSize: 10
-                font.weight: Font.DemiBold
+                font.weight: Font.Medium
                 font.letterSpacing: 0.8
             }
 
-            Panel {
+            MatusCtrl.MatusConnectedToggleRow {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 42
-                radius: 12
-                color: Theme.alpha(Theme.text, 0.04)
-                border.width: 0
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 4
-                    spacing: 4
-
-                    Repeater {
-                        model: [
-                            { key: "power-saver", label: "Power Saver", glyph: "energy_savings_leaf" },
-                            { key: "balanced", label: "Balanced", glyph: "airwave" },
-                            { key: "performance", label: "Performance", glyph: "rocket_launch" }
-                        ]
-
-                        Button {
-                            id: profileButton
-                            required property var modelData
-                            readonly property bool selected: batteryModule.activeProfile === modelData.key
-                            readonly property color ink: selected
-                                ? (Theme.fgPrimary || "#101014")
-                                : (hovered ? Theme.text : batteryModule.textSecondary)
-
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.preferredWidth: 0
-                            padding: 0
-                            hoverEnabled: true
-                            text: modelData.label
-                            Accessible.role: Accessible.RadioButton
-                            Accessible.checkable: true
-                            Accessible.checked: selected
-                            onClicked: batteryModule.setPowerProfile(modelData.key)
-
-                            contentItem: Item {
-                                Row {
-                                    anchors.centerIn: parent
-                                    spacing: 6
-
-                                    MaterialSymbol {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: profileButton.modelData.glyph
-                                        iconSize: 15
-                                        color: profileButton.ink
-                                    }
-                                    Label {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: profileButton.text
-                                        color: profileButton.ink
-                                        font.pixelSize: 11
-                                        font.weight: profileButton.selected ? Font.Bold : Font.Medium
-                                    }
-                                }
-                            }
-                            background: Rectangle {
-                                radius: 9
-                                color: profileButton.selected
-                                    ? Theme.accent
-                                    : (profileButton.hovered || profileButton.down ? Theme.alpha(Theme.text, 0.08) : "transparent")
-                                border.width: 0
-                                Behavior on color { ColorAnimation { duration: 140 } }
-                            }
-                        }
-                    }
+                Layout.preferredHeight: 40
+                buttonHeight: 40
+                spacing: 6
+                bounceExpand: 8
+                fixedRounding: true
+                fixedRadius: 12
+                model: [
+                    { id: "power-saver", text: "Power Saver", icon: "energy_savings_leaf", active: batteryModule.activeProfile === "power-saver", iconOnly: false, tint: Theme.accent, onTint: Theme.onAccent },
+                    { id: "balanced", text: "Balanced", icon: "airwave", active: batteryModule.activeProfile === "balanced", iconOnly: false, tint: Theme.accent, onTint: Theme.onAccent },
+                    { id: "performance", text: "Performance", icon: "rocket_launch", active: batteryModule.activeProfile === "performance", iconOnly: false, tint: Theme.accent, onTint: Theme.onAccent }
+                ]
+                onToggled: (idx) => {
+                    var keys = ["power-saver", "balanced", "performance"];
+                    if (idx >= 0 && idx < keys.length)
+                        batteryModule.setPowerProfile(keys[idx]);
                 }
             }
         }
@@ -683,23 +634,24 @@ Item {
         contentItem: RowLayout {
             spacing: 10
 
-            // Icon Plate Badge
+            // Circular Icon Badge (concentric inside rounded card)
             Rectangle {
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                radius: 10
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                radius: width / 2
                 color: setting.settingActive
-                    ? Theme.alpha(Theme.accent, 0.20)
-                    : Theme.alpha(Theme.text, 0.08)
+                    ? Theme.accent
+                    : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.08)
                 border.width: 0
 
-                Behavior on color { ColorAnimation { duration: 140 } }
+                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
-                MaterialSymbol {
+                Matus.MatusIcon {
                     anchors.centerIn: parent
                     text: setting.glyph
-                    iconSize: 16
-                    color: setting.settingActive ? Theme.accent : batteryModule.textSecondary
+                    fill: setting.settingActive ? 1 : 0
+                    font.pixelSize: 17
+                    color: setting.settingActive ? Theme.onAccent : Matus.Theming.surfaceVariantOn
                 }
             }
 
@@ -758,12 +710,12 @@ Item {
                     Label {
                         text: setting.buttonLabel
                         font.pixelSize: 11
-                        font.weight: setting.settingActive ? Font.Bold : Font.Medium
+                        font.weight: Font.Medium
                         color: {
                             if (!setting.enabled && !setting.showWhenDisabled)
                                 return batteryModule.textMuted;
                             if (setting.settingActive)
-                                return Theme.fgPrimary || "#101014";
+                                return Theme.onAccent || "#101014";
                             return batteryModule.textSecondary;
                         }
                     }

@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Networking
 import "../"
 import "lucidwifi" as Lucid
+import "matusctrl" as MatusCtrl
 
 FocusScope {
     id: wifi
@@ -15,7 +16,7 @@ FocusScope {
         ? (hotspotPage.item ? hotspotPage.item.implicitHeight : 320)
         : panel.implicitHeight
     readonly property int calculatedHeight: Math.min(680, Math.max(220,
-        header.height + 8 + tabs.height + 8 + pageContentHeight + 36))
+        header.height + 10 + tabs.height + 10 + pageContentHeight + 36))
 
     function refreshStatus() {
         scroller.contentY = 0;
@@ -65,58 +66,40 @@ FocusScope {
         onPowerRequested: enabled => Networking.wifiEnabled = enabled
     }
 
-    RowLayout {
+    MatusCtrl.MatusConnectedToggleRow {
         id: tabs
         anchors.top: header.bottom
-        anchors.topMargin: 8
+        anchors.topMargin: 10
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 32
-        spacing: 6
-
-        Repeater {
-            model: [
-                { tab: "wifi", title: Lucid.I18n.tr("Wi-Fi"), icon: "wifi" },
-                { tab: "hotspot", title: "Hotspot", icon: "wifi_tethering" }
-            ]
-            delegate: Button {
-                id: tab
-                required property var modelData
-                readonly property bool selected: wifi.activeTab === modelData.tab
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                Layout.preferredHeight: 32
-                text: modelData.title
-                padding: 0
-                hoverEnabled: true
-                Accessible.role: Accessible.PageTab
-                onClicked: wifi.activeTab = modelData.tab
-                background: Rectangle {
-                    radius: 8
-                    color: tab.selected ? Theme.primaryContainer : tab.hovered ? Theme.surfaceHighest : Theme.surfaceHigh
-                    Behavior on color { ColorAnimation { duration: 120 } }
-                }
-                contentItem: Item {
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 6
-                        MaterialSymbol {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: tab.modelData.icon
-                            iconSize: 15
-                            color: tab.selected ? Theme.accent : Theme.subtext
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: tab.text
-                            color: tab.selected ? Theme.fgPrimaryContainer : Theme.text
-                            font.family: Theme.fontFamilyBody
-                            font.pixelSize: 12
-                            font.weight: tab.selected ? Font.DemiBold : Font.Normal
-                        }
-                    }
-                }
+        height: 40
+        buttonHeight: 40
+        spacing: 8
+        bounceExpand: 8
+        fixedRounding: true
+        fixedRadius: 14
+        model: [
+            {
+                id: "wifi",
+                text: Lucid.I18n.tr("Wi-Fi"),
+                icon: "wifi",
+                active: wifi.activeTab === "wifi",
+                iconOnly: false,
+                tint: Theme.accent,
+                onTint: Theme.onAccent
+            },
+            {
+                id: "hotspot",
+                text: "Hotspot",
+                icon: "wifi_tethering",
+                active: wifi.activeTab === "hotspot",
+                iconOnly: false,
+                tint: Theme.accent,
+                onTint: Theme.onAccent
             }
+        ]
+        onToggled: (idx) => {
+            wifi.activeTab = idx === 0 ? "wifi" : "hotspot";
         }
     }
 
@@ -124,7 +107,7 @@ FocusScope {
         id: scroller
 
         anchors.top: tabs.bottom
-        anchors.topMargin: 8
+        anchors.topMargin: 10
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom

@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Bluetooth
 import "../"
+import "matusnip" as Matus
 
 FocusScope {
     id: toolDeckRoot
@@ -527,27 +528,34 @@ FocusScope {
 
                     width: Math.floor((activeFlow.width - (8 * 2)) / 3)
                     height: 52
-                    radius: 14
+                    radius: 16
                     color: def.isActive
-                        ? Qt.rgba(toolDeckRoot.colAccent.r, toolDeckRoot.colAccent.g, toolDeckRoot.colAccent.b, tileMouse.containsMouse ? 0.24 : 0.16)
-                        : (tileMouse.containsMouse ? toolDeckRoot.colCardHover : toolDeckRoot.colCard)
-                    border.width: toolDeckRoot.isEditing ? 1 : 0
-                    border.color: Qt.rgba(255, 255, 255, 0.10)
+                        ? Matus.Theming.primary
+                        : (tileMouse.containsMouse ? toolDeckRoot.colCardHover : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55))
+                    border.width: 0
 
-                    scale: tileMouse.pressed ? 0.96 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 80 } }
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                    scale: tileMouse.pressed ? 0.97 : 1.0
+                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+                    Matus.MatusRipple {
+                        id: tileRipple
+                        anchors.fill: parent
+                        cornerRadius: tileRect.radius
+                        rippleColor: def.isActive ? Matus.Theming.primaryOn : Matus.Theming.primary
+                    }
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 8; anchors.rightMargin: 8
-                        spacing: 8
+                        anchors.leftMargin: 10; anchors.rightMargin: 10
+                        spacing: 9
+                        z: 2
 
-                        // Icon Disc
+                        // Circular Icon Disc (concentric with pill/rounded card)
                         Rectangle {
-                            width: 32; height: 32; radius: 10
+                            width: 32; height: 32; radius: width / 2
                             color: def.isActive
-                                ? toolDeckRoot.colAccent
+                                ? Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.16)
                                 : Qt.rgba(255, 255, 255, 0.08)
                             Layout.alignment: Qt.AlignVCenter
 
@@ -555,7 +563,7 @@ FocusScope {
                                 anchors.centerIn: parent
                                 text: def.icon
                                 iconSize: 18
-                                color: def.isActive ? "#101318" : (def.color || toolDeckRoot.colText)
+                                color: def.isActive ? Matus.Theming.primaryOn : (def.color || toolDeckRoot.colText)
                             }
                         }
 
@@ -567,19 +575,19 @@ FocusScope {
 
                             Text {
                                 text: def.name
-                                font.family: "Noto Sans"
-                                font.pixelSize: 11
-                                font.weight: Font.DemiBold
-                                color: def.isActive ? toolDeckRoot.colAccent : toolDeckRoot.colText
+                                font.family: "Google Sans Flex"
+                                font.pixelSize: 12
+                                font.weight: Font.Normal
+                                color: def.isActive ? Matus.Theming.primaryOn : toolDeckRoot.colText
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
 
                             Text {
                                 text: def.desc
-                                font.family: "Noto Sans"
-                                font.pixelSize: 9
-                                color: def.isActive ? Qt.lighter(toolDeckRoot.colAccent, 1.1) : toolDeckRoot.colMuted
+                                font.family: "Google Sans Flex"
+                                font.pixelSize: 10
+                                color: def.isActive ? Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.85) : toolDeckRoot.colMuted
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -615,6 +623,7 @@ FocusScope {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        onPressed: (mouse) => tileRipple.triggerRipple(mouse.x, mouse.y)
                         onClicked: {
                             if (toolDeckRoot.isEditing) {
                                 toolDeckRoot.removeUtility(modelData);
@@ -654,14 +663,13 @@ FocusScope {
                     color: Qt.rgba(255, 255, 255, 0.08)
                 }
 
-                // Reset Defaults Button
+                // Reset Defaults Button (borderless tonal pill)
                 Rectangle {
-                    width: resetText.implicitWidth + 12
-                    height: 20
-                    radius: 10
-                    color: resetMouse.containsMouse ? toolDeckRoot.colCardHover : "transparent"
-                    border.width: 1
-                    border.color: Qt.rgba(255, 255, 255, 0.12)
+                    width: resetText.implicitWidth + 14
+                    height: 22
+                    radius: 11
+                    color: resetMouse.containsMouse ? toolDeckRoot.colCardHover : Qt.rgba(255, 255, 255, 0.08)
+                    border.width: 0
 
                     Text {
                         id: resetText
@@ -699,10 +707,9 @@ FocusScope {
 
                         width: Math.floor((poolFlow.width - (8 * 2)) / 3)
                         height: 44
-                        radius: 12
-                        color: poolMouse.containsMouse ? toolDeckRoot.colCardHover : Qt.rgba(255, 255, 255, 0.035)
-                        border.width: 1
-                        border.color: Qt.rgba(255, 255, 255, 0.06)
+                        radius: 14
+                        color: poolMouse.containsMouse ? toolDeckRoot.colCardHover : Qt.rgba(255, 255, 255, 0.06)
+                        border.width: 0
 
                         RowLayout {
                             anchors.fill: parent

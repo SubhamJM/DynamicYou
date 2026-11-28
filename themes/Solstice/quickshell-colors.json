@@ -3,10 +3,10 @@
   "card_bg": "#14161c",
   "hover_bg": "#1d2028",
   "border": "#2a2b33",
-  "border_hover": "#fbbf24",
-  "text_primary": "#fafaf9",
+  "border_hover": "#d09c60",
+  "text_primary": "#f5f0eb",
   "text_secondary": "#9ca3af",
-  "accent": "#fbbf24",
-  "secondary_accent": "#fb923c",
-  "tertiary_accent": "#facc15"
+  "accent": "#d09c60",
+  "secondary_accent": "#c98863",
+  "tertiary_accent": "#b89c72"
 }

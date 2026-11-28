@@ -3,6 +3,8 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
 import "../"
+import "matusnip" as Matus
+import "matusctrl" as MatusCtrl
 
 ColumnLayout {
     id: notifModule
@@ -72,83 +74,39 @@ ColumnLayout {
 
         Item { Layout.fillWidth: true }
 
-        // DND Toggle Pill (Solid M3 pill, zero borders)
-        Rectangle {
-            Layout.preferredHeight: 26
-            Layout.preferredWidth: dndRow.implicitWidth + 18
-            radius: 13
-            color: root.dndEnabled
-                ? Qt.alpha(Theme.colors.accent ?? "#7aa2f7", 0.22)
-                : (dndMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.12) : Qt.rgba(255, 255, 255, 0.06))
-            border.width: 0
-
-            Behavior on color { ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-
-            RowLayout {
-                id: dndRow
-                anchors.centerIn: parent
-                spacing: 5
-
-                MaterialSymbol {
-                    text: root.dndEnabled ? "notifications_off" : "notifications"
-                    iconSize: 13
-                    color: root.dndEnabled ? (Theme.colors.accent ?? "#7aa2f7") : Qt.rgba(255, 255, 255, 0.70)
-                }
-
-                Text {
-                    text: root.dndEnabled ? "DND On" : "DND"
-                    font.family: "Noto Sans"
-                    font.pixelSize: 11
-                    font.weight: Font.Medium
-                    color: root.dndEnabled ? (Theme.colors.accent ?? "#7aa2f7") : Qt.rgba(255, 255, 255, 0.70)
-                    renderType: Text.NativeRendering
-                }
-            }
-
-            MouseArea {
-                id: dndMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.dndEnabled = !root.dndEnabled
-            }
+        // DND Toggle Expressive Pill
+        MatusCtrl.MatusExpressiveButton {
+            Layout.preferredHeight: 30
+            buttonHeight: 30
+            fixedRounding: true
+            fixedRadius: 15
+            horizontalPadding: 12
+            fontSize: 12
+            fontWeightAxis: 470
+            iconSize: 14
+            iconName: root.dndEnabled ? "notifications_off" : "notifications"
+            text: root.dndEnabled ? "DND On" : "DND"
+            active: root.dndEnabled
+            onClicked: root.dndEnabled = !root.dndEnabled
         }
 
-        // Clear All Pill (Solid pill, zero borders)
-        Rectangle {
+        // Clear All Expressive Pill
+        MatusCtrl.MatusExpressiveButton {
             visible: globalNotifModel.count > 0
-            Layout.preferredHeight: 26
-            Layout.preferredWidth: 68
-            radius: 13
-            color: clearMouse.containsMouse
-                ? Qt.alpha(Theme.colors.error ?? "#f87171", 0.20)
-                : Qt.rgba(255, 255, 255, 0.06)
-            border.width: 0
-
-            Behavior on color { ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
-
-            Text {
-                anchors.centerIn: parent
-                text: "Clear All"
-                font.family: "Noto Sans"
-                font.pixelSize: 11
-                font.weight: Font.Medium
-                color: clearMouse.containsMouse ? (Theme.colors.error ?? "#f87171") : Qt.rgba(255, 255, 255, 0.60)
-                renderType: Text.NativeRendering
-            }
-
-            MouseArea {
-                id: clearMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    for (var i = 0; i < globalNotifModel.count; i++) {
-                        var item = globalNotifModel.get(i);
-                        if (item && item.notifObj) item.notifObj.dismiss();
-                    }
-                    globalNotifModel.clear();
+            Layout.preferredHeight: 30
+            buttonHeight: 30
+            fixedRounding: true
+            fixedRadius: 15
+            horizontalPadding: 12
+            fontSize: 12
+            fontWeightAxis: 470
+            text: "Clear All"
+            onClicked: {
+                for (var i = 0; i < globalNotifModel.count; i++) {
+                    var item = globalNotifModel.get(i);
+                    if (item && item.notifObj) item.notifObj.dismiss();
                 }
+                globalNotifModel.clear();
             }
         }
     }

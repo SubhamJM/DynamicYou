@@ -93,14 +93,14 @@ QtObject {
         "engine":        { width: 840, height: 480, radius: 22 },
         "transition":    { width: 440, height: 320, radius: 22 },
         "osd":           { width: 340, height: 40,  radius: 20 },
-        "wifi":          { width: 408, height: 460, radius: 28 },
-        "bluetooth":     { width: 408, height: 360, radius: 28 },
+        "wifi":          { width: 476, height: 460, radius: 28 },
+        "bluetooth":     { width: 476, height: 360, radius: 28 },
         "recorder":      { width: 408, height: 350, radius: 24 },
         "battery":       { width: 440, height: 460, radius: 22 },
-        "powermenu":     { width: 452, height: 106, radius: 24 },
+        "powermenu":     { width: 536, height: 118, radius: 28 },
         "calendar":      { width: 720, height: 492, radius: 24 },
         "clipboard":     { width: 480, height: 500, radius: 24 },
-        "utility":       { width: 408, height: 350, radius: 24 },
+        "utility":       { width: 408, height: 396, radius: 28 },
         "music":         { width: 560, height: 285, radius: 22 },
         "notes":         { width: 680, height: 480, radius: 22 },
         "cheatsheet":    { width: 800, height: 440, radius: 22 },
@@ -144,7 +144,7 @@ QtObject {
     function calculateUtilityHeight(activeSection) {
         if (activeSection === "audio") return 400;
         if (activeSection === "vpn") return 300;
-        return 350;
+        return 396;
     }
 
     // ==========================================

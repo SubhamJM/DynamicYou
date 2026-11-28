@@ -4,6 +4,8 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../"
+import "matusnip" as Matus
+import "matusctrl" as MatusCtrl
 
 FocusScope {
     id: clipboard
@@ -64,12 +66,12 @@ FocusScope {
     }
 
     component MLabel: Text {
-        property int weightAxis: 540
+        property int weightAxis: 430
         property bool tabular: false
         font.family: "Google Sans Flex"
         font.pixelSize: 13
-        font.weight: weightAxis >= 640 ? Font.Bold : (weightAxis >= 560 ? Font.DemiBold : (weightAxis >= 480 ? Font.Medium : Font.Normal))
-        font.variableAxes: ({ "wght": weightAxis })
+        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
+        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
         font.features: tabular ? ({ "tnum": 1 }) : ({})
         renderType: Text.QtRendering
         font.hintingPreference: Font.PreferNoHinting
@@ -307,34 +309,27 @@ FocusScope {
             Layout.preferredHeight: 34
             spacing: 10
 
-            Rectangle {
+            Matus.MatusIconButton {
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
-                radius: 16
-                color: backMouse.pressed ? Qt.alpha(Theme.text, 0.14) : (backMouse.containsMouse ? Qt.alpha(Theme.text, 0.10) : Qt.alpha(Theme.text, 0.06))
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                MIcon {
-                    anchors.centerIn: parent
-                    text: "arrow_back"
-                    font.pixelSize: 17
-                    filled: backMouse.containsMouse
-                    color: backMouse.containsMouse ? Theme.text : Qt.alpha(Theme.text, 0.80)
-                }
-
-                MouseArea {
-                    id: backMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.switchMode("utility", true)
-                }
+                buttonSize: 32
+                iconSize: 17
+                iconName: "arrow_back"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Leap
+                bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                iconColor: Theme.alpha(Theme.text, 0.85)
+                hoverIconColor: Theme.text
+                rippleColor: Theme.accent
+                onClicked: root.switchMode("utility", true)
             }
 
             MLabel {
                 text: "Clipboard"
                 font.pixelSize: 15
-                weightAxis: 640
+                weightAxis: 480
             }
 
             Rectangle {
@@ -342,13 +337,13 @@ FocusScope {
                 Layout.preferredHeight: 22
                 Layout.preferredWidth: countTxt.implicitWidth + 14
                 radius: 11
-                color: Qt.alpha(Theme.text, 0.07)
+                color: Qt.alpha(Theme.text, 0.08)
 
                 MLabel {
                     id: countTxt
                     anchors.centerIn: parent
                     font.pixelSize: 11
-                    weightAxis: 620
+                    weightAxis: 440
                     tabular: true
                     color: Theme.subtext
                     text: String(results.count)
@@ -357,56 +352,31 @@ FocusScope {
 
             Item { Layout.fillWidth: true }
 
-            Rectangle {
+            MatusCtrl.MatusExpressiveButton {
                 id: clearBtn
                 readonly property bool canClear: clipboard.clips.length > 0 && !mutation.running
-                Layout.preferredHeight: 30
-                Layout.preferredWidth: clearRow.implicitWidth + 20
-                radius: 15
-                opacity: canClear ? 1.0 : 0.35
-                color: clipboard.confirmClear
-                    ? clipboard.errorColor
-                    : (clearMouse.containsMouse && canClear ? Qt.alpha(clipboard.errorColor, 0.16) : Qt.alpha(Theme.text, 0.06))
-
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                Row {
-                    id: clearRow
-                    anchors.centerIn: parent
-                    spacing: 5
-
-                    MIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: clipboard.confirmClear ? "warning" : "delete_sweep"
-                        font.pixelSize: 15
-                        filled: clipboard.confirmClear
-                        color: clipboard.confirmClear ? "#101014" : (clearMouse.containsMouse && clearBtn.canClear ? clipboard.errorColor : Theme.subtext)
-                    }
-
-                    MLabel {
-                        anchors.verticalCenter: parent.verticalCenter
-                        font.pixelSize: 12
-                        weightAxis: 600
-                        color: clipboard.confirmClear ? "#101014" : (clearMouse.containsMouse && clearBtn.canClear ? clipboard.errorColor : Theme.subtext)
-                        text: clipboard.confirmClear ? "Confirm clear" : "Clear"
-                    }
-                }
-
-                MouseArea {
-                    id: clearMouse
-                    anchors.fill: parent
-                    enabled: clearBtn.canClear
-                    hoverEnabled: true
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: {
-                        if (clipboard.confirmClear) {
-                            clipboard.confirmClear = false;
-                            confirmTimer.stop();
-                            clipboard.changeHistory("wipe");
-                        } else {
-                            clipboard.confirmClear = true;
-                            confirmTimer.restart();
-                        }
+                Layout.preferredHeight: 32
+                buttonHeight: 32
+                fixedRounding: true
+                fixedRadius: 16
+                horizontalPadding: 12
+                fontSize: 12
+                fontWeightAxis: 430
+                iconSize: 15
+                iconName: clipboard.confirmClear ? "warning" : "delete_sweep"
+                text: clipboard.confirmClear ? "Confirm clear" : "Clear"
+                active: clipboard.confirmClear
+                accentColor: clipboard.errorColor
+                onAccentColor: "#101014"
+                enabled: canClear
+                onClicked: {
+                    if (clipboard.confirmClear) {
+                        clipboard.confirmClear = false;
+                        confirmTimer.stop();
+                        clipboard.changeHistory("wipe");
+                    } else {
+                        clipboard.confirmClear = true;
+                        confirmTimer.restart();
                     }
                 }
             }
@@ -455,7 +425,7 @@ FocusScope {
                         selectByMouse: true
                         font.family: "Google Sans Flex"
                         font.pixelSize: 13
-                        font.weight: Font.Medium
+                        font.weight: Font.Normal
                         renderType: Text.QtRendering
                         color: Theme.text
                         selectionColor: Theme.accent
@@ -545,7 +515,7 @@ FocusScope {
                             MLabel {
                                 anchors.verticalCenter: parent.verticalCenter
                                 font.pixelSize: 12
-                                weightAxis: active ? 640 : 540
+                                weightAxis: active ? 480 : 420
                                 color: active ? Theme.onAccent : (fMouse.containsMouse ? Theme.text : Theme.subtext)
                                 text: modelData.label
                                 Behavior on color { ColorAnimation { duration: 110 } }
@@ -690,7 +660,7 @@ FocusScope {
                                 color: Theme.text
                                 font.family: ["code", "cmd", "json", "color"].includes(row.type) ? Theme.fontFamilyNerd : "Google Sans Flex"
                                 font.pixelSize: ["code", "cmd", "json", "color"].includes(row.type) ? 12 : 13
-                                font.weight: row.selected ? Font.DemiBold : Font.Medium
+                                font.weight: Font.Normal
                                 renderType: Text.QtRendering
                                 font.hintingPreference: Font.PreferNoHinting
                                 elide: Text.ElideRight
@@ -806,7 +776,7 @@ FocusScope {
                                     id: copyLbl
                                     anchors.centerIn: parent
                                     font.pixelSize: 11
-                                    weightAxis: 640
+                                    weightAxis: 480
                                     color: Theme.onAccent
                                     text: row.copied ? "Copied" : "Copy"
                                 }
@@ -847,7 +817,7 @@ FocusScope {
                 MLabel {
                     anchors.horizontalCenter: parent.horizontalCenter
                     font.pixelSize: 13
-                    weightAxis: 540
+                    weightAxis: 440
                     color: Theme.subtext
                     text: !clipboard.loaded && !clipboard.failure ? "Loading clipboard…"
                         : clipboard.failure ? "Clipboard unavailable"
@@ -878,31 +848,28 @@ FocusScope {
             Layout.preferredHeight: 34
             spacing: 10
 
-            Rectangle {
+            Matus.MatusIconButton {
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
-                radius: 16
-                color: pBackM.containsMouse ? Qt.alpha(Theme.text, 0.12) : Qt.alpha(Theme.text, 0.06)
-
-                MIcon {
-                    anchors.centerIn: parent
-                    text: "arrow_back"
-                    font.pixelSize: 17
-                }
-                MouseArea {
-                    id: pBackM
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: clipboard.closePreview()
-                }
+                buttonSize: 32
+                iconSize: 17
+                iconName: "arrow_back"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Leap
+                bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                iconColor: Theme.alpha(Theme.text, 0.85)
+                hoverIconColor: Theme.text
+                rippleColor: Theme.accent
+                onClicked: clipboard.closePreview()
             }
 
             MLabel {
                 Layout.fillWidth: true
                 text: clipboard.previewItem?.isImage || clipboard.previewImages.length ? "Image preview" : "Text preview"
                 font.pixelSize: 15
-                weightAxis: 640
+                weightAxis: 500
             }
 
             Row {
@@ -930,7 +897,7 @@ FocusScope {
                 MLabel {
                     anchors.verticalCenter: parent.verticalCenter
                     font.pixelSize: 12
-                    weightAxis: 600
+                    weightAxis: 500
                     tabular: true
                     color: Theme.subtext
                     text: (clipboard.previewImageIndex + 1) + " / " + clipboard.previewImages.length
@@ -955,25 +922,19 @@ FocusScope {
                 }
             }
 
-            Rectangle {
-                Layout.preferredHeight: 30
-                Layout.preferredWidth: pCopyRow.implicitWidth + 22
-                radius: 15
-                color: pCopyM.pressed ? Qt.alpha(Theme.accent, 0.82) : Theme.accent
-
-                Row {
-                    id: pCopyRow
-                    anchors.centerIn: parent
-                    spacing: 5
-                    MIcon { anchors.verticalCenter: parent.verticalCenter; text: "content_copy"; font.pixelSize: 14; color: Theme.onAccent }
-                    MLabel { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 12; weightAxis: 640; color: Theme.onAccent; text: "Copy" }
-                }
-                MouseArea {
-                    id: pCopyM
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: if (clipboard.previewItem) clipboard.copyClip(clipboard.previewItem.clipId)
-                }
+            MatusCtrl.MatusExpressiveButton {
+                Layout.preferredHeight: 32
+                buttonHeight: 32
+                fixedRounding: true
+                fixedRadius: 16
+                horizontalPadding: 14
+                fontSize: 12
+                fontWeightAxis: 430
+                iconSize: 15
+                iconName: "content_copy"
+                text: "Copy"
+                active: true
+                onClicked: if (clipboard.previewItem) clipboard.copyClip(clipboard.previewItem.clipId)
             }
         }
 

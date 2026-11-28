@@ -4,6 +4,8 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import "../"
+import "matusnip" as Matus
+import "matusctrl" as MatusCtrl
 
 FocusScope {
     id: taskManagerRoot
@@ -16,8 +18,21 @@ FocusScope {
         event.accepted = true;
     }
 
+    component TLabel: Text {
+        property int weightAxis: 430
+        property bool tabular: false
+        font.family: "Google Sans Flex"
+        font.pixelSize: 13
+        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
+        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
+        font.features: tabular ? ({ "tnum": 1 }) : ({})
+        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferNoHinting
+        color: taskManagerRoot.colText
+    }
+
     // ==========================================
-    // PROPERTIES & THEME (Iris Frosted M3 Aesthetic)
+    // PROPERTIES & THEME (Zenith + Matushell Aesthetic)
     // ==========================================
     readonly property color colAccent: Theme.accent
     readonly property color colCpuMetric: "#82b8ff"
@@ -25,13 +40,14 @@ FocusScope {
     readonly property color colGraphics: "#c6a5f5"
     readonly property color colNetwork: "#78d4ba"
     readonly property color colUpload: "#a9c7ff"
-    readonly property color colCard: Theme.surfaceHigh
-    readonly property color colCardHover: Theme.surfaceHighest
-    readonly property color colCardSelected: Qt.rgba(colAccent.r, colAccent.g, colAccent.b, 0.12)
+    readonly property color colCard: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+    readonly property color colCardHover: Matus.Theming.surfaceContainerHighest
+    readonly property color colPanelSurface: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+    readonly property color colCardSelected: Qt.rgba(colAccent.r, colAccent.g, colAccent.b, 0.13)
     readonly property color colDanger: Theme.error
     readonly property color colDangerBg: Theme.alpha(colDanger, 0.14)
-    readonly property color colWarning: "#fbbf24"
-    readonly property color colSuccess: "#51cf66"
+    readonly property color colWarning: "#e2b06b"
+    readonly property color colSuccess: "#6fd19c"
     readonly property color colText: Theme.text
     readonly property color colSubtext: Theme.subtext
     readonly property color colMuted: Theme.subtextDim
@@ -474,74 +490,90 @@ FocusScope {
     // ==========================================
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 2
-        spacing: 9
+        anchors.margins: 4
+        spacing: 10
 
         // ── 1. HEADER BAR ─────────────────────────────────────────
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 38
+            Layout.preferredHeight: 36
             spacing: 10
 
-            // Tactile Back / Exit Button
-            IrisIconButton {
-                Layout.preferredWidth: 34
-                Layout.preferredHeight: 34
-                buttonSize: 34
-                icon: "arrow_back"
-                iconSize: 15
-                backgroundColor: taskManagerRoot.colCard
-                backgroundHoverColor: taskManagerRoot.colCardHover
-                iconColor: taskManagerRoot.colSubtext
-                hoverIconColor: taskManagerRoot.colText
+            Matus.MatusIconButton {
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                buttonSize: 32
+                iconSize: 17
+                iconName: "arrow_back"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Leap
+                bgColor: taskManagerRoot.colCard
+                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                iconColor: Theme.alpha(Theme.text, 0.85)
+                hoverIconColor: Theme.text
+                rippleColor: Theme.accent
                 onClicked: root.collapseToIdle()
             }
 
             // Header Title & Dynamic Subtitle
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
-                MaterialSymbol {
-                    text: "monitoring"
-                    iconSize: 22
-                    color: taskManagerRoot.colAccent
-                    fill: 1
+                spacing: 10
+
+                Rectangle {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    radius: 16
+                    color: Qt.alpha(taskManagerRoot.colAccent, 0.14)
+
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        text: "monitoring"
+                        iconSize: 18
+                        color: taskManagerRoot.colAccent
+                        fill: 1
+                    }
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 1
-                    Text {
+                    spacing: 0
+
+                    TLabel {
                         text: "Task Manager"
-                        font.family: "Noto Sans"
-                        font.pixelSize: 17
-                        font.weight: Font.DemiBold
-                        color: taskManagerRoot.colText
+                        font.pixelSize: 15
+                        weightAxis: 480
                     }
-                    Text {
+                    TLabel {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        text: taskManagerRoot.statusMessage !== "" 
-                            ? taskManagerRoot.statusMessage 
-                            : (taskManagerRoot.distroName + (taskManagerRoot.kernelVer !== "" ? " • " + taskManagerRoot.kernelVer : "") + " • " + taskManagerRoot.cpuModel + (taskManagerRoot.uptimeStr !== "" ? " • Up " + taskManagerRoot.uptimeStr : ""))
-                        font.family: "Noto Sans"
+                        text: taskManagerRoot.statusMessage !== ""
+                            ? taskManagerRoot.statusMessage
+                            : (taskManagerRoot.distroName + (taskManagerRoot.kernelVer !== "" ? "  ·  " + taskManagerRoot.kernelVer : "") + "  ·  " + taskManagerRoot.cpuModel + (taskManagerRoot.uptimeStr !== "" ? "  ·  Up " + taskManagerRoot.uptimeStr : ""))
                         font.pixelSize: 10
+                        weightAxis: 420
+                        tabular: true
                         color: taskManagerRoot.statusMessage !== "" ? taskManagerRoot.colAccent : taskManagerRoot.colSubtext
                     }
                 }
             }
 
             // Close Button
-            IrisIconButton {
+            Matus.MatusIconButton {
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
                 buttonSize: 32
-                icon: "close"
-                iconSize: 15
-                backgroundColor: taskManagerRoot.colCard
-                backgroundHoverColor: taskManagerRoot.colDangerBg
+                iconSize: 16
+                iconName: "close"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Morph
+                bgColor: taskManagerRoot.colCard
+                hoverColor: taskManagerRoot.colDangerBg
                 iconColor: taskManagerRoot.colSubtext
                 hoverIconColor: taskManagerRoot.colDanger
+                rippleColor: taskManagerRoot.colDanger
                 onClicked: root.collapseToIdle()
             }
         }
@@ -558,7 +590,7 @@ FocusScope {
                 value: Math.round(taskManagerRoot.cpuTotal) + "%"
                 detail: taskManagerRoot.cpuTemp >= 0 ? taskManagerRoot.cpuTemp.toFixed(0) + " °C" : ""
                 history: taskManagerRoot.cpuHistory
-                caption: taskManagerRoot.cpuCount + " threads · Load " + taskManagerRoot.load1 + " / " + taskManagerRoot.load5
+                caption: taskManagerRoot.cpuCount + "T · Load " + taskManagerRoot.load1 + " / " + taskManagerRoot.load5
                 secondary: taskManagerRoot.cpuMhz > 0 ? (taskManagerRoot.cpuMhz / 1000).toFixed(1) + " GHz" : ""
             }
             MetricCard {
@@ -607,25 +639,40 @@ FocusScope {
             Layout.preferredHeight: 34
             spacing: 8
 
-            // Segmented Category Tabs (Apps | Background | All)
+            // Animated Sliding Pill Category Tabs (Apps | Background | All)
             Rectangle {
+                id: catTrack
                 Layout.preferredHeight: 34
-                Layout.preferredWidth: tabsRow.implicitWidth + 8
+                Layout.preferredWidth: tabsRow.implicitWidth + 6
                 radius: 17
-                color: Qt.rgba(255, 255, 255, 0.05)
+                color: Qt.alpha(Theme.text, 0.055)
 
-                RowLayout {
+                readonly property Item activeChip: taskManagerRoot.activeTab === 0
+                    ? appTabBtn : (taskManagerRoot.activeTab === 1 ? bgTabBtn : allTabBtn)
+
+                Rectangle {
+                    x: 3 + (catTrack.activeChip ? catTrack.activeChip.x : 0)
+                    y: 3
+                    width: catTrack.activeChip ? catTrack.activeChip.width : 80
+                    height: parent.height - 6
+                    radius: 14
+                    color: Theme.accent
+
+                    Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                }
+
+                Row {
                     id: tabsRow
                     anchors.centerIn: parent
-                    spacing: 3
+                    spacing: 2
 
                     // Tab 0: Apps
-                    Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: appTabRow.implicitWidth + 18
-                        radius: 13
-                        color: taskManagerRoot.activeTab === 0 ? taskManagerRoot.colAccent : (appTabMouse.containsMouse ? taskManagerRoot.colCardHover : "transparent")
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                    Item {
+                        id: appTabBtn
+                        width: appTabRow.implicitWidth + 20
+                        height: 28
+                        readonly property bool active: taskManagerRoot.activeTab === 0
 
                         RowLayout {
                             id: appTabRow
@@ -634,15 +681,17 @@ FocusScope {
                             MaterialSymbol {
                                 text: "apps"
                                 iconSize: 14
-                                fill: taskManagerRoot.activeTab === 0 ? 1 : 0
-                                color: taskManagerRoot.activeTab === 0 ? Theme.fgPrimary : (appTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                fill: appTabBtn.active ? 1 : 0
+                                color: appTabBtn.active ? Theme.onAccent : (appTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
                             }
-                            Text {
+                            TLabel {
                                 text: "Apps (" + taskManagerRoot.tasksAppsCount + ")"
-                                font.family: "Noto Sans"
                                 font.pixelSize: 11
-                                font.weight: taskManagerRoot.activeTab === 0 ? Font.Bold : Font.Normal
-                                color: taskManagerRoot.activeTab === 0 ? Theme.fgPrimary : (appTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                weightAxis: appTabBtn.active ? 480 : 420
+                                tabular: true
+                                color: appTabBtn.active ? Theme.onAccent : (appTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
                             }
                         }
 
@@ -659,12 +708,11 @@ FocusScope {
                     }
 
                     // Tab 1: Background
-                    Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: bgTabRow.implicitWidth + 18
-                        radius: 13
-                        color: taskManagerRoot.activeTab === 1 ? taskManagerRoot.colAccent : (bgTabMouse.containsMouse ? taskManagerRoot.colCardHover : "transparent")
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                    Item {
+                        id: bgTabBtn
+                        width: bgTabRow.implicitWidth + 20
+                        height: 28
+                        readonly property bool active: taskManagerRoot.activeTab === 1
 
                         RowLayout {
                             id: bgTabRow
@@ -673,15 +721,17 @@ FocusScope {
                             MaterialSymbol {
                                 text: "tune"
                                 iconSize: 14
-                                fill: taskManagerRoot.activeTab === 1 ? 1 : 0
-                                color: taskManagerRoot.activeTab === 1 ? Theme.fgPrimary : (bgTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                fill: bgTabBtn.active ? 1 : 0
+                                color: bgTabBtn.active ? Theme.onAccent : (bgTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
                             }
-                            Text {
+                            TLabel {
                                 text: "Background (" + taskManagerRoot.tasksBgCount + ")"
-                                font.family: "Noto Sans"
                                 font.pixelSize: 11
-                                font.weight: taskManagerRoot.activeTab === 1 ? Font.Bold : Font.Normal
-                                color: taskManagerRoot.activeTab === 1 ? Theme.fgPrimary : (bgTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                weightAxis: bgTabBtn.active ? 480 : 420
+                                tabular: true
+                                color: bgTabBtn.active ? Theme.onAccent : (bgTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
                             }
                         }
 
@@ -698,12 +748,11 @@ FocusScope {
                     }
 
                     // Tab 2: All Processes
-                    Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: allTabRow.implicitWidth + 18
-                        radius: 13
-                        color: taskManagerRoot.activeTab === 2 ? taskManagerRoot.colAccent : (allTabMouse.containsMouse ? taskManagerRoot.colCardHover : "transparent")
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                    Item {
+                        id: allTabBtn
+                        width: allTabRow.implicitWidth + 20
+                        height: 28
+                        readonly property bool active: taskManagerRoot.activeTab === 2
 
                         RowLayout {
                             id: allTabRow
@@ -712,15 +761,17 @@ FocusScope {
                             MaterialSymbol {
                                 text: "view_list"
                                 iconSize: 14
-                                fill: taskManagerRoot.activeTab === 2 ? 1 : 0
-                                color: taskManagerRoot.activeTab === 2 ? Theme.fgPrimary : (allTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                fill: allTabBtn.active ? 1 : 0
+                                color: allTabBtn.active ? Theme.onAccent : (allTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
                             }
-                            Text {
+                            TLabel {
                                 text: "All (" + taskManagerRoot.tasksTotalCount + ")"
-                                font.family: "Noto Sans"
                                 font.pixelSize: 11
-                                font.weight: taskManagerRoot.activeTab === 2 ? Font.Bold : Font.Normal
-                                color: taskManagerRoot.activeTab === 2 ? Theme.fgPrimary : (allTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                weightAxis: allTabBtn.active ? 480 : 420
+                                tabular: true
+                                color: allTabBtn.active ? Theme.onAccent : (allTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
                             }
                         }
 
@@ -743,18 +794,18 @@ FocusScope {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 34
                 radius: 17
-                color: searchInput.activeFocus ? Theme.alpha(Theme.text, 0.09) : Theme.alpha(Theme.text, 0.05)
+                color: searchInput.activeFocus ? Qt.alpha(Theme.text, 0.085) : Qt.alpha(Theme.text, 0.055)
                 Behavior on color { ColorAnimation { duration: 120 } }
 
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 12
-                    anchors.rightMargin: 10
+                    anchors.rightMargin: 8
                     spacing: 8
 
                     MaterialSymbol {
                         text: "search"
-                        iconSize: 15
+                        iconSize: 16
                         color: searchInput.activeFocus ? taskManagerRoot.colAccent : taskManagerRoot.colMuted
                     }
 
@@ -762,12 +813,13 @@ FocusScope {
                         id: searchInput
                         Layout.fillWidth: true
                         color: taskManagerRoot.colText
-                        font.family: Theme.fontFamilyBody
+                        font.family: "Google Sans Flex"
                         font.pixelSize: 12
-                        placeholderText: "Search application, window title, or PID..."
+                        placeholderText: "Search app, window title, or PID…"
                         placeholderTextColor: taskManagerRoot.colMuted
                         background: Item {}
                         selectByMouse: true
+                        renderType: Text.QtRendering
 
                         onTextChanged: {
                             taskManagerRoot.searchQuery = text;
@@ -801,15 +853,14 @@ FocusScope {
                     }
 
                     // Clear search button
-                    IrisIconButton {
+                    Matus.MatusIconButton {
                         visible: searchInput.text.length > 0
-                        Layout.preferredWidth: 20
-                        Layout.preferredHeight: 20
-                        buttonSize: 20
-                        buttonRadius: 10
+                        Layout.preferredWidth: 22
+                        Layout.preferredHeight: 22
+                        buttonSize: 22
+                        iconSize: 13
+                        iconName: "close"
                         flat: true
-                        icon: "close"
-                        iconSize: 12
                         iconColor: taskManagerRoot.colSubtext
                         hoverIconColor: taskManagerRoot.colText
                         onClicked: {
@@ -820,202 +871,122 @@ FocusScope {
                 }
             }
 
-            // Sort Selector Chips (CPU | RAM | Name)
+            // Sort Selector Pills (CPU | RAM | Name)
             RowLayout {
-                spacing: 6
+                spacing: 5
 
-                // CPU Sort
-                Rectangle {
+                MatusCtrl.MatusExpressiveButton {
                     Layout.preferredHeight: 34
-                    Layout.preferredWidth: cpuSortRow.implicitWidth + 18
-                    radius: 17
-                    color: taskManagerRoot.sortField === "cpu" 
-                        ? Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.22) 
-                        : (cpuSortMouse.containsMouse ? taskManagerRoot.colCardHover : taskManagerRoot.colCard)
-
-                    RowLayout {
-                        id: cpuSortRow
-                        anchors.centerIn: parent
-                        spacing: 4
-
-                        Text {
-                            text: "CPU"
-                            font.family: "Noto Sans"
-                            font.pixelSize: 11
-                            font.weight: taskManagerRoot.sortField === "cpu" ? Font.Bold : Font.Normal
-                            color: taskManagerRoot.sortField === "cpu" ? taskManagerRoot.colAccent : taskManagerRoot.colSubtext
+                    buttonHeight: 34
+                    fixedRounding: true
+                    fixedRadius: 17
+                    horizontalPadding: 11
+                    fontSize: 11
+                    fontWeightAxis: taskManagerRoot.sortField === "cpu" ? 480 : 430
+                    iconSize: 13
+                    iconName: taskManagerRoot.sortField === "cpu" ? (taskManagerRoot.sortAsc ? "arrow_upward" : "arrow_downward") : ""
+                    text: "CPU"
+                    active: taskManagerRoot.sortField === "cpu"
+                    onClicked: {
+                        if (taskManagerRoot.sortField === "cpu") {
+                            taskManagerRoot.sortAsc = !taskManagerRoot.sortAsc;
+                        } else {
+                            taskManagerRoot.sortField = "cpu";
+                            taskManagerRoot.sortAsc = false;
                         }
-
-                        MaterialSymbol {
-                            visible: taskManagerRoot.sortField === "cpu"
-                            text: taskManagerRoot.sortAsc ? "arrow_upward" : "arrow_downward"
-                            iconSize: 13
-                            color: taskManagerRoot.colAccent
-                        }
-                    }
-
-                    MouseArea {
-                        id: cpuSortMouse
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        hoverEnabled: true
-                        onClicked: {
-                            if (taskManagerRoot.sortField === "cpu") {
-                                taskManagerRoot.sortAsc = !taskManagerRoot.sortAsc;
-                            } else {
-                                taskManagerRoot.sortField = "cpu";
-                                taskManagerRoot.sortAsc = false;
-                            }
-                            taskManagerRoot.applyFilterAndSort(true);
-                        }
+                        taskManagerRoot.applyFilterAndSort(true);
                     }
                 }
 
-                // RAM Sort
-                Rectangle {
+                MatusCtrl.MatusExpressiveButton {
                     Layout.preferredHeight: 34
-                    Layout.preferredWidth: memSortRow.implicitWidth + 18
-                    radius: 17
-                    color: taskManagerRoot.sortField === "mem" 
-                        ? Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.22) 
-                        : (memSortMouse.containsMouse ? taskManagerRoot.colCardHover : taskManagerRoot.colCard)
-
-                    RowLayout {
-                        id: memSortRow
-                        anchors.centerIn: parent
-                        spacing: 4
-
-                        Text {
-                            text: "RAM"
-                            font.family: "Noto Sans"
-                            font.pixelSize: 11
-                            font.weight: taskManagerRoot.sortField === "mem" ? Font.Bold : Font.Normal
-                            color: taskManagerRoot.sortField === "mem" ? taskManagerRoot.colAccent : taskManagerRoot.colSubtext
+                    buttonHeight: 34
+                    fixedRounding: true
+                    fixedRadius: 17
+                    horizontalPadding: 11
+                    fontSize: 11
+                    fontWeightAxis: taskManagerRoot.sortField === "mem" ? 480 : 430
+                    iconSize: 13
+                    iconName: taskManagerRoot.sortField === "mem" ? (taskManagerRoot.sortAsc ? "arrow_upward" : "arrow_downward") : ""
+                    text: "RAM"
+                    active: taskManagerRoot.sortField === "mem"
+                    onClicked: {
+                        if (taskManagerRoot.sortField === "mem") {
+                            taskManagerRoot.sortAsc = !taskManagerRoot.sortAsc;
+                        } else {
+                            taskManagerRoot.sortField = "mem";
+                            taskManagerRoot.sortAsc = false;
                         }
-
-                        MaterialSymbol {
-                            visible: taskManagerRoot.sortField === "mem"
-                            text: taskManagerRoot.sortAsc ? "arrow_upward" : "arrow_downward"
-                            iconSize: 13
-                            color: taskManagerRoot.colAccent
-                        }
-                    }
-
-                    MouseArea {
-                        id: memSortMouse
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        hoverEnabled: true
-                        onClicked: {
-                            if (taskManagerRoot.sortField === "mem") {
-                                taskManagerRoot.sortAsc = !taskManagerRoot.sortAsc;
-                            } else {
-                                taskManagerRoot.sortField = "mem";
-                                taskManagerRoot.sortAsc = false;
-                            }
-                            taskManagerRoot.applyFilterAndSort(true);
-                        }
+                        taskManagerRoot.applyFilterAndSort(true);
                     }
                 }
 
-                // Name Sort
-                Rectangle {
+                MatusCtrl.MatusExpressiveButton {
                     Layout.preferredHeight: 34
-                    Layout.preferredWidth: nameSortRow.implicitWidth + 18
-                    radius: 17
-                    color: taskManagerRoot.sortField === "name" 
-                        ? Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.22) 
-                        : (nameSortMouse.containsMouse ? taskManagerRoot.colCardHover : taskManagerRoot.colCard)
-
-                    RowLayout {
-                        id: nameSortRow
-                        anchors.centerIn: parent
-                        spacing: 4
-
-                        Text {
-                            text: "Name"
-                            font.family: "Noto Sans"
-                            font.pixelSize: 11
-                            font.weight: taskManagerRoot.sortField === "name" ? Font.Bold : Font.Normal
-                            color: taskManagerRoot.sortField === "name" ? taskManagerRoot.colAccent : taskManagerRoot.colSubtext
+                    buttonHeight: 34
+                    fixedRounding: true
+                    fixedRadius: 17
+                    horizontalPadding: 11
+                    fontSize: 11
+                    fontWeightAxis: taskManagerRoot.sortField === "name" ? 480 : 430
+                    iconSize: 13
+                    iconName: taskManagerRoot.sortField === "name" ? (taskManagerRoot.sortAsc ? "arrow_upward" : "arrow_downward") : ""
+                    text: "Name"
+                    active: taskManagerRoot.sortField === "name"
+                    onClicked: {
+                        if (taskManagerRoot.sortField === "name") {
+                            taskManagerRoot.sortAsc = !taskManagerRoot.sortAsc;
+                        } else {
+                            taskManagerRoot.sortField = "name";
+                            taskManagerRoot.sortAsc = true;
                         }
-
-                        MaterialSymbol {
-                            visible: taskManagerRoot.sortField === "name"
-                            text: taskManagerRoot.sortAsc ? "arrow_upward" : "arrow_downward"
-                            iconSize: 13
-                            color: taskManagerRoot.colAccent
-                        }
-                    }
-
-                    MouseArea {
-                        id: nameSortMouse
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        hoverEnabled: true
-                        onClicked: {
-                            if (taskManagerRoot.sortField === "name") {
-                                taskManagerRoot.sortAsc = !taskManagerRoot.sortAsc;
-                            } else {
-                                taskManagerRoot.sortField = "name";
-                                taskManagerRoot.sortAsc = true;
-                            }
-                            taskManagerRoot.applyFilterAndSort(true);
-                        }
+                        taskManagerRoot.applyFilterAndSort(true);
                     }
                 }
             }
         }
-
-
-
-
 
         // ── 3. COLUMN GUIDE SUBHEADER ─────────────────────────────
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 22
             Layout.rightMargin: 24
-            Layout.preferredHeight: 18
+            Layout.preferredHeight: 16
             spacing: 8
 
-            Text {
+            TLabel {
                 text: "Applications and processes"
-                font.family: "Noto Sans"
-                font.pixelSize: 9
-                font.weight: Font.DemiBold
+                font.pixelSize: 10
+                weightAxis: 440
                 color: taskManagerRoot.colMuted
                 Layout.fillWidth: true
             }
 
-            Text {
+            TLabel {
                 text: "CPU"
-                font.family: "Noto Sans"
-                font.pixelSize: 9
-                font.weight: Font.DemiBold
+                font.pixelSize: 10
+                weightAxis: 440
                 color: taskManagerRoot.colMuted
                 horizontalAlignment: Text.AlignHCenter
                 Layout.preferredWidth: 86
             }
 
-            Text {
+            TLabel {
                 text: "Memory"
-                font.family: "Noto Sans"
-                font.pixelSize: 9
-                font.weight: Font.DemiBold
+                font.pixelSize: 10
+                weightAxis: 440
                 color: taskManagerRoot.colMuted
                 horizontalAlignment: Text.AlignHCenter
                 Layout.preferredWidth: 86
             }
 
-            Text {
+            TLabel {
                 text: "Actions"
-                font.family: "Noto Sans"
-                font.pixelSize: 9
-                font.weight: Font.DemiBold
+                font.pixelSize: 10
+                weightAxis: 440
                 color: taskManagerRoot.colMuted
                 horizontalAlignment: Text.AlignHCenter
-                Layout.preferredWidth: 124
+                Layout.preferredWidth: 136
             }
         }
 
@@ -1023,8 +994,8 @@ FocusScope {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 16
-            color: Theme.alpha(Theme.surfaceHigh, 0.62)
+            radius: 18
+            color: taskManagerRoot.colPanelSurface
             clip: true
 
             ListView {
@@ -1066,15 +1037,13 @@ FocusScope {
 
                     width: processList.width - 6
                     height: isExpanded ? (54 + (childList.length * 35) + 12) : 54
-                    radius: 12
+                    radius: 14
                     color: (processList.currentIndex === index)
                         ? taskManagerRoot.colCardSelected
                         : (rowMouse.containsMouse ? taskManagerRoot.colCardHover : taskManagerRoot.colCard)
                     clip: true
 
-                    scale: rowMouse.pressed ? 0.995 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 80 } }
-                    Behavior on color { ColorAnimation { duration: 100 } }
+                    Behavior on color { ColorAnimation { duration: 110 } }
                     Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutQuad } }
 
                     ColumnLayout {
@@ -1110,15 +1079,17 @@ FocusScope {
 
                                 Item {
                                     visible: !procRow.hasChildren
-                                    Layout.preferredWidth: 6
+                                    Layout.preferredWidth: 20
                                 }
 
-                                // Desktop Application Icon with Material fallback
+                                // Circular Application Icon Badge
                                 Rectangle {
                                     Layout.preferredWidth: 36
                                     Layout.preferredHeight: 36
-                                    radius: 10
-                                    color: Qt.rgba(255, 255, 255, 0.06)
+                                    radius: 18
+                                    color: model.category === "app"
+                                        ? Qt.alpha(taskManagerRoot.colAccent, 0.14)
+                                        : Qt.alpha(Theme.text, 0.07)
                                     clip: true
 
                                     IrisIcon {
@@ -1129,7 +1100,7 @@ FocusScope {
                                         fill: model.category === "app" ? 1 : 0
                                         color: model.category === "app" ? taskManagerRoot.colAccent : taskManagerRoot.colSubtext
                                         fallbackSymbol: model.icon || "memory"
-                                        cornerRadius: 6
+                                        cornerRadius: 10
                                     }
                                 }
 
@@ -1137,19 +1108,17 @@ FocusScope {
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     Layout.alignment: Qt.AlignVCenter
-                                    spacing: 3
+                                    spacing: 2
                                     clip: true
 
                                     RowLayout {
                                         spacing: 6
                                         Layout.fillWidth: true
 
-                                        Text {
+                                        TLabel {
                                             text: model.display_name || model.name
-                                            font.family: "Noto Sans"
                                             font.pixelSize: 13
-                                            font.weight: Font.DemiBold
-                                            color: taskManagerRoot.colText
+                                            weightAxis: 460
                                             elide: Text.ElideRight
                                             maximumLineCount: 1
                                         }
@@ -1160,14 +1129,14 @@ FocusScope {
                                             Layout.preferredHeight: 18
                                             Layout.preferredWidth: wsTagText.implicitWidth + 10
                                             radius: 9
-                                            color: Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.18)
-                                            Text {
+                                            color: Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.16)
+                                            TLabel {
                                                 id: wsTagText
                                                 anchors.centerIn: parent
                                                 text: "WS " + model.workspace
-                                                font.family: "Noto Sans"
                                                 font.pixelSize: 9
-                                                font.weight: Font.Bold
+                                                weightAxis: 460
+                                                tabular: true
                                                 color: taskManagerRoot.colAccent
                                             }
                                         }
@@ -1178,21 +1147,21 @@ FocusScope {
                                             Layout.preferredHeight: 18
                                             Layout.preferredWidth: countTagRow.implicitWidth + 12
                                             radius: 9
-                                            color: countTagMouse.containsMouse 
-                                                ? Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.25)
-                                                : (procRow.isExpanded 
-                                                    ? Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.18) 
-                                                    : Qt.rgba(255, 255, 255, 0.08))
+                                            color: countTagMouse.containsMouse
+                                                ? Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.24)
+                                                : (procRow.isExpanded
+                                                    ? Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.16)
+                                                    : Qt.alpha(Theme.text, 0.08))
 
                                             RowLayout {
                                                 id: countTagRow
                                                 anchors.centerIn: parent
                                                 spacing: 3
-                                                Text {
+                                                TLabel {
                                                     text: (procRow.childList.length + 1) + " procs"
-                                                    font.family: "Noto Sans"
                                                     font.pixelSize: 9
-                                                    font.weight: Font.DemiBold
+                                                    weightAxis: 450
+                                                    tabular: true
                                                     color: procRow.isExpanded ? taskManagerRoot.colAccent : taskManagerRoot.colSubtext
                                                 }
                                                 MaterialSymbol {
@@ -1214,11 +1183,11 @@ FocusScope {
                                         }
 
                                         // User indicator if not current user
-                                        Text {
+                                        TLabel {
                                             visible: model.user !== "" && model.user !== (Quickshell.env("USER") || "") && model.user !== "root"
                                             text: model.user
-                                            font.family: "Noto Sans"
                                             font.pixelSize: 9
+                                            weightAxis: 420
                                             color: taskManagerRoot.colMuted
                                         }
 
@@ -1236,20 +1205,20 @@ FocusScope {
                                             color: taskManagerRoot.colMuted
                                         }
 
-                                        Text {
+                                        TLabel {
                                             visible: model.title !== "" && model.title !== model.name && model.title !== model.display_name
                                             Layout.fillWidth: true
-                                            text: "• " + model.title
-                                            font.family: "Noto Sans"
+                                            text: "·  " + model.title
                                             font.pixelSize: 10
+                                            weightAxis: 420
                                             color: taskManagerRoot.colSubtext
                                             elide: Text.ElideRight
                                             maximumLineCount: 1
                                         }
 
-                                        Item { 
+                                        Item {
                                             visible: !(model.title !== "" && model.title !== model.name && model.title !== model.display_name)
-                                            Layout.fillWidth: true 
+                                            Layout.fillWidth: true
                                         }
                                     }
                                 }
@@ -1270,7 +1239,7 @@ FocusScope {
                                             text: taskManagerRoot.formatCpu(model.cpu, model.cpu_raw)
                                             font.family: "JetBrainsMono Nerd Font"
                                             font.pixelSize: 12
-                                            font.weight: Font.DemiBold
+                                            font.weight: Font.Medium
                                             color: model.cpu > 50 ? taskManagerRoot.colDanger : (model.cpu > 20 ? taskManagerRoot.colWarning : taskManagerRoot.colText)
                                         }
 
@@ -1280,7 +1249,7 @@ FocusScope {
                                             Layout.preferredWidth: 58
                                             Layout.preferredHeight: 3
                                             radius: 1.5
-                                            color: Qt.rgba(255, 255, 255, 0.08)
+                                            color: Qt.alpha(Theme.text, 0.09)
 
                                             Rectangle {
                                                 anchors.left: parent.left
@@ -1304,15 +1273,16 @@ FocusScope {
                                             text: model.mem_mb >= 1024 ? ((model.mem_mb / 1024).toFixed(1) + " GB") : (Math.round(model.mem_mb) + " MB")
                                             font.family: "JetBrainsMono Nerd Font"
                                             font.pixelSize: 12
-                                            font.weight: Font.DemiBold
+                                            font.weight: Font.Medium
                                             color: model.mem_mb > 1500 ? taskManagerRoot.colAccent : taskManagerRoot.colText
                                         }
 
-                                        Text {
+                                        TLabel {
                                             Layout.alignment: Qt.AlignHCenter
                                             text: model.mem_percent.toFixed(model.mem_percent < 1 && model.mem_percent > 0 ? 1 : 0) + "% RAM"
-                                            font.family: "Noto Sans"
                                             font.pixelSize: 9
+                                            weightAxis: 420
+                                            tabular: true
                                             color: taskManagerRoot.colMuted
                                         }
                                     }
@@ -1400,12 +1370,10 @@ FocusScope {
                                             color: taskManagerRoot.colAccent
                                         }
 
-                                        Text {
+                                        TLabel {
                                             text: modelData.title
-                                            font.family: "Noto Sans"
                                             font.pixelSize: 11
-                                            font.weight: Font.Medium
-                                            color: taskManagerRoot.colText
+                                            weightAxis: 430
                                             elide: Text.ElideRight
                                             Layout.maximumWidth: 240
                                         }
@@ -1485,13 +1453,13 @@ FocusScope {
                             iconSize: 32
                             color: taskManagerRoot.colMuted
                         }
-                        Text {
+                        TLabel {
                             Layout.alignment: Qt.AlignHCenter
-                            text: taskManagerRoot.searchQuery !== "" 
-                                ? "No processes matching '" + taskManagerRoot.searchQuery + "'" 
+                            text: taskManagerRoot.searchQuery !== ""
+                                ? "No processes matching '" + taskManagerRoot.searchQuery + "'"
                                 : "No active processes found"
-                            font.family: "Noto Sans"
                             font.pixelSize: 12
+                            weightAxis: 420
                             color: taskManagerRoot.colSubtext
                         }
                     }
@@ -1505,19 +1473,20 @@ FocusScope {
             Layout.preferredHeight: 20
             spacing: 10
 
-            Text {
+            TLabel {
                 text: "Showing " + displayProcessModel.count + " item" + (displayProcessModel.count === 1 ? "" : "s")
-                font.family: "Noto Sans"
                 font.pixelSize: 10
+                weightAxis: 420
+                tabular: true
                 color: taskManagerRoot.colSubtext
             }
 
             Item { Layout.fillWidth: true }
 
-            Text {
-                text: "Esc to close • Del to End • Shift+Del Force Kill • Focus to jump to app"
-                font.family: "Noto Sans"
+            TLabel {
+                text: "Esc close  ·  Del end  ·  Shift+Del force kill  ·  Right-click End to force"
                 font.pixelSize: 10
+                weightAxis: 420
                 color: taskManagerRoot.colMuted
             }
         }
@@ -1535,8 +1504,12 @@ FocusScope {
         Layout.preferredHeight: 30
         radius: 15
         color: destructive
-            ? (pointer.pressed ? Theme.alpha(Theme.error, 0.32) : pointer.containsMouse ? Theme.alpha(Theme.error, 0.20) : Theme.alpha(Theme.text, 0.07))
-            : (pointer.pressed ? Theme.alpha(Theme.accent, 0.35) : pointer.containsMouse ? Theme.alpha(Theme.accent, 0.24) : Theme.alpha(Theme.accent, 0.14))
+            ? (pointer.pressed ? Theme.alpha(Theme.error, 0.28) : pointer.containsMouse ? Theme.alpha(Theme.error, 0.18) : Qt.alpha(Theme.text, 0.065))
+            : (pointer.pressed ? Theme.alpha(Theme.accent, 0.30) : pointer.containsMouse ? Theme.alpha(Theme.accent, 0.22) : Theme.alpha(Theme.accent, 0.14))
+
+        scale: pointer.pressed ? 0.985 : (pointer.containsMouse ? 1.008 : 1.0)
+        Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+        Behavior on color { ColorAnimation { duration: 115 } }
 
         Accessible.role: Accessible.Button
         Accessible.name: text
@@ -1546,30 +1519,35 @@ FocusScope {
         ToolTip.delay: 600
         ToolTip.text: hint
 
-        Behavior on color { ColorAnimation { duration: 115 } }
+        Matus.MatusRipple {
+            id: actionRipple
+            anchors.fill: parent
+            cornerRadius: action.radius
+            rippleColor: action.destructive ? Theme.error : Theme.accent
+        }
 
         Row {
             anchors.centerIn: parent
             spacing: 5
+            z: 2
 
             MaterialSymbol {
                 anchors.verticalCenter: parent.verticalCenter
                 text: action.glyph
                 iconSize: 14
                 color: action.destructive
-                    ? (pointer.containsMouse ? Theme.error : Theme.alpha(Theme.text, 0.70))
+                    ? (pointer.containsMouse ? Theme.error : Theme.alpha(Theme.text, 0.72))
                     : Theme.accent
             }
 
-            Text {
+            TLabel {
                 anchors.verticalCenter: parent.verticalCenter
                 text: action.text
                 color: action.destructive
                     ? (pointer.containsMouse ? Theme.error : Theme.alpha(Theme.text, 0.85))
                     : Theme.accent
-                font.family: Theme.fontFamilyBody
                 font.pixelSize: 11
-                font.weight: Font.DemiBold
+                weightAxis: 460
             }
         }
 
@@ -1579,6 +1557,7 @@ FocusScope {
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
             acceptedButtons: action.destructive ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
+            onPressed: (mouse) => actionRipple.triggerRipple(mouse.x, mouse.y)
             onClicked: event => action.triggered(action.destructive
                 && (event.button === Qt.RightButton || (event.modifiers & Qt.ShiftModifier) !== 0))
         }
@@ -1604,11 +1583,11 @@ FocusScope {
         Layout.preferredWidth: 1
         Layout.minimumWidth: 0
         Layout.preferredHeight: 142
-        radius: 14
+        radius: 16
         clip: true
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.tint(taskManagerRoot.colCard, Theme.alpha(card.tone, 0.24)) }
-            GradientStop { position: 1; color: Qt.tint(taskManagerRoot.colCard, Theme.alpha(card.tone, 0.05)) }
+            GradientStop { position: 0; color: Qt.tint(taskManagerRoot.colCard, Theme.alpha(card.tone, 0.16)) }
+            GradientStop { position: 1; color: Qt.tint(taskManagerRoot.colCard, Theme.alpha(card.tone, 0.03)) }
         }
 
         ColumnLayout {
@@ -1621,12 +1600,12 @@ FocusScope {
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 7
+                spacing: 8
 
                 Rectangle {
-                    Layout.preferredWidth: 26
-                    Layout.preferredHeight: 26
-                    radius: 7
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    radius: 14
                     color: Theme.alpha(card.tone, 0.16)
 
                     MaterialSymbol {
@@ -1637,13 +1616,12 @@ FocusScope {
                     }
                 }
 
-                Text {
+                TLabel {
                     Layout.fillWidth: true
                     text: card.title
                     color: taskManagerRoot.colSubtext
-                    font.family: Theme.fontFamilyBody
                     font.pixelSize: 12
-                    font.weight: Font.DemiBold
+                    weightAxis: 450
                     elide: Text.ElideRight
                 }
             }
@@ -1657,8 +1635,8 @@ FocusScope {
                     text: card.value
                     color: card.alert ? taskManagerRoot.colDanger : taskManagerRoot.colText
                     font.family: Theme.fontFamilyNerd
-                    font.pixelSize: card.compactValue ? 17 : 26
-                    font.weight: Font.DemiBold
+                    font.pixelSize: card.compactValue ? 17 : 25
+                    font.weight: Font.Medium
                     elide: Text.ElideRight
                 }
 
@@ -1667,7 +1645,7 @@ FocusScope {
                     text: card.detail
                     color: card.detailTone
                     font.family: Theme.fontFamilyNerd
-                    font.pixelSize: 9
+                    font.pixelSize: 10
                     elide: Text.ElideRight
                 }
             }
@@ -1685,12 +1663,13 @@ FocusScope {
                 Layout.fillWidth: true
                 spacing: 5
 
-                Text {
+                TLabel {
                     Layout.fillWidth: true
                     text: card.caption
                     color: taskManagerRoot.colSubtext
-                    font.family: Theme.fontFamilyBody
                     font.pixelSize: 10
+                    weightAxis: 420
+                    tabular: true
                     elide: Text.ElideRight
                 }
 

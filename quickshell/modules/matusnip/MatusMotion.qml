@@ -47,7 +47,7 @@ Item {
     // --- Public API: Easing Curves (BezierSpline) ---
 
     // Spatial curves (scheme-aware: expressive bounce vs standard clean)
-    readonly property var curveFastSpatial: MatusConfig.animation.overshootEnabled ? [0.42, 1.67, 0.21, 0.9, 1, 1] : [0.27, 1.06, 0.18, 1, 1, 1]
+    readonly property var curveFastSpatial: MatusConfig.animation.overshootEnabled ? [0.36, 1.28, 0.22, 0.96, 1, 1] : [0.27, 1.06, 0.18, 1, 1, 1]
     readonly property var curveDefaultSpatial: MatusConfig.animation.overshootEnabled ? [0.38, 1.21, 0.22, 1, 1, 1] : [0.27, 1.06, 0.18, 1, 1, 1]
     readonly property var curveSlowSpatial: MatusConfig.animation.overshootEnabled ? [0.39, 1.29, 0.35, 0.98, 1, 1] : [0.27, 1.06, 0.18, 1, 1, 1]
 

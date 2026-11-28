@@ -5,6 +5,11 @@ import glob
 import json
 import subprocess
 import re
+import tempfile
+import time
+
+CHARGE_LIMIT_HELPER = '/usr/local/libexec/dynamic-you-battery'
+CHARGE_LIMIT_STATE = '/var/lib/dynamic-you/charge-limit'
 
 def keyboard_backlights():
     return sorted(glob.glob('/sys/class/leds/*kbd_backlight'))
@@ -344,15 +349,52 @@ def set_charge_threshold(val):
         val_int = int(val)
         if val_int not in (80, 100):
             raise ValueError('Charge Care supports 80% or 100%')
+        if os.geteuid() != 0 and os.path.isfile(CHARGE_LIMIT_HELPER):
+            result = subprocess.run(
+                ['pkexec', CHARGE_LIMIT_HELPER, 'set_threshold', str(val_int)],
+                capture_output=True, text=True, timeout=60,
+            )
+            if result.returncode or not result.stdout.strip():
+                raise RuntimeError(result.stderr.strip() or 'Authorization was cancelled')
+            print(result.stdout.strip())
+            return 0
         controls = charge_threshold_controls(battery_paths())
         if not controls:
             raise RuntimeError('This laptop does not expose a supported charge limit')
 
         control = controls[0]
         write_charge_threshold(control, val_int)
+        if os.geteuid() == 0:
+            directory = os.path.dirname(CHARGE_LIMIT_STATE)
+            os.makedirs(directory, mode=0o755, exist_ok=True)
+            with tempfile.NamedTemporaryFile(mode='w', dir=directory, delete=False) as stream:
+                stream.write(str(val_int) + '\n')
+                temporary = stream.name
+            os.replace(temporary, CHARGE_LIMIT_STATE)
         print(json.dumps({'status': 'ok', 'chargeThreshold': val_int, 'control': control[0]}))
+        return 0
     except Exception as error:
         print(json.dumps({'status': 'error', 'message': str(error)}))
+        return 1
+
+
+def restore_charge_threshold():
+    if os.geteuid() != 0:
+        raise RuntimeError('Restoring the charge limit requires root')
+    if not os.path.isfile(CHARGE_LIMIT_STATE):
+        return
+    with open(CHARGE_LIMIT_STATE, encoding='utf-8') as stream:
+        value = int(stream.read().strip())
+    if value not in (80, 100):
+        raise ValueError('Saved charge limit must be 80 or 100')
+    for attempt in range(15):
+        controls = charge_threshold_controls(battery_paths())
+        if controls:
+            for control in controls:
+                write_charge_threshold(control, value)
+            return
+        time.sleep(1)
+    raise RuntimeError('No supported battery charge control became available')
 
 def main():
     if len(sys.argv) > 1:
@@ -362,7 +404,9 @@ def main():
         elif cmd == 'toggle_kbd':
             toggle_kbd_backlight()
         elif cmd == 'set_threshold' and len(sys.argv) > 2:
-            set_charge_threshold(sys.argv[2])
+            sys.exit(set_charge_threshold(sys.argv[2]))
+        elif cmd == 'restore_threshold':
+            restore_charge_threshold()
         elif cmd == 'telemetry':
             print(json.dumps(get_telemetry()))
         else:

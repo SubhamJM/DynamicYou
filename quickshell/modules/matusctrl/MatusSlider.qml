@@ -1,0 +1,312 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import "../"
+import "../matusnip" as Matus
+
+// M3 Expressive Horizontal Slider ported from Matushell's MatusSlider + Zenith bar styling:
+// - Split rounded track with inner 2px seam corners
+// - Vertical pill handle that thins and widens gap during drag (FastSpatial)
+// - Inset clickable icon with contrast adaptation
+// - Trailing endDot and optional tabular percentage readout
+Item {
+    id: root
+
+    // --- Public API ---
+    property real value: 0.5
+    property bool valueReady: true
+    property string icon: "volume_up"
+    property string percentText: ""
+    property bool active: true
+    property bool muted: false
+    property bool iconClickable: true
+    property bool showEndDot: false
+    property real trackHeight: 36
+    property real handleHeight: 44
+    property real cornerRadius: 15
+    property color accentColor: Matus.Theming.primary
+    property color onAccentColor: Matus.Theming.primaryOn
+    property color inactiveColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+    property color inactiveHoverColor: Matus.Theming.surfaceContainerHighest
+
+    // Drag / interaction state
+    property real dragVal: -1
+    readonly property alias hovered: trackMouse.containsMouse
+    readonly property bool isPressed: trackMouse.pressed || root.dragVal >= 0
+    readonly property real currentRatio: Math.max(0.0, Math.min(1.0, root.dragVal >= 0 ? root.dragVal : root.value))
+
+    signal moved(real val, real dragVal)
+    signal iconClicked()
+
+    // --- Geometry & Motion ---
+    property real animPosition: (root.valueReady && !root.muted) ? root.currentRatio : 0.0
+
+    Behavior on animPosition {
+        enabled: !root.isPressed
+        Matus.MatusAnim {
+            type: Matus.MatusAnim.DefaultSpatial
+        }
+    }
+
+    property real _handleThickness: root.isPressed ? 2 : 4
+    Behavior on _handleThickness {
+        Matus.MatusAnim {
+            type: Matus.MatusAnim.DefaultSpatial
+        }
+    }
+
+    property real _handleGap: root.isPressed ? 7 : 5
+    Behavior on _handleGap {
+        Matus.MatusAnim {
+            type: Matus.MatusAnim.DefaultSpatial
+        }
+    }
+
+    property real _liveHandleHeight: root.isPressed ? (root.handleHeight + 2) : root.handleHeight
+    Behavior on _liveHandleHeight {
+        Matus.MatusAnim {
+            type: Matus.MatusAnim.FastSpatial
+        }
+    }
+
+    readonly property real _mainAvailable: Math.max(0, width - (_handleGap * 2))
+    readonly property real _handlePos: _handleGap + (animPosition * _mainAvailable)
+    readonly property real _filledLength: Math.max(0, _handlePos - (_handleThickness / 2 + _handleGap))
+    readonly property real _emptyLength: Math.max(0, (width - _handlePos) - (_handleThickness / 2 + _handleGap))
+    readonly property real _remainingOpacity: Math.max(0, Math.min(1, _emptyLength / 14))
+
+    readonly property color _errorColor: (typeof Theme !== "undefined" && Theme.colors && Theme.colors.error)
+        ? Theme.colors.error
+        : Matus.Theming.error
+    readonly property color _effectiveActive: root.muted
+        ? root._errorColor
+        : (root.active ? root.accentColor : Matus.Theming.outlineVariant)
+    readonly property color _effectiveEmptyBg: trackMouse.containsMouse ? root.inactiveHoverColor : root.inactiveColor
+
+    implicitHeight: Math.max(root.trackHeight, root.handleHeight)
+    implicitWidth: 180
+
+    // Left filled bar
+    Rectangle {
+        id: filledTrack
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        width: root._filledLength
+        height: root.trackHeight
+        visible: width > 0.5
+        color: root._effectiveActive
+
+        topLeftRadius: root.cornerRadius
+        bottomLeftRadius: root.cornerRadius
+        topRightRadius: 2
+        bottomRightRadius: 2
+
+        Behavior on color {
+            Matus.MatusColorAnim {
+                type: Matus.MatusAnim.FastEffects
+            }
+        }
+    }
+
+    // Right unfilled bar
+    Rectangle {
+        id: emptyTrack
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        width: root._emptyLength
+        height: root.trackHeight
+        visible: width > 0.5
+        color: root._effectiveEmptyBg
+
+        topLeftRadius: 2
+        bottomLeftRadius: 2
+        topRightRadius: root.cornerRadius
+        bottomRightRadius: root.cornerRadius
+
+        Behavior on color {
+            Matus.MatusColorAnim {
+                type: Matus.MatusAnim.FastEffects
+            }
+        }
+    }
+
+    // Signature MatusSlider endDot inside the unfilled tail
+    Rectangle {
+        id: endDot
+        visible: root.showEndDot && root.active && !root.muted && width >= 1
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: parent.right
+        anchors.rightMargin: Math.round(5 * root._remainingOpacity)
+        width: Math.round(4 * root._remainingOpacity)
+        height: width
+        radius: width / 2
+        color: root._effectiveActive
+        opacity: root._remainingOpacity
+    }
+
+    // Expressive vertical pill handle
+    Rectangle {
+        id: handlePill
+        width: root._handleThickness
+        height: root._liveHandleHeight
+        radius: width / 2
+        x: Math.max(0, Math.min(parent.width - width, root._handlePos - width / 2))
+        y: (parent.height - height) / 2
+        color: root._effectiveActive
+
+        Behavior on color {
+            Matus.MatusColorAnim {
+                type: Matus.MatusAnim.FastEffects
+            }
+        }
+    }
+
+    // Inset clickable icon pocket (left edge)
+    Item {
+        id: iconWrap
+        z: 4
+        anchors.left: parent.left
+        anchors.leftMargin: 6
+        anchors.verticalCenter: parent.verticalCenter
+        width: 28
+        height: 28
+        visible: root.icon !== ""
+
+        readonly property bool onFill: !root.muted && root._filledLength >= 26
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 14
+            color: iconMouse.containsMouse
+                ? (iconWrap.onFill ? Matus.Theming.withAlpha(root.onAccentColor, 0.14) : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.12))
+                : "transparent"
+            scale: iconMouse.pressed ? 0.88 : (iconMouse.containsMouse ? 1.06 : 1.0)
+
+            Behavior on scale {
+                Matus.MatusAnim {
+                    type: Matus.MatusAnim.FastSpatial
+                }
+            }
+            Behavior on color {
+                Matus.MatusColorAnim {
+                    type: Matus.MatusAnim.FastEffects
+                }
+            }
+        }
+
+        Matus.MatusIcon {
+            anchors.centerIn: parent
+            text: root.icon
+            fill: (iconWrap.onFill || root.muted) ? 1 : 0
+            font.pixelSize: 18
+            color: root.muted
+                ? (iconWrap.onFill ? root.onAccentColor : root._errorColor)
+                : (iconWrap.onFill ? root.onAccentColor : Matus.Theming.surfaceVariantOn)
+
+            Behavior on color {
+                Matus.MatusColorAnim {
+                    type: Matus.MatusAnim.FastEffects
+                }
+            }
+            Behavior on fill {
+                Matus.MatusAnim {
+                    type: Matus.MatusAnim.FastEffects
+                }
+            }
+        }
+
+        MouseArea {
+            id: iconMouse
+            anchors.fill: parent
+            enabled: root.iconClickable
+            hoverEnabled: true
+            cursorShape: root.iconClickable ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: (mouse) => {
+                mouse.accepted = true;
+                root.iconClicked();
+            }
+        }
+    }
+
+    // Right percentage readout (fades in cleanly on hover/drag/mute so resting bar matches Zenith)
+    Matus.MatusText {
+        id: readout
+        z: 4
+        visible: root.percentText !== ""
+        anchors.right: parent.right
+        anchors.rightMargin: root.animPosition > 0.86 ? 16 : 12
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.valueReady ? root.percentText : "—"
+        size: 11
+        weight: Matus.MatusText.Weight.Regular
+        axes: ({ "wght": 460, "wdth": 100 })
+        features: ({ "tnum": 1 })
+        opacity: (root.hovered || root.isPressed || root.muted) ? 0.95 : 0.0
+        readonly property bool coveredByFill: !root.muted && (root._filledLength >= root.width - 38)
+        color: root.muted
+            ? root._errorColor
+            : (coveredByFill ? root.onAccentColor : Matus.Theming.surfaceVariantOn)
+
+        Behavior on opacity {
+            Matus.MatusAnim {
+                type: Matus.MatusAnim.FastEffects
+            }
+        }
+        Behavior on anchors.rightMargin {
+            Matus.MatusAnim {
+                type: Matus.MatusAnim.FastSpatial
+            }
+        }
+        Behavior on color {
+            Matus.MatusColorAnim {
+                type: Matus.MatusAnim.FastEffects
+            }
+        }
+    }
+
+    // Track drag + scroll interaction
+    MouseArea {
+        id: trackMouse
+        z: 2
+        anchors.fill: parent
+        hoverEnabled: true
+        preventStealing: true
+        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+
+        function calcRatio(mx) {
+            return Math.max(0.0, Math.min(1.0, (mx - root._handleGap) / Math.max(1, width - root._handleGap * 2)));
+        }
+
+        onPressed: (mouse) => {
+            if (root.iconClickable && mouse.x <= 36) {
+                mouse.accepted = false;
+                return;
+            }
+            root.dragVal = calcRatio(mouse.x);
+            root.moved(root.dragVal, root.dragVal);
+        }
+
+        onPositionChanged: (mouse) => {
+            if (!pressed || root.dragVal < 0)
+                return;
+            root.dragVal = calcRatio(mouse.x);
+            root.moved(root.dragVal, root.dragVal);
+        }
+
+        function endDrag() {
+            root.dragVal = -1;
+            root.moved(root.currentRatio, -1);
+        }
+
+        onReleased: endDrag()
+        onCanceled: endDrag()
+
+        onWheel: (wheel) => {
+            var step = wheel.angleDelta.y > 0 ? 0.05 : -0.05;
+            var next = Math.max(0.0, Math.min(1.0, root.currentRatio + step));
+            root.moved(next, -1);
+        }
+    }
+}
