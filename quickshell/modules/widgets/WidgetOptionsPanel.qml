@@ -4,10 +4,11 @@ import QtQuick.Effects
 import "../../"
 import "../../services"
 import "../"
+import "../matusnip" as Matus
 import "./cards"
 import "WidgetCatalog.js" as Catalog
 
-// Unified borderless Material 3 options panel for all widget sources
+// Unified borderless Matushell + Zenith options panel for all widget sources
 Item {
     id: root
 
@@ -24,8 +25,48 @@ Item {
     readonly property string currentSize: String(opts.sizeMode || (sizeModes.length > 0 ? sizeModes[0] : ""))
     readonly property bool pinned: root.tileId !== "" && WidgetStore.isPinned(root.tileId)
 
-    implicitWidth: WidgetStore.s(296)
-    implicitHeight: Math.min(WidgetStore.s(700), m3Col.implicitHeight + WidgetStore.s(26))
+    readonly property color colSurface: Theme.colors.bg
+    readonly property color colTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+    readonly property color colTileHover: Matus.Theming.surfaceContainerHighest
+    readonly property color colText: Theme.text
+    readonly property color colTextMuted: Theme.subtext
+    readonly property color colPrimary: Theme.accent
+    readonly property color colOnPrimary: Theme.onAccent
+    readonly property color colDanger: Theme.error
+
+    component WIcon: Text {
+        property bool filled: false
+        property int weightAxis: 480
+        font.family: Theme.fontFamilyIcon
+        font.pixelSize: WidgetStore.si(15)
+        font.variableAxes: ({
+            "FILL": filled ? 1 : 0,
+            "GRAD": Theme.fontIconGrad,
+            "opsz": 20,
+            "wght": weightAxis
+        })
+        renderType: Text.CurveRendering
+        font.hintingPreference: Font.PreferNoHinting
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        color: root.colText
+    }
+
+    component WLabel: Text {
+        property int weightAxis: 430
+        property bool tabular: false
+        font.family: "Google Sans Flex"
+        font.pixelSize: WidgetStore.si(12)
+        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
+        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
+        font.features: tabular ? ({ "tnum": 1 }) : ({})
+        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferNoHinting
+        color: root.colText
+    }
+
+    implicitWidth: WidgetStore.s(298)
+    implicitHeight: Math.min(WidgetStore.s(700), m3Col.implicitHeight + WidgetStore.s(28))
     width: implicitWidth
     height: implicitHeight
 
@@ -44,7 +85,7 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: WidgetStore.s(24)
-            color: Theme.m3.surface_container_highest ?? Theme.colors.card_bg
+            color: root.colSurface
 
             layer.enabled: m3Card.visible && width > 1 && height > 1
             layer.smooth: true
@@ -54,8 +95,8 @@ Item {
             )
             layer.effect: MultiEffect {
                 shadowEnabled: true
-                shadowColor: Qt.rgba(0, 0, 0, 0.50)
-                shadowBlur: 0.78
+                shadowColor: Qt.rgba(0, 0, 0, 0.55)
+                shadowBlur: 0.72
                 shadowVerticalOffset: WidgetStore.s(6)
                 autoPaddingEnabled: true
             }
@@ -77,71 +118,53 @@ Item {
                 width: m3Flick.width
                 spacing: WidgetStore.s(10)
 
-                // Header
+                // Header (clean vector icon, zero nested circle bubble)
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: WidgetStore.s(10)
 
-                    Rectangle {
-                        Layout.preferredWidth: WidgetStore.s(32)
-                        Layout.preferredHeight: WidgetStore.s(32)
-                        radius: WidgetStore.s(10)
-                        color: Theme.m3.primary ?? Theme.accent
-
-                        MaterialSymbol {
-                            anchors.centerIn: parent
-                            text: root.def ? root.def.icon : "tune"
-                            iconSize: WidgetStore.si(16)
-                            fill: 1
-                            color: Theme.m3.on_primary ?? "#101014"
-                        }
+                    WIcon {
+                        text: root.def ? root.def.icon : "tune"
+                        font.pixelSize: WidgetStore.si(20)
+                        filled: true
+                        color: root.colPrimary
                     }
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 0
-                        Text {
+                        spacing: 1
+                        WLabel {
                             Layout.fillWidth: true
                             text: root.def ? root.def.name : "Widget"
-                            color: Theme.m3.on_surface ?? Theme.colors.text_primary
-                            font.family: "Google Sans Flex"
+                            color: root.colText
                             font.pixelSize: WidgetStore.si(14)
-                            font.weight: Font.Bold
-                            font.hintingPreference: Font.PreferVerticalHinting
-                            renderType: Text.NativeRendering
+                            weightAxis: 480
                             elide: Text.ElideRight
                         }
-                        Text {
+                        WLabel {
                             Layout.fillWidth: true
                             text: root.sourceTitle + " · Options"
-                            color: Theme.m3.on_surface_variant ?? Theme.colors.text_secondary
-                            font.family: "Google Sans Flex"
-                            font.pixelSize: WidgetStore.si(10)
-                            font.hintingPreference: Font.PreferVerticalHinting
-                            renderType: Text.NativeRendering
+                            color: root.colTextMuted
+                            font.pixelSize: WidgetStore.si(11)
+                            weightAxis: 420
                         }
                     }
 
-                    Rectangle {
-                        Layout.preferredWidth: WidgetStore.s(28)
-                        Layout.preferredHeight: WidgetStore.s(28)
-                        radius: width / 2
-                        color: m3ResetMouse.containsMouse
-                            ? Qt.alpha(Theme.m3.primary ?? Theme.accent, 0.16)
-                            : Qt.alpha(Theme.m3.on_surface ?? "#ffffff", 0.08)
-                        MaterialSymbol {
-                            anchors.centerIn: parent
-                            text: "restart_alt"
-                            iconSize: WidgetStore.si(16)
-                            color: Theme.m3.on_surface_variant ?? Theme.colors.text_secondary
-                        }
-                        MouseArea {
-                            id: m3ResetMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: WidgetStore.resetCardOptions(root.tileId)
-                        }
+                    Matus.MatusIconButton {
+                        Layout.preferredWidth: WidgetStore.s(30)
+                        Layout.preferredHeight: WidgetStore.s(30)
+                        buttonSize: WidgetStore.s(30)
+                        iconSize: WidgetStore.si(15)
+                        iconName: "restart_alt"
+                        restShape: Matus.MaterialShape.Shape.Circle
+                        morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                        engage: Matus.MatusIconButton.Engage.Leap
+                        bgColor: root.colTileBg
+                        hoverColor: Qt.alpha(root.colPrimary, 0.20)
+                        iconColor: root.colTextMuted
+                        hoverIconColor: root.colText
+                        rippleColor: root.colPrimary
+                        onClicked: WidgetStore.resetCardOptions(root.tileId)
                     }
                 }
 
@@ -713,10 +736,9 @@ Item {
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: WidgetStore.s(36)
-                        radius: WidgetStore.s(14)
-                        color: Theme.m3.surface_container_high ?? Theme.colors.hover_bg
-                        border.width: ghUserInput.activeFocus ? Math.max(1, WidgetStore.s(1.4)) : 0
-                        border.color: Theme.m3.primary ?? Theme.accent
+                        radius: WidgetStore.s(18)
+                        color: ghUserInput.activeFocus ? Qt.alpha(Theme.text, 0.085) : Qt.alpha(Theme.text, 0.055)
+                        Behavior on color { ColorAnimation { duration: 120 } }
 
                         MouseArea {
                             anchors.fill: parent
@@ -725,19 +747,21 @@ Item {
                         }
 
                         RowLayout {
-                            anchors { fill: parent; leftMargin: WidgetStore.s(10); rightMargin: WidgetStore.s(6) }
+                            anchors { fill: parent; leftMargin: WidgetStore.s(12); rightMargin: WidgetStore.s(7) }
                             spacing: WidgetStore.s(6)
 
-                            MaterialSymbol { text: "alternate_email"; iconSize: WidgetStore.si(14); color: Theme.m3.primary ?? Theme.accent }
+                            WIcon { text: "alternate_email"; font.pixelSize: WidgetStore.si(14); color: ghUserInput.activeFocus ? root.colPrimary : root.colTextMuted }
                             TextInput {
                                 id: ghUserInput
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 selectByMouse: true
-                                color: Theme.m3.on_surface ?? Theme.colors.text_primary
+                                color: root.colText
                                 font.family: "Google Sans Flex"
-                                font.pixelSize: WidgetStore.si(11)
+                                font.pixelSize: WidgetStore.si(12)
                                 clip: true
+                                renderType: Text.QtRendering
+                                font.hintingPreference: Font.PreferNoHinting
                                 verticalAlignment: TextInput.AlignVCenter
                                 Binding {
                                     when: !ghUserInput.activeFocus
@@ -746,28 +770,27 @@ Item {
                                     value: String(root.opts.user || "")
                                 }
                                 onAccepted: WidgetStore.setCardOption("github", "user", text.trim().replace(/^@/, ""))
-                                Text {
+                                WLabel {
                                     visible: parent.text === ""
                                     anchors.fill: parent
                                     verticalAlignment: Text.AlignVCenter
                                     text: "GitHub username"
-                                    color: Theme.m3.on_surface_variant ?? Theme.colors.text_secondary
-                                    font: parent.font
+                                    color: Qt.alpha(root.colText, 0.42)
+                                    font.pixelSize: WidgetStore.si(12)
+                                    weightAxis: 420
                                 }
                             }
                             Rectangle {
                                 Layout.preferredWidth: WidgetStore.s(42)
                                 Layout.preferredHeight: WidgetStore.s(22)
                                 radius: WidgetStore.s(11)
-                                color: Theme.m3.primary ?? Theme.accent
-                                Text {
+                                color: root.colPrimary
+                                WLabel {
                                     anchors.centerIn: parent
                                     text: "Set"
-                                    color: Theme.m3.on_primary ?? "#101014"
-                                    font.family: "Google Sans Flex"
-                                    font.pixelSize: WidgetStore.si(9.5)
-                                    font.weight: Font.Bold
-                                    renderType: Text.NativeRendering
+                                    color: root.colOnPrimary
+                                    font.pixelSize: WidgetStore.si(10.5)
+                                    weightAxis: 470
                                 }
                                 MouseArea {
                                     anchors.fill: parent
@@ -798,10 +821,9 @@ Item {
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: WidgetStore.s(36)
-                        radius: WidgetStore.s(14)
-                        color: Theme.m3.surface_container_high ?? Theme.colors.hover_bg
-                        border.width: greetNameInput.activeFocus ? Math.max(1, WidgetStore.s(1.4)) : 0
-                        border.color: Theme.m3.primary ?? Theme.accent
+                        radius: WidgetStore.s(18)
+                        color: greetNameInput.activeFocus ? Qt.alpha(Theme.text, 0.085) : Qt.alpha(Theme.text, 0.055)
+                        Behavior on color { ColorAnimation { duration: 120 } }
 
                         MouseArea {
                             anchors.fill: parent
@@ -810,19 +832,21 @@ Item {
                         }
 
                         RowLayout {
-                            anchors { fill: parent; leftMargin: WidgetStore.s(10); rightMargin: WidgetStore.s(6) }
+                            anchors { fill: parent; leftMargin: WidgetStore.s(12); rightMargin: WidgetStore.s(7) }
                             spacing: WidgetStore.s(6)
 
-                            MaterialSymbol { text: "badge"; iconSize: WidgetStore.si(14); color: Theme.m3.primary ?? Theme.accent }
+                            WIcon { text: "badge"; font.pixelSize: WidgetStore.si(14); color: greetNameInput.activeFocus ? root.colPrimary : root.colTextMuted }
                             TextInput {
                                 id: greetNameInput
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 selectByMouse: true
-                                color: Theme.m3.on_surface ?? Theme.colors.text_primary
+                                color: root.colText
                                 font.family: "Google Sans Flex"
-                                font.pixelSize: WidgetStore.si(11)
+                                font.pixelSize: WidgetStore.si(12)
                                 clip: true
+                                renderType: Text.QtRendering
+                                font.hintingPreference: Font.PreferNoHinting
                                 verticalAlignment: TextInput.AlignVCenter
                                 Binding {
                                     when: !greetNameInput.activeFocus
@@ -831,28 +855,27 @@ Item {
                                     value: String(root.opts.customName || "")
                                 }
                                 onAccepted: WidgetStore.setCardOption("nothingGreeting", "customName", text.trim())
-                                Text {
+                                WLabel {
                                     visible: parent.text === ""
                                     anchors.fill: parent
                                     verticalAlignment: Text.AlignVCenter
                                     text: "Display name (default user)"
-                                    color: Theme.m3.on_surface_variant ?? Theme.colors.text_secondary
-                                    font: parent.font
+                                    color: Qt.alpha(root.colText, 0.42)
+                                    font.pixelSize: WidgetStore.si(12)
+                                    weightAxis: 420
                                 }
                             }
                             Rectangle {
                                 Layout.preferredWidth: WidgetStore.s(42)
                                 Layout.preferredHeight: WidgetStore.s(22)
                                 radius: WidgetStore.s(11)
-                                color: Theme.m3.primary ?? Theme.accent
-                                Text {
+                                color: root.colPrimary
+                                WLabel {
                                     anchors.centerIn: parent
                                     text: "Set"
-                                    color: Theme.m3.on_primary ?? "#101014"
-                                    font.family: "Google Sans Flex"
-                                    font.pixelSize: WidgetStore.si(9.5)
-                                    font.weight: Font.Bold
-                                    renderType: Text.NativeRendering
+                                    color: root.colOnPrimary
+                                    font.pixelSize: WidgetStore.si(10.5)
+                                    weightAxis: 470
                                 }
                                 MouseArea {
                                     anchors.fill: parent
@@ -1045,13 +1068,13 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     height: 1
-                    color: Qt.alpha(Theme.m3.outline_variant ?? "#4a5c72", 0.32)
+                    color: Qt.alpha(Theme.text, 0.06)
                 }
 
                 // Footer actions
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: WidgetStore.s(6)
+                    spacing: WidgetStore.s(8)
 
                     M3ActionPill {
                         Layout.fillWidth: true
@@ -1081,58 +1104,78 @@ Item {
     }
 
     component M3ChipGroup: ColumnLayout {
+        id: cg
         property string title: ""
         property string currentValue: ""
         property var options: []
         signal picked(string val)
 
-        Layout.fillWidth: true
-        spacing: WidgetStore.s(3)
-
-        Text {
-            visible: title !== ""
-            text: title
-            color: Theme.m3.on_surface_variant ?? Theme.colors.text_secondary
-            font.family: "Google Sans Flex"
-            font.pixelSize: WidgetStore.si(10)
-            font.weight: Font.DemiBold
-            renderType: Text.NativeRendering
+        readonly property int activeIdx: {
+            for (let i = 0; i < options.length; i++) {
+                if (String(options[i].id) === currentValue) return i;
+            }
+            return 0;
         }
 
-        RowLayout {
+        Layout.fillWidth: true
+        spacing: WidgetStore.s(5)
+
+        WLabel {
+            visible: title !== ""
+            text: title
+            color: root.colTextMuted
+            font.pixelSize: WidgetStore.si(11)
+            weightAxis: 450
+        }
+
+        Rectangle {
+            id: cgTrack
             Layout.fillWidth: true
-            spacing: WidgetStore.s(4)
+            Layout.preferredHeight: WidgetStore.s(30)
+            radius: WidgetStore.s(15)
+            color: Qt.alpha(Theme.text, 0.055)
 
-            Repeater {
-                model: options
-                Rectangle {
-                    required property var modelData
-                    readonly property bool act: currentValue === String(modelData.id)
+            readonly property real segW: (width - 6) / Math.max(1, cg.options.length)
 
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: WidgetStore.s(25)
-                    radius: WidgetStore.s(12.5)
-                    color: act
-                        ? (Theme.m3.primary ?? Theme.accent)
-                        : (cgMouse.containsMouse
-                            ? Qt.alpha(Theme.m3.primary ?? Theme.accent, 0.14)
-                            : (Theme.m3.surface_container_high ?? Theme.colors.hover_bg))
+            Rectangle {
+                x: 3 + cg.activeIdx * cgTrack.segW
+                y: 3
+                width: cgTrack.segW
+                height: parent.height - 6
+                radius: WidgetStore.s(12)
+                color: root.colPrimary
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData.label
-                        color: act ? (Theme.m3.on_primary ?? "#101014") : (Theme.m3.on_surface ?? Theme.colors.text_primary)
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: WidgetStore.si(9.5)
-                        font.weight: act ? Font.Bold : Font.Medium
-                        renderType: Text.NativeRendering
-                    }
-                    MouseArea {
-                        id: cgMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: picked(String(modelData.id))
+                Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            }
+
+            Row {
+                anchors.fill: parent
+                anchors.margins: 3
+
+                Repeater {
+                    model: cg.options
+                    Item {
+                        required property var modelData
+                        readonly property bool act: cg.currentValue === String(modelData.id)
+
+                        width: cgTrack.segW
+                        height: cgTrack.height - 6
+
+                        WLabel {
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            color: act ? root.colOnPrimary : (cgMouse.containsMouse ? root.colText : root.colTextMuted)
+                            font.pixelSize: WidgetStore.si(11)
+                            weightAxis: act ? 480 : 420
+                            Behavior on color { ColorAnimation { duration: 110 } }
+                        }
+                        MouseArea {
+                            id: cgMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: cg.picked(String(modelData.id))
+                        }
                     }
                 }
             }
@@ -1146,38 +1189,52 @@ Item {
         property bool danger: false
         signal triggered()
 
-        Layout.preferredHeight: WidgetStore.s(31)
-        radius: WidgetStore.s(15.5)
+        Layout.preferredHeight: WidgetStore.s(32)
+        radius: WidgetStore.s(16)
+        clip: true
         color: danger
-            ? Qt.alpha(Theme.m3.error_container ?? "#7f1d1d", actMouse.containsMouse ? 0.85 : 0.65)
+            ? Qt.alpha(root.colDanger, actMouse.containsMouse ? 0.24 : 0.14)
             : (tonal
-                ? (Theme.m3.secondary_container ?? Theme.colors.hover_bg)
-                : (actMouse.containsMouse ? Qt.alpha(Theme.m3.primary ?? Theme.accent, 0.16) : (Theme.m3.surface_container_high ?? Theme.colors.hover_bg)))
+                ? Qt.alpha(root.colPrimary, actMouse.containsMouse ? 0.22 : 0.14)
+                : (actMouse.containsMouse ? root.colTileHover : root.colTileBg))
+        scale: actMouse.pressed ? 0.97 : 1.0
+
+        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+        Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+
+        Matus.MatusRipple {
+            id: actRipple
+            anchors.fill: parent
+            cornerRadius: parent.radius
+            rippleColor: danger ? root.colDanger : root.colPrimary
+        }
 
         Row {
             anchors.centerIn: parent
             spacing: WidgetStore.s(5)
-            MaterialSymbol {
+            z: 2
+            WIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 text: icon
-                iconSize: WidgetStore.si(14)
-                color: danger
-                    ? (Theme.m3.on_error_container ?? "#ffdada")
-                    : (tonal ? (Theme.m3.on_secondary_container ?? Theme.colors.text_primary) : (Theme.m3.on_surface ?? Theme.colors.text_primary))
+                font.pixelSize: WidgetStore.si(15)
+                color: danger ? root.colDanger : (tonal ? root.colPrimary : root.colText)
             }
-            Text {
+            WLabel {
                 anchors.verticalCenter: parent.verticalCenter
                 text: label
-                color: danger
-                    ? (Theme.m3.on_error_container ?? "#ffdada")
-                    : (tonal ? (Theme.m3.on_secondary_container ?? Theme.colors.text_primary) : (Theme.m3.on_surface ?? Theme.colors.text_primary))
-                font.family: "Google Sans Flex"
-                font.pixelSize: WidgetStore.si(10.5)
-                font.weight: Font.DemiBold
-                renderType: Text.NativeRendering
+                color: danger ? root.colDanger : (tonal ? root.colPrimary : root.colText)
+                font.pixelSize: WidgetStore.si(11.5)
+                weightAxis: 460
             }
         }
-        MouseArea { id: actMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: triggered() }
+        MouseArea {
+            id: actMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onPressed: (mouse) => actRipple.triggerRipple(mouse.x, mouse.y)
+            onClicked: triggered()
+        }
     }
 
     component M3ToggleRow: Rectangle {
@@ -1187,36 +1244,60 @@ Item {
         signal toggled()
 
         Layout.fillWidth: true
-        Layout.preferredHeight: visible ? WidgetStore.s(32) : 0
+        Layout.preferredHeight: visible ? WidgetStore.s(34) : 0
         radius: WidgetStore.s(14)
-        color: rowClick.containsMouse
-            ? Qt.alpha(Theme.m3.primary ?? Theme.accent, 0.14)
-            : (Theme.m3.surface_container_high ?? Theme.colors.hover_bg)
+        clip: true
+        color: rowClick.containsMouse ? root.colTileHover : root.colTileBg
+
+        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+        Matus.MatusRipple {
+            id: toggleRipple
+            anchors.fill: parent
+            cornerRadius: parent.radius
+            rippleColor: root.colPrimary
+        }
 
         RowLayout {
             anchors { fill: parent; leftMargin: WidgetStore.s(10); rightMargin: WidgetStore.s(10) }
             spacing: WidgetStore.s(8)
-            MaterialSymbol { text: icon; iconSize: WidgetStore.si(15); color: Theme.m3.primary ?? Theme.accent }
-            Text {
-                Layout.fillWidth: true; text: label
-                color: Theme.m3.on_surface ?? Theme.colors.text_primary
-                font.family: "Google Sans Flex"; font.pixelSize: WidgetStore.si(11); font.weight: Font.Medium
-                renderType: Text.NativeRendering; elide: Text.ElideRight
+            z: 2
+            WIcon {
+                text: icon
+                font.pixelSize: WidgetStore.si(15)
+                filled: checked
+                color: checked ? root.colPrimary : root.colTextMuted
+            }
+            WLabel {
+                Layout.fillWidth: true
+                text: label
+                color: root.colText
+                font.pixelSize: WidgetStore.si(11.5)
+                weightAxis: 430
+                elide: Text.ElideRight
             }
             Rectangle {
                 Layout.preferredWidth: WidgetStore.s(30)
                 Layout.preferredHeight: WidgetStore.s(17)
                 radius: height / 2
-                color: checked ? (Theme.m3.primary ?? Theme.accent) : Qt.alpha(Theme.m3.on_surface ?? "#ffffff", 0.25)
+                color: checked ? root.colPrimary : Qt.alpha(Theme.text, 0.22)
+                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                 Rectangle {
                     width: WidgetStore.s(11); height: width; radius: width / 2
                     anchors.verticalCenter: parent.verticalCenter
                     x: checked ? (parent.width - width - WidgetStore.s(3)) : WidgetStore.s(3)
-                    color: checked ? (Theme.m3.on_primary ?? "#101014") : "#ffffff"
+                    color: checked ? root.colOnPrimary : "#ffffff"
                     Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
                 }
             }
         }
-        MouseArea { id: rowClick; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: toggled() }
+        MouseArea {
+            id: rowClick
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onPressed: (mouse) => toggleRipple.triggerRipple(mouse.x, mouse.y)
+            onClicked: toggled()
+        }
     }
 }

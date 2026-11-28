@@ -1,14 +1,15 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import "../../"
 import "../"
+import "../matusnip" as Matus
 import "./cards"
 import "WidgetCatalog.js" as Catalog
 import "WidgetDesktopLayout.js" as DesktopLayout
 import "WidgetState.js" as State
 
-// Horizontal iNiR Showcase Shelf with true aspect-ratio plates, crisp mipmapped previews,
-// smooth wheel/chevron paging, drag-up-to-desktop placement, and legible QtRendering typography.
+// Horizontal Matushell + Zenith Showcase Shelf
 Item {
     id: root
 
@@ -20,20 +21,46 @@ Item {
     property var sidebarContainsFn: null
     property Item overlayHost: null
 
-    // iNiR tokens aligned with WidgetSidebarWindow
-    readonly property color colLayer1: Theme.m3.surface_container_low ?? "#15151a"
-    readonly property color colLayer2: Theme.m3.surface_container ?? "#1c1c22"
-    readonly property color colLayer3: Theme.m3.surface_container_high ?? "#26262e"
-    readonly property color colLayerHover: Qt.alpha(Theme.m3.on_surface ?? "#ffffff", 0.08)
-    readonly property color colBorder: Qt.alpha(Theme.m3.outline_variant ?? "#49454f", 0.72)
-    readonly property color colBorderSubtle: Qt.alpha(Theme.m3.outline_variant ?? "#49454f", 0.38)
-    readonly property color colBorderFocus: Qt.alpha(Theme.m3.primary ?? Theme.accent, 0.78)
-    readonly property color colSelection: Qt.alpha(Theme.m3.primary_container ?? Theme.primaryContainer, 0.45)
-    readonly property color colText: Theme.m3.on_surface ?? Theme.text
-    readonly property color colTextMuted: Qt.alpha(Theme.m3.on_surface_variant ?? Theme.subtext, 0.80)
-    readonly property color colPrimary: Theme.m3.primary ?? Theme.accent
-    readonly property color colOnPrimary: Theme.m3.on_primary ?? Theme.onAccent
-    readonly property string uiFont: "Noto Sans"
+    readonly property color colSurface: Theme.colors.bg
+    readonly property color colTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+    readonly property color colTileHover: Matus.Theming.surfaceContainerHighest
+    readonly property color colLayerHover: Qt.alpha(Theme.text, 0.09)
+    readonly property color colSelection: Qt.alpha(Theme.accent, 0.14)
+    readonly property color colText: Theme.text
+    readonly property color colTextMuted: Theme.subtext
+    readonly property color colPrimary: Theme.accent
+    readonly property color colOnPrimary: Theme.onAccent
+
+    component WIcon: Text {
+        property bool filled: false
+        property int weightAxis: 480
+        font.family: Theme.fontFamilyIcon
+        font.pixelSize: 16
+        font.variableAxes: ({
+            "FILL": filled ? 1 : 0,
+            "GRAD": Theme.fontIconGrad,
+            "opsz": 20,
+            "wght": weightAxis
+        })
+        renderType: Text.CurveRendering
+        font.hintingPreference: Font.PreferNoHinting
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        color: root.colText
+    }
+
+    component WLabel: Text {
+        property int weightAxis: 430
+        property bool tabular: false
+        font.family: "Google Sans Flex"
+        font.pixelSize: 13
+        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
+        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
+        font.features: tabular ? ({ "tnum": 1 }) : ({})
+        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferNoHinting
+        color: root.colText
+    }
 
     readonly property real plateHeight: 136
     readonly property real labelGap: 8
@@ -141,20 +168,18 @@ Item {
         anchors.centerIn: parent
         spacing: 8
 
-        MaterialSymbol {
+        WIcon {
             anchors.horizontalCenter: parent.horizontalCenter
             text: "search_off"
-            iconSize: 30
-            color: root.colTextMuted
+            font.pixelSize: 28
+            color: root.colPrimary
         }
-        Text {
+        WLabel {
             anchors.horizontalCenter: parent.horizontalCenter
             text: "No matching widgets"
             color: root.colText
-            font.family: root.uiFont
-            font.pixelSize: 14
-            font.weight: Font.DemiBold
-            renderType: Text.QtRendering
+            font.pixelSize: 13
+            weightAxis: 460
         }
     }
 
@@ -207,66 +232,55 @@ Item {
                     width: isDivider ? dividerCard.width : tileLoader.width
                     height: shelfRow.height
 
-                    // Sleek iNiR Category Anchor Pillar (only in "All" unfiltered view)
+                    // Borderless Category Marker (zero inner icon bubble)
                     Rectangle {
                         id: dividerCard
                         visible: slotRoot.isDivider
-                        width: slotRoot.isDivider ? 88 : 0
+                        width: slotRoot.isDivider ? 84 : 0
                         height: root.plateHeight
                         y: 0
-                        radius: 8
-                        color: Qt.alpha(root.colLayer2, 0.65)
-                        border.width: 1
-                        border.color: root.colBorderSubtle
-
-                        Rectangle {
-                            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 10 }
-                            width: 2
-                            radius: 1
-                            color: Qt.alpha(root.colPrimary, 0.65)
-                        }
+                        radius: 18
+                        color: Qt.alpha(Theme.text, 0.04)
 
                         Column {
                             anchors.centerIn: parent
                             spacing: 6
-                            width: parent.width - 20
+                            width: parent.width - 14
 
-                            MaterialSymbol {
+                            WIcon {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: slotRoot.isDivider ? slotRoot.modelData.icon : ""
-                                iconSize: 22
-                                fill: 1
+                                font.pixelSize: 22
+                                filled: true
                                 color: root.colPrimary
                             }
 
-                            Text {
+                            WLabel {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 text: slotRoot.isDivider ? slotRoot.modelData.label : ""
                                 color: root.colText
-                                font.family: root.uiFont
                                 font.pixelSize: 12
-                                font.weight: Font.DemiBold
+                                weightAxis: 470
                                 wrapMode: Text.WordWrap
-                                renderType: Text.QtRendering
                             }
 
-                            Text {
+                            WLabel {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: slotRoot.isDivider ? (slotRoot.modelData.count + " items") : ""
                                 color: root.colTextMuted
-                                font.family: root.uiFont
                                 font.pixelSize: 11
-                                renderType: Text.QtRendering
+                                weightAxis: 420
+                                tabular: true
                             }
                         }
                     }
 
-                    // True-Aspect Showcase Plate + Readable Footer Title
+                    // True-Aspect Showcase Preview (no double box frame around widgets)
                     Item {
                         id: tileLoader
                         visible: !slotRoot.isDivider
-                        width: visible ? Math.max(plate.width, titleRow.implicitWidth + 6) : 0
+                        width: visible ? Math.max(plate.width, titleRow.implicitWidth + 8) : 0
                         height: visible ? shelfRow.height : 0
 
                         readonly property var def: !slotRoot.isDivider ? slotRoot.modelData.def : null
@@ -278,41 +292,50 @@ Item {
                             ? Catalog.spanForSizeMode(WidgetStore.cardOption(tileId, "sizeMode", ""), def.columnSpan, def.rowSpan)
                             : ({ columnSpan: 1, rowSpan: 1 })
                         readonly property real aspect: cardDim.width / Math.max(1, cardDim.height)
-                        readonly property real plateW: Math.round(Math.max(122, Math.min(340, root.plateHeight * aspect)))
                         readonly property bool placed: def ? WidgetStore.isPinned(tileId) : false
                         readonly property bool isDragged: def ? (root.draggingTileId === tileId) : false
 
+                        // Scale widgets directly to exact proportional aspect inside root.plateHeight (zero grey padding box)
                         readonly property real fit: Math.min(
-                            (plateW - 14) / Math.max(1, cardDim.width),
-                            (root.plateHeight - 14) / Math.max(1, cardDim.height),
+                            (320) / Math.max(1, cardDim.width),
+                            (root.plateHeight - 4) / Math.max(1, cardDim.height),
                             0.94
                         )
                         readonly property real shownW: Math.round(cardDim.width * fit)
                         readonly property real shownH: Math.round(cardDim.height * fit)
+                        readonly property real plateW: Math.max(shownW + 8, 96)
 
                         opacity: isDragged ? 0.35 : 1.0
                         Behavior on opacity { NumberAnimation { duration: 140 } }
 
-                        // Plate Surface
+                        // Clean Frame (transparent at rest; subtle accent ring only when pinned or hovered)
                         Rectangle {
                             id: plate
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: 0
-                            width: tileLoader.plateW
-                            height: root.plateHeight
-                            radius: 8
+                            y: Math.round((root.plateHeight - height) / 2)
+                            width: tileLoader.shownW + 8
+                            height: tileLoader.shownH + 8
+                            readonly property real targetRad: tileMouse.pressed ? 16 : 22
+                            topLeftRadius: targetRad
+                            topRightRadius: targetRad
+                            bottomLeftRadius: targetRad
+                            bottomRightRadius: targetRad
                             color: tileLoader.placed
-                                ? root.colSelection
-                                : (tileMouse.containsMouse ? root.colLayer3 : root.colLayer2)
-                            border.width: 1
-                            border.color: tileLoader.placed
-                                ? root.colBorderFocus
-                                : (tileMouse.containsMouse ? root.colBorder : root.colBorderSubtle)
+                                ? Qt.alpha(root.colPrimary, 0.14)
+                                : (tileMouse.containsMouse ? Qt.alpha(Theme.text, 0.05) : "transparent")
+                            border.width: tileLoader.placed ? 2 : 0
+                            border.color: tileLoader.placed ? root.colPrimary : "transparent"
+                            scale: tileMouse.pressed ? 0.97 : (tileMouse.containsMouse ? 1.02 : 1.0)
+                            transformOrigin: Item.Center
 
-                            Behavior on color { ColorAnimation { duration: 120 } }
-                            Behavior on border.color { ColorAnimation { duration: 120 } }
+                            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                            Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                            Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                            Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                            Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
 
-                            // Hard clip guard inside plate ensures wide/complex cards (e.g. Disk I/O) never spill
+                            // Hard clip guard renders actual card directly at exact aspect ratio
                             Item {
                                 id: previewClip
                                 anchors.centerIn: parent
@@ -343,19 +366,17 @@ Item {
                             // Subtle Top-Right Status Badge (+ on hover / check when pinned)
                             Rectangle {
                                 anchors { top: parent.top; right: parent.right; margins: 7 }
-                                width: 24
-                                height: 24
-                                radius: 12
+                                width: 22
+                                height: 22
+                                radius: 11
                                 visible: tileLoader.placed || tileMouse.containsMouse
-                                color: tileLoader.placed ? root.colPrimary : root.colLayer1
-                                border.width: 1
-                                border.color: tileLoader.placed ? root.colPrimary : root.colBorder
+                                color: tileLoader.placed ? root.colPrimary : Qt.alpha(root.colSurface, 0.85)
 
-                                MaterialSymbol {
+                                WIcon {
                                     anchors.centerIn: parent
                                     text: tileLoader.placed ? "check" : "add"
-                                    iconSize: 15
-                                    fill: 1
+                                    font.pixelSize: 14
+                                    filled: true
                                     color: tileLoader.placed ? root.colOnPrimary : root.colText
                                 }
                             }
@@ -477,47 +498,58 @@ Item {
                             }
                         }
 
-                        // Clean Legible Label + Span Tag Underneath Plate
+                        // Clean Legible Label + Subtle Span Text Underneath Preview
                         Row {
                             id: titleRow
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: root.plateHeight + root.labelGap
-                            spacing: 6
+                            spacing: 5
 
-                            Text {
+                            WLabel {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: tileLoader.title
                                 color: tileLoader.placed ? root.colPrimary : root.colText
-                                font.family: root.uiFont
-                                font.pixelSize: 13
-                                font.weight: tileLoader.placed ? Font.Bold : Font.DemiBold
-                                renderType: Text.QtRendering
+                                font.pixelSize: 12
+                                weightAxis: tileLoader.placed ? 480 : 440
                             }
 
-                            Rectangle {
+                            WLabel {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: spanLbl.implicitWidth + 10
-                                height: 18
-                                radius: 4
-                                color: root.colLayer2
-                                border.width: 1
-                                border.color: root.colBorderSubtle
-
-                                Text {
-                                    id: spanLbl
-                                    anchors.centerIn: parent
-                                    text: tileLoader.cardSpan.rowSpan + "×" + tileLoader.cardSpan.columnSpan
-                                    color: root.colTextMuted
-                                    font.family: root.uiFont
-                                    font.pixelSize: 11
-                                    font.weight: Font.Medium
-                                    renderType: Text.QtRendering
-                                }
+                                text: "· " + tileLoader.cardSpan.rowSpan + "×" + tileLoader.cardSpan.columnSpan
+                                color: root.colTextMuted
+                                font.pixelSize: 11
+                                weightAxis: 420
+                                tabular: true
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    // Subtle Horizontal Edge Fade Gradients over scroll edges
+    Rectangle {
+        visible: shelfFlick.contentX > 4
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        width: 48
+        z: 15
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: root.colSurface }
+            GradientStop { position: 1.0; color: "transparent" }
+        }
+    }
+
+    Rectangle {
+        visible: shelfFlick.contentWidth > shelfFlick.width + 8 && shelfFlick.contentX < Math.max(0, shelfFlick.contentWidth - shelfFlick.width - 4)
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: 48
+        z: 15
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: "transparent" }
+            GradientStop { position: 1.0; color: root.colSurface }
         }
     }
 
@@ -531,20 +563,22 @@ Item {
         delegate: Rectangle {
             required property var modelData
             visible: shelfFlick.contentWidth > shelfFlick.width + 8 && modelData.can
-            x: modelData.dir < 0 ? 4 : root.width - width - 4
+            x: modelData.dir < 0 ? 2 : root.width - width - 2
             y: Math.round(6 + (root.plateHeight - height) / 2)
             width: 32
             height: 32
             radius: 16
-            color: navMa.containsMouse ? root.colLayer3 : Qt.alpha(root.colLayer1, 0.92)
-            border.width: 1
-            border.color: navMa.containsMouse ? root.colBorderFocus : root.colBorder
+            color: navMa.containsMouse ? root.colTileHover : root.colTileBg
+            scale: navMa.pressed ? 0.93 : (navMa.containsMouse ? 1.05 : 1.0)
             z: 20
 
-            MaterialSymbol {
+            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+
+            WIcon {
                 anchors.centerIn: parent
                 text: modelData.icon
-                iconSize: 20
+                font.pixelSize: 20
                 color: navMa.containsMouse ? root.colPrimary : root.colText
             }
 
@@ -558,20 +592,34 @@ Item {
         }
     }
 
-    // Floating iNiR Options Menu (hosted in overlayHost so it opens cleanly above the shelf without clipping)
+    // Floating Borderless Options Menu (hosted in overlayHost)
     Rectangle {
         id: contextMenu
         parent: root.overlayHost || root
         visible: root.menuTileId !== ""
         x: root.menuX
         y: root.menuY
-        width: 244
+        width: 248
         height: menuCol.implicitHeight + 16
         z: 400
-        radius: 12
-        color: root.colLayer1
-        border.width: 1
-        border.color: root.colBorder
+        radius: 20
+        color: root.colSurface
+
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: root.colSurface
+            z: -1
+            layer.enabled: contextMenu.visible && width > 1 && height > 1
+            layer.smooth: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowColor: Qt.rgba(0, 0, 0, 0.55)
+                shadowBlur: 0.72
+                shadowVerticalOffset: 6
+                autoPaddingEnabled: true
+            }
+        }
 
         MouseArea {
             anchors.fill: parent
@@ -743,27 +791,37 @@ Item {
 
         width: parent.width
         height: visible ? 36 : 0
-        radius: 6
+        radius: 13
+        clip: true
         color: rowMouse.containsMouse ? root.colLayerHover : "transparent"
+
+        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+        Matus.MatusRipple {
+            id: menuRowRipple
+            anchors.fill: parent
+            cornerRadius: parent.radius
+            rippleColor: root.colPrimary
+        }
 
         RowLayout {
             anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
             spacing: 9
+            z: 2
 
-            MaterialSymbol {
+            WIcon {
                 text: icon
-                iconSize: 17
+                font.pixelSize: 17
+                filled: rowMouse.containsMouse
                 color: rowMouse.containsMouse ? root.colPrimary : root.colTextMuted
             }
-            Text {
+            WLabel {
                 Layout.fillWidth: true
                 text: label
                 color: root.colText
-                font.family: root.uiFont
                 font.pixelSize: 13
-                font.weight: Font.Medium
+                weightAxis: rowMouse.containsMouse ? 460 : 420
                 elide: Text.ElideRight
-                renderType: Text.QtRendering
             }
         }
 
@@ -772,6 +830,7 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
+            onPressed: (mouse) => menuRowRipple.triggerRipple(mouse.x, mouse.y)
             onClicked: triggered()
         }
     }

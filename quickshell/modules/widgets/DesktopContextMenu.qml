@@ -2,19 +2,17 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
 import "../../"
 import "../"
+import "../matusnip" as Matus
 import "WidgetCatalog.js" as Catalog
 
-// Desktop right-click context menu in calm, sharp iNiR architectural style:
-// - Unified 12px-rounded container with crisp 1px colBorder and 6px inner radii
-// - Opens cleanly below the pointer (flips above only near bottom edge)
-// - Native-resolution mipmapped wallpaper carousel + iNiR Theme & Widget hover submenus
-// - Zero FBO text resampling layers; QtRendering text sized natively for 1.2x scaling
+// Borderless Matushell + Zenith Desktop Right-Click Context Menu
 PanelWindow {
     id: menuWindow
 
@@ -28,34 +26,56 @@ PanelWindow {
     signal menuDismissed()
     signal widgetConfigureRequested(string tileId)
 
-    // iNiR architectural design tokens mapped directly from Theme.m3
-    readonly property color colLayer1: Theme.m3.surface_container_low ?? "#15151a"
-    readonly property color colLayer2: Theme.m3.surface_container ?? "#1c1c22"
-    readonly property color colLayer3: Theme.m3.surface_container_high ?? "#26262e"
-    readonly property color colLayerHover: Qt.alpha(Theme.m3.on_surface ?? "#ffffff", 0.08)
-    readonly property color colBorder: Qt.alpha(Theme.m3.outline_variant ?? "#49454f", 0.72)
-    readonly property color colBorderSubtle: Qt.alpha(Theme.m3.outline_variant ?? "#49454f", 0.38)
-    readonly property color colBorderFocus: Qt.alpha(Theme.m3.primary ?? Theme.accent, 0.72)
-    readonly property color colSelection: Qt.alpha(Theme.m3.primary_container ?? Theme.primaryContainer, 0.45)
-    readonly property color colText: Theme.m3.on_surface ?? Theme.text
-    readonly property color colTextMuted: Qt.alpha(Theme.m3.on_surface_variant ?? Theme.subtext, 0.78)
-    readonly property color colPrimary: Theme.m3.primary ?? Theme.accent
-    readonly property color colOnPrimary: Theme.m3.on_primary ?? Theme.onAccent
-    readonly property color colDanger: Theme.m3.error ?? Theme.error
-    readonly property color colDangerHover: Qt.alpha(Theme.m3.error_container ?? "#7f1d1d", 0.45)
+    // Unified obsidian notch-matched palette
+    readonly property color colSurface: Theme.colors.bg
+    readonly property color colTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+    readonly property color colTrackBg: Qt.alpha(Theme.text, 0.045)
+    readonly property color colLayerHover: Qt.alpha(Theme.text, 0.085)
+    readonly property color colSelection: Qt.alpha(Theme.accent, 0.16)
+    readonly property color colText: Theme.text
+    readonly property color colTextMuted: Theme.subtext
+    readonly property color colPrimary: Theme.accent
+    readonly property color colOnPrimary: Theme.onAccent
+    readonly property color colDanger: Theme.error
+    readonly property color colDangerHover: Qt.alpha(Theme.error, 0.18)
 
-    readonly property int radLarge: 12
-    readonly property int radNormal: 8
-    readonly property int radSmall: 6
-    readonly property string uiFont: "Noto Sans"
+    component WIcon: Text {
+        property bool filled: false
+        property int weightAxis: 480
+        font.family: Theme.fontFamilyIcon
+        font.pixelSize: 16
+        font.variableAxes: ({
+            "FILL": filled ? 1 : 0,
+            "GRAD": Theme.fontIconGrad,
+            "opsz": 20,
+            "wght": weightAxis
+        })
+        renderType: Text.CurveRendering
+        font.hintingPreference: Font.PreferNoHinting
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        color: menuWindow.colText
+    }
+
+    component WLabel: Text {
+        property int weightAxis: 430
+        property bool tabular: false
+        font.family: "Google Sans Flex"
+        font.pixelSize: 13
+        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
+        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
+        font.features: tabular ? ({ "tnum": 1 }) : ({})
+        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferNoHinting
+        color: menuWindow.colText
+    }
 
     // State
     property string activeWallpaperPath: ""
     property var carouselModel: []
-    property var themesModel: []
-    property string openSubmenuKind: "" // "" | "wallpaper" | "widgets"
+    property string openSubmenuKind: "" // "" | "widgets"
     property real submenuAnchorY: 0
-    readonly property int menuWidth: 344
+    readonly property int menuWidth: 336
     readonly property int submenuWidth: 296
     property real revealProgress: 0
 
@@ -68,16 +88,6 @@ PanelWindow {
             trans
         ]);
         menuWindow.menuDismissed();
-    }
-
-    function applyTransition(trans) {
-        if (!trans) return;
-        Theme.activeTransition = trans;
-        Quickshell.execDetached([
-            "sh", "-c",
-            "mkdir -p \"$HOME/.config/active-theme\" && printf '%s' \"$1\" > \"$HOME/.config/active-theme/wallpaper-transition.txt\"",
-            "sh", trans
-        ]);
     }
 
     function switchSubmenu(kind, rowItem) {
@@ -107,7 +117,6 @@ PanelWindow {
 
     Component.onCompleted: {
         wallpaperScanner.running = true;
-        themeScanner.running = true;
         keyScope.forceActiveFocus();
         revealAnim.start();
     }
@@ -238,23 +247,6 @@ print(json.dumps({"active": active_wall, "items": entries}))
         }
     }
 
-    // Scan preset themes cleanly using theme_scanner.py
-    Process {
-        id: themeScanner
-        running: false
-        command: ["python3", NotchConfig.scriptsDir + "/theme_scanner.py"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const entries = JSON.parse(this.text || "[]");
-                    menuWindow.themesModel = Array.isArray(entries) ? entries : [];
-                } catch (e) {
-                    menuWindow.themesModel = [];
-                }
-            }
-        }
-    }
-
     Timer {
         id: submenuCloseTimer
         interval: 260
@@ -281,7 +273,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
             onClicked: menuWindow.menuDismissed()
         }
 
-        // Unified iNiR-Style Floating Context Menu (opens cleanly BELOW the mouse pointer)
+        // Unified Borderless Floating Context Menu
         Rectangle {
             id: menuCard
 
@@ -291,7 +283,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
             readonly property bool fitsBelow: (menuWindow.anchorY + pointerGap + height) <= (menuWindow.height - pad)
 
             width: menuWindow.menuWidth
-            height: Math.round(menuCol.implicitHeight + 16)
+            height: Math.round(menuCol.implicitHeight + 24)
             x: Math.round(fitsRight
                 ? Math.max(pad, menuWindow.anchorX + pointerGap)
                 : Math.max(pad, Math.min(menuWindow.width - width - pad, menuWindow.anchorX - width - pointerGap)))
@@ -299,14 +291,29 @@ print(json.dumps({"active": active_wall, "items": entries}))
                 ? Math.max(menuWindow.topInset + 6, menuWindow.anchorY + pointerGap)
                 : Math.max(menuWindow.topInset + 6, Math.min(menuWindow.height - height - pad, menuWindow.anchorY - height - pointerGap)))
 
-            radius: menuWindow.radLarge
-            color: menuWindow.colLayer1
-            border.width: 1
-            border.color: menuWindow.colBorder
+            radius: 22
+            color: menuWindow.colSurface
             opacity: menuWindow.revealProgress
 
             transform: Translate {
                 y: (1.0 - menuWindow.revealProgress) * (menuCard.fitsBelow ? -8 : 8)
+            }
+
+            // Dedicated drop shadow background (never wraps Text in FBO)
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: menuWindow.colSurface
+                z: -1
+                layer.enabled: menuCard.opacity > 0.05 && width > 1 && height > 1
+                layer.smooth: true
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: Qt.rgba(0, 0, 0, 0.55)
+                    shadowBlur: 0.72
+                    shadowVerticalOffset: 6
+                    autoPaddingEnabled: true
+                }
             }
 
             // Swallow clicks inside the menu surface
@@ -317,259 +324,205 @@ print(json.dumps({"active": active_wall, "items": entries}))
 
             ColumnLayout {
                 id: menuCol
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
-                spacing: 6
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                spacing: 8
 
-                // --- 1. Crisp iNiR-Framed Wallpaper Carousel ---
-                Rectangle {
+                // --- 1. Flush Borderless Wallpaper Carousel Strip (zero outer nested box) ---
+                Item {
+                    id: carousel
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 134
-                    radius: menuWindow.radNormal
-                    color: menuWindow.colLayer2
-                    border.width: 1
-                    border.color: menuWindow.colBorderSubtle
+                    Layout.preferredHeight: 114
 
-                    Item {
-                        id: carousel
+                    property int hoveredIndex: -1
+                    readonly property int focusedIndex: hoveredIndex >= 0 ? hoveredIndex : listView.currentIndex
+                    readonly property real largeRatio: 0.52
+                    readonly property real mediumRatio: 0.32
+                    readonly property real smallRatio: 0.12
+
+                    function widthForOffset(offset) {
+                        if (offset === 0) return width * largeRatio;
+                        if (Math.abs(offset) === 1) return width * mediumRatio;
+                        return width * smallRatio;
+                    }
+
+                    Row {
+                        visible: menuWindow.carouselModel.length === 0
+                        anchors.centerIn: parent
+                        spacing: 6
+                        WIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "wallpaper"
+                            font.pixelSize: 17
+                            color: menuWindow.colTextMuted
+                        }
+                        WLabel {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Loading wallpapers…"
+                            color: menuWindow.colTextMuted
+                            font.pixelSize: 12
+                            weightAxis: 420
+                        }
+                    }
+
+                    ListView {
+                        id: listView
                         anchors.fill: parent
-                        anchors.margins: 6
+                        orientation: ListView.Horizontal
+                        spacing: 6
+                        clip: true
+                        interactive: true
+                        snapMode: ListView.SnapOneItem
+                        highlightRangeMode: ListView.StrictlyEnforceRange
+                        preferredHighlightBegin: 0
+                        preferredHighlightEnd: 0
+                        highlightMoveDuration: 220
+                        model: menuWindow.carouselModel
 
-                        property int hoveredIndex: -1
-                        readonly property int focusedIndex: hoveredIndex >= 0 ? hoveredIndex : listView.currentIndex
-                        readonly property real largeRatio: 0.52
-                        readonly property real mediumRatio: 0.32
-                        readonly property real smallRatio: 0.12
-
-                        function widthForOffset(offset) {
-                            if (offset === 0) return width * largeRatio;
-                            if (Math.abs(offset) === 1) return width * mediumRatio;
-                            return width * smallRatio;
-                        }
-
-                        Row {
-                            visible: menuWindow.carouselModel.length === 0
-                            anchors.centerIn: parent
-                            spacing: 6
-                            MaterialSymbol {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "wallpaper"
-                                iconSize: 16
-                                color: menuWindow.colTextMuted
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Loading wallpapers…"
-                                color: menuWindow.colTextMuted
-                                font.family: menuWindow.uiFont
-                                font.pixelSize: 13
-                                renderType: Text.QtRendering
+                        WheelHandler {
+                            id: wheelHandler
+                            target: listView
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            property bool coolingDown: false
+                            onWheel: (event) => {
+                                if (coolingDown) return;
+                                coolingDown = true;
+                                wheelCooldown.restart();
+                                if (event.angleDelta.y < 0 || event.angleDelta.x > 0)
+                                    listView.incrementCurrentIndex();
+                                else
+                                    listView.decrementCurrentIndex();
                             }
                         }
 
-                        ListView {
-                            id: listView
-                            anchors.fill: parent
-                            orientation: ListView.Horizontal
-                            spacing: 5
-                            clip: true
-                            interactive: true
-                            snapMode: ListView.SnapOneItem
-                            highlightRangeMode: ListView.StrictlyEnforceRange
-                            preferredHighlightBegin: 0
-                            preferredHighlightEnd: 0
-                            highlightMoveDuration: 220
-                            model: menuWindow.carouselModel
+                        Timer {
+                            id: wheelCooldown
+                            interval: 80
+                            onTriggered: wheelHandler.coolingDown = false
+                        }
 
-                            WheelHandler {
-                                id: wheelHandler
-                                target: listView
-                                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                                property bool coolingDown: false
-                                onWheel: (event) => {
-                                    if (coolingDown) return;
-                                    coolingDown = true;
-                                    wheelCooldown.restart();
-                                    if (event.angleDelta.y < 0 || event.angleDelta.x > 0)
-                                        listView.incrementCurrentIndex();
-                                    else
-                                        listView.decrementCurrentIndex();
+                        delegate: Item {
+                            id: sliceRoot
+                            required property var modelData
+                            required property int index
+
+                            readonly property int offsetFromCurrent: index - carousel.focusedIndex
+                            readonly property bool isActiveWall: menuWindow.activeWallpaperPath !== ""
+                                && modelData.path === menuWindow.activeWallpaperPath
+                            readonly property string imgUrl: "file://" + (modelData.thumb && modelData.thumb.length > 0 ? modelData.thumb : modelData.path)
+
+                            width: Math.round(carousel.widthForOffset(offsetFromCurrent))
+                            height: listView.height
+
+                            Behavior on width {
+                                NumberAnimation {
+                                    duration: 200
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: [0.2, 0.0, 0.0, 1.0, 1, 1]
                                 }
                             }
 
-                            Timer {
-                                id: wheelCooldown
-                                interval: 80
-                                onTriggered: wheelHandler.coolingDown = false
+                            // Mask ONLY the image texture cleanly
+                            Item {
+                                id: sliceClip
+                                anchors.fill: parent
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 14
+                                    color: menuWindow.colTileBg
+                                }
+
+                                Image {
+                                    anchors.fill: parent
+                                    source: sliceRoot.imgUrl
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    smooth: true
+                                    mipmap: true
+                                    sourceSize.width: Math.round(carousel.width * carousel.largeRatio * WidgetStore.qtScale)
+                                    sourceSize.height: Math.round(listView.height * WidgetStore.qtScale)
+                                }
+
+                                layer.enabled: width > 1 && height > 1
+                                layer.smooth: true
+                                layer.textureSize: Qt.size(
+                                    Math.max(1, Math.round(width * WidgetStore.qtScale)),
+                                    Math.max(1, Math.round(height * WidgetStore.qtScale))
+                                )
+                                layer.effect: OpacityMask {
+                                    maskSource: Rectangle {
+                                        width: sliceClip.width
+                                        height: sliceClip.height
+                                        radius: 14
+                                    }
+                                }
                             }
 
-                            delegate: Item {
-                                id: sliceRoot
-                                required property var modelData
-                                required property int index
+                            // Clean accent ring ONLY when active (matching WallpaperSelector)
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 14
+                                color: sliceMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.06) : "transparent"
+                                border.width: sliceRoot.isActiveWall ? 2 : 0
+                                border.color: menuWindow.colPrimary
+                            }
 
-                                readonly property int offsetFromCurrent: index - carousel.focusedIndex
-                                readonly property bool isActiveWall: menuWindow.activeWallpaperPath !== ""
-                                    && modelData.path === menuWindow.activeWallpaperPath
-                                readonly property string imgUrl: "file://" + (modelData.thumb && modelData.thumb.length > 0 ? modelData.thumb : modelData.path)
+                            // Top-right check badge matching WallpaperSelector
+                            Rectangle {
+                                visible: sliceRoot.isActiveWall
+                                anchors { top: parent.top; right: parent.right; margins: 7 }
+                                width: 22
+                                height: 22
+                                radius: 11
+                                color: menuWindow.colPrimary
 
-                                width: Math.round(carousel.widthForOffset(offsetFromCurrent))
-                                height: listView.height
-
-                                Behavior on width {
-                                    NumberAnimation {
-                                        duration: 200
-                                        easing.type: Easing.BezierSpline
-                                        easing.bezierCurve: [0.2, 0.0, 0.0, 1.0, 1, 1]
-                                    }
-                                }
-
-                                // Mask ONLY the image texture at native Qt scale (no text inside FBO!)
-                                Item {
-                                    id: sliceClip
-                                    anchors.fill: parent
-
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        radius: menuWindow.radSmall
-                                        color: menuWindow.colLayer3
-                                    }
-
-                                    Image {
-                                        anchors.fill: parent
-                                        source: sliceRoot.imgUrl
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                        smooth: true
-                                        mipmap: true
-                                        sourceSize.width: Math.round(carousel.width * carousel.largeRatio * WidgetStore.qtScale)
-                                        sourceSize.height: Math.round(listView.height * WidgetStore.qtScale)
-                                    }
-
-                                    layer.enabled: width > 1 && height > 1
-                                    layer.smooth: true
-                                    layer.textureSize: Qt.size(
-                                        Math.max(1, Math.round(width * WidgetStore.qtScale)),
-                                        Math.max(1, Math.round(height * WidgetStore.qtScale))
-                                    )
-                                    layer.effect: OpacityMask {
-                                        maskSource: Rectangle {
-                                            width: sliceClip.width
-                                            height: sliceClip.height
-                                            radius: menuWindow.radSmall
-                                        }
-                                    }
-                                }
-
-                                // Hover / active indicators kept completely outside any mask FBO
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: menuWindow.radSmall
-                                    color: sliceMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.05) : "transparent"
-                                    border.width: 1
-                                    border.color: sliceRoot.isActiveWall
-                                        ? menuWindow.colPrimary
-                                        : (sliceMouse.containsMouse ? menuWindow.colBorderFocus : menuWindow.colBorderSubtle)
-                                }
-
-                                Rectangle {
-                                    visible: sliceRoot.isActiveWall
+                                WIcon {
                                     anchors.centerIn: parent
-                                    width: 24
-                                    height: 24
-                                    radius: 12
-                                    color: menuWindow.colPrimary
-
-                                    MaterialSymbol {
-                                        anchors.centerIn: parent
-                                        text: "check"
-                                        iconSize: 15
-                                        fill: 1
-                                        color: menuWindow.colOnPrimary
-                                    }
+                                    text: "check"
+                                    font.pixelSize: 13
+                                    filled: true
+                                    color: menuWindow.colOnPrimary
                                 }
+                            }
 
-                                Rectangle {
-                                    visible: !!sliceRoot.modelData.isVideo
-                                    anchors { top: parent.top; right: parent.right; margins: 5 }
-                                    width: 18
-                                    height: 18
-                                    radius: 4
-                                    color: Qt.rgba(0, 0, 0, 0.65)
-                                    MaterialSymbol {
-                                        anchors.centerIn: parent
-                                        text: "play_arrow"
-                                        iconSize: 12
-                                        fill: 1
-                                        color: "#ffffff"
-                                    }
+                            Rectangle {
+                                visible: !!sliceRoot.modelData.isVideo
+                                anchors { bottom: parent.bottom; right: parent.right; margins: 6 }
+                                width: 20
+                                height: 20
+                                radius: 10
+                                color: Qt.rgba(0, 0, 0, 0.65)
+                                WIcon {
+                                    anchors.centerIn: parent
+                                    text: "play_arrow"
+                                    font.pixelSize: 13
+                                    filled: true
+                                    color: "#ffffff"
                                 }
+                            }
 
-                                MouseArea {
-                                    id: sliceMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onEntered: carousel.hoveredIndex = sliceRoot.index
-                                    onExited: if (carousel.hoveredIndex === sliceRoot.index) carousel.hoveredIndex = -1
-                                    onClicked: {
-                                        listView.currentIndex = sliceRoot.index;
-                                        menuWindow.applyWallpaper(sliceRoot.modelData.path);
-                                    }
+                            MouseArea {
+                                id: sliceMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onEntered: carousel.hoveredIndex = sliceRoot.index
+                                onExited: if (carousel.hoveredIndex === sliceRoot.index) carousel.hoveredIndex = -1
+                                onClicked: {
+                                    listView.currentIndex = sliceRoot.index;
+                                    menuWindow.applyWallpaper(sliceRoot.modelData.path);
                                 }
                             }
                         }
                     }
                 }
 
-                // --- 2. Architectural iNiR Menu List with Hairline Separators ---
+                // --- 2. Clean Borderless Action List (Widgets, Widget Gallery, Settings) ---
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 2
+                    spacing: 3
 
-                    InirMenuRow {
-                        icon: "format_paint"
-                        label: "Wallpaper & style"
-                        valueText: Theme.currentThemeName || ""
-                        hasSubmenu: true
-                        submenuActive: menuWindow.openSubmenuKind === "wallpaper"
-                        onHoveredRowChanged: (isHov, item) => {
-                            if (isHov) menuWindow.switchSubmenu("wallpaper", item);
-                            else submenuCloseTimer.restart();
-                        }
-                        onTriggered: {
-                            menuWindow.menuDismissed();
-                            if (menuWindow.notchRoot && typeof menuWindow.notchRoot.switchMode === "function")
-                                menuWindow.notchRoot.switchMode("wallpaper", false);
-                        }
-                    }
-
-                    InirMenuRow {
-                        icon: "palette"
-                        label: "Preset themes"
-                        accentDotColor: Theme.accent
-                        onHoveredRowChanged: (isHov) => { if (isHov) submenuCloseTimer.restart(); }
-                        onTriggered: {
-                            menuWindow.menuDismissed();
-                            if (menuWindow.notchRoot && typeof menuWindow.notchRoot.switchMode === "function")
-                                menuWindow.notchRoot.switchMode("theme", false);
-                        }
-                    }
-
-                    InirMenuRow {
-                        icon: "animation"
-                        label: "Transitions"
-                        valueText: Theme.activeTransition || "simple"
-                        onHoveredRowChanged: (isHov) => { if (isHov) submenuCloseTimer.restart(); }
-                        onTriggered: {
-                            menuWindow.menuDismissed();
-                            if (menuWindow.notchRoot && typeof menuWindow.notchRoot.switchMode === "function")
-                                menuWindow.notchRoot.switchMode("transition", false);
-                        }
-                    }
-
-                    InirSeparator {}
-
-                    InirMenuRow {
+                    MenuActionRow {
                         icon: "widgets"
                         label: "Widgets"
                         valueText: menuWindow.desktopIds.length > 0 ? (menuWindow.desktopIds.length + " pinned") : ""
@@ -585,7 +538,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
                         }
                     }
 
-                    InirMenuRow {
+                    MenuActionRow {
                         icon: "dashboard_customize"
                         label: "Widget gallery"
                         onHoveredRowChanged: (isHov) => { if (isHov) submenuCloseTimer.restart(); }
@@ -595,9 +548,9 @@ print(json.dumps({"active": active_wall, "items": entries}))
                         }
                     }
 
-                    InirSeparator {}
+                    MenuSeparator {}
 
-                    InirMenuRow {
+                    MenuActionRow {
                         icon: "settings"
                         label: "Settings"
                         onHoveredRowChanged: (isHov) => { if (isHov) submenuCloseTimer.restart(); }
@@ -611,16 +564,16 @@ print(json.dumps({"active": active_wall, "items": entries}))
             }
         }
 
-        // --- Floating iNiR Submenu (flips left automatically if near right screen edge) ---
+        // --- Floating Widgets Submenu ---
         Loader {
             id: submenuLoader
-            active: menuWindow.openSubmenuKind !== ""
+            active: menuWindow.openSubmenuKind === "widgets"
             width: menuWindow.submenuWidth
-            sourceComponent: menuWindow.openSubmenuKind === "wallpaper" ? wallpaperSubmenuComp : widgetsSubmenuComp
+            sourceComponent: widgetsSubmenuComp
 
-            x: Math.round((menuCard.x + menuCard.width + 6 + menuWindow.submenuWidth > menuWindow.width - 8)
-                ? (menuCard.x - menuWindow.submenuWidth - 6)
-                : (menuCard.x + menuCard.width + 6))
+            x: Math.round((menuCard.x + menuCard.width + 8 + menuWindow.submenuWidth > menuWindow.width - 8)
+                ? (menuCard.x - menuWindow.submenuWidth - 8)
+                : (menuCard.x + menuCard.width + 8))
             y: Math.round(Math.min(
                 Math.max(menuWindow.submenuAnchorY, menuWindow.topInset + 6),
                 Math.max(menuWindow.topInset + 6, menuWindow.height - (item ? item.implicitHeight : 220) - 8)
@@ -638,208 +591,37 @@ print(json.dumps({"active": active_wall, "items": entries}))
         }
     }
 
-    // --- Submenu 1: Wallpaper & Style (iNiR Theme Preset Tiles + Transition List) ---
-    Component {
-        id: wallpaperSubmenuComp
-
-        Rectangle {
-            width: menuWindow.submenuWidth
-            implicitHeight: wSubCol.implicitHeight + 16
-            radius: menuWindow.radLarge
-            color: menuWindow.colLayer1
-            border.width: 1
-            border.color: menuWindow.colBorder
-
-            ColumnLayout {
-                id: wSubCol
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
-                spacing: 8
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 4
-                    Layout.rightMargin: 4
-                    Text {
-                        text: "Theme preset"
-                        color: menuWindow.colTextMuted
-                        font.family: menuWindow.uiFont
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                        renderType: Text.QtRendering
-                    }
-                    Item { Layout.fillWidth: true }
-                    Text {
-                        text: Theme.currentThemeName || ""
-                        color: menuWindow.colPrimary
-                        font.family: menuWindow.uiFont
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                        renderType: Text.QtRendering
-                    }
-                }
-
-                // 3x2 iNiR preset tiles (6px sharp corners, 1px borders)
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: 3
-                    rowSpacing: 6
-                    columnSpacing: 6
-
-                    Repeater {
-                        model: menuWindow.themesModel
-
-                        delegate: Rectangle {
-                            id: themeTile
-                            required property var modelData
-
-                            readonly property bool isSel: {
-                                const cur = String(Theme.currentThemeName || "").trim().toLowerCase();
-                                return cur !== "" && (String(modelData.rawName || "").toLowerCase() === cur
-                                    || String(modelData.themeName || "").trim().toLowerCase() === cur);
-                            }
-
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 36
-                            radius: menuWindow.radSmall
-                            color: isSel
-                                ? menuWindow.colSelection
-                                : (tileMa.containsMouse ? menuWindow.colLayerHover : menuWindow.colLayer2)
-                            border.width: 1
-                            border.color: isSel
-                                ? menuWindow.colBorderFocus
-                                : (tileMa.containsMouse ? menuWindow.colBorder : menuWindow.colBorderSubtle)
-
-                            Behavior on color { ColorAnimation { duration: 100 } }
-
-                            Row {
-                                anchors.centerIn: parent
-                                spacing: 6
-                                width: Math.min(parent.width - 10, implicitWidth)
-
-                                Rectangle {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 9
-                                    height: 9
-                                    radius: 2
-                                    color: themeTile.modelData.accentColor || "#7aa2f7"
-                                }
-
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: themeTile.modelData.themeName || themeTile.modelData.rawName
-                                    color: menuWindow.colText
-                                    font.family: menuWindow.uiFont
-                                    font.pixelSize: 12
-                                    font.weight: themeTile.isSel ? Font.Bold : Font.Medium
-                                    elide: Text.ElideRight
-                                    width: Math.min(implicitWidth, themeTile.width - 24)
-                                    renderType: Text.QtRendering
-                                }
-                            }
-
-                            MouseArea {
-                                id: tileMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: Theme.applyPreset(themeTile.modelData.rawName)
-                            }
-                        }
-                    }
-                }
-
-                InirSeparator {}
-
-                Text {
-                    Layout.leftMargin: 4
-                    text: "Wallpaper transition"
-                    color: menuWindow.colTextMuted
-                    font.family: menuWindow.uiFont
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                    renderType: Text.QtRendering
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-
-                    Repeater {
-                        model: [
-                            { label: "Simple Fade", icon: "blur_on", value: "simple" },
-                            { label: "Smooth Fade", icon: "gradient", value: "fade" },
-                            { label: "Wipe", icon: "transition_slide", value: "wipe" },
-                            { label: "Wave", icon: "waves", value: "wave" },
-                            { label: "Outer Bloom", icon: "motion_blur", value: "outer" },
-                            { label: "Random", icon: "shuffle", value: "random" }
-                        ]
-
-                        delegate: Rectangle {
-                            id: trRow
-                            required property var modelData
-                            readonly property bool activeTr: Theme.activeTransition === modelData.value
-
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 34
-                            radius: menuWindow.radSmall
-                            color: activeTr
-                                ? menuWindow.colSelection
-                                : (trMouse.containsMouse ? menuWindow.colLayerHover : "transparent")
-                            border.width: activeTr ? 1 : 0
-                            border.color: menuWindow.colBorderFocus
-
-                            RowLayout {
-                                anchors { fill: parent; leftMargin: 9; rightMargin: 9 }
-                                spacing: 9
-
-                                MaterialSymbol {
-                                    text: trRow.modelData.icon
-                                    iconSize: 17
-                                    fill: trRow.activeTr ? 1 : 0
-                                    color: trRow.activeTr ? menuWindow.colPrimary : menuWindow.colTextMuted
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: trRow.modelData.label
-                                    color: menuWindow.colText
-                                    font.family: menuWindow.uiFont
-                                    font.pixelSize: 13
-                                    font.weight: trRow.activeTr ? Font.DemiBold : Font.Normal
-                                    renderType: Text.QtRendering
-                                }
-                                MaterialSymbol {
-                                    visible: trRow.activeTr
-                                    text: "check"
-                                    iconSize: 16
-                                    color: menuWindow.colPrimary
-                                }
-                            }
-
-                            MouseArea {
-                                id: trMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: menuWindow.applyTransition(trRow.modelData.value)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // --- Submenu 2: Widgets Quick Toggles & Controls (iNiR architectural frame) ---
+    // --- Submenu: Widgets Quick Toggles & Working Edit (Tune) Button ---
     Component {
         id: widgetsSubmenuComp
 
         Rectangle {
             width: menuWindow.submenuWidth
-            implicitHeight: wSubLayout.implicitHeight + 16
-            radius: menuWindow.radLarge
-            color: menuWindow.colLayer1
-            border.width: 1
-            border.color: menuWindow.colBorder
+            implicitHeight: wSubLayout.implicitHeight + 20
+            radius: 22
+            color: menuWindow.colSurface
+
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: menuWindow.colSurface
+                z: -1
+                layer.enabled: width > 1 && height > 1
+                layer.smooth: true
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: Qt.rgba(0, 0, 0, 0.55)
+                    shadowBlur: 0.72
+                    shadowVerticalOffset: 6
+                    autoPaddingEnabled: true
+                }
+            }
+
+            // Swallow clicks so scrim does not dismiss before row actions run
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+            }
 
             readonly property var quickIds: {
                 const base = ["time", "weather", "resources", "music", "end4Media", "nothingPlayer", "nothingBuds", "bgVisualiser"];
@@ -858,8 +640,8 @@ print(json.dumps({"active": active_wall, "items": entries}))
 
             ColumnLayout {
                 id: wSubLayout
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
-                spacing: 2
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                spacing: 3
 
                 SubmenuToggleRow {
                     icon: "grid_4x4"
@@ -879,7 +661,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
                     }
                 }
 
-                InirSeparator {}
+                MenuSeparator {}
 
                 Repeater {
                     model: parent.parent.quickIds
@@ -891,43 +673,76 @@ print(json.dumps({"active": active_wall, "items": entries}))
                         readonly property bool pinned: WidgetStore.isPinned(modelData)
 
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 35
-                        radius: menuWindow.radSmall
+                        Layout.preferredHeight: 36
+                        radius: 13
+                        clip: true
                         color: qwMa.containsMouse ? menuWindow.colLayerHover : "transparent"
 
+                        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+                        Matus.MatusRipple {
+                            id: qwRipple
+                            anchors.fill: parent
+                            cornerRadius: parent.radius
+                            rippleColor: menuWindow.colPrimary
+                        }
+
                         RowLayout {
-                            anchors { fill: parent; leftMargin: 9; rightMargin: 7 }
-                            spacing: 9
+                            anchors { fill: parent; leftMargin: 10; rightMargin: 8 }
+                            spacing: 8
+                            z: 2
 
-                            MaterialSymbol {
-                                text: qwRow.wDef ? qwRow.wDef.icon : "widgets"
-                                iconSize: 17
-                                fill: qwRow.pinned ? 1 : 0
-                                color: qwRow.pinned ? menuWindow.colPrimary : menuWindow.colTextMuted
-                            }
-
-                            Text {
+                            // Main clickable row region (toggle pin) excludes Tune button on the right
+                            Item {
                                 Layout.fillWidth: true
-                                text: qwRow.wDef ? qwRow.wDef.name : qwRow.modelData
-                                color: menuWindow.colText
-                                font.family: menuWindow.uiFont
-                                font.pixelSize: 13
-                                font.weight: qwRow.pinned ? Font.Medium : Font.Normal
-                                elide: Text.ElideRight
-                                renderType: Text.QtRendering
+                                Layout.fillHeight: true
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    spacing: 9
+
+                                    WIcon {
+                                        text: qwRow.wDef ? qwRow.wDef.icon : "widgets"
+                                        font.pixelSize: 17
+                                        filled: qwRow.pinned
+                                        color: qwRow.pinned ? menuWindow.colPrimary : menuWindow.colTextMuted
+                                    }
+
+                                    WLabel {
+                                        Layout.fillWidth: true
+                                        text: qwRow.wDef ? qwRow.wDef.name : qwRow.modelData
+                                        color: menuWindow.colText
+                                        font.pixelSize: 13
+                                        weightAxis: qwRow.pinned ? 460 : 420
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: qwMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onPressed: (mouse) => qwRipple.triggerRipple(mouse.x + 10, mouse.y)
+                                    onClicked: WidgetStore.togglePin(qwRow.modelData, menuWindow.hostScreen ? String(menuWindow.hostScreen.name) : "")
+                                }
                             }
 
+                            // Dedicated Edit / Options Button (no overlapping MouseArea!)
                             Rectangle {
                                 visible: qwRow.pinned
-                                Layout.preferredWidth: 24
-                                Layout.preferredHeight: 24
-                                radius: 5
-                                color: tuneMa.containsMouse ? menuWindow.colSelection : "transparent"
+                                Layout.preferredWidth: 26
+                                Layout.preferredHeight: 26
+                                radius: 13
+                                color: tuneMa.containsMouse ? menuWindow.colSelection : Qt.alpha(Theme.text, 0.06)
 
-                                MaterialSymbol {
+                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+                                WIcon {
                                     anchors.centerIn: parent
                                     text: "tune"
-                                    iconSize: 15
+                                    font.pixelSize: 14
+                                    filled: tuneMa.containsMouse
                                     color: tuneMa.containsMouse ? menuWindow.colPrimary : menuWindow.colTextMuted
                                 }
 
@@ -940,21 +755,15 @@ print(json.dumps({"active": active_wall, "items": entries}))
                                 }
                             }
 
-                            InirMiniSwitch {
+                            MenuMiniSwitch {
                                 checked: qwRow.pinned
-                            }
-                        }
 
-                        MouseArea {
-                            id: qwMa
-                            anchors {
-                                left: parent.left; top: parent.top; bottom: parent.bottom
-                                right: parent.right
-                                rightMargin: qwRow.pinned ? 28 : 0
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: WidgetStore.togglePin(qwRow.modelData, menuWindow.hostScreen ? String(menuWindow.hostScreen.name) : "")
+                                }
                             }
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: WidgetStore.togglePin(qwRow.modelData, menuWindow.hostScreen ? String(menuWindow.hostScreen.name) : "")
                         }
                     }
                 }
@@ -962,34 +771,32 @@ print(json.dumps({"active": active_wall, "items": entries}))
         }
     }
 
-    component InirSeparator: Rectangle {
+    component MenuSeparator: Rectangle {
         Layout.fillWidth: true
-        Layout.topMargin: 3
-        Layout.bottomMargin: 3
-        Layout.leftMargin: 4
-        Layout.rightMargin: 4
+        Layout.topMargin: 2
+        Layout.bottomMargin: 2
+        Layout.leftMargin: 6
+        Layout.rightMargin: 6
         Layout.preferredHeight: 1
-        color: menuWindow.colBorderSubtle
+        color: Qt.alpha(Theme.text, 0.06)
     }
 
-    component InirMiniSwitch: Rectangle {
+    component MenuMiniSwitch: Rectangle {
         property bool checked: false
-        Layout.preferredWidth: 26
-        Layout.preferredHeight: 15
-        radius: 4
-        color: checked ? menuWindow.colPrimary : menuWindow.colLayer3
-        border.width: 1
-        border.color: checked ? menuWindow.colPrimary : menuWindow.colBorder
-        Behavior on color { ColorAnimation { duration: 100 } }
+        Layout.preferredWidth: 30
+        Layout.preferredHeight: 17
+        radius: 8.5
+        color: checked ? menuWindow.colPrimary : Qt.alpha(Theme.text, 0.20)
+        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
         Rectangle {
-            width: 9
-            height: 9
-            radius: 2
+            width: 11
+            height: 11
+            radius: 5.5
             anchors.verticalCenter: parent.verticalCenter
             x: checked ? (parent.width - width - 3) : 3
-            color: checked ? menuWindow.colOnPrimary : menuWindow.colTextMuted
-            Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            color: checked ? menuWindow.colOnPrimary : "#ffffff"
+            Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
         }
     }
 
@@ -1000,28 +807,38 @@ print(json.dumps({"active": active_wall, "items": entries}))
         signal toggled()
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 35
-        radius: menuWindow.radSmall
+        Layout.preferredHeight: 36
+        radius: 13
+        clip: true
         color: tMa.containsMouse ? menuWindow.colLayerHover : "transparent"
 
+        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+        Matus.MatusRipple {
+            id: toggleRowRipple
+            anchors.fill: parent
+            cornerRadius: parent.radius
+            rippleColor: menuWindow.colPrimary
+        }
+
         RowLayout {
-            anchors { fill: parent; leftMargin: 9; rightMargin: 7 }
+            anchors { fill: parent; leftMargin: 10; rightMargin: 8 }
             spacing: 9
-            MaterialSymbol {
+            z: 2
+            WIcon {
                 text: icon
-                iconSize: 17
+                font.pixelSize: 17
+                filled: checked
                 color: checked ? menuWindow.colPrimary : menuWindow.colTextMuted
             }
-            Text {
+            WLabel {
                 Layout.fillWidth: true
                 text: label
                 color: menuWindow.colText
-                font.family: menuWindow.uiFont
                 font.pixelSize: 13
-                font.weight: Font.Medium
-                renderType: Text.QtRendering
+                weightAxis: 430
             }
-            InirMiniSwitch { checked: parent.parent.checked }
+            MenuMiniSwitch { checked: parent.parent.checked }
         }
 
         MouseArea {
@@ -1029,6 +846,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
+            onPressed: (mouse) => toggleRowRipple.triggerRipple(mouse.x, mouse.y)
             onClicked: parent.toggled()
         }
     }
@@ -1040,28 +858,37 @@ print(json.dumps({"active": active_wall, "items": entries}))
         signal triggered()
 
         Layout.fillWidth: true
-        Layout.preferredHeight: visible ? 35 : 0
-        radius: menuWindow.radSmall
+        Layout.preferredHeight: visible ? 36 : 0
+        radius: 13
+        clip: true
         color: aMa.containsMouse
             ? (danger ? menuWindow.colDangerHover : menuWindow.colLayerHover)
             : "transparent"
 
+        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+        Matus.MatusRipple {
+            id: actRowRipple
+            anchors.fill: parent
+            cornerRadius: parent.radius
+            rippleColor: danger ? menuWindow.colDanger : menuWindow.colPrimary
+        }
+
         RowLayout {
-            anchors { fill: parent; leftMargin: 9; rightMargin: 9 }
+            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
             spacing: 9
-            MaterialSymbol {
+            z: 2
+            WIcon {
                 text: icon
-                iconSize: 17
+                font.pixelSize: 17
                 color: danger ? menuWindow.colDanger : menuWindow.colTextMuted
             }
-            Text {
+            WLabel {
                 Layout.fillWidth: true
                 text: label
                 color: danger ? menuWindow.colDanger : menuWindow.colText
-                font.family: menuWindow.uiFont
                 font.pixelSize: 13
-                font.weight: Font.Medium
-                renderType: Text.QtRendering
+                weightAxis: 440
             }
         }
 
@@ -1070,17 +897,17 @@ print(json.dumps({"active": active_wall, "items": entries}))
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
+            onPressed: (mouse) => actRowRipple.triggerRipple(mouse.x, mouse.y)
             onClicked: parent.triggered()
         }
     }
 
-    // Crisp 38px iNiR ContextMenu Row (readable typography, subtle calm hover)
-    component InirMenuRow: Rectangle {
+    // Borderless Matushell Context Menu Row
+    component MenuActionRow: Rectangle {
         id: rowItem
         property string icon: ""
         property string label: ""
         property string valueText: ""
-        property color accentDotColor: "transparent"
         property bool hasSubmenu: false
         property bool submenuActive: false
         signal triggered()
@@ -1090,59 +917,55 @@ print(json.dumps({"active": active_wall, "items": entries}))
 
         Layout.fillWidth: true
         Layout.preferredHeight: 38
-        radius: menuWindow.radSmall
+        radius: 14
+        clip: true
         color: submenuActive
             ? menuWindow.colSelection
             : (isLit ? menuWindow.colLayerHover : "transparent")
-        border.width: submenuActive ? 1 : 0
-        border.color: menuWindow.colBorderFocus
 
-        Behavior on color { ColorAnimation { duration: 100 } }
+        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+        Matus.MatusRipple {
+            id: rowRipple
+            anchors.fill: parent
+            cornerRadius: parent.radius
+            rippleColor: menuWindow.colPrimary
+        }
 
         RowLayout {
-            anchors { fill: parent; leftMargin: 10; rightMargin: 9 }
+            anchors { fill: parent; leftMargin: 11; rightMargin: 10 }
             spacing: 10
+            z: 2
 
-            MaterialSymbol {
+            WIcon {
                 text: rowItem.icon
-                iconSize: 18
-                fill: rowItem.isLit ? 1 : 0
+                font.pixelSize: 18
+                filled: rowItem.isLit
                 color: rowItem.isLit ? menuWindow.colPrimary : menuWindow.colTextMuted
             }
 
-            Text {
+            WLabel {
                 Layout.fillWidth: true
                 text: rowItem.label
                 color: menuWindow.colText
-                font.family: menuWindow.uiFont
                 font.pixelSize: 13
-                font.weight: rowItem.isLit ? Font.DemiBold : Font.Normal
-                renderType: Text.QtRendering
+                weightAxis: rowItem.isLit ? 470 : 420
                 elide: Text.ElideRight
             }
 
-            Rectangle {
-                visible: rowItem.accentDotColor !== Qt.color("transparent") && String(rowItem.accentDotColor) !== "#00000000"
-                Layout.preferredWidth: 9
-                Layout.preferredHeight: 9
-                radius: 2
-                color: rowItem.accentDotColor
-            }
-
-            Text {
+            WLabel {
                 visible: rowItem.valueText !== ""
                 text: rowItem.valueText
                 color: menuWindow.colTextMuted
-                font.family: menuWindow.uiFont
                 font.pixelSize: 12
-                font.weight: Font.Medium
-                renderType: Text.QtRendering
+                weightAxis: 430
+                tabular: true
             }
 
-            MaterialSymbol {
+            WIcon {
                 visible: rowItem.hasSubmenu
                 text: "chevron_right"
-                iconSize: 16
+                font.pixelSize: 17
                 color: rowItem.isLit ? menuWindow.colPrimary : menuWindow.colTextMuted
             }
         }
@@ -1157,6 +980,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
+            onPressed: (mouse) => rowRipple.triggerRipple(mouse.x, mouse.y)
             onClicked: rowItem.triggered()
         }
     }

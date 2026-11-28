@@ -1,123 +1,209 @@
-/* Zen colors rendered from the active Dynamic You preset into the profile's
-   chrome/lucid-zen.css: userChrome.css imports it at startup, and
-   JS/lucid-zen.sys.mjs swaps in each new render while zen runs.
-   everything is !important: to beat what zen's workspace gradient sets
-   inline, and so the live copy outranks userChrome's stale one. private
-   windows keep zen's own look */
+/* Zen colors rendered from Dynamic You into the profile's
+   chrome/lucid-zen.css (or dynamic-you-zen.css): userChrome.css imports it at
+   startup, and JS/lucid-zen.sys.mjs hot-reloads it via AGENT_SHEET while Zen runs.
+   Matches Matushell + Zenith obsidian (#0c0d11) surfaces, borderless tonal tabs,
+   Google Sans Flex typography, and subtle accent states. */
 
 :root:not([privatebrowsingmode="temporary"]) {
-  --lucid-frame: {{colors.surface_container.default.hex}} !important;
+  --dy-bg: {{colors.surface.default.hex}} !important;
+  --dy-surface-lowest: {{colors.surface_container_lowest.default.hex}} !important;
+  --dy-surface-low: {{colors.surface_container_low.default.hex}} !important;
+  --dy-surface: {{colors.surface_container.default.hex}} !important;
 <* if {{ is_dark_mode }} *>
-  --lucid-raised: {{colors.surface_container_highest.default.hex}} !important;
+  --dy-surface-high: {{colors.surface_container_high.default.hex}} !important;
+  --dy-surface-highest: {{colors.surface_container_highest.default.hex}} !important;
 <* else *>
-  --lucid-raised: {{colors.surface_container_lowest.default.hex}} !important;
+  --dy-surface-high: {{colors.surface_container_lowest.default.hex}} !important;
+  --dy-surface-highest: {{colors.surface_container_high.default.hex}} !important;
 <* endif *>
+  --dy-text: {{colors.on_surface.default.hex}} !important;
+  --dy-subtext: {{colors.on_surface_variant.default.hex}} !important;
+  --dy-accent: {{colors.primary.default.hex}} !important;
+  --dy-on-accent: {{colors.on_primary.default.hex}} !important;
+  --dy-border: color-mix(in srgb, var(--dy-text) 7%, transparent) !important;
+  --dy-hover: color-mix(in srgb, var(--dy-text) 7.5%, transparent) !important;
+  --dy-active-fill: color-mix(in srgb, var(--dy-accent) 16%, var(--dy-surface-low)) !important;
+  --dy-essential-fill: color-mix(in srgb, var(--dy-accent) 20%, var(--dy-surface-high)) !important;
+
+  --lucid-frame: var(--dy-bg) !important;
+  --lucid-raised: var(--dy-surface-high) !important;
 
   color-scheme: {{mode}} !important;
   --toolbar-color-scheme: {{mode}} !important;
-  --toolbox-textcolor: {{colors.on_surface.default.hex}} !important;
+  --toolbox-textcolor: var(--dy-text) !important;
+  --toolbar-color: var(--dy-text) !important;
+  --toolbar-bgcolor: var(--dy-bg) !important;
+  --lwt-text-color: var(--dy-text) !important;
 
-  --zen-primary-color: {{colors.primary.default.hex}} !important;
-  --zen-colors-primary: {{colors.secondary_container.default.hex}} !important;
-  --zen-colors-secondary: {{colors.surface_container_highest.default.hex}} !important;
-  --zen-colors-tertiary: {{colors.surface_container_low.default.hex}} !important;
-  --zen-colors-hover-bg: {{colors.secondary_container.default.hex}} !important;
-  --zen-colors-primary-foreground: {{colors.primary.default.hex}} !important;
-  --zen-colors-border: {{colors.outline_variant.default.hex}} !important;
-  --zen-colors-input-bg: {{colors.surface_container_high.default.hex}} !important;
-  --zen-branding-bg: {{colors.surface.default.hex}} !important;
-  --zen-branding-bg-reverse: {{colors.on_surface.default.hex}} !important;
-  --zen-dialog-background: {{colors.surface_container_high.default.hex}} !important;
-  --zen-themed-toolbar-bg-transparent: var(--lucid-frame) !important;
+  --zen-primary-color: var(--dy-accent) !important;
+  --zen-colors-primary: var(--dy-active-fill) !important;
+  --zen-colors-secondary: var(--dy-surface-high) !important;
+  --zen-colors-tertiary: var(--dy-bg) !important;
+  --zen-colors-hover-bg: var(--dy-hover) !important;
+  --zen-colors-primary-foreground: var(--dy-accent) !important;
+  --zen-colors-border: var(--dy-border) !important;
+  --zen-colors-input-bg: color-mix(in srgb, var(--dy-text) 5.5%, transparent) !important;
+  --zen-branding-bg: var(--dy-bg) !important;
+  --zen-branding-bg-reverse: var(--dy-text) !important;
+  --zen-dialog-background: var(--dy-bg) !important;
+  --zen-themed-toolbar-bg: var(--dy-bg) !important;
+  --zen-themed-toolbar-bg-transparent: var(--dy-bg) !important;
+  --zen-main-browser-background: var(--dy-bg) !important;
+  --zen-main-browser-background-toolbar: var(--dy-bg) !important;
+  --zen-main-browser-background-old: var(--dy-bg) !important;
+  --zen-main-browser-background-toolbar-old: var(--dy-bg) !important;
 
-  --in-content-primary-button-background: {{colors.primary.default.hex}} !important;
-  --in-content-primary-button-background-hover: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 8%) !important;
-  --in-content-primary-button-background-active: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 12%) !important;
-  --in-content-primary-button-text-color: {{colors.on_primary.default.hex}} !important;
+  --toolbarbutton-hover-background: var(--dy-hover) !important;
+  --toolbarbutton-active-background: color-mix(in srgb, var(--dy-accent) 18%, transparent) !important;
+  --toolbar-field-background-color: color-mix(in srgb, var(--dy-text) 6%, transparent) !important;
+  --toolbar-field-hover-background-color: color-mix(in srgb, var(--dy-text) 8.5%, transparent) !important;
+  --toolbar-field-focus-background-color: var(--dy-surface-low) !important;
+  --toolbar-field-color: var(--dy-text) !important;
+  --toolbar-field-focus-color: var(--dy-text) !important;
+  --toolbar-field-border-color: transparent !important;
+  --toolbar-field-focus-border-color: transparent !important;
+  --focus-outline-color: color-mix(in srgb, var(--dy-accent) 60%, transparent) !important;
 
-  --arrowpanel-background: {{colors.surface_container.default.hex}} !important;
-  --arrowpanel-color: {{colors.on_surface.default.hex}} !important;
-  --arrowpanel-border-color: {{colors.outline_variant.default.hex}} !important;
+  --in-content-primary-button-background: var(--dy-accent) !important;
+  --in-content-primary-button-background-hover: color-mix(in srgb, var(--dy-accent), var(--dy-on-accent) 8%) !important;
+  --in-content-primary-button-background-active: color-mix(in srgb, var(--dy-accent), var(--dy-on-accent) 14%) !important;
+  --in-content-primary-button-text-color: var(--dy-on-accent) !important;
 
-  /* zen takes light or dark from the gradient's main colour; follow lucid's mode */
-  & #browser,
+  --arrowpanel-background: var(--dy-bg) !important;
+  --arrowpanel-color: var(--dy-text) !important;
+  --arrowpanel-border-color: var(--dy-border) !important;
+  --panel-background: var(--dy-bg) !important;
+  --panel-color: var(--dy-text) !important;
+  --panel-border-color: var(--dy-border) !important;
+  --panel-border-radius: 18px !important;
+
+  /* ── Clean Google Sans Flex typography across Zen Chrome ─────────────── */
+  & #main-window,
+  & #navigator-toolbox,
+  & #PersonalToolbar,
+  & #sidebar-box,
   & panel,
   & menupopup,
   & .zen-browser-generic-background,
   & #urlbar[breakout-extend] {
     color-scheme: {{mode}} !important;
+    font-family: "Google Sans Flex", "Inter", sans-serif !important;
   }
 
-  /* each space sets its own text colour, accent and scheme inline */
+  & #main-window .tabbrowser-tab,
+  & #main-window #urlbar-input,
+  & #main-window .urlbarView-row-inner,
+  & #main-window .toolbarbutton-text,
+  & #main-window .menu-text,
+  & #main-window .panel-text,
+  & #main-window .zen-workspace-name,
+  & #main-window .subviewbutton {
+    font-family: "Google Sans Flex", "Inter", sans-serif !important;
+    font-size: 13px !important;
+  }
+
+  /* ── Window & Sidebar Frame ─────────────────────────────────────────── */
   & zen-workspace {
     color-scheme: {{mode}} !important;
-    --toolbox-textcolor: {{colors.on_surface.default.hex}} !important;
-    --zen-primary-color: {{colors.primary.default.hex}} !important;
+    --toolbox-textcolor: var(--dy-text) !important;
+    --zen-primary-color: var(--dy-accent) !important;
+    --tab-background-color-selected: var(--dy-active-fill) !important;
   }
 
-  /* the window behind sidebar, toolbar and page; -old is the crossfade between spaces */
   & .zen-browser-generic-background {
-    --zen-main-browser-background: var(--lucid-frame) !important;
-    --zen-main-browser-background-toolbar: var(--lucid-frame) !important;
-    --zen-main-browser-background-old: var(--lucid-frame) !important;
-    --zen-main-browser-background-toolbar-old: var(--lucid-frame) !important;
+    --zen-main-browser-background: var(--dy-bg) !important;
+    --zen-main-browser-background-toolbar: var(--dy-bg) !important;
+    --zen-main-browser-background-old: var(--dy-bg) !important;
+    --zen-main-browser-background-toolbar-old: var(--dy-bg) !important;
   }
 
-  & zen-workspace,
-  & .tabbrowser-tab[zen-essential="true"] {
-    --tab-background-color-selected: var(--lucid-raised) !important;
+  & #navigator-toolbox,
+  & #zen-appcontent-navbar-wrapper,
+  & #zen-sidebar-top-buttons,
+  & #zen-sidebar-foot-buttons,
+  & #sidebar-box {
+    background-color: var(--dy-bg) !important;
+    border-color: transparent !important;
   }
 
-  /* the url bar while it floats over the page */
-  & .urlbar-background {
-    --zen-urlbar-background-base: var(--lucid-raised) !important;
-    --zen-urlbar-background-transparent: var(--lucid-raised) !important;
+  /* Compact-mode floating sidebar & top toolbar */
+  & #navigator-toolbox[zen-compact-mode="true"] #titlebar,
+  & #navigator-toolbox[zen-compact-mode="true"] #nav-bar {
+    background: var(--dy-bg) !important;
+    border-radius: 18px !important;
+    border: 1px solid var(--dy-border) !important;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.62) !important;
   }
-}
 
+  /* Clean viewport frame without bright divider lines */
+  & #tabbrowser-tabbox,
+  & .browserStack,
+  & .browserSidebarContainer {
+    border-color: transparent !important;
+  }
 
-/* Use the preset accent for selection, including compact Essential tiles. */
-:root:not([privatebrowsingmode="temporary"]) {
-  --dy-tab-accent: color-mix(in srgb, {{colors.primary.default.hex}} 78%, white) !important;
-  --dy-tab-text: {{colors.on_surface.default.hex}} !important;
-  --tab-selected-bgcolor: color-mix(in srgb, var(--dy-tab-accent) 32%, #20222b) !important;
-  --tab-selected-textcolor: var(--dy-tab-text) !important;
-  --tab-selected-outline-color: var(--dy-tab-accent) !important;
-  --toolbar-color: var(--dy-tab-text) !important;
-  --lwt-text-color: var(--dy-tab-text) !important;
-  --toolbar-field-background-color: var(--lucid-raised) !important;
-  --toolbar-field-color: var(--dy-tab-text) !important;
-  --toolbar-field-focus-background-color: var(--lucid-raised) !important;
-  --toolbar-field-focus-color: var(--dy-tab-text) !important;
+  & #zen-sidebar-splitter,
+  & splitter.sidebar-splitter {
+    background: transparent !important;
+    border-color: transparent !important;
+  }
 
+  /* ── Borderless Tonal Tabs & Essentials (Zero harsh 2px outlines) ───── */
   & .tabbrowser-tab {
-    --tab-background-color-selected: var(--tab-selected-bgcolor) !important;
-    color: var(--dy-tab-text) !important;
+    --tab-background-color-selected: var(--dy-active-fill) !important;
+    --tab-selected-bgcolor: var(--dy-active-fill) !important;
+    --tab-selected-textcolor: var(--dy-text) !important;
+    --tab-selected-outline-color: transparent !important;
+    color: var(--dy-subtext) !important;
   }
 
-  & .tabbrowser-tab[zen-essential="true"]:not([selected]):not([visuallyselected]) .tab-background {
-    background: var(--lucid-raised) !important;
+  & .tabbrowser-tab:not([zen-essential="true"]) .tab-background {
+    background: transparent !important;
+    border-radius: 12px !important;
+    border: none !important;
+    outline: none !important;
     box-shadow: none !important;
+    transition: background-color 130ms ease !important;
   }
 
-  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-background {
-    background: var(--tab-selected-bgcolor) !important;
-    outline: 2px solid var(--dy-tab-accent) !important;
-    outline-offset: -2px !important;
-    box-shadow: inset 0 1px 0 #ffffff18 !important;
+  & .tabbrowser-tab:not([zen-essential="true"]):hover:not([selected="true"]):not([visuallyselected]) .tab-background {
+    background: var(--dy-hover) !important;
+  }
+
+  & .tabbrowser-tab:not([zen-essential="true"]):is([selected="true"], [visuallyselected]) .tab-background {
+    background: var(--dy-active-fill) !important;
+    border-radius: 12px !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
     opacity: 1 !important;
   }
 
-  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-label,
-  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-text,
-  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-close-button,
-  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-icon-sound {
-    color: var(--dy-tab-text) !important;
+  /* Essential tiles: crisp borderless cards with subtle accent highlight */
+  & .tabbrowser-tab[zen-essential="true"] {
+    --tab-background-color-selected: var(--dy-essential-fill) !important;
   }
 
-  /* Preserve favicon colors and sharpen pale icons against the selected fill. */
-  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-icon-image {
-    filter: drop-shadow(0 1px 1px #000000cc) !important;
+  & .tabbrowser-tab[zen-essential="true"]:not([selected]):not([visuallyselected]) .tab-background {
+    background: var(--dy-surface-low) !important;
+    border-radius: 14px !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    transition: background-color 130ms ease !important;
+  }
+
+  & .tabbrowser-tab[zen-essential="true"]:hover:not([selected]):not([visuallyselected]) .tab-background {
+    background: var(--dy-surface-high) !important;
+  }
+
+  & .tabbrowser-tab[zen-essential="true"]:is([selected="true"], [visuallyselected]) .tab-background {
+    background: var(--dy-essential-fill) !important;
+    border-radius: 14px !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--dy-accent) 72%, transparent) !important;
+    opacity: 1 !important;
   }
 
   & .tabbrowser-tab[zen-essential="true"]:is([selected="true"], [visuallyselected]) .tab-background::before,
@@ -126,17 +212,202 @@
     opacity: 0 !important;
   }
 
+  /* Tab text & icons: crisp white/primary-text contrast in sidebar */
   & .tabbrowser-tab .tab-icon-image {
     opacity: 1 !important;
     filter: none !important;
   }
 
+  & #TabsToolbar,
+  & #vertical-tabs,
+  & #zen-tabs-wrapper,
+  & .tab-label-container,
+  & #zen-current-workspace-indicator {
+    color: var(--dy-text) !important;
+    opacity: 1 !important;
+  }
+
   & .tabbrowser-tab .tab-label,
   & .tabbrowser-tab .tab-text,
+  & .tab-group-label,
+  & .zen-workspace-name,
+  & #zen-current-workspace-indicator-name {
+    color: var(--dy-text) !important;
+    fill: var(--dy-text) !important;
+    font-weight: 440 !important;
+    opacity: 1 !important;
+  }
+
+  & .tabbrowser-tab:hover .tab-label,
+  & .tabbrowser-tab:hover .tab-text,
+  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-label,
+  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-text {
+    color: #ffffff !important;
+  }
+
+  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-label,
+  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-text {
+    font-weight: 500 !important;
+  }
+
   & .tabbrowser-tab .tab-close-button,
   & .tabbrowser-tab .tab-icon-sound {
-    color: var(--dy-tab-text) !important;
+    color: var(--dy-text) !important;
+    fill: var(--dy-text) !important;
+    border-radius: 8px !important;
+    opacity: 0.9 !important;
+  }
+
+  & .tabbrowser-tab .tab-close-button:hover,
+  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-close-button,
+  & .tabbrowser-tab:is([selected="true"], [visuallyselected]) .tab-icon-sound {
+    color: #ffffff !important;
+    fill: #ffffff !important;
     opacity: 1 !important;
+  }
+
+  & .tabbrowser-tab[soundplaying] .tab-icon-sound {
+    color: var(--dy-accent) !important;
+    fill: var(--dy-accent) !important;
+  }
+
+  /* ── Borderless Pill URL Bar & Floating Breakout Modal ──────────────── */
+  & .urlbar-background,
+  & #urlbar > .urlbar-background {
+    --zen-urlbar-background-base: color-mix(in srgb, var(--dy-text) 6%, transparent) !important;
+    --zen-urlbar-background-transparent: color-mix(in srgb, var(--dy-text) 6%, transparent) !important;
+    background: color-mix(in srgb, var(--dy-text) 6%, transparent) !important;
+    border: none !important;
+    border-radius: 14px !important;
+    box-shadow: none !important;
+  }
+
+  & #urlbar:not([focused="true"]):hover > .urlbar-background {
+    background: color-mix(in srgb, var(--dy-text) 8.5%, transparent) !important;
+  }
+
+  & #urlbar[focused="true"] > .urlbar-background,
+  & #urlbar[breakout-extend="true"] > .urlbar-background {
+    background: var(--dy-bg) !important;
+    border-radius: 18px !important;
+    border: 1px solid var(--dy-border) !important;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65) !important;
+  }
+
+  & #urlbar-input {
+    color: var(--dy-text) !important;
+    font-weight: 430 !important;
+  }
+
+  & #urlbar-input::placeholder {
+    color: color-mix(in srgb, var(--dy-text) 52%, transparent) !important;
+  }
+
+  & .urlbarView-row {
+    border-radius: 12px !important;
+    margin-inline: 6px !important;
+  }
+
+  & .urlbarView-row:hover {
+    background: var(--dy-hover) !important;
+  }
+
+  & .urlbarView-row[selected] {
+    background: var(--dy-active-fill) !important;
+    color: var(--dy-text) !important;
+  }
+
+  & .urlbarView-url,
+  & .urlbarView-action {
+    color: var(--dy-accent) !important;
+  }
+
+  /* ── Sidebar Controls, Workspaces & Toolbar Buttons ─────────────────── */
+  & #zen-workspaces-button,
+  & #zen-current-workspace-indicator,
+  & #zen-sidebar-top-buttons toolbarbutton,
+  & #zen-sidebar-foot-buttons toolbarbutton,
+  & toolbarbutton.toolbarbutton-1 {
+    color: var(--dy-text) !important;
+    fill: var(--dy-text) !important;
+    border-radius: 10px !important;
+    opacity: 1 !important;
+  }
+
+  & #zen-workspaces-button toolbarbutton:hover,
+  & #zen-sidebar-top-buttons toolbarbutton:hover,
+  & #zen-sidebar-foot-buttons toolbarbutton:hover,
+  & toolbarbutton.toolbarbutton-1:hover {
+    color: #ffffff !important;
+    fill: #ffffff !important;
+    background: var(--dy-hover) !important;
+  }
+
+  & #zen-workspaces-button .subviewbutton[active="true"],
+  & #zen-workspaces-button toolbarbutton[active="true"] {
+    background: var(--dy-active-fill) !important;
+    color: var(--dy-accent) !important;
+    fill: var(--dy-accent) !important;
+    border-radius: 10px !important;
+  }
+
+  /* ── Obsidian Context Menus, Popups & Findbar ───────────────────────── */
+  & menupopup,
+  & panel::part(content) {
+    background: var(--dy-bg) !important;
+    color: var(--dy-text) !important;
+    border: 1px solid var(--dy-border) !important;
+    border-radius: 18px !important;
+    padding: 6px !important;
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.62) !important;
+  }
+
+  & menu,
+  & menuitem,
+  & .subviewbutton {
+    border-radius: 10px !important;
+    color: var(--dy-text) !important;
+  }
+
+  & menu[_moz-menuactive="true"],
+  & menuitem[_moz-menuactive="true"],
+  & .subviewbutton:not([disabled="true"]):hover {
+    background: var(--dy-active-fill) !important;
+    color: var(--dy-text) !important;
+  }
+
+  & menuseparator,
+  & toolbarseparator {
+    border-color: var(--dy-border) !important;
+    color: var(--dy-border) !important;
+  }
+
+  & findbar {
+    background: var(--dy-bg) !important;
+    color: var(--dy-text) !important;
+    border-top: 1px solid var(--dy-border) !important;
+  }
+
+  & findbar .findbar-textbox {
+    background: var(--dy-surface-low) !important;
+    color: var(--dy-text) !important;
+    border: none !important;
+    border-radius: 12px !important;
+  }
+
+  /* ── Slim Subtle Overlay Scrollbars ─────────────────────────────────── */
+  & scrollbar {
+    background: transparent !important;
+  }
+
+  & scrollbar thumb {
+    background: color-mix(in srgb, var(--dy-text) 20%, transparent) !important;
+    border-radius: 999px !important;
+    border: none !important;
+  }
+
+  & scrollbar thumb:hover {
+    background: color-mix(in srgb, var(--dy-accent) 65%, transparent) !important;
   }
 }
 

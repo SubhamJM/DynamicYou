@@ -160,15 +160,18 @@ Variants {
             target: WidgetStore
             function onMenuRequested(cid) {
                 win.desktopMenuOpen = false;
-                const idx = win.desktopIds.indexOf(cid);
-                if (idx === -1) {
+                if (win.desktopIds.indexOf(cid) === -1) {
                     win.menuTileId = "";
                     return;
                 }
-                const s = win.slotItemFor(idx);
+                const idx = win.cardDesktopIds.indexOf(cid);
+                const s = idx !== -1 ? win.slotItemFor(idx) : null;
                 if (s) {
                     win.menuX = s.x + s.width / 2;
                     win.menuY = s.y + s.height / 2;
+                } else {
+                    win.menuX = desktopCanvas.width * 0.5 - WidgetStore.s(148);
+                    win.menuY = desktopCanvas.height * 0.45;
                 }
                 win.menuTileId = cid;
             }
@@ -496,7 +499,7 @@ Variants {
                     onMenuDismissed: win.desktopMenuOpen = false
                     onWidgetConfigureRequested: (tileId) => {
                         win.desktopMenuOpen = false;
-                        const idx = win.desktopIds.indexOf(tileId);
+                        const idx = win.cardDesktopIds.indexOf(tileId);
                         const s = idx !== -1 ? win.slotItemFor(idx) : null;
                         win.menuX = s ? (s.x + s.width / 2) : win.desktopMenuX;
                         win.menuY = s ? (s.y + s.height / 2) : win.desktopMenuY;

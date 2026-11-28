@@ -1,38 +1,64 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import "../../"
 import "../"
+import "../matusnip" as Matus
 import "WidgetCatalog.js" as Catalog
 
-// Calm, architectural iNiR-inspired Floating Horizontal Bottom Widget Shelf
+// Borderless Matushell + Zenith Floating Horizontal Widget Shelf
 PanelWindow {
     id: root
 
     property var notchRoot: null
     readonly property bool requestedOpen: WidgetStore.sidebarOpen
 
-    // iNiR architectural design tokens mapped directly from Theme.m3
-    readonly property color colLayer1: Theme.m3.surface_container_low ?? "#15151a"
-    readonly property color colLayer2: Theme.m3.surface_container ?? "#1c1c22"
-    readonly property color colLayer3: Theme.m3.surface_container_high ?? "#26262e"
-    readonly property color colLayerHover: Qt.alpha(Theme.m3.on_surface ?? "#ffffff", 0.08)
-    readonly property color colBorder: Qt.alpha(Theme.m3.outline_variant ?? "#49454f", 0.72)
-    readonly property color colBorderSubtle: Qt.alpha(Theme.m3.outline_variant ?? "#49454f", 0.38)
-    readonly property color colBorderFocus: Qt.alpha(Theme.m3.primary ?? Theme.accent, 0.75)
-    readonly property color colSelection: Qt.alpha(Theme.m3.primary_container ?? Theme.primaryContainer, 0.48)
-    readonly property color colText: Theme.m3.on_surface ?? Theme.text
-    readonly property color colTextMuted: Qt.alpha(Theme.m3.on_surface_variant ?? Theme.subtext, 0.80)
-    readonly property color colPrimary: Theme.m3.primary ?? Theme.accent
-    readonly property color colDanger: Theme.m3.error ?? Theme.error
-    readonly property color colDangerHover: Qt.alpha(Theme.m3.error_container ?? "#7f1d1d", 0.45)
+    // Obsidian notch-matched palette (identical to Theme.colors.bg / notch shell)
+    readonly property color colSurface: Theme.colors.bg
+    readonly property color colTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+    readonly property color colTrackBg: Qt.alpha(Theme.text, 0.055)
+    readonly property color colTrackFocus: Qt.alpha(Theme.text, 0.085)
+    readonly property color colHoverBg: Qt.alpha(Theme.text, 0.09)
+    readonly property color colSelection: Qt.alpha(Theme.accent, 0.16)
+    readonly property color colText: Theme.text
+    readonly property color colTextMuted: Theme.subtext
+    readonly property color colPrimary: Theme.accent
+    readonly property color colOnPrimary: Theme.onAccent
+    readonly property color colDanger: Theme.error
 
-    readonly property int radLarge: 12
-    readonly property int radNormal: 8
-    readonly property int radSmall: 6
-    readonly property string uiFont: "Noto Sans"
+    component WIcon: Text {
+        property bool filled: false
+        property int weightAxis: 480
+        font.family: Theme.fontFamilyIcon
+        font.pixelSize: 16
+        font.variableAxes: ({
+            "FILL": filled ? 1 : 0,
+            "GRAD": Theme.fontIconGrad,
+            "opsz": 20,
+            "wght": weightAxis
+        })
+        renderType: Text.CurveRendering
+        font.hintingPreference: Font.PreferNoHinting
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        color: root.colText
+    }
+
+    component WLabel: Text {
+        property int weightAxis: 430
+        property bool tabular: false
+        font.family: "Google Sans Flex"
+        font.pixelSize: 13
+        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
+        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
+        font.features: tabular ? ({ "tnum": 1 }) : ({})
+        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferNoHinting
+        color: root.colText
+    }
 
     readonly property real edgeMargin: 16
     readonly property real shelfWidth: Math.round(Math.min(1260, Math.max(680, width - edgeMargin * 2)))
@@ -97,6 +123,8 @@ PanelWindow {
         revealAnim.stop();
         revealProgress = 0;
         panelPresented = false;
+        root.searchQuery = "";
+        if (typeof searchBox !== "undefined") searchBox.text = "";
     }
 
     function containsWindowPoint(winX, winY) {
@@ -196,7 +224,7 @@ PanelWindow {
             }
         }
 
-        // Bottom-Centered Floating iNiR Shelf Frame
+        // Bottom-Centered Floating Borderless Shelf Frame
         Item {
             id: shelfFrame
             x: Math.round((root.width - width) / 2)
@@ -210,13 +238,31 @@ PanelWindow {
                 y: Math.round((root.shelfHeight + 28) * (1.0 - root.revealProgress))
             }
 
+            // Dedicated shadow layer (no text inside FBO)
+            Rectangle {
+                anchors.fill: parent
+                radius: 26
+                color: root.colSurface
+                layer.enabled: root.panelPresented && width > 1 && height > 1
+                layer.smooth: true
+                layer.textureSize: Qt.size(
+                    Math.max(1, Math.round(width * WidgetStore.qtScale)),
+                    Math.max(1, Math.round(height * WidgetStore.qtScale))
+                )
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: Qt.rgba(0, 0, 0, 0.55)
+                    shadowBlur: 0.72
+                    shadowVerticalOffset: 6
+                    autoPaddingEnabled: true
+                }
+            }
+
             Rectangle {
                 id: shelfSurface
                 anchors.fill: parent
-                radius: root.radLarge
-                color: root.colLayer1
-                border.width: 1
-                border.color: root.colBorder
+                radius: 26
+                color: root.colSurface
 
                 // Prevent click-through to desktop backdrop
                 MouseArea {
@@ -226,102 +272,134 @@ PanelWindow {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 12
+                    anchors.margins: 14
                     spacing: 10
 
-                    // --- Top Head Bar: Category Tabs + Search Pill + Grid/Clear/Close ---
+                    // --- Top Head Bar: Sliding Pill Category Tabs + Borderless Search Pill + Controls ---
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 36
                         spacing: 8
 
-                        // Category Filter Tabs
-                        Flickable {
+                        // Borderless Sliding Pill Category Track
+                        Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 34
-                            contentWidth: tabsRow.implicitWidth
-                            contentHeight: 34
+                            Layout.preferredHeight: 36
+                            radius: 18
+                            color: root.colTrackBg
                             clip: true
-                            boundsBehavior: Flickable.StopAtBounds
 
-                            Row {
-                                id: tabsRow
-                                height: 34
-                                spacing: 4
+                            Flickable {
+                                id: tabsFlick
+                                anchors.fill: parent
+                                anchors.margins: 3
+                                contentWidth: tabsRow.implicitWidth
+                                contentHeight: height
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
 
-                                Repeater {
-                                    model: Catalog.sources()
+                                property real indX: 0
+                                property real indW: 0
 
-                                    delegate: Rectangle {
-                                        id: tabChip
-                                        required property var modelData
-                                        readonly property bool selected: root.activeSource === modelData.id
+                                // Sliding solid accent indicator
+                                Rectangle {
+                                    visible: tabsFlick.indW > 0
+                                    x: tabsFlick.indX
+                                    y: 0
+                                    width: tabsFlick.indW
+                                    height: tabsFlick.height
+                                    radius: 15
+                                    color: root.colPrimary
 
-                                        height: 34
-                                        width: tabInner.implicitWidth + 20
-                                        radius: root.radSmall
-                                        color: selected
-                                            ? root.colSelection
-                                            : (tabMa.containsMouse ? root.colLayerHover : "transparent")
-                                        border.width: 1
-                                        border.color: selected
-                                            ? root.colBorderFocus
-                                            : (tabMa.containsMouse ? root.colBorderSubtle : "transparent")
+                                    Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                                    Behavior on width { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                                }
 
-                                        Behavior on color { ColorAnimation { duration: 100 } }
+                                Row {
+                                    id: tabsRow
+                                    height: tabsFlick.height
+                                    spacing: 2
 
-                                        Row {
-                                            id: tabInner
-                                            anchors.centerIn: parent
-                                            spacing: 6
+                                    Repeater {
+                                        id: tabsRep
+                                        model: Catalog.sources()
 
-                                            MaterialSymbol {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: tabChip.modelData.icon
-                                                iconSize: 16
-                                                fill: tabChip.selected ? 1 : 0
-                                                color: tabChip.selected ? root.colPrimary : root.colTextMuted
+                                        delegate: Item {
+                                            id: tabChip
+                                            required property var modelData
+                                            readonly property bool selected: root.activeSource === modelData.id
+
+                                            height: tabsFlick.height
+                                            width: tabInner.implicitWidth + 22
+
+                                            function syncIndicator() {
+                                                if (selected) {
+                                                    tabsFlick.indX = x;
+                                                    tabsFlick.indW = width;
+                                                }
+                                            }
+                                            Component.onCompleted: syncIndicator()
+                                            onSelectedChanged: syncIndicator()
+                                            onXChanged: syncIndicator()
+                                            onWidthChanged: syncIndicator()
+
+                                            Row {
+                                                id: tabInner
+                                                anchors.centerIn: parent
+                                                spacing: 6
+
+                                                WIcon {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: tabChip.modelData.icon
+                                                    font.pixelSize: 15
+                                                    filled: tabChip.selected
+                                                    color: tabChip.selected
+                                                        ? root.colOnPrimary
+                                                        : (tabMa.containsMouse ? root.colText : root.colTextMuted)
+                                                    Behavior on color { ColorAnimation { duration: 110 } }
+                                                }
+
+                                                WLabel {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: tabChip.modelData.label
+                                                    color: tabChip.selected
+                                                        ? root.colOnPrimary
+                                                        : (tabMa.containsMouse ? root.colText : root.colTextMuted)
+                                                    font.pixelSize: 12
+                                                    weightAxis: tabChip.selected ? 480 : 420
+                                                    Behavior on color { ColorAnimation { duration: 110 } }
+                                                }
                                             }
 
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: tabChip.modelData.label
-                                                color: tabChip.selected ? root.colText : root.colTextMuted
-                                                font.family: root.uiFont
-                                                font.pixelSize: 13
-                                                font.weight: tabChip.selected ? Font.DemiBold : Font.Medium
-                                                renderType: Text.QtRendering
+                                            MouseArea {
+                                                id: tabMa
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: root.activeSource = tabChip.modelData.id
                                             }
-                                        }
-
-                                        MouseArea {
-                                            id: tabMa
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.activeSource = tabChip.modelData.id
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // Search Pill
+                        // Borderless Search Pill
                         Rectangle {
                             Layout.preferredWidth: 215
-                            Layout.preferredHeight: 34
-                            radius: root.radSmall
-                            color: root.colLayer2
-                            border.width: 1
-                            border.color: searchBox.activeFocus ? root.colBorderFocus : root.colBorderSubtle
+                            Layout.preferredHeight: 36
+                            radius: 18
+                            color: searchBox.activeFocus ? root.colTrackFocus : root.colTrackBg
+                            Behavior on color { ColorAnimation { duration: 120 } }
 
                             RowLayout {
-                                anchors { fill: parent; leftMargin: 10; rightMargin: 8 }
+                                anchors { fill: parent; leftMargin: 13; rightMargin: 8 }
                                 spacing: 7
 
-                                MaterialSymbol {
+                                WIcon {
                                     text: "search"
-                                    iconSize: 16
+                                    font.pixelSize: 17
+                                    filled: searchBox.activeFocus
                                     color: searchBox.activeFocus ? root.colPrimary : root.colTextMuted
                                 }
 
@@ -329,104 +407,117 @@ PanelWindow {
                                     id: searchBox
                                     Layout.fillWidth: true
                                     color: root.colText
-                                    selectionColor: root.colSelection
-                                    font.family: root.uiFont
+                                    selectionColor: root.colPrimary
+                                    selectedTextColor: root.colOnPrimary
+                                    font.family: "Google Sans Flex"
                                     font.pixelSize: 13
                                     font.weight: Font.Normal
                                     clip: true
                                     renderType: Text.QtRendering
+                                    font.hintingPreference: Font.PreferNoHinting
                                     onTextChanged: root.searchQuery = text
 
-                                    Text {
+                                    WLabel {
                                         anchors.verticalCenter: parent.verticalCenter
                                         visible: searchBox.text === ""
                                         text: "Search widgets…"
-                                        color: root.colTextMuted
-                                        font.family: root.uiFont
+                                        color: Qt.alpha(root.colText, 0.40)
                                         font.pixelSize: 13
-                                        renderType: Text.QtRendering
+                                        weightAxis: 420
                                     }
                                 }
 
-                                Rectangle {
+                                Matus.MatusIconButton {
                                     visible: searchBox.text !== ""
-                                    Layout.preferredWidth: 20
-                                    Layout.preferredHeight: 20
-                                    radius: 4
-                                    color: clrMa.containsMouse ? root.colLayerHover : "transparent"
-
-                                    MaterialSymbol {
-                                        anchors.centerIn: parent
-                                        text: "close"
-                                        iconSize: 14
-                                        color: root.colTextMuted
-                                    }
-
-                                    MouseArea {
-                                        id: clrMa
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            searchBox.text = "";
-                                            searchBox.forceActiveFocus();
-                                        }
+                                    Layout.preferredWidth: 24
+                                    Layout.preferredHeight: 24
+                                    buttonSize: 24
+                                    iconSize: 14
+                                    iconName: "close"
+                                    flat: true
+                                    iconColor: root.colTextMuted
+                                    hoverIconColor: root.colText
+                                    rippleColor: root.colPrimary
+                                    onClicked: {
+                                        searchBox.text = "";
+                                        searchBox.forceActiveFocus();
                                     }
                                 }
                             }
                         }
 
-                        // Pinned Counter Pill
+                        // Borderless Pinned Counter Pill
                         Rectangle {
-                            Layout.preferredHeight: 34
-                            Layout.preferredWidth: countTxt.implicitWidth + 18
-                            radius: root.radSmall
-                            color: root.colLayer2
-                            border.width: 1
-                            border.color: root.colBorderSubtle
+                            Layout.preferredHeight: 36
+                            Layout.preferredWidth: countTxt.implicitWidth + 20
+                            radius: 18
+                            color: WidgetStore.desktopCardIds.length > 0
+                                ? Qt.alpha(root.colPrimary, 0.14)
+                                : root.colTrackBg
 
-                            Text {
+                            WLabel {
                                 id: countTxt
                                 anchors.centerIn: parent
                                 text: WidgetStore.desktopCardIds.length + " pinned"
                                 color: WidgetStore.desktopCardIds.length > 0 ? root.colPrimary : root.colTextMuted
-                                font.family: root.uiFont
                                 font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                                renderType: Text.QtRendering
+                                weightAxis: 450
+                                tabular: true
                             }
                         }
 
-                        // Grid Snap Toggle Button
-                        InirIconButton {
-                            icon: "grid_4x4"
-                            active: WidgetStore.gridSnapEnabled
-                            tooltipText: "Snap to grid"
+                        // Circular Expressive Icon Actions (matching 36px top bar height)
+                        Matus.MatusIconButton {
+                            Layout.preferredWidth: 36
+                            Layout.preferredHeight: 36
+                            buttonSize: 36
+                            iconSize: 17
+                            iconName: "grid_4x4"
+                            restShape: Matus.MaterialShape.Shape.Circle
+                            morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                            engage: Matus.MatusIconButton.Engage.Leap
+                            bgColor: WidgetStore.gridSnapEnabled ? root.colPrimary : root.colTileBg
+                            hoverColor: WidgetStore.gridSnapEnabled ? Qt.lighter(root.colPrimary, 1.08) : Qt.alpha(root.colPrimary, 0.20)
+                            iconColor: WidgetStore.gridSnapEnabled ? root.colOnPrimary : Theme.alpha(root.colText, 0.85)
+                            hoverIconColor: WidgetStore.gridSnapEnabled ? root.colOnPrimary : root.colText
+                            rippleColor: WidgetStore.gridSnapEnabled ? root.colOnPrimary : root.colPrimary
                             onClicked: WidgetStore.toggleGridSnap()
                         }
 
-                        // Return All Widgets Button
-                        InirIconButton {
+                        Matus.MatusIconButton {
                             visible: WidgetStore.desktopCardIds.length > 0
-                            icon: "layers_clear"
-                            danger: true
-                            tooltipText: "Return all"
+                            Layout.preferredWidth: 36
+                            Layout.preferredHeight: 36
+                            buttonSize: 36
+                            iconSize: 17
+                            iconName: "layers_clear"
+                            restShape: Matus.MaterialShape.Shape.Circle
+                            morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                            engage: Matus.MatusIconButton.Engage.Leap
+                            bgColor: Qt.alpha(root.colDanger, 0.14)
+                            hoverColor: Qt.alpha(root.colDanger, 0.26)
+                            iconColor: root.colDanger
+                            hoverIconColor: root.colDanger
+                            rippleColor: root.colDanger
                             onClicked: WidgetStore.returnAllToSidebar()
                         }
 
-                        // Close Button
-                        InirIconButton {
-                            icon: "close"
-                            tooltipText: "Close"
+                        Matus.MatusIconButton {
+                            Layout.preferredWidth: 36
+                            Layout.preferredHeight: 36
+                            buttonSize: 36
+                            iconSize: 17
+                            iconName: "close"
+                            restShape: Matus.MaterialShape.Shape.Circle
+                            morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                            engage: Matus.MatusIconButton.Engage.Leap
+                            bgColor: root.colTileBg
+                            hoverColor: Qt.alpha(root.colPrimary, 0.20)
+                            iconColor: Theme.alpha(root.colText, 0.85)
+                            hoverIconColor: root.colText
+                            rippleColor: root.colPrimary
                             onClicked: WidgetStore.closeSidebar()
                         }
-                    }
-
-                    // Hairline Divider
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 1
-                        color: root.colBorderSubtle
                     }
 
                     // Horizontal Showcase Strip
@@ -448,52 +539,6 @@ PanelWindow {
                     }
                 }
             }
-        }
-    }
-
-    component InirIconButton: Rectangle {
-        id: btn
-        property string icon: ""
-        property string tooltipText: ""
-        property bool active: false
-        property bool danger: false
-        signal clicked()
-
-        Layout.preferredWidth: 34
-        Layout.preferredHeight: 34
-        radius: root.radSmall
-        color: {
-            if (active) return root.colSelection;
-            if (btnMa.containsMouse) return danger ? root.colDangerHover : root.colLayerHover;
-            return root.colLayer2;
-        }
-        border.width: 1
-        border.color: {
-            if (active) return root.colBorderFocus;
-            if (btnMa.containsMouse) return danger ? root.colDanger : root.colBorder;
-            return root.colBorderSubtle;
-        }
-
-        Behavior on color { ColorAnimation { duration: 100 } }
-
-        MaterialSymbol {
-            anchors.centerIn: parent
-            text: btn.icon
-            iconSize: 18
-            fill: btn.active ? 1 : 0
-            color: {
-                if (btn.active) return root.colPrimary;
-                if (btn.danger && btnMa.containsMouse) return root.colDanger;
-                return btnMa.containsMouse ? root.colText : root.colTextMuted;
-            }
-        }
-
-        MouseArea {
-            id: btnMa
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: btn.clicked()
         }
     }
 }
