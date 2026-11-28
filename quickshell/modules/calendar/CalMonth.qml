@@ -1,5 +1,7 @@
 import QtQuick
 import qs
+import "../"
+import "../matusnip" as Matus
 
 Item {
     id: month
@@ -134,73 +136,52 @@ Item {
         Row {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 4
+            spacing: 6
 
-            Rectangle {
+            Matus.MatusIconButton {
                 visible: !month.isCurrent || (month.selected !== null && !month.todaySelected)
-                width: 28
-                height: 28
-                radius: 14
-                color: todayMouse.pressed ? Qt.alpha(Theme.accent, 0.22) : (todayMouse.containsMouse ? Qt.alpha(Theme.accent, 0.14) : Qt.alpha(Theme.text, 0.06))
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                CalIcon {
-                    anchors.centerIn: parent
-                    text: "today"
-                    font.pixelSize: 15
-                    color: todayMouse.containsMouse ? Theme.accent : Theme.subtext
-                }
-                MouseArea {
-                    id: todayMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: month.todayRequested()
-                }
+                buttonSize: 30
+                iconSize: 16
+                iconName: "today"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Morph
+                bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                iconColor: Theme.accent
+                hoverIconColor: Theme.accent
+                rippleColor: Theme.accent
+                onClicked: month.todayRequested()
             }
 
-            Rectangle {
-                width: 28
-                height: 28
-                radius: 14
-                color: prevMouse.pressed ? Qt.alpha(Theme.text, 0.16) : (prevMouse.containsMouse ? Qt.alpha(Theme.text, 0.10) : Qt.alpha(Theme.text, 0.05))
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                CalIcon {
-                    anchors.centerIn: parent
-                    text: "chevron_left"
-                    font.pixelSize: 17
-                    color: prevMouse.containsMouse ? Theme.text : Theme.subtext
-                }
-                MouseArea {
-                    id: prevMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: month.page(-1)
-                }
+            Matus.MatusIconButton {
+                buttonSize: 30
+                iconSize: 18
+                iconName: "chevron_left"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Morph
+                bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                iconColor: Theme.alpha(Theme.text, 0.85)
+                hoverIconColor: Theme.text
+                rippleColor: Theme.accent
+                onClicked: month.page(-1)
             }
 
-            Rectangle {
-                width: 28
-                height: 28
-                radius: 14
-                color: nextMouse.pressed ? Qt.alpha(Theme.text, 0.16) : (nextMouse.containsMouse ? Qt.alpha(Theme.text, 0.10) : Qt.alpha(Theme.text, 0.05))
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                CalIcon {
-                    anchors.centerIn: parent
-                    text: "chevron_right"
-                    font.pixelSize: 17
-                    color: nextMouse.containsMouse ? Theme.text : Theme.subtext
-                }
-                MouseArea {
-                    id: nextMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: month.page(1)
-                }
+            Matus.MatusIconButton {
+                buttonSize: 30
+                iconSize: 18
+                iconName: "chevron_right"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Morph
+                bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                iconColor: Theme.alpha(Theme.text, 0.85)
+                hoverIconColor: Theme.text
+                rippleColor: Theme.accent
+                onClicked: month.page(1)
             }
         }
     }
@@ -260,21 +241,22 @@ Item {
                         width: month.cell
                         height: month.cell
 
-                        // Clean circular pill (today = filled accent, selected = soft tonal)
+                        // Clean circular pill (today = filled accent, selected = soft squircle/circle)
                         Rectangle {
                             anchors.centerIn: parent
                             width: month.cell - 5
                             height: month.cell - 5
-                            radius: width / 2
+                            radius: dayCell.modelData.today ? (dayMouse.pressed ? 11 : width / 2) : (dayCell.isSelected ? 12 : width / 2)
                             color: dayCell.modelData.today
                                 ? Theme.accent
                                 : (dayCell.isSelected
                                     ? Qt.alpha(Theme.accent, 0.22)
                                     : (dayMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : "transparent"))
-                            scale: dayMouse.pressed ? 0.92 : 1.0
+                            scale: dayMouse.pressed ? 0.94 : 1.0
 
                             Behavior on color { ColorAnimation { duration: 110 } }
-                            Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                            Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                         }
 
                         CalText {

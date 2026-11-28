@@ -1,6 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
 import qs
+import "../"
+import "../matusnip" as Matus
+import "../matusctrl" as MatusCtrl
 
 Item {
     id: page
@@ -206,15 +209,15 @@ Item {
         // Left: Borderless Month Card
         Rectangle {
             id: monthCard
-            Layout.preferredWidth: 304
+            Layout.preferredWidth: 312
             Layout.fillHeight: true
-            radius: 20
-            color: Theme.surfaceHigh
+            radius: 22
+            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
 
             CalMonth {
                 id: month
                 anchors.centerIn: parent
-                cell: 39
+                cell: 40
                 selected: page.selected
                 onTodayRequested: page.selectToday()
                 onPicked: (y, m, d) => {
@@ -230,8 +233,8 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 20
-            color: Theme.surfaceHigh
+            radius: 22
+            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
 
             Item {
                 anchors.fill: parent
@@ -282,9 +285,9 @@ Item {
                             delegate: Rectangle {
                                 required property var modelData
                                 width: itemsCol.width
-                                height: 48
-                                radius: 12
-                                color: Theme.surfaceHighest
+                                height: 50
+                                radius: 15
+                                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -293,9 +296,9 @@ Item {
                                     spacing: 10
 
                                     Rectangle {
-                                        Layout.preferredWidth: 28
-                                        Layout.preferredHeight: 28
-                                        radius: 14
+                                        Layout.preferredWidth: 30
+                                        Layout.preferredHeight: 30
+                                        radius: 15
                                         color: Qt.alpha(Theme.accent, 0.14)
 
                                         CalIcon {
@@ -314,7 +317,7 @@ Item {
                                         CalText {
                                             width: parent.width
                                             font.pixelSize: 13
-                                            weightAxis: 580
+                                            weightAxis: 460
                                             elide: Text.ElideRight
                                             text: modelData.name
                                         }
@@ -322,33 +325,24 @@ Item {
                                         CalText {
                                             width: parent.width
                                             font.pixelSize: 11
-                                            weightAxis: 480
+                                            weightAxis: 420
                                             color: Theme.subtext
                                             tabular: true
                                             text: Agenda.timeText(modelData) + (modelData.repeat ? " · " + Agenda.repeatText(modelData) : "")
                                         }
                                     }
 
-                                    Rectangle {
+                                    Matus.MatusIconButton {
                                         Layout.preferredWidth: 28
                                         Layout.preferredHeight: 28
-                                        radius: 14
-                                        color: delMouse.containsMouse ? Qt.alpha(Theme.colors.error || "#f38ba8", 0.18) : "transparent"
-
-                                        CalIcon {
-                                            anchors.centerIn: parent
-                                            text: "delete"
-                                            font.pixelSize: 16
-                                            color: delMouse.containsMouse ? (Theme.colors.error || "#f38ba8") : Qt.alpha(Theme.text, 0.55)
-                                        }
-
-                                        MouseArea {
-                                            id: delMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: Agenda.remove(modelData.id)
-                                        }
+                                        buttonSize: 28
+                                        iconSize: 15
+                                        iconName: "delete"
+                                        flat: true
+                                        iconColor: Qt.alpha(Theme.text, 0.55)
+                                        hoverIconColor: Theme.colors.error || "#f38ba8"
+                                        rippleColor: Theme.colors.error || "#f38ba8"
+                                        onClicked: Agenda.remove(modelData.id)
                                     }
                                 }
                             }
@@ -361,18 +355,27 @@ Item {
                     visible: page.dayItems.length === 0
                     anchors.horizontalCenter: list.horizontalCenter
                     anchors.verticalCenter: list.verticalCenter
-                    spacing: 8
+                    spacing: 10
 
-                    CalIcon {
+                    Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: "event_available"
-                        font.pixelSize: 30
-                        color: Qt.alpha(Theme.text, 0.36)
+                        width: 46
+                        height: 46
+                        radius: 23
+                        color: Qt.alpha(Theme.accent, 0.12)
+
+                        CalIcon {
+                            anchors.centerIn: parent
+                            text: "event_available"
+                            font.pixelSize: 22
+                            color: Theme.accent
+                        }
                     }
 
                     CalText {
                         anchors.horizontalCenter: parent.horizontalCenter
                         font.pixelSize: 13
+                        weightAxis: 430
                         color: Theme.subtext
                         text: I18n.tr("A free day")
                     }
@@ -391,7 +394,7 @@ Item {
                         width: parent.width
                         height: 38
                         radius: 19
-                        color: nameInput.activeFocus ? Qt.alpha(Theme.text, 0.10) : Theme.surfaceHighest
+                        color: nameInput.activeFocus ? Qt.alpha(Theme.text, 0.095) : Qt.alpha(Theme.text, 0.055)
 
                         Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -416,7 +419,7 @@ Item {
                                     anchors.left: parent.left
                                     visible: nameInput.text === ""
                                     font.pixelSize: 13
-                                    weightAxis: 480
+                                    weightAxis: 430
                                     color: Qt.alpha(Theme.text, 0.42)
                                     text: I18n.tr("New reminder…")
                                 }
@@ -443,46 +446,59 @@ Item {
                     CalText {
                         visible: page.past && nameInput.text.trim() !== ""
                         font.pixelSize: 11
-                        weightAxis: 520
+                        weightAxis: 440
                         color: Theme.colors.error || "#f38ba8"
                         text: page.isToday()
                             ? I18n.tr("%1 has already gone by today", Agenda.timeText({ "hour": page.newHour, "minute": page.newMinute }))
                             : I18n.tr("That day has already gone by")
                     }
 
-                    // Segmented Repeat Pill Bar
+                    // Animated Sliding Pill Repeat Bar
                     Rectangle {
+                        id: repTrack
                         width: parent.width
                         height: 32
                         radius: 16
-                        color: Qt.alpha(Theme.text, 0.05)
+                        color: Qt.alpha(Theme.text, 0.055)
 
-                        RowLayout {
+                        readonly property real segW: (width - 6) / Math.max(1, Agenda.repeatOptions.length)
+                        readonly property int repIdx: {
+                            for (var i = 0; i < Agenda.repeatOptions.length; i++) {
+                                if (Agenda.repeatOptions[i].key === page.newRepeat) return i;
+                            }
+                            return 0;
+                        }
+
+                        Rectangle {
+                            x: 3 + repTrack.repIdx * repTrack.segW
+                            y: 3
+                            width: repTrack.segW
+                            height: parent.height - 6
+                            radius: 13
+                            color: Theme.accent
+                            Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        }
+
+                        Row {
                             anchors.fill: parent
                             anchors.margins: 3
-                            spacing: 3
 
                             Repeater {
                                 model: Agenda.repeatOptions
 
-                                delegate: Rectangle {
+                                delegate: Item {
                                     required property var modelData
                                     readonly property bool active: page.newRepeat === modelData.key
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    radius: 13
-                                    color: active
-                                        ? Theme.accent
-                                        : (repMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : "transparent")
-
-                                    Behavior on color { ColorAnimation { duration: 120 } }
+                                    width: repTrack.segW
+                                    height: repTrack.height - 6
 
                                     CalText {
                                         anchors.centerIn: parent
                                         font.pixelSize: 11
-                                        weightAxis: active ? 640 : 520
-                                        color: active ? Theme.onAccent : Theme.subtext
+                                        weightAxis: active ? 480 : 420
+                                        color: active ? Theme.onAccent : (repMouse.containsMouse ? Theme.text : Theme.subtext)
                                         text: modelData.label
+                                        Behavior on color { ColorAnimation { duration: 110 } }
                                     }
 
                                     MouseArea {
@@ -497,7 +513,7 @@ Item {
                         }
                     }
 
-                    // Bottom Row: Time Pill + Add Action Pill
+                    // Bottom Row: Time Pill + Add Expressive Button
                     RowLayout {
                         width: parent.width
                         spacing: 8
@@ -507,7 +523,7 @@ Item {
                             Layout.preferredHeight: 34
                             Layout.preferredWidth: timeRow.implicitWidth + 20
                             radius: 17
-                            color: Theme.surfaceHighest
+                            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
 
                             Row {
                                 id: timeRow
@@ -528,7 +544,7 @@ Item {
                                 CalText {
                                     anchors.verticalCenter: parent.verticalCenter
                                     font.pixelSize: 13
-                                    weightAxis: 640
+                                    weightAxis: 480
                                     color: Theme.subtext
                                     text: ":"
                                 }
@@ -549,12 +565,12 @@ Item {
                                     width: 32
                                     height: 24
                                     radius: 12
-                                    color: ampmMouse.containsMouse ? Qt.alpha(Theme.accent, 0.16) : Qt.alpha(Theme.accent, 0.10)
+                                    color: ampmMouse.containsMouse ? Qt.alpha(Theme.accent, 0.22) : Qt.alpha(Theme.accent, 0.14)
 
                                     CalText {
                                         anchors.centerIn: parent
                                         font.pixelSize: 11
-                                        weightAxis: 640
+                                        weightAxis: 470
                                         color: Theme.accent
                                         text: page.pm ? I18n.tr("PM") : I18n.tr("AM")
                                     }
@@ -576,46 +592,22 @@ Item {
 
                         Item { Layout.fillWidth: true }
 
-                        Rectangle {
-                            id: addBtn
+                        MatusCtrl.MatusExpressiveButton {
                             readonly property bool enabledBtn: nameInput.text.trim() !== "" && !page.past
                             Layout.preferredHeight: 34
-                            Layout.preferredWidth: addRow.implicitWidth + 24
-                            radius: 17
-                            color: enabledBtn
-                                ? (addMouse.pressed ? Qt.alpha(Theme.accent, 0.82) : Theme.accent)
-                                : Qt.alpha(Theme.text, 0.08)
-
-                            Behavior on color { ColorAnimation { duration: 120 } }
-
-                            Row {
-                                id: addRow
-                                anchors.centerIn: parent
-                                spacing: 5
-
-                                CalIcon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "add"
-                                    font.pixelSize: 16
-                                    color: addBtn.enabledBtn ? Theme.onAccent : Qt.alpha(Theme.text, 0.35)
-                                }
-
-                                CalText {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    font.pixelSize: 12
-                                    weightAxis: 640
-                                    color: addBtn.enabledBtn ? Theme.onAccent : Qt.alpha(Theme.text, 0.35)
-                                    text: I18n.tr("Add")
-                                }
-                            }
-
-                            MouseArea {
-                                id: addMouse
-                                anchors.fill: parent
-                                enabled: addBtn.enabledBtn
-                                cursorShape: addBtn.enabledBtn ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: page.submit()
-                            }
+                            buttonHeight: 34
+                            fixedRounding: true
+                            fixedRadius: 17
+                            horizontalPadding: 14
+                            fontSize: 12
+                            fontWeightAxis: 460
+                            iconSize: 16
+                            iconName: "add"
+                            text: I18n.tr("Add")
+                            active: enabledBtn
+                            enabled: enabledBtn
+                            onAccentColor: Theme.onAccent
+                            onClicked: page.submit()
                         }
                     }
                 }

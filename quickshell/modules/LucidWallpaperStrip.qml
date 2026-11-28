@@ -219,12 +219,12 @@ Item {
                 }
             }
 
-            ClippingRectangle {
-                id: card
+            Item {
+                id: cardFrame
 
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: slot.hovered ? -Theme.dp(4) : 0
-                scale: slot.pressed ? 1 - 4 / card.width : (slot.hovered ? 1 + strip.hoverGrow / card.width : 1)
+                scale: slot.pressed ? 1 - 4 / width : (slot.hovered ? 1 + strip.hoverGrow / width : 1)
                 width: parent.width
                 height: slot.targetH
 
@@ -243,9 +243,6 @@ Item {
                         easing.type: Easing.OutCubic
                     }
                 }
-                radius: slot.tier === 0 ? Theme.shapeXl : (slot.tier === 1 ? Theme.shapeLg : (slot.tier === 2 ? Theme.shapeMd : Theme.shapeSm))
-                color: Theme.bgTile
-                opacity: (slot.tier === 0 || slot.hovered) ? 1 : (slot.tier === 1 ? 0.64 : (slot.tier === 2 ? 0.36 : 0.22))
 
                 Behavior on height {
                     enabled: !strip.syncing
@@ -256,136 +253,145 @@ Item {
                     }
                 }
 
-                Behavior on opacity {
-                    enabled: !strip.syncing
-                    NumberAnimation {
-                        duration: Theme.ms(240)
-                    }
-                }
+                ClippingRectangle {
+                    id: card
 
-
-                // the small copy decodes in a millisecond, so it is read in step and
-                // is up on the card's first frame; an original still waiting for
-                // one stays off the gui thread
-                Image {
                     anchors.fill: parent
-                    // a video has no picture of its own until its thumbnail is cut; asked of
-                    // the file, since the model can change tab a moment before strip.live does
-                    source: slot.thumb !== "" ? "file://" + slot.thumb : /\.(mp4|webm|mkv|mov|m4v)$/i.test(slot.path) ? "" : "file://" + slot.path
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: slot.thumb === ""
-                    cache: true
-                    sourceSize: strip.decodeSize
-                }
-
-                Rectangle {
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: Theme.dp(8)
-                    width: Theme.dp(48)
-                    height: Theme.dp(24)
-                    radius: Theme.dp(6)
-                    color: Theme.accent
-                    visible: /\.(mp4|webm|mkv|mov|m4v)$/i.test(slot.path)
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "▶  LIVE"
-                        color: Theme.fgAccent
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fs(9)
-                        font.bold: true
-                    }
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    color: Theme.text
-                    opacity: slot.pressed ? Theme.statePressed : (slot.hovered ? Theme.stateHover : 0)
+                    radius: slot.tier === 0 ? Theme.shapeXl : (slot.tier === 1 ? Theme.shapeLg : (slot.tier === 2 ? Theme.shapeMd : Theme.shapeSm))
+                    color: Theme.bgTile
+                    opacity: (slot.tier === 0 || slot.hovered) ? 1 : (slot.tier === 1 ? 0.64 : (slot.tier === 2 ? 0.36 : 0.22))
 
                     Behavior on opacity {
+                        enabled: !strip.syncing
                         NumberAnimation {
-                            duration: Theme.durShort
+                            duration: Theme.ms(240)
+                        }
+                    }
+
+                    // the small copy decodes in a millisecond, so it is read in step and
+                    // is up on the card's first frame; an original still waiting for
+                    // one stays off the gui thread
+                    Image {
+                        anchors.fill: parent
+                        // a video has no picture of its own until its thumbnail is cut; asked of
+                        // the file, since the model can change tab a moment before strip.live does
+                        source: slot.thumb !== "" ? "file://" + slot.thumb : /\.(mp4|webm|mkv|mov|m4v)$/i.test(slot.path) ? "" : "file://" + slot.path
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: slot.thumb === ""
+                        cache: true
+                        sourceSize: strip.decodeSize
+                    }
+
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: Theme.dp(8)
+                        width: Theme.dp(50)
+                        height: Theme.dp(22)
+                        radius: height / 2
+                        color: Theme.accent
+                        visible: /\.(mp4|webm|mkv|mov|m4v)$/i.test(slot.path)
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "LIVE"
+                            color: Theme.onAccent
+                            font.family: "Google Sans Flex"
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                            font.variableAxes: ({ "wght": 480, "wdth": 100 })
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: Theme.text
+                        opacity: slot.pressed ? Theme.statePressed : (slot.hovered ? Theme.stateHover : 0)
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: Theme.durShort
+                            }
+
                         }
 
                     }
 
                 }
 
-            }
+                // Subtle accent outline locked 1:1 to cardFrame geometry, offset, and hover scale
+                Rectangle {
+                    anchors.fill: parent
+                    radius: card.radius
+                    color: "transparent"
+                    border.width: slot.tier === 0 ? 1.5 : 0
+                    border.color: slot.isApplied ? Theme.accent : Qt.alpha(Theme.text, 0.22)
+                    visible: slot.tier === 0
+                }
 
-            // Subtle accent outline on the centered hero card for crisp M3 framing
-            Rectangle {
-                anchors.fill: card
-                radius: card.radius
-                color: "transparent"
-                border.width: slot.tier === 0 ? 1.5 : 0
-                border.color: slot.isApplied ? Theme.accent : Qt.alpha(Theme.text, 0.22)
-                visible: slot.tier === 0
-            }
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: Theme.dp(10)
+                    width: Theme.dp(26)
+                    height: Theme.dp(26)
+                    radius: width / 2
+                    color: Theme.accent
+                    scale: slot.isApplied ? 1 : 0.4
 
-            Rectangle {
-                anchors.right: card.right
-                anchors.top: card.top
-                anchors.margins: Theme.dp(10)
-                width: Theme.dp(26)
-                height: Theme.dp(26)
-                radius: width / 2
-                color: Theme.accent
-                scale: slot.isApplied ? 1 : 0.4
+                    Behavior on scale {
+                        enabled: !strip.syncing
+                        NumberAnimation {
+                            duration: Theme.durFastSpatial
+                            easing.type: Easing.Bezier
+                            easing.bezierCurve: Theme.curveDefaultSpatial
+                        }
+                    }
+                    opacity: slot.isApplied ? 1 : 0
+                    visible: opacity > 0.01
 
-                Behavior on scale {
-                    enabled: !strip.syncing
-                    NumberAnimation {
-                        duration: Theme.durFastSpatial
-                        easing.type: Easing.Bezier
-                        easing.bezierCurve: Theme.curveDefaultSpatial
+                    Text {
+                        anchors.centerIn: parent
+                        text: "check"
+                        color: Theme.onAccent
+                        font.family: Theme.fontFamilyIcon
+                        font.pixelSize: 15
+                        font.hintingPreference: Font.PreferNoHinting
+                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 15, "wght": 500 })
+                        renderType: Text.CurveRendering
+                        antialiasing: true
+                        smooth: true
+                    }
+
+                    Behavior on opacity {
+                        enabled: !strip.syncing
+                        NumberAnimation {
+                            duration: Theme.durShort
+                        }
                     }
                 }
-                opacity: slot.isApplied ? 1 : 0
-                visible: opacity > 0.01
 
-                Text {
-                    anchors.centerIn: parent
-                    text: "check"
-                    color: Theme.fgAccent
-                    font.family: Theme.fontFamilyIcon
-                    font.pixelSize: 15
-                    font.hintingPreference: Font.PreferNoHinting
-                    font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 15, "wght": 600 })
-                    renderType: Text.CurveRendering
-                    antialiasing: true
-                    smooth: true
-                }
+                // set from outside the folder, from lumen say: in the strip only while
+                // it is the wallpaper, and this says so
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.margins: Theme.dp(10)
+                    width: Theme.dp(26)
+                    height: Theme.dp(26)
+                    radius: width / 2
+                    color: Theme.secondaryContainer
+                    visible: slot.temp
 
-                Behavior on opacity {
-                    enabled: !strip.syncing
-                    NumberAnimation {
-                        duration: Theme.durShort
+                    Icon {
+                        anchors.centerIn: parent
+                        name: "hourglass_top"
+                        size: Theme.dp(16)
+                        fill: 1
+                        color: Theme.fgSecondaryContainer
                     }
+
                 }
-            }
-
-            // set from outside the folder, from lumen say: in the strip only while
-            // it is the wallpaper, and this says so
-            Rectangle {
-                anchors.left: card.left
-                anchors.top: card.top
-                anchors.margins: Theme.dp(10)
-                width: Theme.dp(26)
-                height: Theme.dp(26)
-                radius: width / 2
-                color: Theme.secondaryContainer
-                visible: slot.temp
-
-                Icon {
-                    anchors.centerIn: parent
-                    name: "hourglass_top"
-                    size: Theme.dp(16)
-                    fill: 1
-                    color: Theme.fgSecondaryContainer
-                }
-
             }
 
             HoverHandler {
@@ -442,8 +448,8 @@ Item {
                 color: Theme.text
                 font.family: "Google Sans Flex"
                 font.pixelSize: 13
-                font.weight: Font.DemiBold
-                font.variableAxes: ({ "wght": 580, "wdth": 100 })
+                font.weight: Font.Medium
+                font.variableAxes: ({ "wght": 460, "wdth": 100 })
                 font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
                 antialiasing: true
@@ -472,11 +478,11 @@ Item {
 
                     anchors.centerIn: parent
                     text: I18n.tr("On the desktop")
-                    color: Theme.fgAccent
+                    color: Theme.onAccent
                     font.family: "Google Sans Flex"
                     font.pixelSize: 11
-                    font.weight: Font.DemiBold
-                    font.variableAxes: ({ "wght": 580, "wdth": 100 })
+                    font.weight: Font.Medium
+                    font.variableAxes: ({ "wght": 460, "wdth": 100 })
                     font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                     antialiasing: true

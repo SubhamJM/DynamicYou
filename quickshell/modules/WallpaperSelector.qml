@@ -8,6 +8,8 @@ import qs.lucidui
 import qs.luciddocks
 import qs.lucidprefs as LP
 import "../"
+import "matusnip" as Matus
+import "matusctrl" as MatusCtrl
 
 FocusScope {
     id: wallModule
@@ -494,40 +496,30 @@ for f, mtime in files_with_mtime:
             height: 36
             z: 20
 
-            // Left Stack: Back Button, Title, Count Pill, Themes Pill
+            readonly property color ctrlSurface: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+
+            // Left Stack: Back Button, Title, Count Pill, Themes, Live
             RowLayout {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 10
 
-                Rectangle {
+                Matus.MatusIconButton {
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
-                    radius: 16
-                    color: backMouse.pressed
-                        ? Qt.alpha(Theme.text, 0.16)
-                        : (backMouse.containsMouse ? Qt.alpha(Theme.text, 0.10) : Qt.alpha(Theme.text, 0.05))
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "arrow_back"
-                        font.family: Theme.fontFamilyIcon
-                        font.pixelSize: 17
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                        renderType: Text.CurveRendering
-                        font.hintingPreference: Font.PreferNoHinting
-                        color: backMouse.containsMouse ? Theme.text : Qt.alpha(Theme.text, 0.80)
-                    }
-
-                    MouseArea {
-                        id: backMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (typeof root !== "undefined") root.collapseToIdle();
-                        }
+                    buttonSize: 32
+                    iconSize: 17
+                    iconName: "arrow_back"
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Leap
+                    bgColor: topHeaderBar.ctrlSurface
+                    hoverColor: Qt.alpha(Theme.accent, 0.22)
+                    iconColor: Theme.alpha(Theme.text, 0.85)
+                    hoverIconColor: Theme.text
+                    rippleColor: Theme.accent
+                    onClicked: {
+                        if (typeof root !== "undefined") root.collapseToIdle();
                     }
                 }
 
@@ -535,7 +527,8 @@ for f, mtime in files_with_mtime:
                     text: "Wallpapers"
                     font.family: "Google Sans Flex"
                     font.pixelSize: 15
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Medium
+                    font.variableAxes: ({ "wght": 480 })
                     renderType: Text.QtRendering
                     font.hintingPreference: Font.PreferNoHinting
                     color: Theme.text
@@ -555,7 +548,8 @@ for f, mtime in files_with_mtime:
                         text: displayModel.count.toString()
                         font.family: "Google Sans Flex"
                         font.pixelSize: 11
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Normal
+                        font.variableAxes: ({ "wght": 440 })
                         font.features: ({ "tnum": 1 })
                         renderType: Text.QtRendering
                         font.hintingPreference: Font.PreferNoHinting
@@ -564,227 +558,156 @@ for f, mtime in files_with_mtime:
                 }
 
                 // Switch to Themes Pill
-                Rectangle {
-                    id: themeBtn
+                MatusCtrl.MatusExpressiveButton {
                     Layout.preferredHeight: 32
-                    Layout.preferredWidth: themeRow.implicitWidth + 24
-                    radius: 16
-                    color: themeMouse.pressed
-                        ? Qt.alpha(Theme.accent, 0.24)
-                        : (themeMouse.containsMouse ? Qt.alpha(Theme.accent, 0.16) : Qt.alpha(Theme.accent, 0.10))
-
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Row {
-                        id: themeRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "palette"
-                            font.family: Theme.fontFamilyIcon
-                            font.pixelSize: 15
-                            font.variableAxes: ({ "FILL": 1, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                            renderType: Text.CurveRendering
-                            font.hintingPreference: Font.PreferNoHinting
-                            color: Theme.accent
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Themes"
-                            font.family: "Google Sans Flex"
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                            renderType: Text.QtRendering
-                            font.hintingPreference: Font.PreferNoHinting
-                            color: Theme.text
-                        }
-                    }
-
-                    MouseArea {
-                        id: themeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (typeof root !== "undefined") root.switchMode("theme", true);
-                        }
+                    buttonHeight: 32
+                    fixedRounding: true
+                    fixedRadius: 16
+                    horizontalPadding: 12
+                    fontSize: 12
+                    fontWeightAxis: 450
+                    iconSize: 15
+                    iconName: "palette"
+                    text: "Themes"
+                    onClicked: {
+                        if (typeof root !== "undefined") root.switchMode("theme", true);
                     }
                 }
 
-                Rectangle {
-                    id: liveBtn
+                // Live Wallpapers Filter Toggle
+                MatusCtrl.MatusExpressiveButton {
                     Layout.preferredHeight: 32
-                    Layout.preferredWidth: liveRow.implicitWidth + 24
-                    radius: 16
-                    color: wallModule.liveOnly ? Theme.accent
-                        : (liveMouse.containsMouse ? Qt.alpha(Theme.text, 0.12) : Qt.alpha(Theme.text, 0.07))
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Row {
-                        id: liveRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "play_circle"
-                            font.family: Theme.fontFamilyIcon
-                            font.pixelSize: 16
-                            renderType: Text.CurveRendering
-                            color: wallModule.liveOnly ? Theme.fgAccent : Theme.accent
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Live"
-                            font.family: "Google Sans Flex"
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                            color: wallModule.liveOnly ? Theme.fgAccent : Theme.text
-                        }
-                    }
-
-                    MouseArea {
-                        id: liveMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            wallModule.liveOnly = !wallModule.liveOnly;
-                            wallModule.userInteracted = false;
-                            wallModule.filterWallpapers();
-                        }
+                    buttonHeight: 32
+                    squareRadius: 11
+                    pressedRadius: 9
+                    horizontalPadding: 12
+                    fontSize: 12
+                    fontWeightAxis: wallModule.liveOnly ? 480 : 440
+                    iconSize: 16
+                    iconName: "play_circle"
+                    text: "Live"
+                    active: wallModule.liveOnly
+                    onAccentColor: Theme.onAccent
+                    onClicked: {
+                        wallModule.liveOnly = !wallModule.liveOnly;
+                        wallModule.userInteracted = false;
+                        wallModule.filterWallpapers();
                     }
                 }
             }
 
-            // Right Stack: First, Shuffle, Last, Sort Pill
+            // Right Stack: First, Shuffle, Last, Sort Dropdown Pill
             RowLayout {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                spacing: 4
 
-                Rectangle {
+                Matus.MatusIconButton {
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
-                    radius: 16
-                    color: firstMouse.pressed
-                        ? Qt.alpha(Theme.text, 0.14)
-                        : (firstMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : "transparent")
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "first_page"
-                        font.family: Theme.fontFamilyIcon
-                        font.pixelSize: 18
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                        renderType: Text.CurveRendering
-                        font.hintingPreference: Font.PreferNoHinting
-                        color: firstMouse.containsMouse ? Theme.text : Qt.alpha(Theme.text, 0.72)
-                    }
-
-                    MouseArea {
-                        id: firstMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (displayModel.count > 0 && wallStrip) {
-                                wallModule.userInteracted = true;
-                                wallStrip.setIndexImmediate(0);
-                            }
+                    buttonSize: 32
+                    iconSize: 18
+                    iconName: "first_page"
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Morph
+                    bgColor: topHeaderBar.ctrlSurface
+                    hoverColor: Qt.alpha(Theme.accent, 0.22)
+                    iconColor: Theme.alpha(Theme.text, 0.85)
+                    hoverIconColor: Theme.text
+                    rippleColor: Theme.accent
+                    onClicked: {
+                        if (displayModel.count > 0 && wallStrip) {
+                            wallModule.userInteracted = true;
+                            wallStrip.setIndexImmediate(0);
                         }
                     }
                 }
 
-                Rectangle {
+                Matus.MatusIconButton {
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
-                    radius: 16
-                    color: randMouse.pressed
-                        ? Qt.alpha(Theme.accent, 0.22)
-                        : (randMouse.containsMouse ? Qt.alpha(Theme.accent, 0.14) : "transparent")
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "shuffle"
-                        font.family: Theme.fontFamilyIcon
-                        font.pixelSize: 17
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                        renderType: Text.CurveRendering
-                        font.hintingPreference: Font.PreferNoHinting
-                        color: Theme.accent
-                    }
-
-                    MouseArea {
-                        id: randMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (displayModel.count > 0 && wallStrip) {
-                                wallModule.userInteracted = true;
-                                var randIdx = Math.floor(Math.random() * displayModel.count);
-                                wallStrip.setIndexImmediate(randIdx);
-                            }
+                    buttonSize: 32
+                    iconSize: 17
+                    iconName: "shuffle"
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Leap
+                    bgColor: topHeaderBar.ctrlSurface
+                    hoverColor: Qt.alpha(Theme.accent, 0.22)
+                    iconColor: Theme.accent
+                    hoverIconColor: Theme.accent
+                    rippleColor: Theme.accent
+                    onClicked: {
+                        if (displayModel.count > 0 && wallStrip) {
+                            wallModule.userInteracted = true;
+                            var randIdx = Math.floor(Math.random() * displayModel.count);
+                            wallStrip.setIndexImmediate(randIdx);
                         }
                     }
                 }
 
-                Rectangle {
+                Matus.MatusIconButton {
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
-                    radius: 16
-                    color: lastMouse.pressed
-                        ? Qt.alpha(Theme.text, 0.14)
-                        : (lastMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : "transparent")
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "last_page"
-                        font.family: Theme.fontFamilyIcon
-                        font.pixelSize: 18
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                        renderType: Text.CurveRendering
-                        font.hintingPreference: Font.PreferNoHinting
-                        color: lastMouse.containsMouse ? Theme.text : Qt.alpha(Theme.text, 0.72)
-                    }
-
-                    MouseArea {
-                        id: lastMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (displayModel.count > 0 && wallStrip) {
-                                wallModule.userInteracted = true;
-                                wallStrip.setIndexImmediate(displayModel.count - 1);
-                            }
+                    buttonSize: 32
+                    iconSize: 18
+                    iconName: "last_page"
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Morph
+                    bgColor: topHeaderBar.ctrlSurface
+                    hoverColor: Qt.alpha(Theme.accent, 0.22)
+                    iconColor: Theme.alpha(Theme.text, 0.85)
+                    hoverIconColor: Theme.text
+                    rippleColor: Theme.accent
+                    onClicked: {
+                        if (displayModel.count > 0 && wallStrip) {
+                            wallModule.userInteracted = true;
+                            wallStrip.setIndexImmediate(displayModel.count - 1);
                         }
                     }
                 }
 
-                // Sort Dropdown Pill
+                Item { Layout.preferredWidth: 4 }
+
+                // Sort Dropdown Pill (Expressive morphing surface + MatusRipple)
                 Rectangle {
                     id: sortButton
                     Layout.preferredHeight: 32
-                    Layout.preferredWidth: sortRow.implicitWidth + 24
-                    radius: 16
+                    Layout.preferredWidth: sortRow.implicitWidth + 22
+                    readonly property real targetRad: sortMouse.pressed ? 9 : (wallModule.sortDropdownOpen ? 11 : 16)
+                    topLeftRadius: targetRad
+                    topRightRadius: targetRad
+                    bottomLeftRadius: targetRad
+                    bottomRightRadius: targetRad
                     color: wallModule.sortDropdownOpen
                         ? Theme.accent
-                        : (sortMouse.containsMouse ? Qt.alpha(Theme.text, 0.12) : Qt.alpha(Theme.text, 0.07))
+                        : (sortMouse.containsMouse ? Qt.alpha(Theme.text, 0.12) : topHeaderBar.ctrlSurface)
+                    scale: sortMouse.pressed ? 0.985 : (sortMouse.containsMouse ? 1.01 : 1.0)
 
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+
+                    Matus.MatusRipple {
+                        id: sortRipple
+                        anchors.fill: parent
+                        topLeftRadius: sortButton.topLeftRadius
+                        topRightRadius: sortButton.topRightRadius
+                        bottomLeftRadius: sortButton.bottomLeftRadius
+                        bottomRightRadius: sortButton.bottomRightRadius
+                        rippleColor: wallModule.sortDropdownOpen ? Theme.onAccent : Theme.accent
+                    }
 
                     Row {
                         id: sortRow
                         anchors.centerIn: parent
-                        spacing: 6
+                        spacing: 5
+                        z: 2
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -794,7 +717,7 @@ for f, mtime in files_with_mtime:
                             font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
                             renderType: Text.CurveRendering
                             font.hintingPreference: Font.PreferNoHinting
-                            color: wallModule.sortDropdownOpen ? (Theme.fgPrimary || "#101014") : Theme.accent
+                            color: wallModule.sortDropdownOpen ? Theme.onAccent : Theme.accent
                         }
 
                         Text {
@@ -808,21 +731,24 @@ for f, mtime in files_with_mtime:
                             }
                             font.family: "Google Sans Flex"
                             font.pixelSize: 12
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Medium
+                            font.variableAxes: ({ "wght": wallModule.sortDropdownOpen ? 480 : 450 })
                             renderType: Text.QtRendering
                             font.hintingPreference: Font.PreferNoHinting
-                            color: wallModule.sortDropdownOpen ? (Theme.fgPrimary || "#101014") : Theme.text
+                            color: wallModule.sortDropdownOpen ? Theme.onAccent : Theme.text
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: wallModule.sortDropdownOpen ? "expand_less" : "expand_more"
+                            text: "expand_more"
                             font.family: Theme.fontFamilyIcon
                             font.pixelSize: 16
                             font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
                             renderType: Text.CurveRendering
                             font.hintingPreference: Font.PreferNoHinting
-                            color: wallModule.sortDropdownOpen ? (Theme.fgPrimary || "#101014") : Theme.subtext
+                            color: wallModule.sortDropdownOpen ? Theme.onAccent : Theme.subtext
+                            rotation: wallModule.sortDropdownOpen ? 180 : 0
+                            Behavior on rotation { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                         }
                     }
 
@@ -831,6 +757,7 @@ for f, mtime in files_with_mtime:
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        onPressed: (mouse) => sortRipple.triggerRipple(mouse.x, mouse.y)
                         onClicked: wallModule.sortDropdownOpen = !wallModule.sortDropdownOpen
                     }
                 }
@@ -848,7 +775,7 @@ for f, mtime in files_with_mtime:
         }
 
         // ------------------------------------------
-        // Sort Dropdown Card
+        // Borderless Sort Dropdown Card
         // ------------------------------------------
         Rectangle {
             id: sortDropdownCard
@@ -859,10 +786,10 @@ for f, mtime in files_with_mtime:
             width: 196
             height: sortCol.implicitHeight + 12
             radius: 16
-            color: Theme.colors.card_bg || "#181a20"
-            border.width: 1
-            border.color: Qt.alpha(Theme.text, 0.10)
+            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surface, 0.25)
+            border.width: 0
             visible: wallModule.sortDropdownOpen
+            clip: true
 
             Column {
                 id: sortCol
@@ -870,7 +797,7 @@ for f, mtime in files_with_mtime:
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: 6
-                spacing: 2
+                spacing: 3
 
                 Repeater {
                     model: [
@@ -887,19 +814,27 @@ for f, mtime in files_with_mtime:
                         readonly property bool active: wallModule.sortMode === modelData.mode
 
                         width: sortCol.width
-                        height: 34
-                        radius: 10
+                        height: 36
+                        radius: 11
                         color: sortItemRect.active
                             ? Qt.alpha(Theme.accent, 0.16)
-                            : (itemMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : "transparent")
+                            : (itemMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : Qt.alpha(Theme.text, 0.03))
 
                         Behavior on color { ColorAnimation { duration: 100 } }
+
+                        Matus.MatusRipple {
+                            id: dropItemRipple
+                            anchors.fill: parent
+                            cornerRadius: sortItemRect.radius
+                            rippleColor: Theme.accent
+                        }
 
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 10
                             anchors.rightMargin: 10
                             spacing: 8
+                            z: 2
 
                             Text {
                                 text: sortItemRect.modelData.icon
@@ -916,7 +851,8 @@ for f, mtime in files_with_mtime:
                                 text: sortItemRect.modelData.label
                                 font.family: "Google Sans Flex"
                                 font.pixelSize: 12
-                                font.weight: sortItemRect.active ? Font.DemiBold : Font.Medium
+                                font.weight: Font.Normal
+                                font.variableAxes: ({ "wght": sortItemRect.active ? 470 : 430 })
                                 renderType: Text.QtRendering
                                 font.hintingPreference: Font.PreferNoHinting
                                 color: sortItemRect.active ? Theme.accent : Theme.text
@@ -928,7 +864,7 @@ for f, mtime in files_with_mtime:
                                 text: "check"
                                 font.family: Theme.fontFamilyIcon
                                 font.pixelSize: 16
-                                font.variableAxes: ({ "FILL": 1, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 600 })
+                                font.variableAxes: ({ "FILL": 1, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
                                 renderType: Text.CurveRendering
                                 font.hintingPreference: Font.PreferNoHinting
                                 color: Theme.accent
@@ -940,6 +876,7 @@ for f, mtime in files_with_mtime:
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
+                            onPressed: (mouse) => dropItemRipple.triggerRipple(mouse.x, mouse.y)
                             onClicked: {
                                 wallModule.sortMode = sortItemRect.modelData.mode;
                                 wallModule.sortDropdownOpen = false;
@@ -978,7 +915,7 @@ for f, mtime in files_with_mtime:
         }
 
         // ------------------------------------------
-        // Bottom: Matushell Pill Search Bar
+        // Bottom: Borderless Matushell Pill Search Bar
         // ------------------------------------------
         Rectangle {
             id: searchBar
@@ -988,14 +925,12 @@ for f, mtime in files_with_mtime:
             anchors.right: parent.right
             anchors.leftMargin: 22
             anchors.rightMargin: 22
-            height: 40
-            radius: 20
-            color: searchInput.activeFocus ? Qt.alpha(Theme.text, 0.10) : Qt.alpha(Theme.text, 0.06)
-            border.width: 1
-            border.color: searchInput.activeFocus ? Qt.alpha(Theme.accent, 0.35) : Qt.alpha(Theme.text, 0.06)
+            height: 38
+            radius: 19
+            color: searchInput.activeFocus ? Qt.alpha(Theme.text, 0.085) : Qt.alpha(Theme.text, 0.055)
+            border.width: 0
 
             Behavior on color { ColorAnimation { duration: 140 } }
-            Behavior on border.color { ColorAnimation { duration: 140 } }
 
             MouseArea {
                 anchors.fill: parent
@@ -1009,7 +944,7 @@ for f, mtime in files_with_mtime:
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 16
-                anchors.rightMargin: 12
+                anchors.rightMargin: 10
                 spacing: 10
 
                 Text {
@@ -1034,7 +969,8 @@ for f, mtime in files_with_mtime:
                         text: "Search wallpapers…"
                         font.family: "Google Sans Flex"
                         font.pixelSize: 13
-                        font.weight: Font.Medium
+                        font.weight: Font.Normal
+                        font.variableAxes: ({ "wght": 430 })
                         renderType: Text.QtRendering
                         font.hintingPreference: Font.PreferNoHinting
                         color: Qt.alpha(Theme.text, 0.42)
@@ -1046,12 +982,12 @@ for f, mtime in files_with_mtime:
                         verticalAlignment: TextInput.AlignVCenter
                         font.family: "Google Sans Flex"
                         font.pixelSize: 13
-                        font.weight: Font.Medium
+                        font.weight: Font.Normal
                         renderType: Text.QtRendering
                         font.hintingPreference: Font.PreferNoHinting
                         color: Theme.text
                         selectionColor: Theme.accent
-                        selectedTextColor: Theme.fgAccent
+                        selectedTextColor: Theme.onAccent
                         clip: true
                         text: wallModule.searchText
                         onTextChanged: {
@@ -1110,33 +1046,19 @@ for f, mtime in files_with_mtime:
                 }
 
                 // Clear button when text present
-                Rectangle {
+                Matus.MatusIconButton {
                     visible: searchInput.text !== ""
                     Layout.preferredWidth: 24
                     Layout.preferredHeight: 24
-                    radius: 12
-                    color: clearMouse.containsMouse ? Qt.alpha(Theme.text, 0.12) : "transparent"
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "close"
-                        font.family: Theme.fontFamilyIcon
-                        font.pixelSize: 15
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                        renderType: Text.CurveRendering
-                        font.hintingPreference: Font.PreferNoHinting
-                        color: Theme.subtext
-                    }
-
-                    MouseArea {
-                        id: clearMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            searchInput.text = "";
-                            searchInput.forceActiveFocus();
-                        }
+                    buttonSize: 24
+                    iconSize: 14
+                    iconName: "close"
+                    flat: true
+                    iconColor: Theme.subtext
+                    hoverIconColor: Theme.text
+                    onClicked: {
+                        searchInput.text = "";
+                        searchInput.forceActiveFocus();
                     }
                 }
             }

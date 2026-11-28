@@ -3,6 +3,9 @@ import QtQuick.Layouts
 import Quickshell
 import qs
 import qs.lucidbar
+import "../"
+import "../matusnip" as Matus
+import "../matusctrl" as MatusCtrl
 
 Item {
     id: page
@@ -47,30 +50,30 @@ Item {
             Layout.fillHeight: true
             spacing: 12
 
-            // Left: Clean Borderless Clock Hero Card
+            // Left: Lifted Borderless Clock Hero Card
             Rectangle {
                 Layout.preferredWidth: 244
                 Layout.fillHeight: true
-                radius: 20
-                color: Theme.primaryContainer
+                radius: 22
+                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Theme.primaryContainer, 0.35)
                 clip: true
 
                 Column {
                     anchors.left: parent.left
                     anchors.top: parent.top
-                    anchors.margins: 20
+                    anchors.margins: 18
                     spacing: 2
 
                     CalText {
                         font.pixelSize: 16
-                        weightAxis: 640
+                        weightAxis: 480
                         color: Theme.text
                         text: page.now.toLocaleDateString(I18n.locale, I18n.tr("dddd"))
                     }
 
                     CalText {
                         font.pixelSize: 12
-                        weightAxis: 500
+                        weightAxis: 430
                         color: Theme.subtext
                         text: page.now.toLocaleDateString(I18n.locale, I18n.tr("d MMMM yyyy"))
                     }
@@ -84,8 +87,8 @@ Item {
 
                     CalText {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        font.pixelSize: 70
-                        weightAxis: 700
+                        font.pixelSize: 68
+                        weightAxis: 480
                         tabular: true
                         color: Theme.text
                         text: {
@@ -96,8 +99,8 @@ Item {
 
                     CalText {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        font.pixelSize: 70
-                        weightAxis: 700
+                        font.pixelSize: 68
+                        weightAxis: 480
                         tabular: true
                         color: Theme.accent
                         text: String(page.now.getMinutes()).padStart(2, "0")
@@ -115,7 +118,7 @@ Item {
                                 id: secText
                                 anchors.centerIn: parent
                                 font.pixelSize: 12
-                                weightAxis: 640
+                                weightAxis: 460
                                 tabular: true
                                 color: Theme.subtext
                                 text: String(page.now.getSeconds()).padStart(2, "0") + "s"
@@ -136,14 +139,14 @@ Item {
                         width: ampmText.implicitWidth + 14
                         height: 22
                         radius: 11
-                        color: Qt.alpha(Theme.accent, 0.16)
+                        color: Theme.accent
 
                         CalText {
                             id: ampmText
                             anchors.centerIn: parent
                             font.pixelSize: 10
-                            weightAxis: 660
-                            color: Theme.accent
+                            weightAxis: 480
+                            color: Theme.onAccent
                             text: page.now.getHours() < 12 ? I18n.tr("AM") : I18n.tr("PM")
                         }
                     }
@@ -151,7 +154,7 @@ Item {
                     CalText {
                         anchors.verticalCenter: parent.verticalCenter
                         font.pixelSize: 12
-                        weightAxis: 520
+                        weightAxis: 430
                         color: Theme.subtext
                         text: page.greeting + (page.userName !== "" ? ", " + page.userName : "")
                     }
@@ -162,8 +165,8 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 20
-                color: Theme.surfaceHigh
+                radius: 22
+                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
 
                 Column {
                     visible: page.wx === null
@@ -180,7 +183,7 @@ Item {
                     CalText {
                         anchors.horizontalCenter: parent.horizontalCenter
                         font.pixelSize: 13
-                        weightAxis: 500
+                        weightAxis: 440
                         color: Theme.subtext
                         text: WeatherSource.lastError !== ""
                             ? I18n.tr("Weather unavailable — %1", WeatherSource.lastError)
@@ -191,23 +194,24 @@ Item {
                 ColumnLayout {
                     visible: page.wx !== null
                     anchors.fill: parent
-                    anchors.margins: 18
-                    spacing: 12
+                    anchors.margins: 16
+                    spacing: 10
 
                     // Current Condition Header
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 12
 
+                        // Circular Weather Badge
                         Rectangle {
                             Layout.preferredWidth: 56
                             Layout.preferredHeight: 56
-                            radius: 16
+                            radius: 28
                             color: Qt.alpha(Theme.accent, 0.14)
 
                             WeatherIcon {
                                 anchors.centerIn: parent
-                                size: 38
+                                size: 36
                                 kind: page.wx ? WeatherSource.kindFor(page.wx.code, page.night) : "clear"
                                 tint: Theme.accent
                                 cloudColor: Theme.text
@@ -224,31 +228,55 @@ Item {
 
                                 CalText {
                                     font.pixelSize: 30
-                                    weightAxis: 680
+                                    weightAxis: 480
                                     tabular: true
                                     text: page.wx ? Units.deg(page.wx.tempC, page.wx.tempF) : ""
                                 }
 
                                 Item { Layout.fillWidth: true }
 
-                                CalText {
-                                    font.pixelSize: 11
-                                    weightAxis: 560
-                                    color: Theme.subtext
-                                    elide: Text.ElideRight
-                                    text: WeatherSource.place
+                                Rectangle {
+                                    visible: WeatherSource.place !== ""
+                                    Layout.preferredHeight: 24
+                                    Layout.preferredWidth: Math.min(180, placeRow.implicitWidth + 16)
+                                    radius: 12
+                                    color: Qt.alpha(Theme.text, 0.06)
+
+                                    Row {
+                                        id: placeRow
+                                        anchors.centerIn: parent
+                                        spacing: 4
+
+                                        CalIcon {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "location_on"
+                                            font.pixelSize: 13
+                                            filled: true
+                                            color: Theme.accent
+                                        }
+
+                                        CalText {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            font.pixelSize: 11
+                                            weightAxis: 440
+                                            color: Theme.subtext
+                                            width: Math.min(implicitWidth, 140)
+                                            elide: Text.ElideRight
+                                            text: WeatherSource.place
+                                        }
+                                    }
                                 }
                             }
 
                             CalText {
                                 font.pixelSize: 12
-                                weightAxis: 500
+                                weightAxis: 440
                                 color: Theme.subtext
                                 tabular: true
                                 text: page.wx
                                     ? WeatherSource.descFor(page.wx.code)
                                         + (page.wx.days && page.wx.days.length
-                                            ? " · " + Units.deg(page.wx.days[0].maxC, page.wx.days[0].maxF) + " / " + Units.deg(page.wx.days[0].minC, page.wx.days[0].minF)
+                                            ? "  ·  " + Units.deg(page.wx.days[0].maxC, page.wx.days[0].maxF) + " / " + Units.deg(page.wx.days[0].minC, page.wx.days[0].minF)
                                             : "")
                                     : ""
                             }
@@ -271,7 +299,7 @@ Item {
 
                             delegate: Rectangle {
                                 required property var modelData
-                                width: chipRow.implicitWidth + 18
+                                width: chipRow.implicitWidth + 16
                                 height: 26
                                 radius: 13
                                 color: Qt.alpha(Theme.text, 0.06)
@@ -291,7 +319,7 @@ Item {
                                     CalText {
                                         anchors.verticalCenter: parent.verticalCenter
                                         font.pixelSize: 11
-                                        weightAxis: 560
+                                        weightAxis: 450
                                         tabular: true
                                         text: modelData[1]
                                     }
@@ -300,54 +328,63 @@ Item {
                         }
                     }
 
-                    // Hourly Strip
-                    Row {
+                    // Hourly Strip inside soft tonal tray
+                    Rectangle {
                         Layout.fillWidth: true
+                        Layout.preferredHeight: 82
+                        radius: 14
+                        color: Qt.alpha(Theme.text, 0.035)
 
-                        Repeater {
-                            model: page.hours
+                        Row {
+                            anchors.fill: parent
+                            anchors.margins: 6
 
-                            delegate: Column {
-                                required property var modelData
-                                required property int index
-                                width: parent.width / Math.max(1, page.hours.length)
-                                spacing: 4
+                            Repeater {
+                                model: page.hours
 
-                                CalText {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    font.pixelSize: 10
-                                    weightAxis: index === 0 ? 640 : 500
-                                    color: index === 0 ? Theme.accent : Theme.subtext
-                                    tabular: true
-                                    text: index === 0
-                                        ? I18n.tr("Now")
-                                        : new Date(modelData.time).toLocaleTimeString(I18n.locale, Prefs.clock24h ? I18n.tr("HH") : I18n.tr("h AP")).replace(":00", "")
-                                }
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    required property int index
+                                    width: parent.width / Math.max(1, page.hours.length)
+                                    height: parent.height
+                                    radius: 10
+                                    color: index === 0 ? Qt.alpha(Theme.accent, 0.14) : "transparent"
 
-                                WeatherIcon {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    size: 24
-                                    animate: false
-                                    kind: WeatherSource.kindFor(modelData.code, !modelData.day)
-                                    tint: Theme.accent
-                                    cloudColor: Theme.subtext
-                                }
+                                    Column {
+                                        anchors.centerIn: parent
+                                        spacing: 3
 
-                                CalText {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    font.pixelSize: 12
-                                    weightAxis: 600
-                                    tabular: true
-                                    text: Units.deg(modelData.tempC, modelData.tempF)
+                                        CalText {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            font.pixelSize: 10
+                                            weightAxis: index === 0 ? 480 : 430
+                                            color: index === 0 ? Theme.accent : Theme.subtext
+                                            tabular: true
+                                            text: index === 0
+                                                ? I18n.tr("Now")
+                                                : new Date(modelData.time).toLocaleTimeString(I18n.locale, Prefs.clock24h ? I18n.tr("HH") : I18n.tr("h AP")).replace(":00", "")
+                                        }
+
+                                        WeatherIcon {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            size: 22
+                                            animate: false
+                                            kind: WeatherSource.kindFor(modelData.code, !modelData.day)
+                                            tint: Theme.accent
+                                            cloudColor: Theme.subtext
+                                        }
+
+                                        CalText {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            font.pixelSize: 12
+                                            weightAxis: 460
+                                            tabular: true
+                                            text: Units.deg(modelData.tempC, modelData.tempF)
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        height: 1
-                        color: Qt.alpha(Theme.text, 0.08)
                     }
 
                     // 5-Day Outlook Strip
@@ -357,36 +394,42 @@ Item {
                         Repeater {
                             model: page.wx && page.wx.days ? page.wx.days.slice(1, 6) : []
 
-                            delegate: Row {
+                            delegate: Item {
                                 required property var modelData
                                 width: parent.width / 5
-                                spacing: 4
+                                height: 34
 
-                                Column {
-                                    spacing: 1
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 5
 
-                                    CalText {
-                                        font.pixelSize: 11
-                                        weightAxis: 580
-                                        text: new Date(modelData.date + "T12:00").toLocaleDateString(I18n.locale, I18n.tr("ddd"))
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 1
+
+                                        CalText {
+                                            font.pixelSize: 11
+                                            weightAxis: 460
+                                            text: new Date(modelData.date + "T12:00").toLocaleDateString(I18n.locale, I18n.tr("ddd"))
+                                        }
+
+                                        CalText {
+                                            font.pixelSize: 10
+                                            weightAxis: 430
+                                            tabular: true
+                                            color: Theme.subtext
+                                            text: Units.deg(modelData.maxC, modelData.maxF) + " / " + Units.deg(modelData.minC, modelData.minF)
+                                        }
                                     }
 
-                                    CalText {
-                                        font.pixelSize: 10
-                                        weightAxis: 500
-                                        tabular: true
-                                        color: Theme.subtext
-                                        text: Units.deg(modelData.maxC, modelData.maxF) + " / " + Units.deg(modelData.minC, modelData.minF)
+                                    WeatherIcon {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        size: 20
+                                        animate: false
+                                        kind: WeatherSource.kindFor(modelData.code, false)
+                                        tint: Theme.accent
+                                        cloudColor: Theme.subtext
                                     }
-                                }
-
-                                WeatherIcon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    size: 22
-                                    animate: false
-                                    kind: WeatherSource.kindFor(modelData.code, false)
-                                    tint: Theme.accent
-                                    cloudColor: Theme.subtext
                                 }
                             }
                         }
@@ -400,7 +443,7 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 58
             radius: 18
-            color: Theme.surfaceHigh
+            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
 
             RowLayout {
                 anchors.fill: parent
@@ -409,15 +452,15 @@ Item {
                 spacing: 12
 
                 Rectangle {
-                    Layout.preferredWidth: 34
-                    Layout.preferredHeight: 34
-                    radius: 17
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 36
+                    radius: 18
                     color: Agenda.next ? Qt.alpha(Theme.accent, 0.16) : Qt.alpha(Theme.text, 0.07)
 
                     CalIcon {
                         anchors.centerIn: parent
                         text: Agenda.next ? "notifications_active" : "event_available"
-                        font.pixelSize: 17
+                        font.pixelSize: 18
                         filled: true
                         color: Agenda.next ? Theme.accent : Theme.subtext
                     }
@@ -430,7 +473,7 @@ Item {
                     CalText {
                         width: parent.width
                         font.pixelSize: 13
-                        weightAxis: 600
+                        weightAxis: 460
                         elide: Text.ElideRight
                         text: Agenda.next ? Agenda.next.item.name : I18n.tr("Nothing coming up")
                     }
@@ -438,53 +481,32 @@ Item {
                     CalText {
                         width: parent.width
                         font.pixelSize: 11
-                        weightAxis: 480
+                        weightAxis: 420
                         color: Theme.subtext
                         elide: Text.ElideRight
                         tabular: true
                         text: Agenda.next
                             ? Agenda.next.at.toLocaleDateString(I18n.locale, I18n.tr("ddd d MMM"))
-                                + " · " + Agenda.timeText(Agenda.next.item)
-                                + " · " + Agenda.untilText(Agenda.next.at)
+                                + "  ·  " + Agenda.timeText(Agenda.next.item)
+                                + "  ·  " + Agenda.untilText(Agenda.next.at)
                             : I18n.tr("Reminders you add show up here")
                     }
                 }
 
-                Rectangle {
+                MatusCtrl.MatusExpressiveButton {
                     Layout.preferredHeight: 32
-                    Layout.preferredWidth: remRow.implicitWidth + 22
-                    radius: 16
-                    color: remMouse.pressed ? Qt.alpha(Theme.accent, 0.24) : (remMouse.containsMouse ? Qt.alpha(Theme.accent, 0.18) : Qt.alpha(Theme.accent, 0.12))
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Row {
-                        id: remRow
-                        anchors.centerIn: parent
-                        spacing: 5
-
-                        CalIcon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "add"
-                            font.pixelSize: 15
-                            color: Theme.accent
-                        }
-
-                        CalText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            font.pixelSize: 12
-                            weightAxis: 620
-                            color: Theme.text
-                            text: I18n.tr("Reminder")
-                        }
-                    }
-
-                    MouseArea {
-                        id: remMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: page.addRequested()
-                    }
+                    buttonHeight: 32
+                    fixedRounding: true
+                    fixedRadius: 16
+                    horizontalPadding: 12
+                    fontSize: 12
+                    fontWeightAxis: 460
+                    iconSize: 15
+                    iconName: "add"
+                    text: I18n.tr("Reminder")
+                    active: true
+                    onAccentColor: Theme.onAccent
+                    onClicked: page.addRequested()
                 }
             }
         }

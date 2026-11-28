@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
 import qs
+import "../"
 import "calendar"
+import "matusnip" as Matus
 
 FocusScope {
     id: calRoot
@@ -9,8 +11,8 @@ FocusScope {
     Layout.fillHeight: true
     focus: true
 
-    readonly property real targetWidth: 720
-    readonly property real targetHeight: 492
+    readonly property real targetWidth: 740
+    readonly property real targetHeight: 504
 
     property string tab: "calendar"
     property bool tabSwitching: false
@@ -55,104 +57,105 @@ FocusScope {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 16
-        anchors.topMargin: 10
+        anchors.topMargin: 12
         spacing: 12
 
-        // Clean Inline Material 3 Tab Strip with sliding indicator
-        Item {
-            id: tabBar
+        // Zenith + Matushell Top Bar: Back Circle + Borderless Sliding Pill Tabs
+        RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 42
+            Layout.preferredHeight: 36
+            spacing: 10
 
-            readonly property real segW: width / Math.max(1, calRoot.tabs.length)
-            property real currentLabelW: 64
+            Matus.MatusIconButton {
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                buttonSize: 34
+                iconSize: 17
+                iconName: "arrow_back"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Leap
+                bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                iconColor: Theme.alpha(Theme.text, 0.85)
+                hoverIconColor: Theme.text
+                rippleColor: Theme.accent
+                onClicked: {
+                    if (typeof root !== "undefined") root.collapseToIdle();
+                }
+            }
 
-            Row {
-                id: tabRow
-                anchors.fill: parent
+            Rectangle {
+                id: tabBar
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: 18
+                color: Qt.alpha(Theme.text, 0.055)
 
-                Repeater {
-                    model: calRoot.tabs
+                readonly property real segW: (width - 6) / Math.max(1, calRoot.tabs.length)
 
-                    delegate: Item {
-                        required property var modelData
-                        required property int index
-                        readonly property bool active: calRoot.tab === modelData.key
+                Rectangle {
+                    id: tabIndicator
+                    x: 3 + calRoot.tabIndex * tabBar.segW
+                    y: 3
+                    width: tabBar.segW
+                    height: parent.height - 6
+                    radius: 15
+                    color: Theme.accent
 
-                        width: tabBar.segW
-                        height: tabBar.height
-
-                        onActiveChanged: if (active) tabBar.currentLabelW = tabContent.implicitWidth
-                        Component.onCompleted: if (active) tabBar.currentLabelW = tabContent.implicitWidth
-
-                        Rectangle {
-                            anchors.fill: parent
-                            anchors.bottomMargin: 2
-                            radius: 10
-                            color: tabM.pressed
-                                ? Qt.alpha(active ? Theme.accent : Theme.text, 0.12)
-                                : (tabM.containsMouse ? Qt.alpha(active ? Theme.accent : Theme.text, 0.06) : "transparent")
-                            Behavior on color { ColorAnimation { duration: 120 } }
-                        }
-
-                        Row {
-                            id: tabContent
-                            anchors.centerIn: parent
-                            anchors.verticalCenterOffset: -1
-                            spacing: 7
-
-                            CalIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.icon
-                                font.pixelSize: 18
-                                filled: active
-                                color: active ? Theme.accent : (tabM.containsMouse ? Theme.text : Theme.subtext)
-                                Behavior on color { ColorAnimation { duration: 120 } }
-                            }
-
-                            CalText {
-                                anchors.verticalCenter: parent.verticalCenter
-                                font.pixelSize: 13
-                                weightAxis: active ? 480 : 420
-                                color: active ? Theme.accent : (tabM.containsMouse ? Theme.text : Theme.subtext)
-                                text: modelData.label
-                                Behavior on color { ColorAnimation { duration: 120 } }
-                            }
-                        }
-
-                        MouseArea {
-                            id: tabM
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: calRoot.showTab(modelData.key)
-                        }
+                    Behavior on x {
+                        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
                     }
                 }
-            }
 
-            Rectangle {
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                height: 1
-                color: Qt.alpha(Theme.text, 0.10)
-            }
+                Row {
+                    id: tabRow
+                    anchors.fill: parent
+                    anchors.margins: 3
 
-            Rectangle {
-                id: tabIndicator
-                readonly property real indW: Math.max(28, tabBar.currentLabelW)
-                anchors.bottom: parent.bottom
-                height: 3
-                width: indW
-                x: calRoot.tabIndex * tabBar.segW + (tabBar.segW - indW) / 2
-                topLeftRadius: 3
-                topRightRadius: 3
-                color: Theme.accent
+                    Repeater {
+                        model: calRoot.tabs
 
-                Behavior on x {
-                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
-                }
-                Behavior on width {
-                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                        delegate: Item {
+                            required property var modelData
+                            required property int index
+                            readonly property bool active: calRoot.tab === modelData.key
+
+                            width: tabBar.segW
+                            height: tabBar.height - 6
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
+
+                                CalIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData.icon
+                                    font.pixelSize: 16
+                                    filled: active
+                                    color: active ? Theme.onAccent : (tabM.containsMouse ? Theme.text : Theme.subtext)
+                                    Behavior on color { ColorAnimation { duration: 110 } }
+                                }
+
+                                CalText {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    font.pixelSize: 12
+                                    weightAxis: active ? 480 : 420
+                                    color: active ? Theme.onAccent : (tabM.containsMouse ? Theme.text : Theme.subtext)
+                                    text: modelData.label
+                                    Behavior on color { ColorAnimation { duration: 110 } }
+                                }
+                            }
+
+                            MouseArea {
+                                id: tabM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: calRoot.showTab(modelData.key)
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -1,27 +1,31 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
 import qs.services
 import "../" as Dynamic
 import "lucidlauncher" as Lucid
+import "matusnip" as Matus
 
 FocusScope {
     id: launcher
     focus: true
     activeFocusOnTab: true
 
-    width: parent ? parent.width : 580
+    width: parent ? parent.width : 620
     height: parent ? parent.height : 500
 
     readonly property color cAccent: Dynamic.Theme.accent
-    readonly property color cOnAccent: Dynamic.Theme.fgPrimary
+    readonly property color cOnAccent: Dynamic.Theme.onAccent
     readonly property color cText: Dynamic.Theme.text
     readonly property color cSubtext: Dynamic.Theme.subtext
     readonly property color cSubtextDim: Dynamic.Theme.subtextDim
-    readonly property color cCardBg: Dynamic.Theme.surfaceHigh
-    readonly property color cHoverBg: Dynamic.Theme.surfaceHighest
+    readonly property color cCardBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+    readonly property color cTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+    readonly property color cTileHoverBg: Matus.Theming.surfaceContainerHighest
+    readonly property color cSelectedBg: Qt.alpha(Dynamic.Theme.accent, 0.16)
 
     // ========================================================
     // PUBLIC INTERFACES & SHELL COMPATIBILITY CONTRACT
@@ -31,22 +35,74 @@ FocusScope {
     property var allApps: (typeof root !== "undefined" && root.cachedApps && root.cachedApps.length > 0) ? root.cachedApps : []
 
     property string activeMode: "apps" // "apps" | "commands" | "calc" | "web"
+    readonly property string effectiveMode: {
+        var raw = searchInputField.text;
+        if (raw.startsWith(">")) return "commands";
+        if (raw.startsWith("?")) return "web";
+        if (raw.startsWith("=")) return "calc";
+        return launcher.activeMode;
+    }
     readonly property int calculatedCount: resultsModel.count
     readonly property bool browsing: searchInputField.text.trim() === ""
     readonly property int topAppLimit: 6
-    readonly property bool showTopApps: browsing && activeMode === "apps"
+    readonly property bool showTopApps: browsing && effectiveMode === "apps"
     property int selectedTileIndex: 0
     readonly property int selectedIndex: showTopApps ? selectedTileIndex : resultsList.currentIndex
     readonly property var runningAppIds: showTopApps
         ? new Set(ToplevelManager.toplevels.values.map(window => desktopId(window.appId))) : null
 
-    readonly property real targetWidth: 580
+    property real calculatedListHeight: 112
+    property var rowRawEntries: []
+    readonly property real targetWidth: 620
     readonly property real targetHeight: {
-        if (showTopApps) return 230;
-        var itemsCount = resultsModel.count;
-        var listMeasured = itemsCount === 0 ? 110 : Math.min(topAppLimit, itemsCount) * 56;
-        var totalH = headerBox.height + modeBar.height + listMeasured + 36;
-        return Math.min(500, Math.max(170, totalH));
+        // 28 (14+14 outer margins) + 38 (header) + 10 + 34 (modeBar) + 10 = 120 fixed chrome
+        if (showTopApps) return 208;
+        return Math.min(480, Math.max(172, 120 + calculatedListHeight));
+    }
+
+    readonly property var launcherModes: [
+        { id: "apps", label: "Apps", icon: "apps" },
+        { id: "commands", label: "Commands", icon: "terminal" },
+        { id: "calc", label: "Calculator", icon: "calculate" },
+        { id: "web", label: "Web", icon: "travel_explore" }
+    ]
+
+    readonly property int modeIndex: {
+        for (var i = 0; i < launcherModes.length; i++) {
+            if (launcherModes[i].id === launcher.effectiveMode) return i;
+        }
+        return 0;
+    }
+
+    component MIcon: Text {
+        property bool filled: false
+        property int weightAxis: 480
+        font.family: Dynamic.Theme.fontFamilyIcon
+        font.pixelSize: 16
+        font.variableAxes: ({
+            "FILL": filled ? 1 : 0,
+            "GRAD": Dynamic.Theme.fontIconGrad,
+            "opsz": 20,
+            "wght": weightAxis
+        })
+        renderType: Text.CurveRendering
+        font.hintingPreference: Font.PreferNoHinting
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        color: launcher.cText
+    }
+
+    component LLabel: Text {
+        property int weightAxis: 430
+        property bool tabular: false
+        font.family: "Google Sans Flex"
+        font.pixelSize: 13
+        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
+        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
+        font.features: tabular ? ({ "tnum": 1 }) : ({})
+        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferNoHinting
+        color: launcher.cText
     }
 
     function desktopId(id) {
@@ -62,7 +118,7 @@ FocusScope {
         readonly property int realResultCount: resultsModel.count
         readonly property real contentTargetWidth: launcher.targetWidth
         readonly property real contentTargetHeight: launcher.targetHeight
-        readonly property real collapsedHeight: 170
+        readonly property real collapsedHeight: 180
 
         readonly property var searchBar: QtObject {
             readonly property var searchInput: searchInputField
@@ -137,16 +193,18 @@ FocusScope {
         if (resultsModel.count === 0) return false;
         var idx = selectedIndex;
         if (idx < 0 || idx >= resultsModel.count) idx = 0;
-        return activateItem(resultsModel.get(idx));
+        return activateItem(resultsModel.get(idx), idx);
     }
 
-    function activateItem(row): bool {
+    function activateItem(row, rowIndex): bool {
         if (!row) return false;
 
+        var idx = (rowIndex !== undefined && rowIndex >= 0) ? rowIndex : selectedIndex;
+        var rawEntry = (idx >= 0 && idx < launcher.rowRawEntries.length) ? launcher.rowRawEntries[idx] : null;
         var k = row.kind;
         if (k === "app") {
-            if (row.rawEntry && typeof row.rawEntry.execute === "function") {
-                row.rawEntry.execute();
+            if (rawEntry && typeof rawEntry.execute === "function") {
+                rawEntry.execute();
             } else if (row.exec && row.exec !== "") {
                 Quickshell.execDetached(["sh", "-c", row.exec]);
             } else {
@@ -231,17 +289,9 @@ FocusScope {
     // ========================================================
     // KEYBOARD EVENTS
     // ========================================================
-    Keys.onEscapePressed: {
-        collapse();
-    }
-
-    Keys.onDownPressed: {
-        navDown();
-    }
-
-    Keys.onUpPressed: {
-        navUp();
-    }
+    Keys.onEscapePressed: collapse()
+    Keys.onDownPressed: navDown()
+    Keys.onUpPressed: navUp()
 
     Keys.onLeftPressed: event => {
         if (showTopApps) event.accepted = navUp();
@@ -253,13 +303,8 @@ FocusScope {
         else event.accepted = false;
     }
 
-    Keys.onReturnPressed: {
-        activateSelected();
-    }
-
-    Keys.onEnterPressed: {
-        activateSelected();
-    }
+    Keys.onReturnPressed: activateSelected()
+    Keys.onEnterPressed: activateSelected()
 
     Keys.onTabPressed: (event) => {
         cycleMode(1);
@@ -271,13 +316,8 @@ FocusScope {
         event.accepted = true;
     }
 
-    onAllAppsChanged: {
-        rebuildResults();
-    }
-
-    onActiveModeChanged: {
-        rebuildResults();
-    }
+    onAllAppsChanged: rebuildResults()
+    onActiveModeChanged: rebuildResults()
 
     Connections {
         target: AppUsage
@@ -295,7 +335,7 @@ FocusScope {
         { name: "Dynamic You Settings", desc: "Open dynamic notch configuration", payload: "settings", glyph: "settings" },
         { name: "Take Screenshot (Area)", desc: "Capture selective screen region", payload: "grimblast copy area", glyph: "screenshot_monitor" },
         { name: "Take Screenshot (Full)", desc: "Capture full monitor screen", payload: "grimblast copy screen", glyph: "screenshot_monitor" },
-        { name: "Open Terminal", desc: "Launch default command line terminal", payload: "xdg-terminal-exec", glyph: "terminal_2" },
+        { name: "Open Terminal", desc: "Launch default command line terminal", payload: "xdg-terminal-exec", glyph: "terminal" },
         { name: "Reload Notch Theme", desc: "Refresh the selected theme colors", payload: "qs ipc call notch reloadTheme", glyph: "palette" },
         { name: "Suspend System", desc: "Put system to sleep", payload: "systemctl suspend", glyph: "bedtime" },
         { name: "Reboot System", desc: "Restart the operating system", payload: "systemctl reboot", glyph: "restart_alt" },
@@ -349,7 +389,7 @@ FocusScope {
             exec: app.exec || "",
             iconName: app.iconName || "",
             glyph: "apps",
-            actionText: "Open",
+            actionText: "",
             appId: app.id || "",
             rawEntry: app.rawEntry || null
         };
@@ -361,7 +401,6 @@ FocusScope {
         var q = trimmed.toLowerCase();
         var mode = launcher.activeMode;
 
-        // Auto-switch prefix detections
         if (raw.startsWith(">") && mode !== "commands") {
             mode = "commands";
         } else if (raw.startsWith("?") && mode !== "web") {
@@ -467,7 +506,7 @@ FocusScope {
                     payload: cmdQuery,
                     exec: cmdQuery,
                     iconName: "",
-                    glyph: "terminal_2",
+                    glyph: "terminal",
                     actionText: "Terminal",
                     rawEntry: null
                 });
@@ -561,10 +600,28 @@ FocusScope {
             }
         }
 
+        var rawEntries = [];
         resultsModel.clear();
+        var visibleCount = Math.min(launcher.topAppLimit, rows.length);
+        var measuredH = 0;
         for (var k = 0; k < rows.length; k++) {
-            resultsModel.append(rows[k]);
+            var entry = rows[k];
+            rawEntries.push(entry.rawEntry || null);
+            var cleanEntry = Object.assign({}, entry);
+            delete cleanEntry.rawEntry;
+            resultsModel.append(cleanEntry);
+            if (k < visibleCount) {
+                var hero = entry.kind === "calc" && entry.title !== "Calculator ready" && entry.title !== "Invalid expression";
+                measuredH += (hero ? 62 : 50);
+            }
         }
+        launcher.rowRawEntries = rawEntries;
+        if (visibleCount > 1) {
+            measuredH += (visibleCount - 1) * 6;
+        } else if (rows.length === 0) {
+            measuredH = 104;
+        }
+        launcher.calculatedListHeight = measuredH;
         if (resultsModel.count > 0) {
             searchWidgetProxy.appResults.selectFirst();
         }
@@ -575,128 +632,126 @@ FocusScope {
     }
 
     // ========================================================
-    // UI LAYOUT: DOWNWARDS EXPANSION CONTAINER
+    // UI LAYOUT: ZENITH + MATUSHELL LAUNCHER
     // ========================================================
     Item {
         id: mainContainer
         anchors.fill: parent
-        anchors.margins: 12
+        anchors.margins: 14
 
         // ----------------------------------------------------
-        // 1. TOP SEARCH BAR (Material 3 Translucent Pill)
+        // 1. TOP BORDERLESS SEARCH BAR
         // ----------------------------------------------------
         Rectangle {
             id: headerBox
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            height: 48
-            radius: launcher.showTopApps ? 14 : 24
+            height: 38
+            radius: 19
+            color: searchInputField.activeFocus
+                ? Qt.alpha(Dynamic.Theme.text, 0.085)
+                : Qt.alpha(Dynamic.Theme.text, 0.055)
+            Behavior on color { ColorAnimation { duration: 120 } }
 
-            color: launcher.cCardBg
-
-            // Leading Search Icon
-            Lucid.Icon {
+            MIcon {
                 id: searchLeadingIcon
                 anchors.left: parent.left
-                anchors.leftMargin: 16
+                anchors.leftMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
-                size: 20
-                color: launcher.cSubtext
-                name: {
-                    if (launcher.activeMode === "commands") return "terminal_2";
-                    if (launcher.activeMode === "calc") return "calculate";
-                    if (launcher.activeMode === "web") return "travel_explore";
+                font.pixelSize: 17
+                filled: searchInputField.activeFocus
+                color: searchInputField.activeFocus ? launcher.cAccent : launcher.cSubtext
+                text: {
+                    if (launcher.effectiveMode === "commands") return "terminal";
+                    if (launcher.effectiveMode === "calc") return "calculate";
+                    if (launcher.effectiveMode === "web") return "travel_explore";
                     return "search";
                 }
-                Behavior on color { ColorAnimation { duration: 150 } }
+                Behavior on color { ColorAnimation { duration: 120 } }
             }
 
-            // Primary Text Input
             TextInput {
-                renderType: TextInput.NativeRendering
-                font.hintingPreference: Font.PreferVerticalHinting
                 id: searchInputField
                 anchors.left: searchLeadingIcon.right
-                anchors.leftMargin: 12
+                anchors.leftMargin: 10
                 anchors.right: trailingControls.left
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 clip: true
                 focus: true
                 activeFocusOnTab: true
-
+                font.family: "Google Sans Flex"
+                font.pixelSize: 13
+                font.weight: Font.Normal
+                renderType: Text.QtRendering
+                font.hintingPreference: Font.PreferNoHinting
                 color: launcher.cText
                 selectionColor: launcher.cAccent
                 selectedTextColor: launcher.cOnAccent
-                font.pixelSize: 15
-                font.weight: Font.Normal
 
-                onTextChanged: {
-                    launcher.rebuildResults();
-                }
-
+                onTextChanged: launcher.rebuildResults()
                 Keys.forwardTo: [launcher]
 
-                Text {
-                    renderType: Text.NativeRendering
-                    font.hintingPreference: Font.PreferVerticalHinting
+                LLabel {
                     id: placeholder
                     anchors.fill: parent
                     verticalAlignment: Text.AlignVCenter
                     visible: searchInputField.text === "" && !searchInputField.inputMethodComposing
                     text: {
-                        if (launcher.activeMode === "commands") return "Type command or prefix with '>'...";
-                        if (launcher.activeMode === "calc") return "Enter calculation (e.g. 54 * 12)...";
-                        if (launcher.activeMode === "web") return "Search the web or type a URL...";
-                        return "Search apps";
+                        if (launcher.effectiveMode === "commands") return "Type command or prefix with '>'…";
+                        if (launcher.effectiveMode === "calc") return "Enter calculation (e.g. 54 * 12)…";
+                        if (launcher.effectiveMode === "web") return "Search the web or type a URL…";
+                        return "Search apps, calculate, or run commands…";
                     }
-                    color: launcher.cSubtextDim
-                    font.pixelSize: 15
+                    color: Qt.alpha(launcher.cText, 0.40)
+                    font.pixelSize: 13
+                    weightAxis: 420
                 }
             }
 
-            // Trailing Controls (Result Count + Clear Button)
             Row {
                 id: trailingControls
                 anchors.right: parent.right
-                anchors.rightMargin: 10
+                anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                spacing: 4
 
                 Rectangle {
                     id: countBadge
                     height: 22
-                    width: countText.implicitWidth + 14
+                    width: countText.implicitWidth + 12
                     radius: 11
                     anchors.verticalCenter: parent.verticalCenter
-                    color: launcher.cHoverBg
+                    color: Qt.alpha(Dynamic.Theme.text, 0.08)
                     visible: !launcher.showTopApps && resultsModel.count > 0
 
-                    Text {
-                        renderType: Text.NativeRendering
-                        font.hintingPreference: Font.PreferVerticalHinting
+                    LLabel {
                         id: countText
                         anchors.centerIn: parent
                         text: {
                             var n = resultsModel.count;
-                            if (launcher.activeMode === "apps" && searchInputField.text === "") {
+                            if (launcher.effectiveMode === "apps" && searchInputField.text === "") {
                                 return n + (n === 1 ? " app" : " apps");
                             }
                             return n + (n === 1 ? " result" : " results");
                         }
                         color: launcher.cSubtext
                         font.pixelSize: 11
-                        font.weight: Font.Medium
+                        weightAxis: 440
+                        tabular: true
                     }
                 }
 
-                Lucid.IconButton {
-                    id: clearBtn
+                Matus.MatusIconButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    size: "xs"
-                    icon: "close"
-                    tintOverride: launcher.cSubtext
+                    buttonSize: 24
+                    iconSize: 14
+                    iconName: "close"
+                    flat: true
+                    iconColor: launcher.cSubtext
+                    hoverIconColor: launcher.cText
+                    rippleColor: launcher.cAccent
                     visible: searchInputField.text.length > 0
                     onClicked: {
                         searchInputField.text = "";
@@ -707,73 +762,77 @@ FocusScope {
         }
 
         // ----------------------------------------------------
-        // 2. MODE BAR CHIPS (Apps, Commands, Calc, Web)
+        // 2. ALWAYS-PRESENT SLIDING PILL MODE BAR
         // ----------------------------------------------------
-        Item {
+        Rectangle {
             id: modeBar
             anchors.top: headerBox.bottom
-            anchors.topMargin: 8
+            anchors.topMargin: 10
             anchors.left: parent.left
             anchors.right: parent.right
-            height: 30
-            visible: !launcher.showTopApps
+            height: 34
+            radius: 17
+            color: Qt.alpha(Dynamic.Theme.text, 0.055)
+
+            readonly property real segW: (width - 6) / Math.max(1, launcher.launcherModes.length)
+
+            Rectangle {
+                x: 3 + launcher.modeIndex * modeBar.segW
+                y: 3
+                width: modeBar.segW
+                height: parent.height - 6
+                radius: 14
+                color: launcher.cAccent
+
+                Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            }
 
             Row {
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
+                anchors.fill: parent
+                anchors.margins: 3
 
                 Repeater {
-                    model: [
-                        { id: "apps", label: "Apps", icon: "apps" },
-                        { id: "commands", label: "Commands", icon: "terminal_2" },
-                        { id: "calc", label: "Calculator", icon: "calculate" },
-                        { id: "web", label: "Web", icon: "travel_explore" }
-                    ]
+                    model: launcher.launcherModes
 
-                    delegate: Rectangle {
-                        id: modeChip
-                        height: 28
-                        width: chipRow.implicitWidth + 20
-                        radius: 14
-                        readonly property bool isActive: launcher.activeMode === modelData.id
-                        property bool isHovered: false
-
-                        color: isActive ? launcher.cHoverBg : isHovered ? launcher.cCardBg : "transparent"
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                    delegate: Item {
+                        required property var modelData
+                        readonly property bool isActive: launcher.effectiveMode === modelData.id
+                        width: modeBar.segW
+                        height: modeBar.height - 6
 
                         Row {
-                            id: chipRow
                             anchors.centerIn: parent
                             spacing: 6
 
-                            Lucid.Icon {
+                            MIcon {
                                 anchors.verticalCenter: parent.verticalCenter
-                                size: 14
-                                name: modelData.icon
-                                color: launcher.cSubtext
-                                Behavior on color { ColorAnimation { duration: 120 } }
+                                font.pixelSize: 15
+                                filled: isActive
+                                text: modelData.icon
+                                color: isActive ? launcher.cOnAccent : (modeMouse.containsMouse ? launcher.cText : launcher.cSubtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
                             }
 
-                            Text {
-                                renderType: Text.NativeRendering
-                                font.hintingPreference: Font.PreferVerticalHinting
+                            LLabel {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modelData.label
-                                color: launcher.cText
                                 font.pixelSize: 12
-                                font.weight: modeChip.isActive ? Font.DemiBold : Font.Normal
-                                Behavior on color { ColorAnimation { duration: 120 } }
+                                weightAxis: isActive ? 480 : 420
+                                color: isActive ? launcher.cOnAccent : (modeMouse.containsMouse ? launcher.cText : launcher.cSubtext)
+                                Behavior on color { ColorAnimation { duration: 110 } }
                             }
                         }
 
                         MouseArea {
+                            id: modeMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onEntered: modeChip.isHovered = true
-                            onExited: modeChip.isHovered = false
                             onClicked: {
+                                var txt = searchInputField.text;
+                                if (txt.startsWith(">") || txt.startsWith("?") || txt.startsWith("=")) {
+                                    searchInputField.text = txt.substring(1);
+                                }
                                 launcher.activeMode = modelData.id;
                                 searchInputField.forceActiveFocus();
                             }
@@ -783,230 +842,137 @@ FocusScope {
             }
         }
 
-        Column {
-            id: browsePanel
-            anchors.top: headerBox.bottom
+        // ----------------------------------------------------
+        // 3. TOP APPS BROWSE ROW (Clean Box-Free Icons + Subtle Indicator)
+        // ----------------------------------------------------
+        Item {
+            id: browseTilesContainer
+            anchors.top: modeBar.bottom
             anchors.topMargin: 10
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: 2
-            anchors.rightMargin: 2
-            spacing: 6
+            height: 88
             visible: launcher.showTopApps
 
-            Text {
-                renderType: Text.NativeRendering
-                font.hintingPreference: Font.PreferVerticalHinting
-                x: 4
-                text: "Suggestions"
-                color: launcher.cSubtext
-                font.pixelSize: 12
-                font.weight: Font.DemiBold
-            }
+            readonly property real tileWidth: width / Math.max(1, resultsModel.count)
 
-            Item {
-                id: tiles
-                width: parent.width
-                height: 84
-                readonly property real tileWidth: width / Math.max(1, resultsModel.count)
+            RowLayout {
+                id: browseTilesRow
+                anchors.fill: parent
+                spacing: 0
 
-                Rectangle {
-                    visible: resultsModel.count > 0
-                    x: launcher.selectedTileIndex * tiles.tileWidth + 2
-                    y: 2
-                    width: tiles.tileWidth - 4
-                    height: tiles.height - 4
-                    radius: 12
-                    color: launcher.cHoverBg
+                Repeater {
+                    model: launcher.showTopApps ? resultsModel : null
 
-                    Behavior on x {
-                        NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
-                    }
-                }
+                    delegate: Item {
+                        id: tile
+                        required property int index
+                        required property string title
+                        required property string iconName
+                        required property string appId
+                        readonly property bool selected: launcher.selectedTileIndex === index
+                        readonly property bool running: launcher.runningAppIds?.has(launcher.desktopId(appId)) ?? false
 
-                Row {
-                    anchors.fill: parent
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
 
-                    Repeater {
-                        model: launcher.showTopApps ? resultsModel : null
-
-                        delegate: Item {
-                            id: tile
-                            required property int index
-                            required property string title
-                            required property string iconName
-                            required property string appId
-                            readonly property bool selected: launcher.selectedTileIndex === index
-                            width: tiles.tileWidth
-                            height: tiles.height
+                        Column {
+                            anchors.centerIn: parent
+                            width: parent.width - 10
+                            spacing: 7
 
                             Item {
-                                id: iconSlot
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                y: 11
-                                width: 34
-                                height: 34
-                                scale: tileMouse.pressed ? 0.92 : tile.selected ? 1.04 : 1
-
-                                Behavior on scale {
-                                    NumberAnimation { duration: 110; easing.type: Easing.OutQuad }
-                                }
+                                width: 38
+                                height: 38
 
                                 IconImage {
                                     id: suggestionIcon
-                                    anchors.fill: parent
+                                    anchors.centerIn: parent
+                                    width: 34
+                                    height: 34
                                     asynchronous: true
                                     source: tile.iconName ? Quickshell.iconPath(tile.iconName, true) : ""
                                     visible: status === Image.Ready
+                                    scale: tileMouse.pressed ? 0.92 : ((tile.selected || tileMouse.containsMouse) ? 1.08 : 1.0)
+                                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                                 }
 
-                                Lucid.Icon {
+                                MIcon {
                                     anchors.centerIn: parent
                                     visible: !suggestionIcon.visible
-                                    name: "apps"
-                                    size: 24
-                                    color: launcher.cText
+                                    text: "apps"
+                                    font.pixelSize: 28
+                                    color: tile.selected ? launcher.cAccent : launcher.cText
+                                    scale: tileMouse.pressed ? 0.92 : ((tile.selected || tileMouse.containsMouse) ? 1.08 : 1.0)
+                                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                                }
+
+                                // Running dot tucked cleanly at top-right of icon
+                                Rectangle {
+                                    anchors.top: parent.top
+                                    anchors.right: parent.right
+                                    visible: tile.running
+                                    width: 6
+                                    height: 6
+                                    radius: 3
+                                    color: tile.selected ? launcher.cAccent : Qt.alpha(launcher.cAccent, 0.80)
                                 }
                             }
 
-                            Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.top: iconSlot.bottom
-                                anchors.topMargin: 5
-                                visible: launcher.runningAppIds?.has(launcher.desktopId(tile.appId)) ?? false
-                                width: 4
-                                height: 4
-                                radius: 2
-                                color: launcher.cSubtext
-                            }
-
-                            Text {
-                                renderType: Text.NativeRendering
-                                font.hintingPreference: Font.PreferVerticalHinting
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                anchors.margins: 5
+                            LLabel {
+                                width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 text: tile.title
                                 color: tile.selected ? launcher.cText : launcher.cSubtext
                                 font.pixelSize: 11
-                                font.weight: tile.selected ? Font.DemiBold : Font.Normal
+                                weightAxis: tile.selected ? 470 : 420
                                 elide: Text.ElideRight
                                 textFormat: Text.PlainText
                             }
+                        }
 
-                            MouseArea {
-                                id: tileMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onEntered: launcher.selectedTileIndex = tile.index
-                                onClicked: launcher.activateItem(resultsModel.get(tile.index))
-                            }
+                        MouseArea {
+                            id: tileMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: launcher.selectedTileIndex = tile.index
+                            onClicked: launcher.activateItem(resultsModel.get(tile.index), tile.index)
                         }
                     }
                 }
             }
 
-            Row {
-                id: shortcuts
-                width: parent.width
-                spacing: 6
+            // Box-free subtle accent pill under the active item
+            Rectangle {
+                visible: resultsModel.count > 0
+                x: launcher.selectedTileIndex * browseTilesContainer.tileWidth + (browseTilesContainer.tileWidth - width) / 2
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 2
+                width: 18
+                height: 3
+                radius: 1.5
+                color: launcher.cAccent
 
-                Repeater {
-                    id: shortcutModel
-                    model: [
-                        { key: "clipboard", label: "Clipboard" },
-                        { key: "=", label: "Calculator" },
-                        { key: "?", label: "Web" },
-                        { key: ">", label: "Commands" }
-                    ]
-
-                    delegate: Rectangle {
-                        id: shortcut
-                        required property var modelData
-                        width: (shortcuts.width - shortcuts.spacing * (shortcutModel.count - 1)) / shortcutModel.count
-                        height: 32
-                        radius: 8
-                        color: shortcutMouse.containsMouse ? launcher.cHoverBg : launcher.cCardBg
-
-                        Behavior on color { ColorAnimation { duration: 110 } }
-
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 5
-
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 16
-                                height: 16
-                                radius: 4
-                                color: shortcutMouse.containsMouse ? launcher.cCardBg : launcher.cHoverBg
-
-                                Lucid.Icon {
-                                    anchors.centerIn: parent
-                                    visible: shortcut.modelData.key === "clipboard"
-                                    name: "content_paste"
-                                    color: launcher.cSubtext
-                                    size: 11
-                                }
-
-                                Text {
-                                    renderType: Text.NativeRendering
-                                    font.hintingPreference: Font.PreferVerticalHinting
-                                    anchors.centerIn: parent
-                                    visible: shortcut.modelData.key !== "clipboard"
-                                    color: launcher.cSubtext
-                                    font.family: "Noto Sans Mono"
-                                    font.pixelSize: 10
-                                    font.bold: true
-                                    text: shortcut.modelData.key
-                                }
-                            }
-
-                            Text {
-                                renderType: Text.NativeRendering
-                                font.hintingPreference: Font.PreferVerticalHinting
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: shortcutMouse.containsMouse ? launcher.cText : launcher.cSubtext
-                                font.pixelSize: 11
-                                text: shortcut.modelData.label
-                            }
-                        }
-
-                        MouseArea {
-                            id: shortcutMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                const key = shortcut.modelData.key;
-                                if (key === "clipboard") {
-                                    root.switchMode("clipboard", true);
-                                    return;
-                                }
-                                if (key === "=") launcher.activeMode = "calc";
-                                else launcher.processSearch(key);
-                                searchInputField.forceActiveFocus();
-                            }
-                        }
-                    }
+                Behavior on x {
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
                 }
             }
         }
 
         // ----------------------------------------------------
-        // 3. DOWNWARDS RESULTS LIST (Material 3 Results List)
+        // 4. RESULTS LIST (Uniform Tonal Rows, Zero Nested Bubbles)
         // ----------------------------------------------------
         ListView {
             id: resultsList
             anchors.top: modeBar.bottom
-            anchors.topMargin: 8
+            anchors.topMargin: 10
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             clip: true
+            spacing: 6
             boundsBehavior: Flickable.StopAtBounds
             visible: !launcher.showTopApps
             model: visible ? resultsModel : null
@@ -1016,114 +982,118 @@ FocusScope {
                 active: resultsList.moving || resultsList.contentHeight > resultsList.height
                 policy: !launcher.showTopApps && resultsList.contentHeight > resultsList.height
                     ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
-                width: 6
+                width: 4
+                contentItem: Rectangle {
+                    radius: 2
+                    color: Qt.alpha(Dynamic.Theme.text, 0.25)
+                }
             }
 
             delegate: Item {
                 id: rowDelegate
                 width: resultsList.width
-                height: isCalcHero ? 64 : 52
+                height: isCalcHero ? 62 : 50
 
                 readonly property bool isSelected: resultsList.currentIndex === index
                 readonly property bool isCalcHero: model.kind === "calc" && model.title !== "Calculator ready" && model.title !== "Invalid expression"
                 property bool isHovered: false
 
-                Item {
+                Rectangle {
                     anchors.fill: parent
+                    radius: isCalcHero ? 16 : 15
+                    color: rowDelegate.isSelected
+                        ? launcher.cSelectedBg
+                        : (rowDelegate.isCalcHero ? Qt.alpha(launcher.cAccent, 0.10) : (rowDelegate.isHovered ? launcher.cTileHoverBg : launcher.cTileBg))
+                    Behavior on color { ColorAnimation { duration: 100 } }
 
-                    // Selection / Hero Background Card
-                    Rectangle {
+                    Matus.MatusRipple {
+                        id: rowRipple
                         anchors.fill: parent
-                        anchors.leftMargin: 2
-                        anchors.rightMargin: 2
-                        radius: isCalcHero ? 16 : 12
-
-                        color: rowDelegate.isSelected ? launcher.cHoverBg
-                            : (rowDelegate.isCalcHero || rowDelegate.isHovered) ? launcher.cCardBg : "transparent"
-                        Behavior on color { ColorAnimation { duration: 100 } }
+                        cornerRadius: parent.radius
+                        rippleColor: launcher.cAccent
                     }
 
-                    // Left Icon slot (Fixed 40dp width)
+                    // Clean 28px Leading Icon Slot (zero nested grey circles)
                     Item {
-                        id: iconSlot
+                        id: rowIconSlot
                         x: 12
-                        width: 36
-                        height: 36
+                        width: 28
+                        height: 28
                         anchors.verticalCenter: parent.verticalCenter
+                        z: 2
 
                         IconImage {
                             id: appIconImg
                             anchors.centerIn: parent
-                            width: 32
-                            height: 32
+                            width: 28
+                            height: 28
                             visible: model.iconName !== "" && status === Image.Ready
                             source: model.iconName !== "" ? Quickshell.iconPath(model.iconName, true) : ""
                         }
 
-                        Lucid.Icon {
+                        MIcon {
                             anchors.centerIn: parent
-                            size: rowDelegate.isCalcHero ? 24 : 20
+                            font.pixelSize: rowDelegate.isCalcHero ? 22 : 19
+                            filled: rowDelegate.isSelected || rowDelegate.isCalcHero
                             visible: model.iconName === "" || appIconImg.status !== Image.Ready
-                            name: model.glyph !== "" ? model.glyph : "apps"
-                            color: launcher.cText
+                            text: model.glyph !== "" ? model.glyph : "apps"
+                            color: (rowDelegate.isSelected || rowDelegate.isCalcHero) ? launcher.cAccent : launcher.cSubtext
                         }
                     }
 
-                    // Middle Text Block (Calculated width, never clips or collapses)
                     Column {
                         id: textBlock
-                        anchors.left: iconSlot.right
+                        anchors.left: rowIconSlot.right
                         anchors.leftMargin: 12
-                        anchors.right: actionTag.left
-                        anchors.rightMargin: 10
+                        anchors.right: actionTag.visible ? actionTag.left : parent.right
+                        anchors.rightMargin: actionTag.visible ? 10 : 12
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 2
+                        spacing: 1
+                        z: 2
 
-                        Text {
-                            renderType: Text.NativeRendering
-                            font.hintingPreference: Font.PreferVerticalHinting
+                        LLabel {
                             width: parent.width
                             text: model.title
                             color: launcher.cText
-                            font.pixelSize: rowDelegate.isCalcHero ? 18 : 14
-                            font.weight: (rowDelegate.isSelected || rowDelegate.isCalcHero) ? Font.Bold : Font.Medium
+                            font.pixelSize: rowDelegate.isCalcHero ? 18 : 13
+                            weightAxis: (rowDelegate.isSelected || rowDelegate.isCalcHero) ? 480 : 440
+                            tabular: rowDelegate.isCalcHero
                             elide: Text.ElideRight
                         }
 
-                        Text {
-                            renderType: Text.NativeRendering
-                            font.hintingPreference: Font.PreferVerticalHinting
+                        LLabel {
                             width: parent.width
                             text: model.subtitle
                             color: launcher.cSubtext
-                            opacity: rowDelegate.isCalcHero ? 0.8 : 1.0
                             font.pixelSize: 11
+                            weightAxis: 420
                             elide: Text.ElideRight
                             visible: model.subtitle !== ""
                         }
                     }
 
-                    // Right Trailing Action Tag
+                    // Subtle Tonal Action Pill (keeps modeBar as single loud accent focus)
                     Rectangle {
                         id: actionTag
                         anchors.right: parent.right
-                        anchors.rightMargin: 12
+                        anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
                         height: 24
                         width: actionLabel.implicitWidth + 14
                         radius: 12
+                        z: 2
                         visible: model.actionText !== "" && (rowDelegate.isSelected || rowDelegate.isCalcHero || rowDelegate.isHovered)
-                        color: rowDelegate.isSelected ? launcher.cAccent : launcher.cCardBg
+                        color: rowDelegate.isSelected
+                            ? Qt.alpha(launcher.cAccent, 0.20)
+                            : Qt.alpha(Dynamic.Theme.text, 0.08)
 
-                        Text {
-                            renderType: Text.NativeRendering
-                            font.hintingPreference: Font.PreferVerticalHinting
+                        LLabel {
                             id: actionLabel
                             anchors.centerIn: parent
                             text: model.actionText + " ↵"
-                            color: rowDelegate.isSelected ? launcher.cOnAccent : launcher.cText
+                            color: rowDelegate.isSelected ? launcher.cAccent : launcher.cSubtext
                             font.pixelSize: 11
-                            font.weight: Font.Medium
+                            weightAxis: 460
                         }
                     }
                 }
@@ -1136,19 +1106,16 @@ FocusScope {
                         rowDelegate.isHovered = true;
                         resultsList.currentIndex = index;
                     }
-                    onExited: {
-                        rowDelegate.isHovered = false;
-                    }
-                    onClicked: {
-                        launcher.activateItem(resultsModel.get(index));
-                    }
+                    onExited: rowDelegate.isHovered = false
+                    onPressed: (mouse) => rowRipple.triggerRipple(mouse.x, mouse.y)
+                    onClicked: launcher.activateItem(resultsModel.get(index), index)
                 }
             }
 
             // Empty State View
             Item {
                 anchors.centerIn: parent
-                width: parent.width - 40
+                width: parent.width - 32
                 height: 100
                 visible: resultsModel.count === 0
 
@@ -1156,30 +1123,27 @@ FocusScope {
                     anchors.centerIn: parent
                     spacing: 6
 
-                    Lucid.Icon {
+                    MIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        size: 32
-                        name: "search_off"
-                        color: launcher.cSubtextDim
+                        font.pixelSize: 24
+                        text: "search_off"
+                        color: launcher.cAccent
                     }
 
-                    Text {
-                        renderType: Text.NativeRendering
-                        font.hintingPreference: Font.PreferVerticalHinting
+                    LLabel {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "No results found"
                         color: launcher.cText
-                        font.pixelSize: 14
-                        font.weight: Font.Medium
+                        font.pixelSize: 13
+                        weightAxis: 460
                     }
 
-                    Text {
-                        renderType: Text.NativeRendering
-                        font.hintingPreference: Font.PreferVerticalHinting
+                    LLabel {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Try entering math (e.g. 25 * 4), prefix '>' for terminal, or '?' for web"
-                        color: launcher.cSubtextDim
+                        text: "Try math (25 * 4), '>' for commands, or '?' for web"
+                        color: launcher.cSubtext
                         font.pixelSize: 11
+                        weightAxis: 420
                     }
                 }
             }

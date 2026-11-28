@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import qs
+import "../"
+import "../matusnip" as Matus
 
 Item {
     id: page
@@ -96,8 +98,10 @@ Item {
 
                     width: (grid.width - grid.spacing * 2) / 3
                     height: 128
-                    radius: 18
-                    color: card.night ? Theme.surfaceHigh : Theme.primaryContainer
+                    radius: 20
+                    color: card.night
+                        ? Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+                        : Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Theme.primaryContainer, 0.35)
 
                     // Minimal circular analog dial
                     Rectangle {
@@ -177,31 +181,20 @@ Item {
                         text: Zones.dayText(card.modelData) + " · " + Zones.offsetText(card.modelData)
                     }
 
-                    Rectangle {
+                    Matus.MatusIconButton {
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         anchors.margins: 8
-                        width: 24
-                        height: 24
-                        radius: 12
-                        color: rmMouse.containsMouse ? Qt.alpha(Theme.colors.error || "#f38ba8", 0.18) : Qt.alpha(Theme.text, 0.08)
+                        buttonSize: 26
+                        iconSize: 14
+                        iconName: "close"
+                        flat: true
                         opacity: cardHover.hovered ? 1.0 : 0.0
                         Behavior on opacity { NumberAnimation { duration: 120 } }
-
-                        CalIcon {
-                            anchors.centerIn: parent
-                            text: "close"
-                            font.pixelSize: 14
-                            color: rmMouse.containsMouse ? (Theme.colors.error || "#f38ba8") : Theme.subtext
-                        }
-
-                        MouseArea {
-                            id: rmMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Zones.removeCity(card.modelData)
-                        }
+                        iconColor: Theme.subtext
+                        hoverIconColor: Theme.colors.error || "#f38ba8"
+                        rippleColor: Theme.colors.error || "#f38ba8"
+                        onClicked: Zones.removeCity(card.modelData)
                     }
 
                     HoverHandler {
@@ -222,10 +215,10 @@ Item {
 
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 48
-            height: 48
-            radius: 16
-            color: Qt.alpha(Theme.accent, 0.10)
+            width: 50
+            height: 50
+            radius: 25
+            color: Qt.alpha(Theme.accent, 0.12)
 
             CalIcon {
                 anchors.centerIn: parent
@@ -312,28 +305,19 @@ Item {
                 }
             }
 
-            Rectangle {
+            Matus.MatusIconButton {
                 visible: addInput.text !== ""
                 Layout.preferredWidth: 24
                 Layout.preferredHeight: 24
-                radius: 12
-                color: clrCityM.containsMouse ? Qt.alpha(Theme.text, 0.12) : "transparent"
-
-                CalIcon {
-                    anchors.centerIn: parent
-                    text: "close"
-                    font.pixelSize: 15
-                    color: Theme.subtext
-                }
-                MouseArea {
-                    id: clrCityM
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        addInput.text = "";
-                        addInput.forceActiveFocus();
-                    }
+                buttonSize: 24
+                iconSize: 14
+                iconName: "close"
+                flat: true
+                iconColor: Theme.subtext
+                hoverIconColor: Theme.text
+                onClicked: {
+                    addInput.text = "";
+                    addInput.forceActiveFocus();
                 }
             }
         }

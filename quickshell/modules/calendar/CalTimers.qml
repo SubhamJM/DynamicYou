@@ -1,6 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
 import qs
+import "../"
+import "../matusnip" as Matus
+import "../matusctrl" as MatusCtrl
 
 Item {
     id: page
@@ -133,16 +136,16 @@ Item {
         // Left: Borderless Main Countdown Dial Card
         Rectangle {
             id: dialCard
-            Layout.preferredWidth: 304
+            Layout.preferredWidth: 312
             Layout.fillHeight: true
-            radius: 20
-            color: Theme.surfaceHigh
+            radius: 22
+            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
 
             CalText {
                 x: 18
                 y: 16
                 font.pixelSize: 15
-                weightAxis: 640
+                weightAxis: 480
                 text: page.focused ? (page.focused.label || I18n.tr("Timer")) : I18n.tr("New timer")
             }
 
@@ -199,120 +202,124 @@ Item {
                 }
             }
 
-            // Preset pills in a single clean row when idle
-            Row {
+            // Preset pills fitted cleanly inside dialCard width
+            RowLayout {
                 visible: !page.focused
                 anchors.top: dial.bottom
-                anchors.topMargin: 18
-                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.topMargin: 16
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
                 spacing: 4
 
                 Repeater {
                     model: page.presets
 
-                    delegate: Rectangle {
+                    delegate: MatusCtrl.MatusExpressiveButton {
                         required property var modelData
-                        readonly property bool active: page.setup === modelData
-                        width: presetLabel.implicitWidth + 14
-                        height: 26
-                        radius: 13
-                        color: active ? Theme.primaryContainer : (pMouse.containsMouse ? Qt.alpha(Theme.text, 0.10) : Theme.surfaceHighest)
-
-                        Behavior on color { ColorAnimation { duration: 110 } }
-
-                        CalText {
-                            id: presetLabel
-                            anchors.centerIn: parent
-                            font.pixelSize: 11
-                            weightAxis: active ? 640 : 520
-                            tabular: true
-                            color: active ? Theme.accent : Theme.subtext
-                            text: modelData >= 3600 ? I18n.tr("1h") : I18n.tr("%1m", Math.round(modelData / 60))
-                        }
-
-                        MouseArea {
-                            id: pMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: page.setup = modelData
-                        }
+                        readonly property bool isSel: page.setup === modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 28
+                        buttonHeight: 28
+                        squareRadius: 10
+                        pressedRadius: 8
+                        horizontalPadding: 4
+                        fontSize: 11
+                        fontWeightAxis: isSel ? 480 : 430
+                        text: modelData >= 3600 ? I18n.tr("1h") : I18n.tr("%1m", Math.round(modelData / 60))
+                        active: isSel
+                        onAccentColor: Theme.onAccent
+                        onClicked: page.setup = modelData
                     }
                 }
             }
 
-            // Bottom transport row
+            // Bottom transport row (MatusIconButton + Zenith Play/Pause Pill)
             Row {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 16
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 10
+                spacing: 12
 
-                Rectangle {
+                Matus.MatusIconButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 40
-                    height: 40
-                    radius: 20
-                    color: minusMouse.containsMouse ? Qt.alpha(Theme.text, 0.12) : Qt.alpha(Theme.text, 0.07)
-
-                    CalIcon {
-                        anchors.centerIn: parent
-                        text: page.focused ? "replay" : "remove"
-                        font.pixelSize: 18
-                    }
-                    MouseArea {
-                        id: minusMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: page.focused ? Chrono.reset(page.focused.id) : page.nudgeSetup(-60)
-                    }
+                    buttonSize: 38
+                    iconSize: 19
+                    iconName: page.focused ? "replay" : "remove"
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Leap
+                    bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                    hoverColor: Qt.alpha(Theme.accent, 0.22)
+                    iconColor: Theme.text
+                    hoverIconColor: Theme.text
+                    rippleColor: Theme.accent
+                    onClicked: page.focused ? Chrono.reset(page.focused.id) : page.nudgeSetup(-60)
                 }
 
                 Rectangle {
+                    id: timerPlayPill
                     anchors.verticalCenter: parent.verticalCenter
                     width: 72
                     height: 44
-                    radius: 22
-                    color: playMouse.pressed ? Qt.alpha(Theme.accent, 0.82) : Theme.accent
-                    scale: playMouse.pressed ? 0.95 : 1.0
-                    Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                    readonly property bool runningNow: Boolean(page.focused && page.focused.running)
+                    readonly property real targetRad: playMouse.pressed ? 11 : (runningNow ? 15 : 22)
+                    topLeftRadius: targetRad
+                    topRightRadius: targetRad
+                    bottomLeftRadius: targetRad
+                    bottomRightRadius: targetRad
+                    color: Theme.accent
+                    scale: playMouse.pressed ? 0.985 : (playMouse.containsMouse ? 1.015 : 1.0)
+                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+
+                    Matus.MatusRipple {
+                        id: timerPlayRipple
+                        anchors.fill: parent
+                        topLeftRadius: timerPlayPill.topLeftRadius
+                        topRightRadius: timerPlayPill.topRightRadius
+                        bottomLeftRadius: timerPlayPill.bottomLeftRadius
+                        bottomRightRadius: timerPlayPill.bottomRightRadius
+                        rippleColor: Theme.onAccent
+                    }
 
                     CalIcon {
                         anchors.centerIn: parent
-                        text: page.focused && page.focused.running ? "pause" : "play_arrow"
+                        text: timerPlayPill.runningNow ? "pause" : "play_arrow"
                         font.pixelSize: 24
                         filled: true
                         color: Theme.onAccent
+                        z: 2
                     }
 
                     MouseArea {
                         id: playMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        onPressed: (mouse) => timerPlayRipple.triggerRipple(mouse.x, mouse.y)
                         onClicked: page.focused ? Chrono.toggle(page.focused.id) : page.start()
                     }
                 }
 
-                Rectangle {
+                Matus.MatusIconButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 40
-                    height: 40
-                    radius: 20
-                    color: plusMouse.containsMouse ? Qt.alpha(Theme.text, 0.12) : Qt.alpha(Theme.text, 0.07)
-
-                    CalIcon {
-                        anchors.centerIn: parent
-                        text: "add"
-                        font.pixelSize: 18
-                    }
-                    MouseArea {
-                        id: plusMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: page.focused ? Chrono.extend(page.focused.id, 60) : page.nudgeSetup(60)
-                    }
+                    buttonSize: 38
+                    iconSize: 19
+                    iconName: "add"
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Leap
+                    bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                    hoverColor: Qt.alpha(Theme.accent, 0.22)
+                    iconColor: Theme.text
+                    hoverIconColor: Theme.text
+                    rippleColor: Theme.accent
+                    onClicked: page.focused ? Chrono.extend(page.focused.id, 60) : page.nudgeSetup(60)
                 }
             }
         }
@@ -329,9 +336,11 @@ Item {
                 readonly property bool tinted: Chrono.pomoActive && !pomo.tuning
 
                 width: parent.width
-                height: pomo.tuning ? parent.height : 170
-                radius: 20
-                color: pomo.tinted ? Theme.primaryContainer : Theme.surfaceHigh
+                height: pomo.tuning ? parent.height : 172
+                radius: 22
+                color: pomo.tinted
+                    ? Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Theme.primaryContainer, 0.45)
+                    : Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
 
                 Behavior on height { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                 Behavior on color { ColorAnimation { duration: 160 } }
@@ -356,14 +365,14 @@ Item {
                         CalText {
                             anchors.verticalCenter: parent.verticalCenter
                             font.pixelSize: 15
-                            weightAxis: 640
+                            weightAxis: 480
                             text: Chrono.pomoActive ? Chrono.phaseLabel(Chrono.pomoPhase) : I18n.tr("Pomodoro")
                         }
                     }
 
                     CalText {
                         font.pixelSize: 11
-                        weightAxis: 480
+                        weightAxis: 430
                         color: Theme.subtext
                         tabular: true
                         text: I18n.tr("%1 min focus · %2 min break · every %3", Prefs.pomodoroFocus, Prefs.pomodoroShort, Prefs.pomodoroRounds)
@@ -372,7 +381,7 @@ Item {
                     CalText {
                         visible: Prefs.pomodoroGoal > 0 || Chrono.pomoToday > 0
                         font.pixelSize: 11
-                        weightAxis: Chrono.pomoGoalMet ? 640 : 480
+                        weightAxis: Chrono.pomoGoalMet ? 480 : 430
                         color: Chrono.pomoGoalMet ? Theme.accent : Theme.subtext
                         tabular: true
                         text: {
@@ -384,28 +393,23 @@ Item {
                     }
                 }
 
-                Rectangle {
+                Matus.MatusIconButton {
                     anchors.right: parent.right
                     anchors.rightMargin: 12
                     y: 12
-                    width: 30
-                    height: 30
-                    radius: 15
-                    color: tuneMouse.containsMouse ? Qt.alpha(Theme.text, 0.10) : Qt.alpha(Theme.text, 0.05)
-
-                    CalIcon {
-                        anchors.centerIn: parent
-                        text: pomo.tuning ? "close" : "tune"
-                        font.pixelSize: 16
-                        color: pomo.tuning ? Theme.accent : Theme.subtext
-                    }
-                    MouseArea {
-                        id: tuneMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: pomo.tuning = !pomo.tuning
-                    }
+                    buttonSize: 32
+                    iconSize: 16
+                    iconName: pomo.tuning ? "close" : "tune"
+                    active: pomo.tuning
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Morph
+                    bgColor: pomo.tuning ? Theme.accent : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                    hoverColor: pomo.tuning ? Theme.accent : Qt.alpha(Theme.accent, 0.22)
+                    iconColor: pomo.tuning ? Theme.onAccent : Theme.subtext
+                    hoverIconColor: pomo.tuning ? Theme.onAccent : Theme.text
+                    rippleColor: pomo.tuning ? Theme.onAccent : Theme.accent
+                    onClicked: pomo.tuning = !pomo.tuning
                 }
 
                 // Expanded Pomodoro Tuning Section
@@ -555,35 +559,51 @@ Item {
                             { icon: "skip_next", fn: () => Chrono.pomoSkip() }
                         ] : []
 
-                        delegate: Rectangle {
+                        delegate: Matus.MatusIconButton {
                             required property var modelData
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 32
-                            height: 32
-                            radius: 16
-                            color: pmBtnM.containsMouse ? Qt.alpha(Theme.text, 0.12) : Qt.alpha(Theme.text, 0.06)
-
-                            CalIcon {
-                                anchors.centerIn: parent
-                                text: modelData.icon
-                                font.pixelSize: 16
-                            }
-                            MouseArea {
-                                id: pmBtnM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: modelData.fn()
-                            }
+                            buttonSize: 32
+                            iconSize: 16
+                            iconName: modelData.icon
+                            restShape: Matus.MaterialShape.Shape.Circle
+                            morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                            engage: Matus.MatusIconButton.Engage.Morph
+                            bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                            hoverColor: Qt.alpha(Theme.accent, 0.22)
+                            iconColor: Theme.text
+                            hoverIconColor: Theme.text
+                            rippleColor: Theme.accent
+                            onClicked: modelData.fn()
                         }
                     }
 
                     Rectangle {
+                        id: pomoPlayPill
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 44
+                        width: 46
                         height: 36
-                        radius: 18
+                        readonly property real targetRad: pomoPlayMouse.pressed ? 10 : (Chrono.pomoRunning ? 13 : 18)
+                        topLeftRadius: targetRad
+                        topRightRadius: targetRad
+                        bottomLeftRadius: targetRad
+                        bottomRightRadius: targetRad
                         color: Theme.accent
+                        scale: pomoPlayMouse.pressed ? 0.985 : (pomoPlayMouse.containsMouse ? 1.015 : 1.0)
+                        Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                        Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                        Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                        Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                        Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+
+                        Matus.MatusRipple {
+                            id: pomoPlayRipple
+                            anchors.fill: parent
+                            topLeftRadius: pomoPlayPill.topLeftRadius
+                            topRightRadius: pomoPlayPill.topRightRadius
+                            bottomLeftRadius: pomoPlayPill.bottomLeftRadius
+                            bottomRightRadius: pomoPlayPill.bottomRightRadius
+                            rippleColor: Theme.onAccent
+                        }
 
                         CalIcon {
                             anchors.centerIn: parent
@@ -591,10 +611,14 @@ Item {
                             font.pixelSize: 20
                             filled: true
                             color: Theme.onAccent
+                            z: 2
                         }
                         MouseArea {
+                            id: pomoPlayMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
+                            onPressed: (mouse) => pomoPlayRipple.triggerRipple(mouse.x, mouse.y)
                             onClicked: Chrono.pomoToggle()
                         }
                     }
@@ -609,8 +633,8 @@ Item {
                 width: parent.width
                 visible: opacity > 0
                 opacity: 1 - Math.min(1, pomo.t * 2.5)
-                radius: 20
-                color: Theme.surfaceHigh
+                radius: 22
+                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
 
                 RowLayout {
                     id: listHead
@@ -623,33 +647,24 @@ Item {
 
                     CalText {
                         font.pixelSize: 14
-                        weightAxis: 620
+                        weightAxis: 480
                         color: Chrono.timers.length ? Theme.text : Theme.subtext
                         text: Chrono.timers.length ? I18n.tr("Timers") : I18n.tr("No timers running")
                     }
 
                     Item { Layout.fillWidth: true }
 
-                    Rectangle {
+                    MatusCtrl.MatusExpressiveButton {
                         visible: Chrono.timers.some((t) => !t.running && t.left <= 0)
-                        Layout.preferredHeight: 24
-                        Layout.preferredWidth: clrTxt.implicitWidth + 16
-                        radius: 12
-                        color: Qt.alpha(Theme.accent, 0.12)
-
-                        CalText {
-                            id: clrTxt
-                            anchors.centerIn: parent
-                            font.pixelSize: 11
-                            weightAxis: 600
-                            color: Theme.accent
-                            text: I18n.tr("Clear done")
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Chrono.clearFinished()
-                        }
+                        buttonHeight: 26
+                        height: 26
+                        fixedRounding: true
+                        fixedRadius: 13
+                        horizontalPadding: 10
+                        fontSize: 11
+                        fontWeightAxis: 450
+                        text: I18n.tr("Clear done")
+                        onClicked: Chrono.clearFinished()
                     }
                 }
 
@@ -723,44 +738,32 @@ Item {
                                         }
                                     }
 
-                                    Rectangle {
+                                    Matus.MatusIconButton {
                                         Layout.preferredWidth: 28
                                         Layout.preferredHeight: 28
-                                        radius: 14
-                                        color: Qt.alpha(Theme.text, 0.08)
-
-                                        CalIcon {
-                                            anchors.centerIn: parent
-                                            text: rem <= 0 ? "replay" : (modelData.running ? "pause" : "play_arrow")
-                                            font.pixelSize: 15
-                                            filled: true
-                                        }
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: Chrono.toggle(modelData.id)
-                                        }
+                                        buttonSize: 28
+                                        iconSize: 15
+                                        iconName: rem <= 0 ? "replay" : (modelData.running ? "pause" : "play_arrow")
+                                        iconFill: 1
+                                        bgColor: Qt.alpha(Theme.text, 0.08)
+                                        hoverColor: Qt.alpha(Theme.accent, 0.22)
+                                        iconColor: Theme.text
+                                        hoverIconColor: Theme.text
+                                        rippleColor: Theme.accent
+                                        onClicked: Chrono.toggle(modelData.id)
                                     }
 
-                                    Rectangle {
+                                    Matus.MatusIconButton {
                                         Layout.preferredWidth: 28
                                         Layout.preferredHeight: 28
-                                        radius: 14
-                                        color: closeM.containsMouse ? Qt.alpha(Theme.colors.error || "#f38ba8", 0.18) : "transparent"
-
-                                        CalIcon {
-                                            anchors.centerIn: parent
-                                            text: "close"
-                                            font.pixelSize: 15
-                                            color: closeM.containsMouse ? (Theme.colors.error || "#f38ba8") : Theme.subtext
-                                        }
-                                        MouseArea {
-                                            id: closeM
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: Chrono.remove(modelData.id)
-                                        }
+                                        buttonSize: 28
+                                        iconSize: 15
+                                        iconName: "close"
+                                        flat: true
+                                        iconColor: Theme.subtext
+                                        hoverIconColor: Theme.colors.error || "#f38ba8"
+                                        rippleColor: Theme.colors.error || "#f38ba8"
+                                        onClicked: Chrono.remove(modelData.id)
                                     }
                                 }
                             }
