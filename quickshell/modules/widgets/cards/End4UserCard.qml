@@ -4,6 +4,7 @@ import QtQuick.Effects
 import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
 import "../../../"
 import "../../../services"
 import "../../../modules/common"
@@ -153,18 +154,20 @@ Item {
         id: oneByOneComp
         Item {
             anchors.fill: parent
-            Rectangle { anchors.fill: parent; radius: WidgetStore.s(28); color: root.containerBg }
-            Image {
-                id: av1; anchors.fill: parent; source: root.effectiveAvatar; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(256, 256); visible: false
-            }
-            Rectangle { id: av1Mask; anchors.fill: parent; radius: WidgetStore.s(28); visible: false; layer.enabled: av1.status === Image.Ready; layer.smooth: true }
-            OpacityMask { anchors.fill: parent; source: av1; maskSource: av1Mask; visible: av1.status === Image.Ready }
-            Text {
-                anchors.centerIn: parent; visible: av1.status !== Image.Ready
-                text: root.userName.length > 0 ? root.userName.charAt(0).toUpperCase() : "U"
-                color: root.accent
-                font.family: "Google Sans Flex"; font.pixelSize: WidgetStore.si(46); font.weight: Font.Bold
-                font.hintingPreference: Font.PreferVerticalHinting; renderType: Text.NativeRendering
+            ClippingRectangle {
+                anchors.fill: parent
+                radius: WidgetStore.s(28)
+                color: root.containerBg
+                Image {
+                    id: av1; anchors.fill: parent; source: root.effectiveAvatar; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false; sourceSize: Qt.size(220, 220); visible: status === Image.Ready
+                }
+                Text {
+                    anchors.centerIn: parent; visible: av1.status !== Image.Ready
+                    text: root.userName.length > 0 ? root.userName.charAt(0).toUpperCase() : "U"
+                    color: root.accent
+                    font.family: "Google Sans Flex"; font.pixelSize: WidgetStore.si(46); font.weight: Font.Bold
+                    font.hintingPreference: Font.PreferVerticalHinting; renderType: Text.NativeRendering
+                }
             }
         }
     }
@@ -179,15 +182,13 @@ Item {
                 anchors { fill: parent; margins: WidgetStore.s(12) }
                 spacing: WidgetStore.s(12)
 
-                Rectangle {
+                ClippingRectangle {
                     Layout.preferredWidth: parent.height
                     Layout.preferredHeight: parent.height
                     radius: WidgetStore.s(20)
                     color: root.accent
 
-                    Image { id: av2; anchors.fill: parent; source: root.effectiveAvatar; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(220, 220); visible: false }
-                    Rectangle { id: av2Mask; anchors.fill: parent; radius: WidgetStore.s(20); visible: false; layer.enabled: av2.status === Image.Ready; layer.smooth: true }
-                    OpacityMask { anchors.fill: parent; source: av2; maskSource: av2Mask; visible: av2.status === Image.Ready }
+                    Image { id: av2; anchors.fill: parent; source: root.effectiveAvatar; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false; sourceSize: Qt.size(192, 192); visible: status === Image.Ready }
                     Text {
                         anchors.centerIn: parent; visible: av2.status !== Image.Ready
                         text: root.userName.length > 0 ? root.userName.charAt(0).toUpperCase() : "U"
@@ -235,26 +236,27 @@ Item {
             id: cardBody
             anchors.fill: parent
 
-            Image {
-                id: rawBg
+            ClippingRectangle {
                 anchors.fill: parent
-                source: root.effectiveWallpaper !== "" ? ("file://" + root.effectiveWallpaper) : ""
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                cache: true
-                sourceSize: Qt.size(360, 360)
-                visible: false
-            }
+                radius: WidgetStore.s(28)
+                color: "transparent"
 
-            FastBlur {
-                anchors.fill: parent
-                source: rawBg
-                radius: 42
-                visible: rawBg.status === Image.Ready
-                layer.enabled: visible && width > 1 && height > 1
-                layer.smooth: true
-                layer.effect: OpacityMask {
-                    maskSource: Rectangle { width: cardBody.width; height: cardBody.height; radius: WidgetStore.s(28) }
+                Image {
+                    id: rawBg
+                    anchors.fill: parent
+                    source: root.effectiveWallpaper !== "" ? ("file://" + root.effectiveWallpaper) : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: false
+                    sourceSize: Qt.size(192, 192)
+                    visible: false
+                }
+
+                FastBlur {
+                    anchors.fill: parent
+                    source: rawBg
+                    radius: 32
+                    visible: rawBg.status === Image.Ready
                 }
             }
 
@@ -332,16 +334,14 @@ Item {
                 }
             }
 
-            Rectangle {
+            ClippingRectangle {
                 id: avatarFrame
                 x: contentBox.x + WidgetStore.s(14)
                 y: contentBox.y - WidgetStore.s(36)
                 width: WidgetStore.s(72); height: WidgetStore.s(72); radius: width / 2
                 color: root.accent; border.width: WidgetStore.s(3); border.color: root.layer1Bg; z: 2
 
-                Image { id: av3; anchors.fill: parent; anchors.margins: WidgetStore.s(3); source: root.effectiveAvatar; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(160, 160); visible: false }
-                Rectangle { id: av3Mask; anchors.fill: av3; radius: width / 2; visible: false; layer.enabled: av3.status === Image.Ready; layer.smooth: true }
-                OpacityMask { anchors.fill: av3; source: av3; maskSource: av3Mask; visible: av3.status === Image.Ready }
+                Image { id: av3; anchors.fill: parent; anchors.margins: WidgetStore.s(3); source: root.effectiveAvatar; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false; sourceSize: Qt.size(160, 160); visible: status === Image.Ready }
                 Text {
                     anchors.centerIn: parent; visible: av3.status !== Image.Ready
                     text: root.userName.length > 0 ? root.userName.charAt(0).toUpperCase() : "U"
@@ -385,8 +385,8 @@ Item {
                 Image {
                     anchors.fill: parent
                     source: root.effectiveWallpaper !== "" ? ("file://" + root.effectiveWallpaper) : ""
-                    fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: true
-                    sourceSize: Qt.size(540, 260)
+                    fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false
+                    sourceSize: Qt.size(480, 240)
                     visible: false
                     id: heroImg
                 }
@@ -414,16 +414,14 @@ Item {
                 MouseArea { anchors.fill: parent; enabled: root.interactive; cursorShape: Qt.PointingHandCursor; onClicked: root.openSettingsPanel() }
             }
 
-            Rectangle {
+            ClippingRectangle {
                 id: av23Frame
                 x: WidgetStore.s(18)
                 y: heroWrap.height - WidgetStore.s(54)
                 width: WidgetStore.s(76); height: WidgetStore.s(76); radius: width / 2
                 color: root.accent; border.width: WidgetStore.s(3); border.color: root.containerBg; z: 2
 
-                Image { id: av23; anchors.fill: parent; anchors.margins: WidgetStore.s(3); source: root.effectiveAvatar; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(160, 160); visible: false }
-                Rectangle { id: av23Mask; anchors.fill: av23; radius: width / 2; visible: false; layer.enabled: av23.status === Image.Ready; layer.smooth: true }
-                OpacityMask { anchors.fill: av23; source: av23; maskSource: av23Mask; visible: av23.status === Image.Ready }
+                Image { id: av23; anchors.fill: parent; anchors.margins: WidgetStore.s(3); source: root.effectiveAvatar; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false; sourceSize: Qt.size(160, 160); visible: status === Image.Ready }
                 Text {
                     anchors.centerIn: parent; visible: av23.status !== Image.Ready
                     text: root.userName.length > 0 ? root.userName.charAt(0).toUpperCase() : "U"

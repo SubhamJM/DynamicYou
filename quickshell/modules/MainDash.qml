@@ -38,7 +38,7 @@ Item {
     }
 
     property string displayedIslandType: ""
-    readonly property real notificationHeight: notificationBanner.implicitHeight
+    readonly property real notificationHeight: notificationBannerLoader.item ? notificationBannerLoader.item.implicitHeight : NotchConfig.heightNotifBanner
 
     FileView {
         id: osReleaseFile
@@ -98,16 +98,16 @@ Item {
 
     property int activeIslandWidth: {
         if (displayedIslandType === "screenshot" || root.isScreenshotIslandActive) {
-            return Math.max(260, screenshotPopupRow.implicitWidth + 36);
+            return Math.max(260, (screenshotPopupLoader.item ? screenshotPopupLoader.item.implicitWidth : 280) + 36);
         }
-        if (root.isNotifPopupActive) return notificationBanner.preferredWidth;
+        if (root.isNotifPopupActive) return notificationBannerLoader.item ? notificationBannerLoader.item.preferredWidth : 380;
         if (displayedIslandType === "workspace" || root.isWorkspacePeeking) {
-            var ww = Math.max(dash.restingIdleWidth, wsIslandRow.implicitWidth + 36);
+            var ww = Math.max(dash.restingIdleWidth, (wsIslandLoader.item ? wsIslandLoader.item.implicitWidth : 120) + 36);
             return ww + (ww % 2);
         }
-        if (displayedIslandType === "bluetooth" || btIslandExpanded) return Math.max(dash.restingIdleWidth, btPopupRow.implicitWidth + 36);
-        if (displayedIslandType === "power" || powerIslandExpanded) return Math.max(220, powerPopupRow.implicitWidth + 36);
-        if (displayedIslandType === "net" || netIslandExpanded) return Math.max(dash.restingIdleWidth, netPopupRow.implicitWidth + 36);
+        if (displayedIslandType === "bluetooth" || btIslandExpanded) return Math.max(dash.restingIdleWidth, (btPopupLoader.item ? btPopupLoader.item.implicitWidth : 180) + 36);
+        if (displayedIslandType === "power" || powerIslandExpanded) return Math.max(220, (powerPopupLoader.item ? powerPopupLoader.item.implicitWidth : 180) + 36);
+        if (displayedIslandType === "net" || netIslandExpanded) return Math.max(dash.restingIdleWidth, (netPopupLoader.item ? netPopupLoader.item.implicitWidth : 180) + 36);
         return dash.restingIdleWidth;
     }
 
@@ -467,11 +467,13 @@ Item {
         }
 
         // Screenshot Annotation Hub Island (Section 4.1)
-        RowLayout {
-            id: screenshotPopupRow
+        Loader {
+            id: screenshotPopupLoader
             anchors.centerIn: parent
-            spacing: 10
-            visible: (dash.displayedIslandType || dash.currentIslandType) === "screenshot"
+            active: (dash.displayedIslandType || dash.currentIslandType) === "screenshot"
+            sourceComponent: RowLayout {
+                id: screenshotPopupRow
+                spacing: 10
 
             // 1. Thumbnail Preview (or fallback icon)
             Rectangle {
@@ -488,6 +490,7 @@ Item {
                     anchors.fill: parent
                     source: root.screenshotIslandPath !== "" ? ("file://" + root.screenshotIslandPath) : ""
                     fillMode: Image.PreserveAspectCrop
+                    sourceSize: Qt.size(56, 56)
                     smooth: true
                     cache: false
                 }
@@ -499,7 +502,7 @@ Item {
                     font.family: Theme.fontFamilyIcon
                     font.pixelSize: 16
                     font.hintingPreference: Font.PreferNoHinting
-                    font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 16, "wght": 500 })
+                    font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
                     renderType: Text.CurveRendering
                     antialiasing: true
                     smooth: true
@@ -517,7 +520,7 @@ Item {
                     font.family: "Google Sans Flex"
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
-                    font.variableAxes: ({ "wght": 560, "wdth": 100 })
+                    font.variableAxes: ({ "wght": 600, "wdth": 100 })
                     font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                     antialiasing: true
@@ -529,7 +532,7 @@ Item {
                     text: root.screenshotIslandStatus !== "" ? root.screenshotIslandStatus : "Captured & Copied"
                     font.family: "Google Sans Flex"
                     font.pixelSize: 10
-                    font.variableAxes: ({ "wght": 450, "wdth": 100 })
+                    font.variableAxes: ({ "wght": 400, "wdth": 100 })
                     font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                     antialiasing: true
@@ -563,7 +566,7 @@ Item {
                             font.family: Theme.fontFamilyIcon
                             font.pixelSize: 13
                             font.hintingPreference: Font.PreferNoHinting
-                            font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 13, "wght": 500 })
+                            font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
                             renderType: Text.CurveRendering
                             antialiasing: true
                             smooth: true
@@ -576,7 +579,7 @@ Item {
                             font.family: "Google Sans Flex"
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
-                            font.variableAxes: ({ "wght": 550, "wdth": 100 })
+                            font.variableAxes: ({ "wght": 600, "wdth": 100 })
                             font.hintingPreference: Font.PreferNoHinting
                             renderType: Text.QtRendering
                             antialiasing: true
@@ -613,7 +616,7 @@ Item {
                         font.family: Theme.fontFamilyIcon
                         font.pixelSize: 14
                         font.hintingPreference: Font.PreferNoHinting
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 14, "wght": 500 })
+                        font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
                         renderType: Text.CurveRendering
                         antialiasing: true
                         smooth: true
@@ -632,15 +635,20 @@ Item {
                     }
                 }
             }
+            }
         }
 
         // Workspace switch OSD: the active dot stretches into a pill with comfortable spacing.
-        Item {
-            id: wsIslandContainer
+        Loader {
+            id: wsIslandLoader
             anchors.centerIn: parent
-            width: wsIslandRow.implicitWidth
-            height: wsIslandRow.implicitHeight
-            visible: (dash.displayedIslandType || dash.currentIslandType) === "workspace"
+            active: (dash.displayedIslandType || dash.currentIslandType) === "workspace"
+            sourceComponent: Item {
+                id: wsIslandContainer
+                implicitWidth: wsIslandRow.implicitWidth
+                implicitHeight: wsIslandRow.implicitHeight
+                width: wsIslandRow.implicitWidth
+                height: wsIslandRow.implicitHeight
 
             Row {
                 id: wsIslandRow
@@ -704,14 +712,17 @@ Item {
                     dash.handleWorkspaceScroll(wheel.angleDelta.y);
                 }
             }
+            }
         }
 
         // Bluetooth Connected OSD (Matushell OsdText style)
-        Row {
-            id: btPopupRow
+        Loader {
+            id: btPopupLoader
             anchors.centerIn: parent
-            spacing: 10
-            visible: (dash.displayedIslandType || dash.currentIslandType) === "bluetooth"
+            active: (dash.displayedIslandType || dash.currentIslandType) === "bluetooth"
+            sourceComponent: Row {
+                id: btPopupRow
+                spacing: 10
 
             readonly property bool isAudioDevice: {
                 const n = (dash.btDeviceName || "").toLowerCase();
@@ -725,7 +736,7 @@ Item {
                 font.family: Theme.fontFamilyIcon
                 font.pixelSize: 20
                 font.hintingPreference: Font.PreferNoHinting
-                font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
+                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
                 renderType: Text.CurveRendering
                 antialiasing: true
                 smooth: true
@@ -738,7 +749,7 @@ Item {
                 font.family: "Google Sans Flex"
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
-                font.variableAxes: ({ "wght": 560, "wdth": 100 })
+                font.variableAxes: ({ "wght": 600, "wdth": 100 })
                 font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
                 antialiasing: true
@@ -765,7 +776,7 @@ Item {
                         font.family: Theme.fontFamilyIcon
                         font.pixelSize: 13
                         font.hintingPreference: Font.PreferNoHinting
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 13, "wght": 500 })
+                        font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
                         renderType: Text.CurveRendering
                         antialiasing: true
                         smooth: true
@@ -778,7 +789,7 @@ Item {
                         font.family: "Google Sans Flex"
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
-                        font.variableAxes: ({ "wght": 560, "wdth": 100 })
+                        font.variableAxes: ({ "wght": 600, "wdth": 100 })
                         font.features: ({ "tnum": 1 })
                         font.hintingPreference: Font.PreferNoHinting
                         renderType: Text.QtRendering
@@ -787,14 +798,17 @@ Item {
                     }
                 }
             }
+            }
         }
 
         // Power / Charging Connected OSD (Matushell OsdProgress style)
-        Row {
-            id: powerPopupRow
+        Loader {
+            id: powerPopupLoader
             anchors.centerIn: parent
-            spacing: 10
-            visible: (dash.displayedIslandType || dash.currentIslandType) === "power"
+            active: (dash.displayedIslandType || dash.currentIslandType) === "power"
+            sourceComponent: Row {
+                id: powerPopupRow
+                spacing: 10
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -803,7 +817,7 @@ Item {
                 font.family: Theme.fontFamilyIcon
                 font.pixelSize: 20
                 font.hintingPreference: Font.PreferNoHinting
-                font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
+                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
                 renderType: Text.CurveRendering
                 antialiasing: true
                 smooth: true
@@ -857,21 +871,24 @@ Item {
                 font.family: "Google Sans Flex"
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
-                font.variableAxes: ({ "wght": 560, "wdth": 100 })
+                font.variableAxes: ({ "wght": 600, "wdth": 100 })
                 font.features: ({ "tnum": 1 })
                 font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
                 antialiasing: true
                 smooth: true
             }
+            }
         }
 
         // Network Handoff OSD (Matushell OsdText style)
-        Row {
-            id: netPopupRow
+        Loader {
+            id: netPopupLoader
             anchors.centerIn: parent
-            spacing: 10
-            visible: (dash.displayedIslandType || dash.currentIslandType) === "net"
+            active: (dash.displayedIslandType || dash.currentIslandType) === "net"
+            sourceComponent: Row {
+                id: netPopupRow
+                spacing: 10
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -880,7 +897,7 @@ Item {
                 font.family: Theme.fontFamilyIcon
                 font.pixelSize: 20
                 font.hintingPreference: Font.PreferNoHinting
-                font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
+                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
                 renderType: Text.CurveRendering
                 antialiasing: true
                 smooth: true
@@ -893,11 +910,12 @@ Item {
                 font.family: "Google Sans Flex"
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
-                font.variableAxes: ({ "wght": 560, "wdth": 100 })
+                font.variableAxes: ({ "wght": 600, "wdth": 100 })
                 font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
                 antialiasing: true
                 smooth: true
+            }
             }
         }
     }
@@ -939,21 +957,38 @@ Item {
     }
 
 
-    DashComponents.NotificationBanner {
-        id: notificationBanner
+    Loader {
+        id: notificationBannerLoader
         z: 2
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(preferredWidth, root.isNotifPopupActive ? root.targetWidth : preferredWidth)
-        surfaceWidth: dash.width
-        surfaceHeight: dash.height
-        notification: root.notificationBanner
-        active: dash.currentIslandType === "notif" && root.isDashMode
-        onHoverChanged: hovered => root.setNotificationBannerHovered(hovered)
-        onDismissed: root.dismissNotificationBanner()
-        onOpened: {
-            root.dismissNotificationBanner();
-            root.switchMode("notifications", true);
+        readonly property bool wantsBanner: (dash.currentIslandType === "notif" || dash.displayedIslandType === "notif") && root.isDashMode
+        active: wantsBanner
+        onActiveChanged: {
+            if (active) {
+                setSource(Qt.resolvedUrl("NotificationBanner.qml"), {
+                    notification: root.notificationBanner,
+                    active: true,
+                    surfaceWidth: dash.width,
+                    surfaceHeight: dash.height
+                });
+            } else {
+                source = "";
+            }
+        }
+        onLoaded: {
+            if (!item) return;
+            item.width = Qt.binding(() => Math.min(item.preferredWidth, root.isNotifPopupActive ? root.targetWidth : item.preferredWidth));
+            item.notification = Qt.binding(() => root.notificationBanner);
+            item.active = Qt.binding(() => dash.currentIslandType === "notif" && root.isDashMode);
+            item.surfaceWidth = Qt.binding(() => dash.width);
+            item.surfaceHeight = Qt.binding(() => dash.height);
+            item.hoverChanged.connect(hovered => root.setNotificationBannerHovered(hovered));
+            item.dismissed.connect(() => root.dismissNotificationBanner());
+            item.opened.connect(() => {
+                root.dismissNotificationBanner();
+                root.switchMode("notifications", true);
+            });
         }
     }
 
@@ -1273,7 +1308,7 @@ Item {
                             font.family: "Google Sans Flex"
                             font.pixelSize: 12
                             font.weight: wsCell.isFocused ? Font.Bold : Font.DemiBold
-                            font.variableAxes: ({ "wght": wsCell.isFocused ? 640 : 540, "wdth": 100 })
+                            font.variableAxes: ({ "wght": wsCell.isFocused ? 600 : 500, "wdth": 100 })
                             font.features: ({ "tnum": 1 })
                             font.hintingPreference: Font.PreferNoHinting
                             renderType: Text.QtRendering
@@ -1473,13 +1508,8 @@ Item {
                         font.family: Theme.fontFamilyIcon
                         font.pixelSize: 17
                         font.hintingPreference: Font.PreferNoHinting
-                        font.variableAxes: ({
-                            "FILL": 0,
-                            "GRAD": Theme.fontIconGrad,
-                            "opsz": 17,
-                            "wght": 500
-                        })
-                        renderType: Text.CurveRendering
+                        font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
+                        renderType: Text.NativeRendering
                         antialiasing: true
                         smooth: true
 
@@ -1520,13 +1550,8 @@ Item {
                         font.family: Theme.fontFamilyIcon
                         font.pixelSize: 17
                         font.hintingPreference: Font.PreferNoHinting
-                        font.variableAxes: ({
-                            "FILL": 0,
-                            "GRAD": Theme.fontIconGrad,
-                            "opsz": 17,
-                            "wght": 500
-                        })
-                        renderType: Text.CurveRendering
+                        font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
+                        renderType: Text.NativeRendering
                         antialiasing: true
                         smooth: true
 

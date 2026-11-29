@@ -1777,6 +1777,7 @@ for f in sorted_files:
                                         anchors.margins: 2
                                         source: modelData.preview ? ("file://" + modelData.preview) : ""
                                         fillMode: Image.PreserveAspectCrop
+                                        sourceSize: Qt.size(480, 300)
                                         asynchronous: true
                                         cache: false
                                         smooth: true

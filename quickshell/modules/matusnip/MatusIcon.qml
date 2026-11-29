@@ -20,15 +20,19 @@ Text {
         return false
     }
 
+    readonly property int snappedFill: root.fill >= 0.5 ? 1 : 0
+    readonly property int opticalSize: fontInfo.pixelSize < 22 ? 20 : fontInfo.pixelSize < 32 ? 24 : 40
+    readonly property int snappedWeight: Math.round((fontInfo.weight || 400) / 100) * 100
+
     renderType: root.transformed ? Text.CurveRendering : Text.NativeRendering
     antialiasing: true
     smooth: true
     font.family: Theming.fontFamilyIcon
     font.hintingPreference: Font.PreferNoHinting
     font.variableAxes: ({
-            "FILL": fill.toFixed(1),
+            "FILL": root.snappedFill,
             "GRAD": grad,
-            "opsz": fontInfo.pixelSize,
-            "wght": fontInfo.weight
+            "opsz": root.opticalSize,
+            "wght": root.snappedWeight
         })
 }

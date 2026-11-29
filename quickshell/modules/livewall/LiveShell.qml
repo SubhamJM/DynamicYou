@@ -9,6 +9,7 @@ ShellRoot {
     id: root
     property string path: ""
     property var occupiedMonitors: ({})
+    property bool windowStateReady: false
     readonly property string statePath: Quickshell.env("HOME") + "/.config/active-theme/current-wallpaper.txt"
 
     function scheduleWindowProbe() {
@@ -78,6 +79,7 @@ ShellRoot {
                         occ[m.name] = hasWin;
                     }
                     root.occupiedMonitors = occ;
+                    root.windowStateReady = true;
                 } catch (e) {
                     // Preserve previous occupancy state on transient JSON hiccup
                 }
@@ -137,40 +139,37 @@ ShellRoot {
                 }
                 return false;
             }
-            readonly property bool shouldPlay: !win.hasMonitorWindow && root.path !== ""
+            readonly property bool shouldPlay: root.windowStateReady && !win.hasMonitorWindow && root.path !== ""
 
-            MediaPlayer {
-                id: player
-                source: root.path ? ("file://" + encodeURI(root.path).replace(/#/g, "%23").replace(/\?/g, "%3F")) : ""
-                loops: MediaPlayer.Infinite
-                videoOutput: output
-                audioOutput: AudioOutput { muted: true }
-                onErrorOccurred: (code, message) => console.warn("Live wallpaper:", message)
-                Component.onCompleted: {
-                    if (win.shouldPlay) player.play();
-                    else player.pause();
-                }
-                onSourceChanged: {
-                    if (win.shouldPlay) player.play();
-                    else player.pause();
-                }
-            }
-
-            Connections {
-                target: win
-                function onShouldPlayChanged() {
-                    if (win.shouldPlay) player.play();
-                    else player.pause();
-                }
-            }
-
-            VideoOutput {
-                id: output
+            // Release the decoder, queued video frames, and output textures while a
+            // window covers this monitor. Keeping a paused MediaPlayer alive for a
+            // 4K source retained hundreds of MB without contributing visible pixels.
+            Loader {
                 anchors.fill: parent
-                fillMode: VideoOutput.PreserveAspectCrop
-                opacity: player.hasVideo ? 1 : 0
-                Behavior on opacity {
-                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                active: win.shouldPlay
+                sourceComponent: Item {
+                    anchors.fill: parent
+
+                    MediaPlayer {
+                        id: player
+                        source: root.path ? ("file://" + encodeURI(root.path).replace(/#/g, "%23").replace(/\?/g, "%3F")) : ""
+                        loops: MediaPlayer.Infinite
+                        videoOutput: output
+                        audioOutput: AudioOutput { muted: true }
+                        onErrorOccurred: (code, message) => console.warn("Live wallpaper:", message)
+                        onSourceChanged: if (source.toString() !== "") player.play()
+                        Component.onCompleted: player.play()
+                    }
+
+                    VideoOutput {
+                        id: output
+                        anchors.fill: parent
+                        fillMode: VideoOutput.PreserveAspectCrop
+                        opacity: player.hasVideo ? 1 : 0
+                        Behavior on opacity {
+                            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                        }
+                    }
                 }
             }
         }

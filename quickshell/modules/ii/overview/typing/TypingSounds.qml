@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtMultimedia
 import qs.modules.common
 import qs.services
 
@@ -49,30 +48,12 @@ Item {
     Loader {
         id: poolLoader
         active: root.soundEnabled && TypingSoundPacks.loaded
-
-        sourceComponent: Item {
-            readonly property alias errorPlayer: errorEffect
-
-            function keyAt(index) {
-                return keyPool.objectAt(index);
-            }
-
-            Instantiator {
-                id: keyPool
-                model: root.poolSize
-
-                delegate: SoundEffect {
-                    required property int index
-                    source: TypingSoundPacks.variantUrl(root.clickPack, index)
-                    volume: root.volume
-                }
-            }
-
-            SoundEffect {
-                id: errorEffect
-                source: TypingSoundPacks.variantUrl(root.errorPack, 0)
-                volume: root.volume
-            }
+        source: active ? Qt.resolvedUrl("TypingSoundPool.qml") : ""
+        onLoaded: if (item) {
+            item.clickPack = Qt.binding(() => root.clickPack);
+            item.errorPack = Qt.binding(() => root.errorPack);
+            item.poolSize = Qt.binding(() => root.poolSize);
+            item.volume = Qt.binding(() => root.volume);
         }
     }
 }

@@ -37,32 +37,21 @@ Item {
         width: ink.implicitWidth
         height: ink.implicitHeight
 
-        // Hard drop shadow
-        Repeater {
-            model: 4
-            Glyphs {
-                required property int index
-                x: root.shadowDx + (index % 2 === 0 ? -1 : 1) * root.outline * 0.7
-                y: root.shadowDy + (index < 2 ? -1 : 1) * root.outline * 0.7
-                color: root.outlineColor
-            }
+        // Drop shadow + outlined base ink (3 nodes instead of 14 per word)
+        Glyphs {
+            x: root.shadowDx
+            y: root.shadowDy
+            color: root.outlineColor
+            style: Text.Outline
+            styleColor: root.outlineColor
         }
 
-        // Crisp 8-point sticker outline
-        Repeater {
-            model: 8
-            Glyphs {
-                required property int index
-                x: Math.cos(index * Math.PI / 4) * root.outline
-                y: Math.sin(index * Math.PI / 4) * root.outline
-                color: root.outlineColor
-            }
-        }
-
-        // Base white ink
+        // Base white ink with native outline
         Glyphs {
             id: ink
             color: root.fillColor
+            style: Text.Outline
+            styleColor: root.outlineColor
         }
 
         // Sung accent sweep left -> right

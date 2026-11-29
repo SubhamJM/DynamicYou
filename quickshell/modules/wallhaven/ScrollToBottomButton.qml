@@ -1,81 +1,43 @@
-import qs.services
-import qs.modules.common
-import qs.modules.common.widgets
 import QtQuick
-import QtQuick.Layouts
+import qs
+import "../matusnip" as Matus
 
-RippleButton {
+Matus.MatusIconButton {
     id: root
     required property ListView target
-    property bool compact: false
+    property bool compact: true
+
+    WToolTip {
+        visible: root.hovered
+        text: "Jump to bottom"
+    }
 
     anchors {
         bottom: parent.bottom
         horizontalCenter: root.compact ? undefined : parent.horizontalCenter
         right: root.compact ? parent.right : undefined
-        rightMargin: root.compact ? 8 : 0
-        bottomMargin: root.compact ? 8 : 10
+        rightMargin: root.compact ? 10 : 0
+        bottomMargin: root.compact ? 10 : 12
     }
+
+    buttonSize: 36
+    iconSize: 18
+    iconName: "arrow_downward"
+    restShape: Matus.MaterialShape.Shape.Circle
+    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+    engage: Matus.MatusIconButton.Engage.Leap
+    bgColor: Theme.colors.bg
+    hoverColor: Matus.Theming.surfaceContainerHighest
+    iconColor: Theme.text
+    hoverIconColor: Theme.accent
+    rippleColor: Theme.accent
 
     opacity: !target.atYEnd ? 1 : 0
-    scale: !target.atYEnd ? 1 : 0.7
-    visible: opacity > 0
-    Behavior on opacity {
-        enabled: true
-        animation: NumberAnimation { duration: Appearance.animation.elementMoveFast.duration; easing.type: Appearance.animation.elementMoveFast.type; easing.bezierCurve: Appearance.animation.elementMoveFast.bezierCurve }
-    }
-    Behavior on scale {
-        enabled: true
-        animation: NumberAnimation { duration: Appearance.animation.elementResize.duration; easing.type: Appearance.animation.elementResize.type; easing.bezierCurve: Appearance.animation.elementResize.bezierCurve }
-    }
+    scale: !target.atYEnd ? 1 : 0.72
+    visible: opacity > 0.01
 
-    implicitWidth: root.compact ? 32 : contentItem.implicitWidth + 8 * 2
-    implicitHeight: root.compact ? 32 : contentItem.implicitHeight + 4 * 2
-    rippleEnabled: !root.compact
+    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
 
-    colBackground: root.compact ? Appearance.colors.colLayer1
-        : Appearance.inirEverywhere ? Appearance.inir.colPrimary : Appearance.colors.colSecondary
-    colBackgroundHover: root.compact ? Appearance.colors.colLayer1
-        : Appearance.inirEverywhere ? Appearance.inir.colPrimaryHover : Appearance.colors.colSecondaryHover
-    colRipple: root.compact ? Appearance.colors.colLayer1Active
-        : Appearance.inirEverywhere ? Appearance.inir.colPrimaryActive : Appearance.colors.colSecondaryActive
-    buttonRadius: root.compact ? Appearance.rounding.small
-        : Appearance.inirEverywhere ? Appearance.inir.roundingSmall : Appearance.rounding.verysmall
-
-    downAction: () => {
-        target.positionViewAtEnd()
-    }
-
-    contentItem: Item {
-        implicitWidth: root.compact ? 18 : fullContent.implicitWidth
-        implicitHeight: root.compact ? 18 : fullContent.implicitHeight
-
-        MaterialSymbol {
-            visible: root.compact
-            anchors.centerIn: parent
-            text: "arrow_downward"
-            iconSize: 18
-            color: Appearance.colors.colOnLayer1
-        }
-
-        Row {
-            id: fullContent
-            visible: !root.compact
-            anchors.centerIn: parent
-            spacing: 4
-            MaterialSymbol {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "arrow_downward"
-                iconSize: Appearance.font.pixelSize.larger
-                color: Appearance.inirEverywhere ? Appearance.inir.colOnPrimary : Appearance.colors.colOnSecondary
-            }
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: Translation.tr("Scroll to Bottom")
-                font.pixelSize: Appearance.font.pixelSize.smallie
-                color: Appearance.inirEverywhere ? Appearance.inir.colOnPrimary : Appearance.colors.colOnSecondary
-                verticalAlignment: Text.AlignVCenter
-            }
-        }
-    }
+    onClicked: target.positionViewAtEnd()
 }

@@ -111,11 +111,10 @@ RowLayout {
         font.hintingPreference: Font.PreferNoHinting
         font.variableAxes: ({
             "FILL": 0,
-            "GRAD": Theme.fontIconGrad,
-            "opsz": 16,
-            "wght": 500
+            "opsz": 20,
+            "wght": 400
         })
-        renderType: Text.CurveRendering
+        renderType: Text.NativeRendering
         antialiasing: true
         smooth: true
         verticalAlignment: Text.AlignVCenter

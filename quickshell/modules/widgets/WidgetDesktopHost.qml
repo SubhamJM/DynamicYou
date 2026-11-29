@@ -6,7 +6,6 @@ import Quickshell.Wayland
 import "../../"
 import qs.services
 import "../"
-import "./cards"
 import "WidgetCatalog.js" as Catalog
 import "WidgetState.js" as State
 import "WidgetDesktopLayout.js" as DesktopLayout
@@ -153,7 +152,7 @@ Variants {
             Region { item: win.cardDesktopIds.length > 24 ? win.slotItemFor(24) : null }
             Region { item: win.cardDesktopIds.length > 25 ? win.slotItemFor(25) : null }
             Region { item: win.menuTileId !== "" ? menuScrim : null }
-            Region { item: win.menuTileId !== "" ? contextMenu : null }
+            Region { item: win.menuTileId !== "" ? contextMenuLoader.item : null }
         }
 
         Connections {
@@ -196,11 +195,10 @@ Variants {
                 anchors.fill: parent
                 z: 0
                 active: win.visible && win.visualiserPinned
-                sourceComponent: Component {
-                    MatusBackgroundVisualiser {
-                        active: win.visible && win.visualiserPinned && win.hostActive
-                        onDesktop: true
-                    }
+                source: active ? Qt.resolvedUrl("cards/MatusBackgroundVisualiser.qml") : ""
+                onLoaded: if (item) {
+                    item.active = Qt.binding(() => win.visible && win.visualiserPinned && win.hostActive);
+                    item.onDesktop = true;
                 }
             }
 
@@ -241,31 +239,33 @@ Variants {
             Component.onDestruction: WidgetDragSession.unregisterHost(win.screenKey, desktopCanvas)
 
             // 24px alignment grid guides shown when dragging on desktop or from sidebar
-            Canvas {
+            Loader {
                 anchors.fill: parent
-                visible: win.draggingTileId !== "" || win.ownsExternalGhost
-                opacity: visible ? 1 : 0
+                active: win.draggingTileId !== "" || win.ownsExternalGhost
                 z: 0
+                sourceComponent: Canvas {
+                    anchors.fill: parent
+                    Component.onCompleted: requestPaint()
+                    onWidthChanged: requestPaint()
+                    onHeightChanged: requestPaint()
 
-                Behavior on opacity { NumberAnimation { duration: 120 } }
-                onVisibleChanged: if (visible) requestPaint()
-
-                onPaint: {
-                    const ctx = getContext("2d");
-                    ctx.clearRect(0, 0, width, height);
-                    const step = WidgetStore.s(Catalog.cardGridGuideStep);
-                    ctx.strokeStyle = Qt.alpha(Theme.m3.outline_variant ?? "#163a70", 0.30);
-                    ctx.lineWidth = Math.max(0.75, WidgetStore.uiScale);
-                    ctx.beginPath();
-                    for (let x = step; x < width; x += step) {
-                        ctx.moveTo(x + 0.5, win.topInset);
-                        ctx.lineTo(x + 0.5, height);
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        const step = WidgetStore.s(Catalog.cardGridGuideStep);
+                        ctx.strokeStyle = Qt.alpha(Theme.m3.outline_variant ?? "#163a70", 0.30);
+                        ctx.lineWidth = Math.max(0.75, WidgetStore.uiScale);
+                        ctx.beginPath();
+                        for (let x = step; x < width; x += step) {
+                            ctx.moveTo(x + 0.5, win.topInset);
+                            ctx.lineTo(x + 0.5, height);
+                        }
+                        for (let y = win.topInset; y < height; y += step) {
+                            ctx.moveTo(0, y + 0.5);
+                            ctx.lineTo(width, y + 0.5);
+                        }
+                        ctx.stroke();
                     }
-                    for (let y = win.topInset; y < height; y += step) {
-                        ctx.moveTo(0, y + 0.5);
-                        ctx.lineTo(width, y + 0.5);
-                    }
-                    ctx.stroke();
                 }
             }
 
@@ -457,12 +457,16 @@ Variants {
                 scale: 1.025
                 z: 40
 
-                WidgetCardContent {
+                Loader {
                     anchors.fill: parent
-                    tileId: WidgetDragSession.tileId
                     active: win.ownsExternalGhost
-                    interactive: false
-                    onDesktop: true
+                    sourceComponent: WidgetCardContent {
+                        anchors.fill: parent
+                        tileId: WidgetDragSession.tileId
+                        active: win.ownsExternalGhost
+                        interactive: false
+                        onDesktop: true
+                    }
                 }
             }
 
@@ -489,37 +493,42 @@ Variants {
             Loader {
                 id: desktopMenuLoader
                 active: win.desktopMenuOpen
-                sourceComponent: DesktopContextMenu {
-                    hostScreen: win.modelData
-                    notchRoot: win.notchRoot
-                    anchorX: win.desktopMenuX
-                    anchorY: win.desktopMenuY
-                    topInset: win.topInset
-                    desktopIds: win.desktopIds
-                    onMenuDismissed: win.desktopMenuOpen = false
-                    onWidgetConfigureRequested: (tileId) => {
+                source: active ? Qt.resolvedUrl("DesktopContextMenu.qml") : ""
+                onLoaded: if (item) {
+                    item.hostScreen = Qt.binding(() => win.modelData);
+                    item.notchRoot = Qt.binding(() => win.notchRoot);
+                    item.anchorX = Qt.binding(() => win.desktopMenuX);
+                    item.anchorY = Qt.binding(() => win.desktopMenuY);
+                    item.topInset = Qt.binding(() => win.topInset);
+                    item.desktopIds = Qt.binding(() => win.desktopIds);
+                    item.menuDismissed.connect(() => { win.desktopMenuOpen = false; });
+                    item.widgetConfigureRequested.connect((tileId) => {
                         win.desktopMenuOpen = false;
                         const idx = win.cardDesktopIds.indexOf(tileId);
                         const s = idx !== -1 ? win.slotItemFor(idx) : null;
                         win.menuX = s ? (s.x + s.width / 2) : win.desktopMenuX;
                         win.menuY = s ? (s.y + s.height / 2) : win.desktopMenuY;
                         win.menuTileId = tileId;
-                    }
+                    });
                 }
             }
 
             // Inline style-matched desktop options panel (M3 Expressive or Sekai Pop)
-            WidgetOptionsPanel {
-                id: contextMenu
-                visible: win.menuTileId !== ""
-                tileId: win.menuTileId
-                onDesktop: true
-                screenName: win.screenKey
-                notchRoot: win.notchRoot
-                x: Math.max(WidgetStore.s(12), Math.min(Math.max(WidgetStore.s(12), desktopCanvas.width - width - WidgetStore.s(12)), win.menuX))
-                y: Math.max(win.topInset + WidgetStore.s(8), Math.min(Math.max(win.topInset + WidgetStore.s(8), desktopCanvas.height - height - WidgetStore.s(12)), win.menuY))
+            Loader {
+                id: contextMenuLoader
+                active: win.menuTileId !== ""
                 z: 100
-                onClosed: win.menuTileId = ""
+                x: item ? Math.max(WidgetStore.s(12), Math.min(Math.max(WidgetStore.s(12), desktopCanvas.width - item.width - WidgetStore.s(12)), win.menuX)) : 0
+                y: item ? Math.max(win.topInset + WidgetStore.s(8), Math.min(Math.max(win.topInset + WidgetStore.s(8), desktopCanvas.height - item.height - WidgetStore.s(12)), win.menuY)) : 0
+                source: active ? Qt.resolvedUrl("WidgetOptionsPanel.qml") : ""
+                onLoaded: if (item) {
+                    item.visible = true;
+                    item.tileId = Qt.binding(() => win.menuTileId);
+                    item.onDesktop = true;
+                    item.screenName = Qt.binding(() => win.screenKey);
+                    item.notchRoot = Qt.binding(() => win.notchRoot);
+                    item.closed.connect(() => { win.menuTileId = ""; });
+                }
             }
         }
     }

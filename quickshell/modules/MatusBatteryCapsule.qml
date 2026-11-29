@@ -125,7 +125,7 @@ Item {
             font.family: "Google Sans Flex"
             font.pixelSize: 10
             font.weight: Font.DemiBold
-            font.variableAxes: ({ "wght": 620, "wdth": 100 })
+            font.variableAxes: ({ "wght": 600, "wdth": 100 })
             font.features: ({ "tnum": 1 })
             font.hintingPreference: Font.PreferNoHinting
             renderType: Text.QtRendering
@@ -164,8 +164,8 @@ Item {
         font.family: Theme.fontFamilyIcon
         font.pixelSize: 16
         font.hintingPreference: Font.PreferNoHinting
-        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 16, "wght": 500 })
-        renderType: Text.CurveRendering
+        font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
+        renderType: Text.NativeRendering
         antialiasing: true
         smooth: true
     }

@@ -51,27 +51,34 @@ Scope {
                 }
             }
 
-            IrisLockSurface {
-                id: surface
+            Loader {
+                id: surfaceLoader
                 anchors.fill: parent
-                context: rehearsalContext
-                editing: LockConfig.editing
-                screenName: window.modelData?.name ?? ""
-                recordingActive: root.recordingActive
+                active: window.visible
+                sourceComponent: IrisLockSurface {
+                    context: rehearsalContext
+                    editing: LockConfig.editing
+                    screenName: window.modelData?.name ?? ""
+                    recordingActive: root.recordingActive
+                }
             }
 
-            IrisLockInspector {
-                id: inspector
-                visible: LockConfig.editing
+            Loader {
+                id: inspectorLoader
+                active: LockConfig.editing
                 z: 20
                 anchors.fill: parent
-                avoid: surface.selectedRect
+                sourceComponent: IrisLockInspector {
+                    visible: true
+                    avoid: surfaceLoader.item ? surfaceLoader.item.selectedRect : Qt.rect(0, 0, 0, 0)
+                }
             }
 
             Binding {
-                target: surface
+                when: surfaceLoader.item !== null && inspectorLoader.item !== null
+                target: surfaceLoader.item
                 property: "peeking"
-                value: inspector.peeking
+                value: inspectorLoader.item ? inspectorLoader.item.peeking : false
             }
         }
     }

@@ -21,7 +21,10 @@ Item {
     readonly property bool playing: root.hasPlayer && root.player.playbackState === MprisPlaybackState.Playing
     readonly property string trackTitle: root.hasPlayer ? String(root.player.trackTitle || "") : ""
     readonly property string trackArtist: root.hasPlayer ? String(root.player.trackArtist || "") : ""
-    readonly property string rawArtUrl: root.hasPlayer ? (MprisController.rawArtUrlFor(root.player) || String(MprisController.artUrl || "")) : ""
+    // MprisController.artUrl already resolves the active player's live and cached
+    // artwork. Calling rawArtUrlFor() here repeats its cache update side effect
+    // while evaluating artUrl, creating a QML binding loop.
+    readonly property string rawArtUrl: root.hasPlayer ? String(MprisController.artUrl || "") : ""
     readonly property string artUrl: CoverArt.source(root.rawArtUrl)
     readonly property real trackLength: {
         if (!root.hasPlayer) return 0;
@@ -128,7 +131,7 @@ Item {
                 source: root.artUrl
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
-                cache: true
+                cache: false
                 sourceSize: Qt.size(
                     Math.min(512, Math.max(96, Math.round(width * 2 * WidgetStore.qtScale))),
                     Math.min(512, Math.max(96, Math.round(height * 2 * WidgetStore.qtScale)))

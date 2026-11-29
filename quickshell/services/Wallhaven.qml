@@ -600,7 +600,7 @@ QtObject {
     property string activeSearchProvider: "wallhaven"
     property var activeSearchTags: []
     property string activeSearchCategory: "111"
-    property var activeFitProfile: ({ mode: "auto", width: 1920, height: 1080, ratioCode: "16x9", aspect: 16 / 9 })
+    property var activeFitProfile: ({ mode: "any", width: 1920, height: 1080, ratioCode: "16x9", aspect: 16 / 9 })
 
     function clearResponses() {
         const previous = root.responses

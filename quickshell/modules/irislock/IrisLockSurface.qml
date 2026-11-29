@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Shapes
-import QtMultimedia
 import Quickshell
 import qs
 
@@ -164,15 +163,26 @@ Item {
         }
 
         Loader {
+            id: videoBackdropLoader
             anchors.fill: parent
             active: root.playsVideo
-            sourceComponent: Video {
-                source: root.wallpaperSource
-                fillMode: root.fillMode === Image.PreserveAspectFit ? VideoOutput.PreserveAspectFit : VideoOutput.PreserveAspectCrop
-                loops: MediaPlayer.Infinite
-                muted: true
-                autoPlay: true
+            source: root.playsVideo ? Qt.resolvedUrl("IrisVideoBackdrop.qml") : ""
+            onLoaded: if (item) {
+                item.videoSource = root.wallpaperSource;
+                item.fitContain = root.fillMode === Image.PreserveAspectFit;
             }
+        }
+        Binding {
+            when: videoBackdropLoader.item !== null
+            target: videoBackdropLoader.item
+            property: "videoSource"
+            value: root.wallpaperSource
+        }
+        Binding {
+            when: videoBackdropLoader.item !== null
+            target: videoBackdropLoader.item
+            property: "fitContain"
+            value: root.fillMode === Image.PreserveAspectFit
         }
     }
 

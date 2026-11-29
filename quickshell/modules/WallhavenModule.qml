@@ -3,9 +3,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
+import qs
 import qs.services
 import "../"
 import "./wallhaven"
+import "./matusnip" as Matus
 
 FocusScope {
     id: wallhavenModule
@@ -16,6 +18,19 @@ FocusScope {
     readonly property real targetHeight: 860
     readonly property var displayScreen: Quickshell.screens.find(screen => screen.name === Hyprland.focusedMonitor?.name)
         ?? (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
+
+    readonly property color cTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+
+    component HLabel: Text {
+        property int weightAxis: 430
+        font.family: "Google Sans Flex"
+        font.pixelSize: 13
+        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
+        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
+        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferNoHinting
+        color: Theme.text
+    }
 
     Component.onCompleted: {
         if (typeof Wallhaven !== "undefined") {
@@ -50,42 +65,38 @@ FocusScope {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
-        anchors.topMargin: 10
-        anchors.bottomMargin: 10
-        spacing: 8
+        anchors.margins: 14
+        spacing: 10
 
-        // Top Header connected to bar
+        // Unified Matushell + Zenith Top Header
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 34
-            spacing: 8
+            Layout.preferredHeight: 36
+            spacing: 10
 
-            // Back button
-            Rectangle {
-                id: backBtn
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                radius: 16
-                color: backMouse.containsMouse ? Theme.surfaceHighest : Theme.surfaceHigh
-
-                MaterialSymbol {
-                    anchors.centerIn: parent
-                    text: "arrow_back"
-                    iconSize: 18
-                    color: Theme.text
+            Matus.MatusIconButton {
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                Layout.alignment: Qt.AlignVCenter
+                buttonSize: 34
+                iconSize: 17
+                iconName: "arrow_back"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Leap
+                bgColor: wallhavenModule.cTileBg
+                hoverColor: Qt.alpha(Theme.accent, 0.20)
+                iconColor: Theme.alpha(Theme.text, 0.85)
+                hoverIconColor: Theme.text
+                rippleColor: Theme.accent
+                WToolTip {
+                    visible: parent.hovered
+                    text: "Back"
                 }
-
-                MouseArea {
-                    id: backMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (typeof root !== "undefined" && typeof root.switchMode === "function") {
-                            root.switchMode("launcher", true);
-                        }
+                onClicked: {
+                    if (typeof root !== "undefined" && typeof root.switchMode === "function") {
+                        const backTo = (root.previousExpandedMode === "wallpaper") ? "wallpaper" : "launcher";
+                        root.switchMode(backTo, true);
                     }
                 }
             }
@@ -93,55 +104,48 @@ FocusScope {
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                spacing: -2
+                spacing: 0
 
-                Text {
+                HLabel {
                     Layout.fillWidth: true
-                    text: "Wallhaven Wallpapers"
-                    color: Theme.text
-                    font.family: Theme.fontFamilyBody
+                    text: "Wallhaven"
                     font.pixelSize: 15
-                    font.weight: Font.DemiBold
+                    weightAxis: 480
                     elide: Text.ElideRight
                 }
 
-                Text {
+                HLabel {
                     Layout.fillWidth: true
-                    text: "Browse, search and set wallpapers online from wallhaven.cc"
+                    text: "Online wallpaper discovery · wallhaven.cc"
                     color: Theme.subtext
-                    font.family: Theme.fontFamilyBody
                     font.pixelSize: 11
+                    weightAxis: 420
                     elide: Text.ElideRight
                 }
             }
 
-            Item { Layout.fillWidth: true }
-
-            // Close button
-            Rectangle {
-                id: closeBtn
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                radius: 16
-                color: closeMouse.containsMouse ? Theme.surfaceHighest : Theme.surfaceHigh
-
-                MaterialSymbol {
-                    anchors.centerIn: parent
-                    text: "close"
-                    iconSize: 18
-                    color: Theme.text
+            Matus.MatusIconButton {
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                Layout.alignment: Qt.AlignVCenter
+                buttonSize: 34
+                iconSize: 17
+                iconName: "close"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Leap
+                bgColor: wallhavenModule.cTileBg
+                hoverColor: Qt.alpha(Theme.accent, 0.20)
+                iconColor: Theme.alpha(Theme.text, 0.85)
+                hoverIconColor: Theme.text
+                rippleColor: Theme.accent
+                WToolTip {
+                    visible: parent.hovered
+                    text: "Close"
                 }
-
-                MouseArea {
-                    id: closeMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (typeof root !== "undefined" && typeof root.collapseToIdle === "function") {
-                            root.collapseToIdle();
-                        }
+                onClicked: {
+                    if (typeof root !== "undefined" && typeof root.collapseToIdle === "function") {
+                        root.collapseToIdle();
                     }
                 }
             }

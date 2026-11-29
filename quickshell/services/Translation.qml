@@ -133,6 +133,10 @@ Singleton {
 
         function reread() { // Proper reload in case the file was incorrect before
             translationReader.path = "";
+            if (translationReader.languageCode === "en_US" && translationReader.translationsDir === root.translationsDir) {
+                translationReader.contentLoaded({});
+                return;
+            }
             const availableLanguages = translationReader === generatedTranslationFileView
                 ? root.availableGeneratedLanguages
                 : root.availableLanguages;

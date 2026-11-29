@@ -126,7 +126,7 @@ Scope {
                             : ""
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
-                        cache: true
+                        cache: false
                         smooth: true
                         sourceSize: Qt.size(
                             Math.max(64, Math.ceil((win.width + 72) * 0.25)),

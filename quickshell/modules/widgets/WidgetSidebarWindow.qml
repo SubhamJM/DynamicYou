@@ -159,7 +159,7 @@ PanelWindow {
         if (requestedOpen) openPresentation();
     }
 
-    visible: true
+    visible: root.panelPresented
     screen: targetScreen
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "quickshell-widget-sidebar"

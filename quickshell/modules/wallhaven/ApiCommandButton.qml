@@ -1,32 +1,54 @@
-import qs.modules.common
-import qs.modules.common.widgets
 import QtQuick
+import QtQuick.Layouts
+import qs
+import "../matusnip" as Matus
 
-GroupButton {
+Rectangle {
     id: button
-    property string buttonText
+    property string buttonText: ""
+    property bool active: false
+    signal clicked()
 
-    horizontalPadding: 8
-    verticalPadding: 6
+    implicitHeight: 28
+    implicitWidth: cmdLbl.implicitWidth + 20
+    radius: 14
+    clip: true
+    color: button.active
+        ? Theme.accent
+        : (cmdMa.containsMouse
+            ? Matus.Theming.surfaceContainerHighest
+            : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55))
+    scale: cmdMa.pressed ? 0.96 : 1.0
 
-    baseWidth: contentItem.implicitWidth + horizontalPadding * 2
-    clickedWidth: baseWidth + 14
-    baseHeight: contentItem.implicitHeight + verticalPadding * 2
-    buttonRadius: down ? (Appearance.inirEverywhere ? Appearance.inir.roundingSmall : Appearance.rounding.verysmall) : (Appearance.inirEverywhere ? Appearance.inir.roundingNormal : Appearance.rounding.small)
+    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
 
-    colBackground: Appearance.angelEverywhere ? Appearance.angel.colGlassCard
-        : Appearance.inirEverywhere ? Appearance.inir.colLayer2 
-        : Appearance.auroraEverywhere ? "transparent" : Appearance.colors.colLayer2
-    colBackgroundHover: Appearance.angelEverywhere ? Appearance.angel.colGlassCardHover
-        : Appearance.inirEverywhere ? Appearance.inir.colLayer2Hover 
-        : Appearance.auroraEverywhere ? Appearance.aurora.colSubSurfaceHover : Appearance.colors.colLayer2Hover
-    colBackgroundActive: Appearance.angelEverywhere ? Appearance.angel.colGlassCardActive
-        : Appearance.inirEverywhere ? Appearance.inir.colLayer2Active 
-        : Appearance.auroraEverywhere ? Appearance.aurora.colSubSurfaceActive : Appearance.colors.colLayer2Active
+    Matus.MatusRipple {
+        id: cmdRipple
+        anchors.fill: parent
+        cornerRadius: parent.radius
+        rippleColor: Theme.accent
+    }
 
-    contentItem: StyledText {
-        horizontalAlignment: Text.AlignHCenter
-        text: buttonText
-        color: Appearance.inirEverywhere ? Appearance.inir.colText : Appearance.colors.colOnSurface
+    Text {
+        id: cmdLbl
+        anchors.centerIn: parent
+        text: button.buttonText
+        color: button.active ? Theme.onAccent : Theme.text
+        font.family: "Google Sans Flex"
+        font.pixelSize: 12
+        font.weight: button.active ? Font.Medium : Font.Normal
+        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferNoHinting
+        z: 2
+    }
+
+    MouseArea {
+        id: cmdMa
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onPressed: (mouse) => cmdRipple.triggerRipple(mouse.x, mouse.y)
+        onClicked: button.clicked()
     }
 }

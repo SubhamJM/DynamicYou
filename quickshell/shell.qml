@@ -445,16 +445,7 @@ ShellRoot {
         root.desktopEntriesIndexed = true;
     }
 
-    // Warm the app index and compiled QML after the bar has drawn. The launcher
-    // instance still follows the normal module unload timer.
-    Timer {
-        interval: 450
-        running: true
-        onTriggered: {
-            if (!root.desktopEntriesIndexed) root.syncDesktopEntries();
-            root.launcherDefinition = Qt.createComponent(root.getModuleSource("launcher"), Component.Asynchronous);
-        }
-    }
+    // Deferred Launcher compilation until requested by the user.
 
     // Background Global Wallpaper Scanner
     function refreshWallpaperCache() {
@@ -2085,92 +2076,102 @@ for f, mtime in files_with_mtime:
                 Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
 
-                width: root.isScreenRecording ? (recContentRow.implicitWidth + 24) : 0
+                width: root.isScreenRecording ? ((recBubbleLoader.item ? recBubbleLoader.item.contentWidth : 64) + 24) : 0
                 height: bubbleHeight
                 clip: true
 
                 Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-                Rectangle {
-                    id: recSilhouette
+                Loader {
+                    id: recBubbleLoader
                     anchors.fill: parent
-                    radius: recordingBubble.bubbleRadius
-                    color: root.notchSurfaceColor
-                    visible: false
-                }
-
-                MultiEffect {
-                    anchors.fill: recSilhouette
-                    source: recSilhouette
-                    z: -1
-                    shadowEnabled: NotchConfig.shadowEnabled
-                    shadowColor: NotchConfig.shadowColor
-                    shadowOpacity: 0.4
-                    shadowBlur: 10
-                    shadowVerticalOffset: 2
-                }
-
-                Rectangle {
-                    id: recBg
-                    anchors.fill: parent
-                    radius: recordingBubble.bubbleRadius
-                    color: root.notchSurfaceColor
-                    border.width: 1
-                    border.color: Qt.rgba(255, 255, 255, 0.12)
-
-                    Rectangle {
+                    active: recordingBubble.visible
+                    sourceComponent: Item {
                         anchors.fill: parent
-                        radius: parent.radius
-                        color: recMouse.containsMouse
-                            ? (recMouse.pressed ? Qt.rgba(255, 84, 73, 0.22) : Qt.rgba(255, 84, 73, 0.14))
-                            : "transparent"
-                        Behavior on color { ColorAnimation { duration: 120 } }
-                    }
-                }
+                        readonly property real contentWidth: recContentRow.implicitWidth
 
-                Row {
-                    id: recContentRow
-                    anchors.centerIn: parent
-                    spacing: 6
-
-                    Rectangle {
-                        width: 8
-                        height: 8
-                        radius: 4
-                        color: root.isScreenRecordingPaused
-                            ? (Theme.colors.warning || "#fbbf24")
-                            : (Theme.colors.error || "#ff5449")
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        SequentialAnimation on opacity {
-                            running: root.isScreenRecording && !root.isScreenRecordingPaused
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 0.25; duration: 600; easing.type: Easing.InOutQuad }
-                            NumberAnimation { to: 1.0; duration: 600; easing.type: Easing.InOutQuad }
+                        Rectangle {
+                            id: recSilhouette
+                            anchors.fill: parent
+                            radius: recordingBubble.bubbleRadius
+                            color: root.notchSurfaceColor
+                            visible: false
                         }
-                    }
 
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.formatRecTime(root.screenRecordSeconds)
-                        color: root.isScreenRecordingPaused
-                            ? (Theme.colors.warning || "#fbbf24")
-                            : (Theme.colors.error || "#ff5449")
-                        font.family: "Readex Pro"
-                        font.pixelSize: 12
-                        font.weight: Font.Bold
-                        font.features: ({ "tnum": 1 })
-                        renderType: Text.NativeRendering
-                    }
-                }
+                        MultiEffect {
+                            anchors.fill: recSilhouette
+                            source: recSilhouette
+                            z: -1
+                            shadowEnabled: NotchConfig.shadowEnabled
+                            shadowColor: NotchConfig.shadowColor
+                            shadowOpacity: 0.4
+                            shadowBlur: 10
+                            shadowVerticalOffset: 2
+                        }
 
-                MouseArea {
-                    id: recMouse
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    hoverEnabled: true
-                    onClicked: {
-                        root.switchMode("recorder", true);
+                        Rectangle {
+                            id: recBg
+                            anchors.fill: parent
+                            radius: recordingBubble.bubbleRadius
+                            color: root.notchSurfaceColor
+                            border.width: 1
+                            border.color: Qt.rgba(255, 255, 255, 0.12)
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: recMouse.containsMouse
+                                    ? (recMouse.pressed ? Qt.rgba(255, 84, 73, 0.22) : Qt.rgba(255, 84, 73, 0.14))
+                                    : "transparent"
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                            }
+                        }
+
+                        Row {
+                            id: recContentRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            Rectangle {
+                                width: 8
+                                height: 8
+                                radius: 4
+                                color: root.isScreenRecordingPaused
+                                    ? (Theme.colors.warning || "#fbbf24")
+                                    : (Theme.colors.error || "#ff5449")
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                SequentialAnimation on opacity {
+                                    running: root.isScreenRecording && !root.isScreenRecordingPaused
+                                    loops: Animation.Infinite
+                                    NumberAnimation { to: 0.25; duration: 600; easing.type: Easing.InOutQuad }
+                                    NumberAnimation { to: 1.0; duration: 600; easing.type: Easing.InOutQuad }
+                                }
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.formatRecTime(root.screenRecordSeconds)
+                                color: root.isScreenRecordingPaused
+                                    ? (Theme.colors.warning || "#fbbf24")
+                                    : (Theme.colors.error || "#ff5449")
+                                font.family: "Google Sans Flex"
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                                font.features: ({ "tnum": 1 })
+                                renderType: Text.NativeRendering
+                            }
+                        }
+
+                        MouseArea {
+                            id: recMouse
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            hoverEnabled: true
+                            onClicked: {
+                                root.switchMode("recorder", true);
+                            }
+                        }
                     }
                 }
             }
@@ -2193,95 +2194,105 @@ for f, mtime in files_with_mtime:
                 Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
 
-                width: swActive ? (swContentRow.implicitWidth + 24) : 0
+                width: swActive ? ((swBubbleLoader.item ? swBubbleLoader.item.contentWidth : 54) + 24) : 0
                 height: bubbleHeight
                 clip: true
 
                 Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-                Rectangle {
-                    id: swSilhouette
+                Loader {
+                    id: swBubbleLoader
                     anchors.fill: parent
-                    radius: stopwatchBubble.bubbleRadius
-                    color: root.notchSurfaceColor
-                    visible: false
-                }
-
-                MultiEffect {
-                    anchors.fill: swSilhouette
-                    source: swSilhouette
-                    z: -1
-                    shadowEnabled: NotchConfig.shadowEnabled
-                    shadowColor: NotchConfig.shadowColor
-                    shadowOpacity: 0.4
-                    shadowBlur: 10
-                    shadowVerticalOffset: 2
-                }
-
-                Rectangle {
-                    id: swBg
-                    anchors.fill: parent
-                    radius: stopwatchBubble.bubbleRadius
-                    color: root.notchSurfaceColor
-                    border.width: 1
-                    border.color: Qt.rgba(255, 255, 255, 0.12)
-
-                    Rectangle {
+                    active: stopwatchBubble.visible
+                    sourceComponent: Item {
                         anchors.fill: parent
-                        radius: parent.radius
-                        color: swMouse.containsMouse
-                            ? (swMouse.pressed ? Qt.rgba(37, 180, 229, 0.22) : Qt.rgba(37, 180, 229, 0.14))
-                            : "transparent"
-                        Behavior on color { ColorAnimation { duration: 120 } }
-                    }
-                }
+                        readonly property real contentWidth: swContentRow.implicitWidth
 
-                Row {
-                    id: swContentRow
-                    anchors.centerIn: parent
-                    spacing: 6
-
-                    MaterialSymbol {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "timer"
-                        iconSize: 15
-                        color: stopwatchBubble.swRunning
-                            ? (Theme.colors.primary || "#25b4e5")
-                            : (Theme.colors.subtext || "#888888")
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: {
-                            if (typeof Chrono !== "undefined" && Chrono.swActive) {
-                                return Chrono.clock(Chrono.swElapsed, false);
-                            }
-                            if (typeof TimerService !== "undefined" && (TimerService.stopwatchRunning || TimerService.stopwatchTime > 0)) {
-                                const totalSec = Math.floor(TimerService.stopwatchTime / 100);
-                                const m = Math.floor(totalSec / 60);
-                                const s = totalSec % 60;
-                                return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
-                            }
-                            return "00:00";
+                        Rectangle {
+                            id: swSilhouette
+                            anchors.fill: parent
+                            radius: stopwatchBubble.bubbleRadius
+                            color: root.notchSurfaceColor
+                            visible: false
                         }
-                        color: stopwatchBubble.swRunning
-                            ? (Theme.colors.text || "#ffffff")
-                            : (Theme.colors.subtext || "#888888")
-                        font.family: "Readex Pro"
-                        font.pixelSize: 12
-                        font.weight: Font.Bold
-                        font.features: ({ "tnum": 1 })
-                        renderType: Text.NativeRendering
-                    }
-                }
 
-                MouseArea {
-                    id: swMouse
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    hoverEnabled: true
-                    onClicked: {
-                        root.openClockTab("stopwatch");
+                        MultiEffect {
+                            anchors.fill: swSilhouette
+                            source: swSilhouette
+                            z: -1
+                            shadowEnabled: NotchConfig.shadowEnabled
+                            shadowColor: NotchConfig.shadowColor
+                            shadowOpacity: 0.4
+                            shadowBlur: 10
+                            shadowVerticalOffset: 2
+                        }
+
+                        Rectangle {
+                            id: swBg
+                            anchors.fill: parent
+                            radius: stopwatchBubble.bubbleRadius
+                            color: root.notchSurfaceColor
+                            border.width: 1
+                            border.color: Qt.rgba(255, 255, 255, 0.12)
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: swMouse.containsMouse
+                                    ? (swMouse.pressed ? Qt.rgba(37, 180, 229, 0.22) : Qt.rgba(37, 180, 229, 0.14))
+                                    : "transparent"
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                            }
+                        }
+
+                        Row {
+                            id: swContentRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            MaterialSymbol {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "timer"
+                                iconSize: 15
+                                color: stopwatchBubble.swRunning
+                                    ? (Theme.colors.primary || "#25b4e5")
+                                    : (Theme.colors.subtext || "#888888")
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: {
+                                    if (typeof Chrono !== "undefined" && Chrono.swActive) {
+                                        return Chrono.clock(Chrono.swElapsed, false);
+                                    }
+                                    if (typeof TimerService !== "undefined" && (TimerService.stopwatchRunning || TimerService.stopwatchTime > 0)) {
+                                        const totalSec = Math.floor(TimerService.stopwatchTime / 100);
+                                        const m = Math.floor(totalSec / 60);
+                                        const s = totalSec % 60;
+                                        return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+                                    }
+                                    return "00:00";
+                                }
+                                color: stopwatchBubble.swRunning
+                                    ? (Theme.colors.text || "#ffffff")
+                                    : (Theme.colors.subtext || "#888888")
+                                font.family: "Google Sans Flex"
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                                font.features: ({ "tnum": 1 })
+                                renderType: Text.NativeRendering
+                            }
+                        }
+
+                        MouseArea {
+                            id: swMouse
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            hoverEnabled: true
+                            onClicked: {
+                                root.openClockTab("stopwatch");
+                            }
+                        }
                     }
                 }
             }
@@ -2311,102 +2322,112 @@ for f, mtime in files_with_mtime:
                 Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
 
-                width: timerActive ? (timerContentRow.implicitWidth + 24) : 0
+                width: timerActive ? ((timerBubbleLoader.item ? timerBubbleLoader.item.contentWidth : 54) + 24) : 0
                 height: bubbleHeight
                 clip: true
 
                 Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-                Rectangle {
-                    id: timerSilhouette
+                Loader {
+                    id: timerBubbleLoader
                     anchors.fill: parent
-                    radius: timerBubble.bubbleRadius
-                    color: root.notchSurfaceColor
-                    visible: false
-                }
-
-                MultiEffect {
-                    anchors.fill: timerSilhouette
-                    source: timerSilhouette
-                    z: -1
-                    shadowEnabled: NotchConfig.shadowEnabled
-                    shadowColor: NotchConfig.shadowColor
-                    shadowOpacity: 0.4
-                    shadowBlur: 10
-                    shadowVerticalOffset: 2
-                }
-
-                Rectangle {
-                    id: timerBg
-                    anchors.fill: parent
-                    radius: timerBubble.bubbleRadius
-                    color: root.notchSurfaceColor
-                    border.width: 1
-                    border.color: Qt.rgba(255, 255, 255, 0.12)
-
-                    Rectangle {
+                    active: timerBubble.visible
+                    sourceComponent: Item {
                         anchors.fill: parent
-                        radius: parent.radius
-                        color: timerMouse.containsMouse
-                            ? (timerMouse.pressed ? Qt.rgba(251, 191, 36, 0.22) : Qt.rgba(251, 191, 36, 0.14))
-                            : "transparent"
-                        Behavior on color { ColorAnimation { duration: 120 } }
-                    }
-                }
+                        readonly property real contentWidth: timerContentRow.implicitWidth
 
-                Row {
-                    id: timerContentRow
-                    anchors.centerIn: parent
-                    spacing: 6
-
-                    MaterialSymbol {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: timerBubble.isFinished ? "alarm_on" : (timerBubble.chronoHeadline?.kind === "pomodoro" ? "timelapse" : "hourglass_top")
-                        iconSize: 15
-                        color: timerBubble.isFinished
-                            ? (Theme.colors.warning || "#fbbf24")
-                            : (Theme.colors.primary || "#25b4e5")
-
-                        SequentialAnimation on opacity {
-                            running: timerBubble.isFinished
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 0.3; duration: 400; easing.type: Easing.InOutQuad }
-                            NumberAnimation { to: 1.0; duration: 400; easing.type: Easing.InOutQuad }
+                        Rectangle {
+                            id: timerSilhouette
+                            anchors.fill: parent
+                            radius: timerBubble.bubbleRadius
+                            color: root.notchSurfaceColor
+                            visible: false
                         }
-                    }
 
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: {
-                            if (timerBubble.chronoTimerActive) {
-                                return Chrono.countdown(timerBubble.chronoHeadline.left);
-                            }
-                            if (timerBubble.tsCountdown) {
-                                return TimerService.formatCountdownDuration(TimerService.countdownSecondsLeft(timerBubble.tsCountdown));
-                            }
-                            if (typeof TimerService !== "undefined" && TimerService.pomodoroRunning) {
-                                return TimerService.formatCountdownDuration(TimerService.pomodoroSecondsLeft);
-                            }
-                            return "00:00";
+                        MultiEffect {
+                            anchors.fill: timerSilhouette
+                            source: timerSilhouette
+                            z: -1
+                            shadowEnabled: NotchConfig.shadowEnabled
+                            shadowColor: NotchConfig.shadowColor
+                            shadowOpacity: 0.4
+                            shadowBlur: 10
+                            shadowVerticalOffset: 2
                         }
-                        color: timerBubble.isFinished
-                            ? (Theme.colors.warning || "#fbbf24")
-                            : (Theme.colors.text || "#ffffff")
-                        font.family: "Readex Pro"
-                        font.pixelSize: 12
-                        font.weight: Font.Bold
-                        font.features: ({ "tnum": 1 })
-                        renderType: Text.NativeRendering
-                    }
-                }
 
-                MouseArea {
-                    id: timerMouse
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    hoverEnabled: true
-                    onClicked: {
-                        root.openClockTab("timer");
+                        Rectangle {
+                            id: timerBg
+                            anchors.fill: parent
+                            radius: timerBubble.bubbleRadius
+                            color: root.notchSurfaceColor
+                            border.width: 1
+                            border.color: Qt.rgba(255, 255, 255, 0.12)
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: timerMouse.containsMouse
+                                    ? (timerMouse.pressed ? Qt.rgba(251, 191, 36, 0.22) : Qt.rgba(251, 191, 36, 0.14))
+                                    : "transparent"
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                            }
+                        }
+
+                        Row {
+                            id: timerContentRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            MaterialSymbol {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: timerBubble.isFinished ? "alarm_on" : (timerBubble.chronoHeadline?.kind === "pomodoro" ? "timelapse" : "hourglass_top")
+                                iconSize: 15
+                                color: timerBubble.isFinished
+                                    ? (Theme.colors.warning || "#fbbf24")
+                                    : (Theme.colors.primary || "#25b4e5")
+
+                                SequentialAnimation on opacity {
+                                    running: timerBubble.isFinished
+                                    loops: Animation.Infinite
+                                    NumberAnimation { to: 0.3; duration: 400; easing.type: Easing.InOutQuad }
+                                    NumberAnimation { to: 1.0; duration: 400; easing.type: Easing.InOutQuad }
+                                }
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: {
+                                    if (timerBubble.chronoTimerActive) {
+                                        return Chrono.countdown(timerBubble.chronoHeadline.left);
+                                    }
+                                    if (timerBubble.tsCountdown) {
+                                        return TimerService.formatCountdownDuration(TimerService.countdownSecondsLeft(timerBubble.tsCountdown));
+                                    }
+                                    if (typeof TimerService !== "undefined" && TimerService.pomodoroRunning) {
+                                        return TimerService.formatCountdownDuration(TimerService.pomodoroSecondsLeft);
+                                    }
+                                    return "00:00";
+                                }
+                                color: timerBubble.isFinished
+                                    ? (Theme.colors.warning || "#fbbf24")
+                                    : (Theme.colors.text || "#ffffff")
+                                font.family: "Google Sans Flex"
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                                font.features: ({ "tnum": 1 })
+                                renderType: Text.NativeRendering
+                            }
+                        }
+
+                        MouseArea {
+                            id: timerMouse
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            hoverEnabled: true
+                            onClicked: {
+                                root.openClockTab("timer");
+                            }
+                        }
                     }
                 }
             }
@@ -2491,137 +2512,129 @@ for f, mtime in files_with_mtime:
             Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
             Behavior on trackProgress { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
 
-            Rectangle {
-                id: mediaSilhouette
+            Loader {
+                id: mediaBubbleLoader
                 anchors.fill: parent
-                radius: 16
-                color: root.notchSurfaceColor
-                visible: false
-            }
-
-            MultiEffect {
-                anchors.fill: mediaSilhouette
-                source: mediaSilhouette
-                z: -1
-                shadowEnabled: NotchConfig.shadowEnabled
-                shadowColor: NotchConfig.shadowColor
-                shadowOpacity: 0.4
-                shadowBlur: 10
-                shadowVerticalOffset: 2
-            }
-
-            Rectangle {
-                id: mediaDisc
-                anchors.centerIn: parent
-                width: 27
-                height: 27
-                radius: 13.5
-                color: root.notchSurfaceColor
-                border.width: 1
-                border.color: Qt.rgba(255, 255, 255, 0.12)
-
-                scale: mediaHover.containsMouse ? (mediaHover.pressed ? 0.92 : 1.06) : 1.0
-                Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-
-                Image {
-                    id: discArt
+                active: mediaBubble.visible
+                sourceComponent: Item {
                     anchors.fill: parent
-                    anchors.margins: 1
-                    source: mediaBubble.artSource
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    cache: true
-                    sourceSize: Qt.size(96, 96)
-                    visible: false
-                }
 
-                Rectangle {
-                    id: discMask
-                    anchors.fill: discArt
-                    radius: width / 2
-                    visible: false
-                    layer.enabled: discArt.status === Image.Ready
-                    layer.smooth: true
-                    layer.textureSize: Qt.size(96, 96)
-                }
+                    Rectangle {
+                        id: mediaSilhouette
+                        anchors.fill: parent
+                        radius: 16
+                        color: root.notchSurfaceColor
+                        visible: false
+                    }
 
-                OpacityMask {
-                    anchors.fill: discArt
-                    source: discArt
-                    maskSource: discMask
-                    visible: discArt.status === Image.Ready
-                }
+                    MultiEffect {
+                        anchors.fill: mediaSilhouette
+                        source: mediaSilhouette
+                        z: -1
+                        shadowEnabled: NotchConfig.shadowEnabled
+                        shadowColor: NotchConfig.shadowColor
+                        shadowOpacity: 0.4
+                        shadowBlur: 10
+                        shadowVerticalOffset: 2
+                    }
 
-                MaterialSymbol {
-                    anchors.centerIn: parent
-                    visible: discArt.status !== Image.Ready
-                    text: "music_note"
-                    iconSize: 14
-                    color: (typeof Theme !== "undefined" && Theme.colors && Theme.colors.text_primary) ? Theme.colors.text_primary : "#ffffff"
-                }
+                    ClippingRectangle {
+                        id: mediaDisc
+                        anchors.centerIn: parent
+                        width: 27
+                        height: 27
+                        radius: 13.5
+                        color: root.notchSurfaceColor
+                        border.width: 1
+                        border.color: Qt.rgba(255, 255, 255, 0.12)
 
-                Shape {
-                    z: 2
-                    x: -2.5
-                    y: -2.5
-                    width: 32
-                    height: 32
-                    preferredRendererType: Shape.CurveRenderer
+                        scale: mediaHover.containsMouse ? (mediaHover.pressed ? 0.92 : 1.06) : 1.0
+                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
-                    ShapePath {
-                        strokeColor: Qt.rgba(255, 255, 255, 0.22)
-                        strokeWidth: 2
-                        capStyle: ShapePath.RoundCap
-                        fillColor: "transparent"
+                        Image {
+                            id: discArt
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            source: mediaBubble.artSource
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            cache: false
+                            sourceSize: Qt.size(64, 64)
+                            visible: status === Image.Ready
+                        }
 
-                        PathAngleArc {
-                            centerX: 16
-                            centerY: 16
-                            radiusX: 14.5
-                            radiusY: 14.5
-                            startAngle: 0
-                            sweepAngle: 360
+                        MaterialSymbol {
+                            anchors.centerIn: parent
+                            visible: discArt.status !== Image.Ready
+                            text: "music_note"
+                            iconSize: 14
+                            color: (typeof Theme !== "undefined" && Theme.colors && Theme.colors.text_primary) ? Theme.colors.text_primary : "#ffffff"
+                        }
+
+                        Shape {
+                            z: 2
+                            x: -2.5
+                            y: -2.5
+                            width: 32
+                            height: 32
+                            preferredRendererType: Shape.CurveRenderer
+
+                            ShapePath {
+                                strokeColor: Qt.rgba(255, 255, 255, 0.22)
+                                strokeWidth: 2
+                                capStyle: ShapePath.RoundCap
+                                fillColor: "transparent"
+
+                                PathAngleArc {
+                                    centerX: 16
+                                    centerY: 16
+                                    radiusX: 14.5
+                                    radiusY: 14.5
+                                    startAngle: 0
+                                    sweepAngle: 360
+                                }
+                            }
+                        }
+
+                        Shape {
+                            z: 2
+                            visible: mediaBubble.trackProgress > 0.001
+                            x: -2.5
+                            y: -2.5
+                            width: 32
+                            height: 32
+                            preferredRendererType: Shape.CurveRenderer
+
+                            ShapePath {
+                                strokeColor: mediaBubble.ringColor
+                                strokeWidth: 2
+                                capStyle: ShapePath.RoundCap
+                                fillColor: "transparent"
+
+                                Behavior on strokeColor {
+                                    ColorAnimation { duration: 280 }
+                                }
+
+                                PathAngleArc {
+                                    centerX: 16
+                                    centerY: 16
+                                    radiusX: 14.5
+                                    radiusY: 14.5
+                                    startAngle: -90
+                                    sweepAngle: Math.min(1, Math.max(0, mediaBubble.trackProgress)) * 360
+                                }
+                            }
                         }
                     }
-                }
 
-                Shape {
-                    z: 2
-                    visible: mediaBubble.trackProgress > 0.001
-                    x: -2.5
-                    y: -2.5
-                    width: 32
-                    height: 32
-                    preferredRendererType: Shape.CurveRenderer
-
-                    ShapePath {
-                        strokeColor: mediaBubble.ringColor
-                        strokeWidth: 2
-                        capStyle: ShapePath.RoundCap
-                        fillColor: "transparent"
-
-                        Behavior on strokeColor {
-                            ColorAnimation { duration: 280 }
-                        }
-
-                        PathAngleArc {
-                            centerX: 16
-                            centerY: 16
-                            radiusX: 14.5
-                            radiusY: 14.5
-                            startAngle: -90
-                            sweepAngle: Math.min(1, Math.max(0, mediaBubble.trackProgress)) * 360
-                        }
+                    MouseArea {
+                        id: mediaHover
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        hoverEnabled: true
+                        onClicked: root.switchMode("music", true)
                     }
                 }
-            }
-
-            MouseArea {
-                id: mediaHover
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                hoverEnabled: true
-                onClicked: root.switchMode("music", true)
             }
         }
 

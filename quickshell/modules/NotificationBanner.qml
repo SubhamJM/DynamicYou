@@ -141,8 +141,8 @@ Item {
                     font.family: Theme.fontFamilyIcon
                     font.pixelSize: 18
                     font.hintingPreference: Font.PreferNoHinting
-                    font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 18, "wght": 500 })
-                    renderType: Text.CurveRendering
+                    font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
+                    renderType: Text.NativeRendering
                     antialiasing: true
                     smooth: true
                 }
@@ -165,7 +165,7 @@ Item {
                         font.family: "Google Sans Flex"
                         font.pixelSize: 12
                         font.weight: Font.DemiBold
-                        font.variableAxes: ({ "wght": 560, "wdth": 100 })
+                        font.variableAxes: ({ "wght": 600, "wdth": 100 })
                         font.hintingPreference: Font.PreferNoHinting
                         renderType: Text.QtRendering
                         antialiasing: true
@@ -189,7 +189,7 @@ Item {
                         color: Qt.alpha(banner.fgPrimary, 0.55)
                         font.family: "Google Sans Flex"
                         font.pixelSize: 12
-                        font.variableAxes: ({ "wght": 450, "wdth": 100 })
+                        font.variableAxes: ({ "wght": 400, "wdth": 100 })
                         font.hintingPreference: Font.PreferNoHinting
                         renderType: Text.QtRendering
                     }
@@ -218,8 +218,8 @@ Item {
                                 font.family: Theme.fontFamilyIcon
                                 font.pixelSize: 14
                                 font.hintingPreference: Font.PreferNoHinting
-                                font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 14, "wght": 500 })
-                                renderType: Text.CurveRendering
+                                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
+                                renderType: Text.NativeRendering
                                 antialiasing: true
                                 smooth: true
                             }
@@ -236,7 +236,7 @@ Item {
                     font.family: "Google Sans Flex"
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
-                    font.variableAxes: ({ "wght": 580, "wdth": 100 })
+                    font.variableAxes: ({ "wght": 600, "wdth": 100 })
                     font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                     antialiasing: true
@@ -254,7 +254,7 @@ Item {
                     color: Qt.alpha(banner.fgPrimary, 0.72)
                     font.family: "Google Sans Flex"
                     font.pixelSize: 12
-                    font.variableAxes: ({ "wght": 420, "wdth": 100 })
+                    font.variableAxes: ({ "wght": 400, "wdth": 100 })
                     font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                     antialiasing: true

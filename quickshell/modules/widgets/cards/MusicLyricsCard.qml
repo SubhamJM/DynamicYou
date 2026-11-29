@@ -30,7 +30,7 @@ Item {
     readonly property string trackTitle: hasPlayer ? String(player.trackTitle || "").trim() : ""
     readonly property string trackArtist: hasPlayer ? String(player.trackArtist || "").trim() : ""
     readonly property string trackAlbum: hasPlayer ? String(player.trackAlbum || "").trim() : ""
-    readonly property string rawArtUrl: hasPlayer ? (MprisController.rawArtUrlFor(player) || String(MprisController.artUrl || "")) : ""
+    readonly property string rawArtUrl: hasPlayer ? String(MprisController.artUrl || "") : ""
     readonly property string artUrl: CoverArt.source(rawArtUrl)
     readonly property real trackLength: {
         if (!hasPlayer) return 0;
@@ -64,6 +64,7 @@ Item {
     readonly property string identSig: [trackTitle, trackArtist, trackAlbum].join("\u241f")
 
     onIdentSigChanged: Qt.callLater(() => {
+        if (!root || typeof root.poll !== "function") return;
         root.nudgeMs = 0;
         root.clk = LM.clockReset(0, Date.now());
         root.lastPolled = -1;
@@ -72,6 +73,7 @@ Item {
     })
 
     onPlayingChanged: Qt.callLater(() => {
+        if (!root || typeof root.poll !== "function") return;
         const now = Date.now();
         root.clk = LM.clockReset(LM.estimate(root.clk, now, !root.playing), now);
         root.lastPolled = -1;
@@ -244,6 +246,7 @@ Item {
             sourceSize: Qt.size(256, 256)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
+            cache: false
             opacity: status === Image.Ready ? 0.16 : 0
             visible: source !== ""
         }
@@ -291,6 +294,7 @@ Item {
                 sourceSize: Qt.size(128, 128)
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
+                cache: false
                 visible: source !== "" && status === Image.Ready
             }
 
@@ -582,6 +586,7 @@ Item {
                         source: root.artUrl
                         sourceSize: Qt.size(64, 64)
                         asynchronous: true
+                        cache: false
                         fillMode: Image.PreserveAspectCrop
                     }
                 }

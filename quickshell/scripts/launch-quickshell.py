@@ -14,6 +14,7 @@ def main():
     )
     os.environ.setdefault("QSG_ATLAS_WIDTH", "1024")
     os.environ.setdefault("QSG_ATLAS_HEIGHT", "1024")
+    os.environ.setdefault("QSG_TRANSIENT_IMAGES", "1")
 
     # Skip implicit huge pages while keeping explicitly requested ones available.
     pr_set_thp_disable = 41

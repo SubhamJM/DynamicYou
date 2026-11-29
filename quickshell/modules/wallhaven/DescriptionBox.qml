@@ -1,10 +1,9 @@
-import qs.services
-import qs.modules.common
-import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Layouts
+import qs
+import "../matusnip" as Matus
 
-Item { // Tag suggestion description
+Item {
     id: root
     property alias text: tagDescriptionText.text
     property bool showArrows: true
@@ -16,46 +15,76 @@ Item { // Tag suggestion description
 
     Rectangle {
         id: tagDescriptionBackground
-        color: Appearance.angelEverywhere ? Appearance.angel.colGlassCard
-            : Appearance.inirEverywhere ? Appearance.inir.colLayer2 : Appearance.auroraEverywhere ? Appearance.aurora.colElevatedSurface : Appearance.colors.colLayer2
+        color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.55)
         anchors.fill: parent
-        radius: Appearance.rounding.verysmall
-        implicitHeight: descriptionRow.implicitHeight + 5 * 2
+        radius: 14
+        implicitHeight: descriptionRow.implicitHeight + 12
 
         RowLayout {
             id: descriptionRow
-            spacing: 4
+            spacing: 6
             anchors {
                 fill: parent
-                leftMargin: 10
-                rightMargin: 10
+                leftMargin: 12
+                rightMargin: 12
             }
 
-            StyledText {
+            Text {
                 id: tagDescriptionText
                 Layout.fillWidth: true
-                font.pixelSize: Appearance.font.pixelSize.smaller
-                color: Appearance.colors.colOnLayer2
+                font.family: "Google Sans Flex"
+                font.pixelSize: 12
+                color: Theme.text
+                renderType: Text.QtRendering
+                font.hintingPreference: Font.PreferNoHinting
                 wrapMode: Text.Wrap
             }
-            KeyboardKey {
-                visible: root.showArrows
-                key: "↑"
+
+            Repeater {
+                model: root.showArrows ? ["↑", "↓"] : []
+                delegate: Rectangle {
+                    required property string modelData
+                    implicitWidth: kLbl.implicitWidth + 10
+                    implicitHeight: 20
+                    radius: 6
+                    color: Qt.alpha(Theme.text, 0.08)
+                    Text {
+                        id: kLbl
+                        anchors.centerIn: parent
+                        text: modelData
+                        font.family: "Google Sans Flex"
+                        font.pixelSize: 11
+                        color: Theme.subtext
+                        renderType: Text.QtRendering
+                    }
+                }
             }
-            KeyboardKey {
-                visible: root.showArrows
-                key: "↓"
-            }
-            StyledText {
+
+            Text {
                 visible: root.showArrows && root.showTab
-                text: Translation.tr("or")
-                font.pixelSize: Appearance.font.pixelSize.smaller
+                text: "or"
+                font.family: "Google Sans Flex"
+                font.pixelSize: 11
+                color: Theme.subtext
+                renderType: Text.QtRendering
             }
-            KeyboardKey {
-                id: tagDescriptionKey
+
+            Rectangle {
                 visible: root.showTab
-                key: "Tab"
                 Layout.alignment: Qt.AlignVCenter
+                implicitWidth: tabLbl.implicitWidth + 12
+                implicitHeight: 20
+                radius: 6
+                color: Qt.alpha(Theme.text, 0.08)
+                Text {
+                    id: tabLbl
+                    anchors.centerIn: parent
+                    text: "Tab"
+                    font.family: "Google Sans Flex"
+                    font.pixelSize: 11
+                    color: Theme.subtext
+                    renderType: Text.QtRendering
+                }
             }
         }
     }

@@ -42,118 +42,128 @@ Item {
     }
 
     // 2. Glass: Blurred ambient wallpaper + dark glass tint + hairline perimeter highlight
-    Item {
-        visible: root.isGlass
+    Loader {
         anchors.fill: parent
-
-        Rectangle {
-            id: glassMaskSource
-            anchors.fill: parent
-            radius: root.cornerRadius
-            color: root.materialColor
-            clip: true
-
-            Image {
-                id: glassBgImg
+        active: root.isGlass
+        sourceComponent: Component {
+            Item {
                 anchors.fill: parent
-                source: root.wallpaperUrl
-                sourceSize: Qt.size(480, 240)
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                cache: true
-                visible: false
-            }
 
-            MultiEffect {
-                anchors.fill: parent
-                source: glassBgImg
-                blurEnabled: true
-                blur: 0.9
-                saturation: 0.25
-                brightness: -0.18
-                visible: root.wallpaperUrl !== "" && glassBgImg.status === Image.Ready
-                opacity: 0.65
-            }
+                Rectangle {
+                    id: glassMaskSource
+                    anchors.fill: parent
+                    radius: root.cornerRadius
+                    color: root.materialColor
+                    clip: true
 
-            Rectangle {
-                anchors.fill: parent
-                radius: root.cornerRadius
-                color: root.wallpaperUrl !== "" ? root.glassTintColor : root.materialColor
-            }
+                    Image {
+                        id: glassBgImg
+                        anchors.fill: parent
+                        source: root.wallpaperUrl
+                        sourceSize: Qt.size(480, 240)
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        cache: false
+                        visible: false
+                    }
 
-            Rectangle {
-                anchors.fill: parent
-                radius: root.cornerRadius
-                color: "transparent"
-                border.width: Math.max(1, WidgetStore.s(1))
-                border.color: Qt.alpha(Theme.m3.on_surface ?? "#ffffff", 0.14)
-                gradient: Gradient {
-                    orientation: Gradient.Vertical
-                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.13) }
-                    GradientStop { position: 0.42; color: Qt.rgba(1, 1, 1, 0.02) }
-                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.28) }
+                    MultiEffect {
+                        anchors.fill: parent
+                        source: glassBgImg
+                        blurEnabled: true
+                        blur: 0.9
+                        saturation: 0.25
+                        brightness: -0.18
+                        visible: root.wallpaperUrl !== "" && glassBgImg.status === Image.Ready
+                        opacity: 0.65
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: root.cornerRadius
+                        color: root.wallpaperUrl !== "" ? root.glassTintColor : root.materialColor
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: root.cornerRadius
+                        color: "transparent"
+                        border.width: Math.max(1, WidgetStore.s(1))
+                        border.color: Qt.alpha(Theme.m3.on_surface ?? "#ffffff", 0.14)
+                        gradient: Gradient {
+                            orientation: Gradient.Vertical
+                            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.13) }
+                            GradientStop { position: 0.42; color: Qt.rgba(1, 1, 1, 0.02) }
+                            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.28) }
+                        }
+                    }
                 }
             }
         }
     }
 
     // 3. Blur: Live screen-UV aligned Liquid Frosted Bokeh Dither Blur shader (ditherglass.frag.qsb)
-    Item {
-        visible: root.isBlur
+    Loader {
         anchors.fill: parent
+        active: root.isBlur
+        sourceComponent: Component {
+            Item {
+                anchors.fill: parent
 
-        readonly property real winW: (root.Window.window && root.Window.window.width > 1) ? root.Window.window.width : 1920
-        readonly property real winH: (root.Window.window && root.Window.window.height > 1) ? root.Window.window.height : 1200
-        readonly property point originPt: root.mapToItem(null, 0, 0)
+                readonly property real winW: (root.Window.window && root.Window.window.width > 1) ? root.Window.window.width : 1920
+                readonly property real winH: (root.Window.window && root.Window.window.height > 1) ? root.Window.window.height : 1200
+                readonly property point originPt: root.mapToItem(null, 0, 0)
 
-        Image {
-            id: ditherWallTex
-            anchors.fill: parent
-            source: root.wallpaperUrl
-            sourceSize: Qt.size(Math.max(1, Math.round(parent.winW / 2)), Math.max(1, Math.round(parent.winH / 2)))
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: true
-            visible: false
-        }
+                Image {
+                    id: ditherWallTex
+                    anchors.fill: parent
+                    source: root.wallpaperUrl
+                    sourceSize: Qt.size(Math.max(1, Math.round(parent.winW / 2)), Math.max(1, Math.round(parent.winH / 2)))
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: false
+                    visible: false
+                }
 
-        ShaderEffect {
-            id: ditherShader
-            anchors.fill: parent
-            visible: root.wallpaperUrl !== "" && ditherWallTex.status === Image.Ready
-            blending: true
+                ShaderEffect {
+                    id: ditherShader
+                    anchors.fill: parent
+                    visible: root.wallpaperUrl !== "" && ditherWallTex.status === Image.Ready
+                    blending: true
 
-            property variant sourceTex: ditherWallTex
-            property real itemWidth: Math.max(1, root.width)
-            property real itemHeight: Math.max(1, root.height)
-            property real cornerRadius: root.cornerRadius
-            property vector2d uvOffset: Qt.vector2d(
-                Math.max(0, Math.min(1, parent.originPt.x / Math.max(1, parent.winW))),
-                Math.max(0, Math.min(1, parent.originPt.y / Math.max(1, parent.winH)))
-            )
-            property vector2d uvScale: Qt.vector2d(
-                Math.max(0.01, (root.width * root.blurScale) / Math.max(1, parent.winW)),
-                Math.max(0.01, (root.height * root.blurScale) / Math.max(1, parent.winH))
-            )
-            property real blurRadius: 0.024
-            property real ditherStrength: 0.015
-            property real frostOpacity: 0.18
-            property real brightnessBoost: 0.08
-            property real saturation: 1.25
-            property real rimGlow: 0.70
-            property real pad0: 0.0
-            property real pad1: 0.0
-            property color tintColor: root.blurTintColor
-            property color highlightColor: Qt.rgba(1, 1, 1, 0.82)
+                    property variant sourceTex: ditherWallTex
+                    property real itemWidth: Math.max(1, root.width)
+                    property real itemHeight: Math.max(1, root.height)
+                    property real cornerRadius: root.cornerRadius
+                    property vector2d uvOffset: Qt.vector2d(
+                        Math.max(0, Math.min(1, parent.originPt.x / Math.max(1, parent.winW))),
+                        Math.max(0, Math.min(1, parent.originPt.y / Math.max(1, parent.winH)))
+                    )
+                    property vector2d uvScale: Qt.vector2d(
+                        Math.max(0.01, (root.width * root.blurScale) / Math.max(1, parent.winW)),
+                        Math.max(0.01, (root.height * root.blurScale) / Math.max(1, parent.winH))
+                    )
+                    property real blurRadius: 0.024
+                    property real ditherStrength: 0.015
+                    property real frostOpacity: 0.18
+                    property real brightnessBoost: 0.08
+                    property real saturation: 1.25
+                    property real rimGlow: 0.70
+                    property real pad0: 0.0
+                    property real pad1: 0.0
+                    property color tintColor: root.blurTintColor
+                    property color highlightColor: Qt.rgba(1, 1, 1, 0.82)
 
-            fragmentShader: Qt.resolvedUrl("shaders/ditherglass.frag.qsb")
-        }
+                    fragmentShader: Qt.resolvedUrl("shaders/ditherglass.frag.qsb")
+                }
 
-        Rectangle {
-            visible: !ditherShader.visible
-            anchors.fill: parent
-            radius: root.cornerRadius
-            color: root.materialColor
+                Rectangle {
+                    visible: !ditherShader.visible
+                    anchors.fill: parent
+                    radius: root.cornerRadius
+                    color: root.materialColor
+                }
+            }
         }
     }
 }

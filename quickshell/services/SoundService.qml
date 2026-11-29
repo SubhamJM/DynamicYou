@@ -4,7 +4,6 @@ pragma ComponentBehavior: Bound
 import qs
 import qs.modules.common
 import QtQuick
-import QtMultimedia
 import Quickshell
 import Quickshell.Io
 
@@ -176,46 +175,61 @@ Singleton {
     }
 
     property int _poolIndex: 0
-    // Reduced from 8000 to 3000: the QtMultimedia backend (ffmpeg + libpulse/PipeWire + VA-API)
-    // keeps 80-100 MB resident while any MediaPlayer exists. 3s is enough to cover
-    // rapid consecutive sounds (notification bursts) without holding the backend idle.
     readonly property int playersIdleUnloadMs: 3000
+    Process {
+        id: blipProc
+        running: false
+        command: []
+    }
+    function _urlToPath(url) {
+        if (!url) return "";
+        return url.startsWith("file://") ? decodeURIComponent(url.substring(7)) : url;
+    }
     function _playUrl(url, dedicatedPlayerName) {
-        const players = root._ensurePlayers();
-        let player = dedicatedPlayerName === "blip" ? players.blipPlayer : (dedicatedPlayerName === "preview" ? players.previewPlayer : null);
-        if (!player) {
-            player = players.pool[root._poolIndex];
-            root._poolIndex = (root._poolIndex + 1) % players.pool.length;
+        const path = root._urlToPath(url);
+        if (!path) return;
+        const vol = Math.max(0, Math.min(2, root.volume)).toFixed(2);
+        if (dedicatedPlayerName === "blip") {
+            blipProc.running = false;
+            blipProc.command = ["pw-play", "--volume", vol, path];
+            blipProc.running = true;
+            return;
         }
-        player.stop();
-        player.source = url;
-        player.play();
-        // Keep a short safety timeout for decode failures, but let playback
-        // state changes cancel it for long custom notification sounds.
-        playersUnloadTimer.restart();
+        Quickshell.execDetached(["pw-play", "--volume", vol, path]);
     }
 
     // Continuous ring for alarms; bypasses the master switch on purpose:
     // disabling UI blips shouldn't silence a wake-up alarm.
     // fadeSeconds > 0 ramps the volume from silent for a gentle wake.
+    property var _pendingLoop: null
     function startLoop(category, events, fadeSeconds) {
         const url = root._customUrl(category) || root.resolve(events);
         if (url === "") return;
+        root._pendingLoop = { url: url, fadeSeconds: fadeSeconds };
         const players = root._ensurePlayers();
+        if (!players) return;
+        root._applyPendingLoop(players);
+    }
+
+    function _applyPendingLoop(players) {
+        const req = root._pendingLoop;
+        if (!req || !players) return;
+        root._pendingLoop = null;
         playersUnloadTimer.stop();
         players.loopFadeAnim.stop();
         players.loopPlayer.stop();
         players.loopPlayer.volumeScale = 1;
-        if (fadeSeconds > 0) {
+        if (req.fadeSeconds > 0) {
             players.loopPlayer.volumeScale = 0;
-            players.loopFadeAnim.duration = fadeSeconds * 1000;
+            players.loopFadeAnim.duration = req.fadeSeconds * 1000;
             players.loopFadeAnim.start();
         }
-        players.loopPlayer.source = url;
+        players.loopPlayer.source = req.url;
         players.loopPlayer.play();
     }
 
     function stopLoop() {
+        root._pendingLoop = null;
         // Nothing can be looping if the pool was never built.
         if (!playersLoader.item) return;
         playersLoader.item.loopFadeAnim.stop();
@@ -223,81 +237,16 @@ Singleton {
         playersUnloadTimer.restart();
     }
 
-    // Instantiating MediaPlayer/MediaDevices links QtMultimedia's backend — ffmpeg, VA-API and
-    // libpulse — and starts an audio thread, none of which is needed until a sound actually
-    // plays. Keep the pool lazy and tear it down after a quiet period; event sounds are short
-    // and the next playback simply rebuilds the small pool.
-    component EventPlayer: MediaPlayer {
-        id: eventPlayer
-
-        property real volumeScale: 1
-        required property var outputDevice
-
-        onPlaybackStateChanged: root._handlePlayerStateChanged(eventPlayer)
-
-        audioOutput: AudioOutput {
-            // Explicitly follow the system default so event sounds move with
-            // output switches instead of sticking to the device at creation.
-            device: eventPlayer.outputDevice
-            volume: root.volume * eventPlayer.volumeScale
-        }
-    }
-
-    component SoundPlayers: Item {
-        readonly property list<MediaPlayer> pool: [player0, player1]
-        readonly property list<MediaPlayer> allPlayers: [player0, player1, blip, preview, loop]
-        readonly property MediaPlayer blipPlayer: blip
-        readonly property MediaPlayer previewPlayer: preview
-        readonly property MediaPlayer loopPlayer: loop
-        readonly property NumberAnimation loopFadeAnim: loopFade
-
-        function stopAll() {
-            loopFade.stop();
-            player0.stop();
-            player1.stop();
-            blip.stop();
-            preview.stop();
-            loop.stop();
-        }
-
-        MediaDevices {
-            id: mediaDevices
-        }
-
-        EventPlayer { id: player0; outputDevice: mediaDevices.defaultAudioOutput }
-        EventPlayer { id: player1; outputDevice: mediaDevices.defaultAudioOutput }
-
-        EventPlayer { id: blip; outputDevice: mediaDevices.defaultAudioOutput }
-
-        EventPlayer {
-            id: preview
-            outputDevice: mediaDevices.defaultAudioOutput
-
-            // Sub-150ms samples (like FreeDesktop's 67ms volume tick) are nearly
-            // imperceptible as a one-shot preview — repeat them a few times.
-            onDurationChanged: loops = (duration > 0 && duration < 150) ? 3 : 1
-        }
-
-        EventPlayer {
-            id: loop
-            outputDevice: mediaDevices.defaultAudioOutput
-            loops: MediaPlayer.Infinite
-        }
-
-        NumberAnimation {
-            id: loopFade
-            target: loop
-            property: "volumeScale"
-            from: 0
-            to: 1
-            easing.type: Easing.InQuad
-        }
-    }
-
     Loader {
         id: playersLoader
         active: false
-        sourceComponent: SoundPlayers {}
+        source: active ? Qt.resolvedUrl("SoundPlayers.qml") : ""
+        onLoaded: {
+            if (item) {
+                item.volume = Qt.binding(() => root.volume);
+                root._applyPendingLoop(item);
+            }
+        }
     }
 
     Timer {
@@ -313,23 +262,11 @@ Singleton {
         return playersLoader.item;
     }
 
-    function _handlePlayerStateChanged(player) {
-        if (!playersLoader.item)
-            return;
-        if (player.playbackState === MediaPlayer.PlayingState) {
-            playersUnloadTimer.stop();
-            return;
-        }
-        root._schedulePlayersUnload();
-    }
-
     function _schedulePlayersUnload() {
         const players = playersLoader.item;
         if (!players)
             return;
-        const active = Array.from(players.allPlayers)
-            .some(player => player.playbackState === MediaPlayer.PlayingState);
-        if (!active)
+        if (!players.anyPlaying)
             playersUnloadTimer.restart();
     }
 

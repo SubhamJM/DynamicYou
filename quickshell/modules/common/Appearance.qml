@@ -672,26 +672,26 @@ Singleton {
         }
         property QtObject variableAxes: QtObject {
             property var main: ({
-                    "wght": 450,
+                    "wght": 400,
                     "wdth": 100,
                     "ROND": Config.options.appearance.fonts.roundnessFull ? 100 : 0
                 })
             property var numbers: ({
-                    "wght": 450,
+                    "wght": 400,
                     "ROND": Config.options.appearance.fonts.roundnessFull ? 100 : 0
                 })
             property var title: ({ // Slightly bold weight for title
-                    "wght": 550 // Weight (Lowered to compensate for increased grade)
+                    "wght": 600 // Weight snapped to 100-step
                     ,
                     "ROND": Config.options.appearance.fonts.roundnessFull ? 100 : 0
                 })
             property var rounded: ({
-                    "wght": 450,
+                    "wght": 400,
                     "wdth": 100,
                     "ROND": 100
                 })
             property var titleRounded: ({
-                    "wght": 550,
+                    "wght": 600,
                     "ROND": 100
                 })
 

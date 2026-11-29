@@ -367,7 +367,7 @@ Singleton {
     // opsz only picks the optical master, never the rendered size, so snapping
     // it to a ladder is invisible and collapses the engines. the shipped file is
     // pinned to the three axes below, so GRAD and wdth are no longer asked for
-    readonly property var _opszStops: [9, 13, 18, 28, 48, 96]
+    readonly property var _opszStops: [13, 28]
 
     function _snap(px) {
         var v = Math.max(6, Math.min(144, px));
@@ -387,9 +387,9 @@ Singleton {
             return ({});
 
         return ({
-            "wght": Math.round((wght || 400) / 25) * 25,
+            "wght": Math.round((wght || 400) / 100) * 100,
             "opsz": root._snap(px),
-            "ROND": Math.round((rond || 0) / 10) * 10
+            "ROND": (rond || 0) >= 50 ? 100 : 0
         });
     }
 
@@ -652,7 +652,7 @@ Singleton {
     FontLoader {
         id: flexLoader
 
-        source: "file://" + Quickshell.shellPath("modules/lucidbt/GoogleSansFlex.ttf")
+        source: "file://" + Quickshell.env("HOME") + "/.local/share/fonts/lucid/GoogleSansFlex.ttf"
     }
 
     // a window whose grab never lands must not hold the palette back

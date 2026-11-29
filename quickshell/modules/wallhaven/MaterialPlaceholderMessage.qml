@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import qs.modules.common
-import qs.modules.common.widgets
+import qs
+import "../matusnip" as Matus
 
 Item {
     id: root
@@ -13,7 +13,7 @@ Item {
     property string explanation: ""
     property int shape: 0
     property Action helpfulAction
-    property real maximumWidth: 340
+    property real maximumWidth: 360
     property string actionIcon: ""
     property string actionText: helpfulAction?.text ?? ""
     property int textHorizontalAlignment: Text.AlignHCenter
@@ -29,49 +29,48 @@ Item {
         width: Math.min(root.maximumWidth, root.parent ? root.parent.width - 24 : root.maximumWidth)
         spacing: root.compact ? 6 : 10
 
-        Rectangle {
+        Text {
             visible: root.icon !== ""
             Layout.alignment: Qt.AlignHCenter
-            implicitWidth: root.compact ? 48 : 64
-            implicitHeight: implicitWidth
-            radius: implicitWidth / 2
-            color: Appearance.colors.colPrimaryContainer
-
-            MaterialSymbol {
-                anchors.centerIn: parent
-                text: root.icon
-                iconSize: root.compact ? 24 : 30
-                color: Appearance.colors.colOnPrimaryContainer
-            }
+            text: root.icon
+            font.family: Theme.fontFamilyIcon
+            font.pixelSize: root.compact ? 28 : 34
+            font.variableAxes: ({
+                "FILL": 1,
+                "GRAD": Theme.fontIconGrad,
+                "opsz": 24,
+                "wght": 480
+            })
+            renderType: Text.CurveRendering
+            font.hintingPreference: Font.PreferNoHinting
+            color: Theme.accent
         }
 
-        StyledText {
+        Text {
             visible: root.text !== ""
             Layout.fillWidth: true
             text: root.text
             horizontalAlignment: root.textHorizontalAlignment
             wrapMode: Text.Wrap
-            font.pixelSize: root.compact ? Appearance.font.pixelSize.normal : Appearance.font.pixelSize.large
-            font.weight: Font.DemiBold
-            color: Appearance.colors.colOnSurface
+            font.family: "Google Sans Flex"
+            font.pixelSize: root.compact ? 14 : 16
+            font.weight: Font.Medium
+            renderType: Text.QtRendering
+            font.hintingPreference: Font.PreferNoHinting
+            color: Theme.text
         }
 
-        StyledText {
+        Text {
             visible: root.explanation !== ""
             Layout.fillWidth: true
             text: root.explanation
             horizontalAlignment: root.textHorizontalAlignment
             wrapMode: Text.Wrap
-            font.pixelSize: Appearance.font.pixelSize.small
-            color: Appearance.colors.colSubtext
-        }
-
-        RippleButtonWithIcon {
-            Layout.alignment: Qt.AlignHCenter
-            visible: root.helpfulAction !== null
-            mainText: root.actionText
-            materialIcon: root.actionIcon
-            onClicked: root.helpfulAction.trigger()
+            font.family: "Google Sans Flex"
+            font.pixelSize: 12
+            renderType: Text.QtRendering
+            font.hintingPreference: Font.PreferNoHinting
+            color: Theme.subtext
         }
     }
 }

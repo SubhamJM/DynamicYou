@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import Qt5Compat.GraphicalEffects
 import Quickshell.Io
+import Quickshell.Widgets
 import "../../../"
 import "../../../modules/common"
 import "../../"
@@ -102,8 +103,9 @@ Item {
         id: photoClip
         anchors.fill: parent
         opacity: root.opacityLevel
+        readonly property bool needsPolygonMask: root.shapeMode !== "rounded" && root.shapeMode !== "circle"
 
-        layer.enabled: width > 1 && height > 1
+        layer.enabled: needsPolygonMask && width > 1 && height > 1
         layer.smooth: true
         layer.textureSize: Qt.size(
             Math.max(1, Math.round(width * WidgetStore.qtScale)),
@@ -114,42 +116,62 @@ Item {
                 width: photoClip.width
                 height: photoClip.height
 
-                Rectangle {
-                    anchors.fill: parent
-                    radius: root.shapeMode === "circle" ? Math.min(width, height) / 2 : WidgetStore.s(28)
-                    visible: root.shapeMode === "rounded" || root.shapeMode === "circle"
-                }
-
                 ExpressiveShape {
                     anchors.centerIn: parent
                     width: Math.min(parent.width, parent.height)
                     height: width
                     shape: root.shapeMode
                     color: "#ffffff"
-                    visible: root.shapeMode !== "rounded" && root.shapeMode !== "circle"
+                    visible: photoClip.needsPolygonMask
                 }
             }
         }
 
         Rectangle {
+            id: photoContentBox
             anchors.fill: parent
+            radius: root.shapeMode === "circle" ? Math.min(width, height) / 2 : (root.shapeMode === "rounded" ? WidgetStore.s(28) : 0)
             color: Theme.m3.primary_container ?? Theme.colors.card_bg
+            clip: !photoClip.needsPolygonMask
         }
 
         Image {
             id: photoImg
             anchors.fill: parent
-            source: !root.isAnimatedGif ? root.sourceUri : ""
+            source: (photoClip.needsPolygonMask && !root.isAnimatedGif) ? root.sourceUri : ""
             fillMode: root.fitMode === "fit" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
             asynchronous: true
-            cache: true
+            cache: false
             smooth: true
-            mipmap: true
             sourceSize: Qt.size(
-                Math.min(720, Math.max(120, Math.round(width * 2 * WidgetStore.qtScale))),
-                Math.min(720, Math.max(80, Math.round(height * 2 * WidgetStore.qtScale)))
+                Math.min(480, Math.max(96, Math.round(width * WidgetStore.qtScale))),
+                Math.min(480, Math.max(64, Math.round(height * WidgetStore.qtScale)))
             )
-            visible: !root.isAnimatedGif && status === Image.Ready
+            visible: !root.isAnimatedGif && status === Image.Ready && photoClip.needsPolygonMask
+        }
+
+        Loader {
+            id: clippedPhotoLoader
+            anchors.fill: parent
+            active: !photoClip.needsPolygonMask && !root.isAnimatedGif && root.sourceUri !== ""
+            sourceComponent: Component {
+                ClippingRectangle {
+                    anchors.fill: parent
+                    radius: photoContentBox.radius
+                    color: "transparent"
+                    readonly property int imgStatus: clippedPhoto.status
+                    Image {
+                        id: clippedPhoto
+                        anchors.fill: parent
+                        source: root.sourceUri
+                        fillMode: root.fitMode === "fit" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                        asynchronous: true
+                        cache: false
+                        smooth: true
+                        sourceSize: photoImg.sourceSize
+                    }
+                }
+            }
         }
 
         AnimatedImage {
@@ -172,7 +194,11 @@ Item {
             color: root.dropHover
                 ? (Theme.m3.primary ?? Theme.accent)
                 : (Theme.m3.on_primary_container ?? Theme.colors.text_primary)
-            visible: (root.isAnimatedGif ? animImg.status !== AnimatedImage.Ready : photoImg.status !== Image.Ready) || root.dropHover
+            visible: (root.isAnimatedGif
+                ? animImg.status !== AnimatedImage.Ready
+                : (photoClip.needsPolygonMask
+                    ? photoImg.status !== Image.Ready
+                    : (!clippedPhotoLoader.item || clippedPhotoLoader.item.imgStatus !== Image.Ready))) || root.dropHover
         }
 
         DropArea {
