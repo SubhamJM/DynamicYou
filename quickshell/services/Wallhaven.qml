@@ -21,6 +21,8 @@ QtObject {
 
     property Component wallhavenResponseComponent: BooruResponseData {}
     property var activePreview: null
+    // The view is unloaded while the notch is closed; keep navigation state here.
+    property var viewState: null
 
     signal responseFinished()
     signal tagSuggestion(string query, var suggestions)

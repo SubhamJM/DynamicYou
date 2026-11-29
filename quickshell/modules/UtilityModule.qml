@@ -1577,30 +1577,15 @@ Item {
                 visible: utilModule.activeSection === ""
 
                 HeaderQuickBtn {
-                    glyph: "edit_note"
-                    hint: "Notes"
-                    onClicked: root.switchMode("notes", false)
+                    glyph: "travel_explore"
+                    hint: "Wallhaven"
+                    onClicked: root.switchMode("wallhaven", false)
                 }
 
                 HeaderQuickBtn {
-                    glyph: "content_paste"
-                    hint: "Clipboard"
-                    onClicked: root.switchMode("clipboard", false)
-                }
-
-                HeaderQuickBtn {
-                    glyph: "palette"
-                    hint: "Theme"
-                    onClicked: root.switchMode("theme", false)
-                }
-
-                HeaderQuickBtn {
-                    glyph: "grid_view"
-                    hint: "Widgets"
-                    onClicked: {
-                        root.collapseToIdle();
-                        WidgetStore.toggleSidebar();
-                    }
+                    glyph: "colorize"
+                    hint: "Color Picker"
+                    onClicked: utilModule.triggerColorPicker()
                 }
 
                 HeaderQuickBtn {
@@ -1883,36 +1868,6 @@ Item {
                 }
             }
 
-            // ROW 6: Quick Tool Action Buttons (Zenith / MatusExpressiveButton)
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 38
-                spacing: 8
-
-                MatusCtrl.MatusExpressiveButton {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 38
-                    buttonHeight: 38
-                    iconSize: 17
-                    fontSize: 13
-                    iconName: "colorize"
-                    text: "Color Picker"
-                    onClicked: utilModule.triggerColorPicker()
-                }
-
-                MatusCtrl.MatusExpressiveButton {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 38
-                    buttonHeight: 38
-                    iconSize: 17
-                    fontSize: 13
-                    iconName: "wallpaper"
-                    text: "Wallpapers"
-                    onClicked: root.switchMode("wallpaper", true)
-                }
-            }
         }
 
         Item {

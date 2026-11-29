@@ -334,6 +334,7 @@ ShellRoot {
     }
 
     function switchMode(newMode, fromShortcut = false) {
+        if (newMode === "engine") return;
         root.isWorkspacePeeking = false;
         if (root.activeMode === newMode) {
             root.collapseToIdle();
@@ -605,7 +606,6 @@ for f, mtime in files_with_mtime:
             case "wallpaper":     return Qt.resolvedUrl("modules/WallpaperSelector.qml");
             case "wallsort":      return Qt.resolvedUrl("modules/WallpaperSorterModule.qml");
             case "lockscreen":     return Qt.resolvedUrl("modules/ThemeWallpaperSelector.qml");
-            case "engine":        return Qt.resolvedUrl("modules/EngineWallpaperSelector.qml");
             case "transition":    return Qt.resolvedUrl("modules/TransitionSelector.qml");
             case "bluetooth":     return Qt.resolvedUrl("modules/BluetoothModule.qml");
             case "wifi":          return Qt.resolvedUrl("modules/WifiModule.qml");
@@ -632,7 +632,6 @@ for f, mtime in files_with_mtime:
     readonly property var themeMod:      (root.loadedExpandedMode === "theme") ? moduleLoader.item : null
     readonly property var wallMod:       (root.loadedExpandedMode === "wallpaper") ? moduleLoader.item : null
     readonly property var wallSortMod:   (root.loadedExpandedMode === "wallsort") ? moduleLoader.item : null
-    readonly property var engineMod:     (root.loadedExpandedMode === "engine") ? moduleLoader.item : null
     readonly property var transMod:      (root.loadedExpandedMode === "transition") ? moduleLoader.item : null
     readonly property var btMod:         (root.loadedExpandedMode === "bluetooth") ? moduleLoader.item : null
     readonly property var wifiMod:       (root.loadedExpandedMode === "wifi") ? moduleLoader.item : null
@@ -970,7 +969,6 @@ for f, mtime in files_with_mtime:
     GlobalShortcut { name: "toggleLockscreenNotch"; onPressed: root.switchMode("lockscreen", true) }
     GlobalShortcut { name: "toggleThemeNotch"; onPressed: root.switchMode("theme", true) }
     GlobalShortcut { name: "toggleWallpaperNotch"; onPressed: root.switchMode("wallpaper", true) }
-    GlobalShortcut { name: "toggleWallpaperEngineNotch"; onPressed: root.switchMode("engine", true) }
     GlobalShortcut { name: "toggleTransitionNotch"; onPressed: root.switchMode("transition", true) }
     GlobalShortcut { name: "resetNotchToIdle"; onPressed: root.collapseToIdle() }
     GlobalShortcut { name: "toggleBatteryNotch"; onPressed: root.switchMode("battery", true) }

@@ -23,8 +23,6 @@ FocusScope {
     readonly property color cSubtext: Dynamic.Theme.subtext
     readonly property color cSubtextDim: Dynamic.Theme.subtextDim
     readonly property color cCardBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
-    readonly property color cTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-    readonly property color cTileHoverBg: Matus.Theming.surfaceContainerHighest
     readonly property color cSelectedBg: Qt.alpha(Dynamic.Theme.accent, 0.16)
 
     // ========================================================
@@ -54,10 +52,17 @@ FocusScope {
     property real calculatedListHeight: 112
     property var rowRawEntries: []
     readonly property real targetWidth: 620
+    readonly property int panelMargin: 14
+    readonly property int sectionGap: 8
+    readonly property int searchHeight: 40
+    readonly property int toolbarHeight: 30
+    readonly property int suggestionHeight: 76
+    readonly property int resultHeight: 46
+    readonly property int calculationHeight: 58
+    readonly property int resultGap: 4
     readonly property real targetHeight: {
-        // 28 (14+14 outer margins) + 38 (header) + 10 + 34 (modeBar) + 10 = 120 fixed chrome
-        if (showTopApps) return 208;
-        return Math.min(480, Math.max(172, 120 + calculatedListHeight));
+        const headerHeight = 2 * panelMargin + searchHeight + toolbarHeight + 2 * sectionGap;
+        return headerHeight + (showTopApps ? suggestionHeight : Math.min(320, calculatedListHeight));
     }
 
     readonly property var launcherModes: [
@@ -612,12 +617,12 @@ FocusScope {
             resultsModel.append(cleanEntry);
             if (k < visibleCount) {
                 var hero = entry.kind === "calc" && entry.title !== "Calculator ready" && entry.title !== "Invalid expression";
-                measuredH += (hero ? 62 : 50);
+                measuredH += hero ? launcher.calculationHeight : launcher.resultHeight;
             }
         }
         launcher.rowRawEntries = rawEntries;
         if (visibleCount > 1) {
-            measuredH += (visibleCount - 1) * 6;
+            measuredH += (visibleCount - 1) * launcher.resultGap;
         } else if (rows.length === 0) {
             measuredH = 104;
         }
@@ -637,7 +642,7 @@ FocusScope {
     Item {
         id: mainContainer
         anchors.fill: parent
-        anchors.margins: 14
+        anchors.margins: launcher.panelMargin
 
         // ----------------------------------------------------
         // 1. TOP BORDERLESS SEARCH BAR
@@ -647,8 +652,8 @@ FocusScope {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            height: 38
-            radius: 19
+            height: launcher.searchHeight
+            radius: 14
             color: searchInputField.activeFocus
                 ? Qt.alpha(Dynamic.Theme.text, 0.085)
                 : Qt.alpha(Dynamic.Theme.text, 0.055)
@@ -702,7 +707,7 @@ FocusScope {
                         if (launcher.effectiveMode === "commands") return "Type command or prefix with '>'…";
                         if (launcher.effectiveMode === "calc") return "Enter calculation (e.g. 54 * 12)…";
                         if (launcher.effectiveMode === "web") return "Search the web or type a URL…";
-                        return "Search apps, calculate, or run commands…";
+                        return "Search apps…";
                     }
                     color: Qt.alpha(launcher.cText, 0.40)
                     font.pixelSize: 13
@@ -762,16 +767,16 @@ FocusScope {
         }
 
         // ----------------------------------------------------
-        // 2. ALWAYS-PRESENT SLIDING PILL MODE BAR
+        // Search modes fill the width beneath the search field.
         // ----------------------------------------------------
         Rectangle {
             id: modeBar
             anchors.top: headerBox.bottom
-            anchors.topMargin: 10
+            anchors.topMargin: launcher.sectionGap
             anchors.left: parent.left
             anchors.right: parent.right
-            height: 34
-            radius: 17
+            height: launcher.toolbarHeight
+            radius: 10
             color: Qt.alpha(Dynamic.Theme.text, 0.055)
 
             readonly property real segW: (width - 6) / Math.max(1, launcher.launcherModes.length)
@@ -781,7 +786,7 @@ FocusScope {
                 y: 3
                 width: modeBar.segW
                 height: parent.height - 6
-                radius: 14
+                radius: 8
                 color: launcher.cAccent
 
                 Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
@@ -842,24 +847,20 @@ FocusScope {
             }
         }
 
-        // ----------------------------------------------------
-        // 3. TOP APPS BROWSE ROW (Clean Box-Free Icons + Subtle Indicator)
-        // ----------------------------------------------------
+        // Suggested apps
         Item {
             id: browseTilesContainer
             anchors.top: modeBar.bottom
-            anchors.topMargin: 10
+            anchors.topMargin: launcher.sectionGap
             anchors.left: parent.left
             anchors.right: parent.right
-            height: 88
+            height: launcher.suggestionHeight
             visible: launcher.showTopApps
-
-            readonly property real tileWidth: width / Math.max(1, resultsModel.count)
 
             RowLayout {
                 id: browseTilesRow
                 anchors.fill: parent
-                spacing: 0
+                spacing: 4
 
                 Repeater {
                     model: launcher.showTopApps ? resultsModel : null
@@ -875,6 +876,15 @@ FocusScope {
 
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        Layout.preferredWidth: 1
+
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 2
+                            radius: 12
+                            color: tile.selected ? launcher.cSelectedBg : "transparent"
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                        }
 
                         Column {
                             anchors.centerIn: parent
@@ -944,21 +954,6 @@ FocusScope {
                 }
             }
 
-            // Box-free subtle accent pill under the active item
-            Rectangle {
-                visible: resultsModel.count > 0
-                x: launcher.selectedTileIndex * browseTilesContainer.tileWidth + (browseTilesContainer.tileWidth - width) / 2
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 2
-                width: 18
-                height: 3
-                radius: 1.5
-                color: launcher.cAccent
-
-                Behavior on x {
-                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-                }
-            }
         }
 
         // ----------------------------------------------------
@@ -967,12 +962,12 @@ FocusScope {
         ListView {
             id: resultsList
             anchors.top: modeBar.bottom
-            anchors.topMargin: 10
+            anchors.topMargin: launcher.sectionGap
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             clip: true
-            spacing: 6
+            spacing: launcher.resultGap
             boundsBehavior: Flickable.StopAtBounds
             visible: !launcher.showTopApps
             model: visible ? resultsModel : null
@@ -992,7 +987,7 @@ FocusScope {
             delegate: Item {
                 id: rowDelegate
                 width: resultsList.width
-                height: isCalcHero ? 62 : 50
+                height: isCalcHero ? launcher.calculationHeight : launcher.resultHeight
 
                 readonly property bool isSelected: resultsList.currentIndex === index
                 readonly property bool isCalcHero: model.kind === "calc" && model.title !== "Calculator ready" && model.title !== "Invalid expression"
@@ -1000,10 +995,10 @@ FocusScope {
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: isCalcHero ? 16 : 15
+                    radius: 11
                     color: rowDelegate.isSelected
                         ? launcher.cSelectedBg
-                        : (rowDelegate.isCalcHero ? Qt.alpha(launcher.cAccent, 0.10) : (rowDelegate.isHovered ? launcher.cTileHoverBg : launcher.cTileBg))
+                        : (rowDelegate.isCalcHero ? Qt.alpha(launcher.cAccent, 0.10) : "transparent")
                     Behavior on color { ColorAnimation { duration: 100 } }
 
                     Matus.MatusRipple {
@@ -1045,8 +1040,8 @@ FocusScope {
                         id: textBlock
                         anchors.left: rowIconSlot.right
                         anchors.leftMargin: 12
-                        anchors.right: actionTag.visible ? actionTag.left : parent.right
-                        anchors.rightMargin: actionTag.visible ? 10 : 12
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 1
                         z: 2
@@ -1072,30 +1067,6 @@ FocusScope {
                         }
                     }
 
-                    // Subtle Tonal Action Pill (keeps modeBar as single loud accent focus)
-                    Rectangle {
-                        id: actionTag
-                        anchors.right: parent.right
-                        anchors.rightMargin: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: 24
-                        width: actionLabel.implicitWidth + 14
-                        radius: 12
-                        z: 2
-                        visible: model.actionText !== "" && (rowDelegate.isSelected || rowDelegate.isCalcHero || rowDelegate.isHovered)
-                        color: rowDelegate.isSelected
-                            ? Qt.alpha(launcher.cAccent, 0.20)
-                            : Qt.alpha(Dynamic.Theme.text, 0.08)
-
-                        LLabel {
-                            id: actionLabel
-                            anchors.centerIn: parent
-                            text: model.actionText + " ↵"
-                            color: rowDelegate.isSelected ? launcher.cAccent : launcher.cSubtext
-                            font.pixelSize: 11
-                            weightAxis: 460
-                        }
-                    }
                 }
 
                 MouseArea {

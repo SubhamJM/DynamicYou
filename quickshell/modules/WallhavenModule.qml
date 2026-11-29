@@ -37,15 +37,16 @@ FocusScope {
             Wallhaven.viewActive = true;
         }
         if (wallhavenView && wallhavenView.inputField) {
-            wallhavenView.inputField.text = "";
-            Qt.callLater(() => wallhavenView.inputField.forceActiveFocus());
+            Qt.callLater(() => {
+                if (wallhavenView && wallhavenView.inputField)
+                    wallhavenView.inputField.forceActiveFocus();
+            });
         }
     }
 
     Component.onDestruction: {
         if (typeof Wallhaven !== "undefined") {
             Wallhaven.viewActive = false;
-            Wallhaven.activePreview = null;
         }
     }
 
@@ -65,8 +66,8 @@ FocusScope {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 10
+        anchors.margins: 18
+        spacing: 14
 
         // Unified Matushell + Zenith Top Header
         RowLayout {

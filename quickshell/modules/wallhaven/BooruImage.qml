@@ -54,10 +54,10 @@ Item {
         anchors.fill: parent
         radius: root.imageRadius
         color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-        scale: imgMa.pressed ? 0.975 : (imgMa.containsMouse ? 1.014 : 1.0)
+        scale: imgMa.pressed ? 0.992 : (imgMa.containsMouse ? 1.006 : 1.0)
         transformOrigin: Item.Center
 
-        Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
         Item {
             anchors.fill: parent

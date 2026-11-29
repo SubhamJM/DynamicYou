@@ -324,11 +324,13 @@ Singleton {
         function onReadyChanged() {
             if (!Config.ready) return;
             root.loadSortOptions();
+            // Retire old Wallpaper Engine selections while keeping the last local wallpaper.
             if (Config.options.background.useWallpaperEngine) {
-                if (Config.options.background.wallpaperEngineId) {
-                    root.apply(Config.options.background.wallpaperEngineId, Appearance.m3colors.darkmode);
-                }
-            } else if (root.isVideoFile(Config.options.background.wallpaperPath.toLowerCase())) {
+                Config.options.background.useWallpaperEngine = false;
+                Config.options.background.wallpaperEngineId = "";
+                Config.saveOptionsNow();
+            }
+            if (root.isVideoFile(Config.options.background.wallpaperPath.toLowerCase())) {
                 root.apply(Config.options.background.wallpaperPath, Appearance.m3colors.darkmode);
             }
             root.enforceVideoWallpaperConstraints();
@@ -419,27 +421,16 @@ Singleton {
 
     function apply(path, darkMode = Appearance.m3colors.darkmode) {
         if (!path || path.length === 0) return;
-        const isNumericWpeId = /^\d+$/.test(path.trim());
+        if (/^\d+$/.test(path.trim())) return; // Retired provider ids must never start Wallpaper Engine.
         let optionsChanged = false;
         if (Config.options && Config.options.background) {
-            if (isNumericWpeId) {
-                if (Config.options.background.useWallpaperEngine !== true) {
-                    Config.options.background.useWallpaperEngine = true;
-                    optionsChanged = true;
-                }
-                if (String(Config.options.background.wallpaperEngineId || "") !== path) {
-                    Config.options.background.wallpaperEngineId = path;
-                    optionsChanged = true;
-                }
-            } else {
-                if (Config.options.background.useWallpaperEngine !== false) {
-                    Config.options.background.useWallpaperEngine = false;
-                    optionsChanged = true;
-                }
-                if (String(Config.options.background.wallpaperPath || "") !== path) {
-                    Config.options.background.wallpaperPath = path;
-                    optionsChanged = true;
-                }
+            if (Config.options.background.useWallpaperEngine !== false) {
+                Config.options.background.useWallpaperEngine = false;
+                optionsChanged = true;
+            }
+            if (String(Config.options.background.wallpaperPath || "") !== path) {
+                Config.options.background.wallpaperPath = path;
+                optionsChanged = true;
             }
         }
         if (optionsChanged) Config.saveOptionsNow();

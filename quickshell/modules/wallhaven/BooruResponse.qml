@@ -142,19 +142,24 @@ Rectangle {
         // Expressive Pill Paging Controls
         RowLayout {
             id: pagingButtonsRow
-            Layout.alignment: Qt.AlignRight
-            Layout.topMargin: 4
+            Layout.fillWidth: true
+            Layout.leftMargin: 14
+            Layout.rightMargin: 14
+            Layout.topMargin: 10
+            Layout.bottomMargin: 14
             spacing: 8
             visible: root.showPagingButtons && (root.responseData?.page ?? "") != "" && (root.responseData?.page ?? 0) > 0
+
+            Item { Layout.fillWidth: true }
 
             MatusCtrl.MatusExpressiveButton {
                 id: clearButton
                 property bool clickHandled: false
-                Layout.preferredHeight: 34
-                buttonHeight: 34
-                fixedRounding: true
-                fixedRadius: 17
-                horizontalPadding: 14
+                Layout.preferredHeight: 40
+                buttonHeight: 40
+                squareRadius: 16
+                pressedRadius: 12
+                horizontalPadding: 18
                 fontSize: 12
                 fontWeightAxis: 450
                 iconSize: 15
@@ -183,11 +188,11 @@ Rectangle {
             MatusCtrl.MatusExpressiveButton {
                 id: nextButton
                 property bool clickHandled: false
-                Layout.preferredHeight: 34
-                buttonHeight: 34
-                fixedRounding: true
-                fixedRadius: 17
-                horizontalPadding: 16
+                Layout.preferredHeight: 40
+                buttonHeight: 40
+                squareRadius: 16
+                pressedRadius: 12
+                horizontalPadding: 18
                 fontSize: 12
                 fontWeightAxis: 470
                 iconSize: 16
@@ -203,8 +208,10 @@ Rectangle {
                     if (root.onNextPageRequested) {
                         root.onNextPageRequested(root.responseData);
                     }
-                    tagInputField.text = `${responseData.tags.join(" ")} ${parseInt(root.responseData.page) + 1}`;
-                    tagInputField.accept();
+                    if (root.tagInputField) {
+                        root.tagInputField.text = `${root.responseData.tags.join(" ")} ${parseInt(root.responseData.page) + 1}`;
+                        root.tagInputField.accept();
+                    }
                 }
                 Timer {
                     id: clickResetTimer
