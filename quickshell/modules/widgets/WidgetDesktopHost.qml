@@ -493,23 +493,22 @@ Variants {
             Loader {
                 id: desktopMenuLoader
                 active: win.desktopMenuOpen
-                source: active ? Qt.resolvedUrl("DesktopContextMenu.qml") : ""
-                onLoaded: if (item) {
-                    item.hostScreen = Qt.binding(() => win.modelData);
-                    item.notchRoot = Qt.binding(() => win.notchRoot);
-                    item.anchorX = Qt.binding(() => win.desktopMenuX);
-                    item.anchorY = Qt.binding(() => win.desktopMenuY);
-                    item.topInset = Qt.binding(() => win.topInset);
-                    item.desktopIds = Qt.binding(() => win.desktopIds);
-                    item.menuDismissed.connect(() => { win.desktopMenuOpen = false; });
-                    item.widgetConfigureRequested.connect((tileId) => {
+                sourceComponent: DesktopContextMenu {
+                    hostScreen: win.modelData
+                    notchRoot: win.notchRoot
+                    anchorX: win.desktopMenuX
+                    anchorY: win.desktopMenuY
+                    topInset: win.topInset
+                    desktopIds: win.desktopIds
+                    onMenuDismissed: win.desktopMenuOpen = false
+                    onWidgetConfigureRequested: tileId => {
                         win.desktopMenuOpen = false;
                         const idx = win.cardDesktopIds.indexOf(tileId);
                         const s = idx !== -1 ? win.slotItemFor(idx) : null;
                         win.menuX = s ? (s.x + s.width / 2) : win.desktopMenuX;
                         win.menuY = s ? (s.y + s.height / 2) : win.desktopMenuY;
                         win.menuTileId = tileId;
-                    });
+                    }
                 }
             }
 

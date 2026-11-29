@@ -34,9 +34,9 @@ Item {
         id: cards
         readonly property bool scrollable: cards.contentHeight > cards.height
 
-        anchors.top: parent.top
-        anchors.bottom: adder.top
-        anchors.bottomMargin: 12
+        anchors.top: adder.bottom
+        anchors.topMargin: 12
+        anchors.bottom: parent.bottom
         width: parent.width
         contentHeight: grid.implicitHeight
         clip: true
@@ -97,23 +97,50 @@ Item {
                     readonly property bool night: card.there.getHours() < 6 || card.there.getHours() >= 20
 
                     width: (grid.width - grid.spacing * 2) / 3
-                    height: 128
-                    radius: 20
-                    color: card.night
-                        ? Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
-                        : Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Theme.primaryContainer, 0.35)
+                    height: 148
+                    radius: 14
+                    color: cardHover.hovered ? Theme.surfaceHighest : Theme.surfaceHigh
+                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
-                    // Minimal circular analog dial
+                    CalIcon {
+                        x: 14
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 14
+                        text: card.night ? "dark_mode" : "light_mode"
+                        font.pixelSize: 14
+                        filled: true
+                        color: card.night ? Theme.subtext : Theme.accent
+                    }
+
+                    // Analog view follows the same local time as the digital readout.
                     Rectangle {
                         id: dialCircle
                         anchors.right: parent.right
                         anchors.rightMargin: 14
                         anchors.top: parent.top
                         anchors.topMargin: 14
-                        width: 42
-                        height: 42
-                        radius: 21
-                        color: Qt.alpha(card.night ? Theme.text : Theme.accent, 0.14)
+                        width: 48
+                        height: 48
+                        radius: 12
+                        color: Qt.alpha(card.night ? Theme.text : Theme.accent, 0.12)
+
+                        Repeater {
+                            model: 4
+                            Item {
+                                required property int index
+                                anchors.fill: parent
+                                rotation: index * 90
+
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: 5
+                                    width: 2
+                                    height: 3
+                                    radius: 1
+                                    color: Theme.subtext
+                                }
+                            }
+                        }
 
                         Rectangle {
                             x: dialCircle.width / 2 - 1
@@ -136,10 +163,20 @@ Item {
                             transformOrigin: Item.Bottom
                             rotation: card.there.getMinutes() * 6
                         }
+
+                        Rectangle {
+                            x: dialCircle.width / 2 - 0.5
+                            y: dialCircle.height / 2 - 17
+                            width: 1
+                            height: 17
+                            color: Qt.alpha(Theme.text, 0.45)
+                            transformOrigin: Item.Bottom
+                            rotation: page.now.getSeconds() * 6
+                        }
                     }
 
                     Column {
-                        x: 16
+                        x: 14
                         y: 14
                         spacing: 1
 
@@ -160,10 +197,10 @@ Item {
                     }
 
                     CalText {
-                        x: 16
+                        x: 14
                         anchors.bottom: subLine.top
                         anchors.bottomMargin: 2
-                        font.pixelSize: 24
+                        font.pixelSize: 27
                         weightAxis: 660
                         tabular: true
                         text: card.there.toLocaleTimeString(I18n.locale, Prefs.clock24h ? I18n.tr("HH:mm") : I18n.tr("h:mm AP"))
@@ -171,9 +208,9 @@ Item {
 
                     CalText {
                         id: subLine
-                        x: 16
+                        x: 34
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 12
+                        anchors.bottomMargin: 14
                         font.pixelSize: 11
                         weightAxis: 500
                         color: Theme.subtext
@@ -185,12 +222,12 @@ Item {
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         anchors.margins: 8
-                        buttonSize: 26
+                        buttonSize: 32
                         iconSize: 14
                         iconName: "close"
                         flat: true
                         opacity: cardHover.hovered ? 1.0 : 0.0
-                        Behavior on opacity { NumberAnimation { duration: 120 } }
+                        Behavior on opacity { Matus.MatusAnim { type: Matus.MatusAnim.FastEffects } }
                         iconColor: Theme.subtext
                         hoverIconColor: Theme.colors.error || "#f38ba8"
                         rippleColor: Theme.colors.error || "#f38ba8"
@@ -209,7 +246,6 @@ Item {
     Column {
         visible: Zones.cities.length === 0
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: -24
         width: parent.width - 80
         spacing: 8
 
@@ -243,25 +279,62 @@ Item {
             weightAxis: 480
             color: Theme.subtext
             wrapMode: Text.Wrap
-            text: I18n.tr("Search below for a city to track its local time and offset.")
+            text: I18n.tr("Search for a city to track its local time and offset.")
         }
     }
 
-    // Bottom Borderless Search Pill
+    Rectangle {
+        id: localClock
+        anchors.top: parent.top
+        anchors.right: parent.right
+        width: localTimeRow.implicitWidth + 28
+        height: adder.height
+        radius: 10
+        color: Theme.surfaceHigh
+
+        Row {
+            id: localTimeRow
+            anchors.centerIn: parent
+            spacing: 8
+
+            CalIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "schedule"
+                font.pixelSize: 17
+                color: Theme.accent
+            }
+
+            CalText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: I18n.tr("Local time")
+                font.pixelSize: 12
+                color: Theme.subtext
+            }
+
+            CalText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: page.now.toLocaleTimeString(I18n.locale, Prefs.clock24h ? I18n.tr("HH:mm") : I18n.tr("h:mm AP"))
+                font.pixelSize: 13
+                weightAxis: 640
+                tabular: true
+            }
+        }
+    }
+
     Rectangle {
         id: adder
-        anchors.bottom: parent.bottom
-        width: parent.width
-        height: 40
-        radius: 20
-        color: addInput.activeFocus ? Qt.alpha(Theme.text, 0.10) : Theme.surfaceHigh
+        anchors.top: parent.top
+        width: parent.width - localClock.width - 10
+        height: 42
+        radius: 10
+        color: addInput.activeFocus ? Theme.surfaceHighest : Theme.surfaceHigh
 
         Behavior on color { ColorAnimation { duration: 120 } }
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 12
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
             spacing: 10
 
             CalIcon {
@@ -307,9 +380,9 @@ Item {
 
             Matus.MatusIconButton {
                 visible: addInput.text !== ""
-                Layout.preferredWidth: 24
-                Layout.preferredHeight: 24
-                buttonSize: 24
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                buttonSize: 32
                 iconSize: 14
                 iconName: "close"
                 flat: true
@@ -326,11 +399,11 @@ Item {
     // Floating city suggestions card
     Rectangle {
         visible: page.results.length > 0
-        anchors.bottom: adder.top
-        anchors.bottomMargin: 8
-        width: parent.width
+        anchors.top: adder.bottom
+        anchors.topMargin: 6
+        width: adder.width
         height: suggCol.implicitHeight + 12
-        radius: 16
+        radius: 10
         color: Theme.surfaceHighest
         z: 10
 
@@ -349,6 +422,7 @@ Item {
                     height: 36
                     radius: 10
                     color: sMouse.containsMouse ? Qt.alpha(Theme.accent, 0.14) : "transparent"
+                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
                     RowLayout {
                         anchors.fill: parent

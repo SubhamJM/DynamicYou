@@ -707,8 +707,13 @@ for f, mtime in files_with_mtime:
         if (activeMode !== "idle" && activeMode !== "hover" && activeMode !== "osd") {
             root.previousExpandedMode = activeMode;
             moduleUnloadTimer.stop();
+            if (root.loadedExpandedMode !== activeMode)
+                modulesContainer.transitionToNextPage();
+            else
+                modulesContainer.pageBlend = 1;
             root.loadedExpandedMode = activeMode;
         } else {
+            pageReveal.stop();
             moduleUnloadTimer.restart();
         }
 
@@ -1816,6 +1821,7 @@ for f, mtime in files_with_mtime:
                 bottomRightRadius: bottomLeftRadius
 
                 readonly property int morphDuration: root.isOsdMode ? NotchConfig.animOsdMorph
+                    : root.isExpanding && pageReveal.running ? NotchConfig.animNotchSwitch
                     : root.isExpanding ? NotchConfig.popupOpenDuration(root.targetWidth, root.targetHeight)
                     : NotchConfig.animNotchExit
                 readonly property var morphCurve: root.isExpanding ? NotchConfig.curveMorph : NotchConfig.curveAccel
@@ -1901,6 +1907,13 @@ for f, mtime in files_with_mtime:
                     property real contentBlend: root.isExpanding ? 1 : 0
                     property real pageBlend: 1
 
+                    function transitionToNextPage() {
+                        const switching = root.loadedExpandedMode !== "" && contentBlend >= 0.85;
+                        pageReveal.stop();
+                        pageBlend = switching ? 0.22 : 1;
+                        if (switching) pageReveal.start();
+                    }
+
                     anchors.top: parent.top
                     anchors.topMargin: inset
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -1931,23 +1944,22 @@ for f, mtime in files_with_mtime:
                         id: pageReveal
                         target: modulesContainer
                         property: "pageBlend"
-                        from: 0
                         to: 1
-                        duration: NotchConfig.animContentEnter
-                        easing.type: Easing.OutCubic
+                        duration: NotchConfig.animContentSwitch
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: NotchConfig.curveMorph
                     }
 
                     Loader {
                         id: moduleLoader
                         anchors.fill: parent
+                        transform: Translate {
+                            y: 7 * (1 - modulesContainer.pageBlend)
+                        }
                         asynchronous: false
                         source: root.getModuleSource(root.loadedExpandedMode)
                         onLoaded: {
                             if (!item) return;
-                            if (modulesContainer.contentBlend >= 0.95) {
-                                modulesContainer.pageBlend = 0;
-                                pageReveal.restart();
-                            }
                             if (root.loadedExpandedMode === "launcher") {
                                 if (!root.desktopEntriesIndexed) root.syncDesktopEntries();
                                 if (typeof item.onOpened === "function") item.onOpened();

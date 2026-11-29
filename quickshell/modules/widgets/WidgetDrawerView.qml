@@ -62,54 +62,23 @@ Item {
         color: root.colText
     }
 
-    readonly property real plateHeight: 136
-    readonly property real labelGap: 8
-    readonly property real labelHeight: 24
-    readonly property real tileGap: 14
+    readonly property real plateHeight: 138
+    readonly property real labelGap: 7
+    readonly property real tileGap: 9
+    readonly property real tileWidth: 184
 
-    function sourceIcon(cid) {
-        const srcs = Catalog.sources();
-        for (let i = 0; i < srcs.length; i++) {
-            if (srcs[i].id === cid) return srcs[i].icon;
-        }
-        return "widgets";
-    }
-
-    // Flat ordered list of shelf entries (optional category markers when viewing "All")
     readonly property var shelfEntries: {
         const order = ["resources", "time", "media", "system", "personal"];
-        const q = String(root.searchQuery || "").trim().toLowerCase();
+        const query = String(root.searchQuery || "").trim().toLowerCase();
+        const sources = root.sourceFilter === "all" ? order : [root.sourceFilter];
         const allDefs = Catalog.all();
-        const want = (root.sourceFilter === "all") ? order : [root.sourceFilter];
-        const showHeaders = (root.sourceFilter === "all" && q === "");
         const entries = [];
-
-        for (let i = 0; i < want.length; i++) {
-            const cid = want[i];
-            const items = allDefs.filter(d => {
-                if (d.source !== cid) return false;
-                if (q !== "") {
-                    const hay = (String(d.name || "") + " " + String(d.id || "") + " " + Catalog.sourceLabel(cid)).toLowerCase();
-                    if (hay.indexOf(q) === -1) return false;
-                }
-                return true;
-            });
-            if (items.length === 0) continue;
-
-            if (showHeaders) {
-                entries.push({
-                    kind: "divider",
-                    cid: cid,
-                    label: Catalog.sourceLabel(cid),
-                    icon: sourceIcon(cid),
-                    count: items.length
-                });
-            }
-            for (let k = 0; k < items.length; k++) {
-                entries.push({
-                    kind: "tile",
-                    def: items[k]
-                });
+        for (const source of sources) {
+            for (const def of allDefs) {
+                if (def.source !== source) continue;
+                const label = def.name + " " + def.id + " " + Catalog.sourceLabel(source);
+                if (query === "" || label.toLowerCase().includes(query))
+                    entries.push(def);
             }
         }
         return entries;
@@ -149,7 +118,7 @@ Item {
     function openContextMenu(tileId, winPtX, winPtY) {
         const targetParent = root.overlayHost || root;
         const pt = targetParent.mapFromItem(null, winPtX, winPtY);
-        const menuW = 244;
+        const menuW = contextMenu.width;
         const menuH = Math.max(120, contextMenu.height);
         root.menuTileId = tileId;
         root.menuX = Math.round(Math.max(10, Math.min(targetParent.width - menuW - 10, pt.x - menuW / 2)));
@@ -190,6 +159,8 @@ Item {
             fill: parent
             topMargin: 6
             bottomMargin: 2
+            leftMargin: 36
+            rightMargin: 36
         }
         clip: true
         contentWidth: Math.max(width, shelfRow.implicitWidth)
@@ -227,63 +198,14 @@ Item {
                 delegate: Item {
                     id: slotRoot
                     required property var modelData
-                    readonly property bool isDivider: modelData.kind === "divider"
-
-                    width: isDivider ? dividerCard.width : tileLoader.width
+                    width: root.tileWidth
                     height: shelfRow.height
 
-                    // Borderless Category Marker (zero inner icon bubble)
-                    Rectangle {
-                        id: dividerCard
-                        visible: slotRoot.isDivider
-                        width: slotRoot.isDivider ? 84 : 0
-                        height: root.plateHeight
-                        y: 0
-                        radius: 18
-                        color: Qt.alpha(Theme.text, 0.04)
-
-                        Column {
-                            anchors.centerIn: parent
-                            spacing: 6
-                            width: parent.width - 14
-
-                            WIcon {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: slotRoot.isDivider ? slotRoot.modelData.icon : ""
-                                font.pixelSize: 22
-                                filled: true
-                                color: root.colPrimary
-                            }
-
-                            WLabel {
-                                width: parent.width
-                                horizontalAlignment: Text.AlignHCenter
-                                text: slotRoot.isDivider ? slotRoot.modelData.label : ""
-                                color: root.colText
-                                font.pixelSize: 12
-                                weightAxis: 470
-                                wrapMode: Text.WordWrap
-                            }
-
-                            WLabel {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: slotRoot.isDivider ? (slotRoot.modelData.count + " items") : ""
-                                color: root.colTextMuted
-                                font.pixelSize: 11
-                                weightAxis: 420
-                                tabular: true
-                            }
-                        }
-                    }
-
-                    // True-Aspect Showcase Preview (no double box frame around widgets)
                     Item {
                         id: tileLoader
-                        visible: !slotRoot.isDivider
-                        width: visible ? Math.max(plate.width, titleRow.implicitWidth + 8) : 0
-                        height: visible ? shelfRow.height : 0
+                        anchors.fill: parent
 
-                        readonly property var def: !slotRoot.isDivider ? slotRoot.modelData.def : null
+                        readonly property var def: slotRoot.modelData
                         readonly property string tileId: def ? def.id : ""
                         readonly property string title: def ? def.name : ""
                         readonly property string icon: def ? def.icon : "widgets"
@@ -297,13 +219,12 @@ Item {
 
                         // Scale widgets directly to exact proportional aspect inside root.plateHeight (zero grey padding box)
                         readonly property real fit: Math.min(
-                            (320) / Math.max(1, cardDim.width),
-                            (root.plateHeight - 4) / Math.max(1, cardDim.height),
+                            (root.tileWidth - 24) / Math.max(1, cardDim.width),
+                            (root.plateHeight - 20) / Math.max(1, cardDim.height),
                             0.94
                         )
                         readonly property real shownW: Math.round(cardDim.width * fit)
                         readonly property real shownH: Math.round(cardDim.height * fit)
-                        readonly property real plateW: Math.max(shownW + 8, 96)
 
                         opacity: isDragged ? 0.35 : 1.0
                         Behavior on opacity { NumberAnimation { duration: 140 } }
@@ -312,20 +233,17 @@ Item {
                         Rectangle {
                             id: plate
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: Math.round((root.plateHeight - height) / 2)
-                            width: tileLoader.shownW + 8
-                            height: tileLoader.shownH + 8
-                            readonly property real targetRad: tileMouse.pressed ? 16 : 22
+                            width: parent.width
+                            height: root.plateHeight
+                            readonly property real targetRad: tileMouse.pressed ? 9 : 13
                             topLeftRadius: targetRad
                             topRightRadius: targetRad
                             bottomLeftRadius: targetRad
                             bottomRightRadius: targetRad
                             color: tileLoader.placed
-                                ? Qt.alpha(root.colPrimary, 0.14)
-                                : (tileMouse.containsMouse ? Qt.alpha(Theme.text, 0.05) : "transparent")
-                            border.width: tileLoader.placed ? 2 : 0
-                            border.color: tileLoader.placed ? root.colPrimary : "transparent"
-                            scale: tileMouse.pressed ? 0.97 : (tileMouse.containsMouse ? 1.02 : 1.0)
+                                ? Qt.alpha(root.colPrimary, 0.13)
+                                : tileMouse.containsMouse ? Theme.surfaceHighest : Theme.surfaceHigh
+                            scale: tileMouse.pressed ? 0.985 : 1.0
                             transformOrigin: Item.Center
 
                             Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
@@ -400,7 +318,7 @@ Item {
                                 }
 
                                 onPositionChanged: (mouse) => {
-                                    if (!pressed || !(pressedButtons & Qt.LeftButton) || slotRoot.isDivider) return;
+                                    if (!pressed || !(pressedButtons & Qt.LeftButton)) return;
                                     const dx = mouse.x - pressAt.x;
                                     const dy = mouse.y - pressAt.y;
 
@@ -485,7 +403,7 @@ Item {
                                 }
 
                                 onClicked: (mouse) => {
-                                    if (slotRoot.isDivider || gesture !== "") return;
+                                    if (gesture !== "") return;
                                     if (mouse.button === Qt.RightButton) {
                                         const winPt = plate.mapToItem(null, mouse.x, mouse.y);
                                         root.openContextMenu(tileLoader.tileId, winPt.x, winPt.y);
@@ -499,14 +417,17 @@ Item {
                         }
 
                         // Clean Legible Label + Subtle Span Text Underneath Preview
-                        Row {
-                            id: titleRow
-                            anchors.horizontalCenter: parent.horizontalCenter
+                        RowLayout {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.leftMargin: 6
+                            anchors.rightMargin: 6
                             y: root.plateHeight + root.labelGap
                             spacing: 5
 
                             WLabel {
-                                anchors.verticalCenter: parent.verticalCenter
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
                                 text: tileLoader.title
                                 color: tileLoader.placed ? root.colPrimary : root.colText
                                 font.pixelSize: 12
@@ -514,8 +435,7 @@ Item {
                             }
 
                             WLabel {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "· " + tileLoader.cardSpan.rowSpan + "×" + tileLoader.cardSpan.columnSpan
+                                text: tileLoader.cardSpan.rowSpan + "×" + tileLoader.cardSpan.columnSpan
                                 color: root.colTextMuted
                                 font.pixelSize: 11
                                 weightAxis: 420
@@ -525,31 +445,6 @@ Item {
                     }
                 }
             }
-        }
-    }
-
-    // Subtle Horizontal Edge Fade Gradients over scroll edges
-    Rectangle {
-        visible: shelfFlick.contentX > 4
-        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: 48
-        z: 15
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: root.colSurface }
-            GradientStop { position: 1.0; color: "transparent" }
-        }
-    }
-
-    Rectangle {
-        visible: shelfFlick.contentWidth > shelfFlick.width + 8 && shelfFlick.contentX < Math.max(0, shelfFlick.contentWidth - shelfFlick.width - 4)
-        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-        width: 48
-        z: 15
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: "transparent" }
-            GradientStop { position: 1.0; color: root.colSurface }
         }
     }
 
@@ -599,11 +494,11 @@ Item {
         visible: root.menuTileId !== ""
         x: root.menuX
         y: root.menuY
-        width: 248
-        height: menuCol.implicitHeight + 16
+        width: 244
+        height: menuCol.implicitHeight + 24
         z: 400
-        radius: 20
-        color: root.colSurface
+        radius: 13
+        color: Theme.surfaceHigh
 
         Rectangle {
             anchors.fill: parent
@@ -628,8 +523,19 @@ Item {
 
         Column {
             id: menuCol
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
-            spacing: 2
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+            spacing: 3
+
+            WLabel {
+                width: parent.width
+                leftPadding: 10
+                bottomPadding: 5
+                elide: Text.ElideRight
+                text: root.menuTileId !== "" ? (Catalog.definitionFor(root.menuTileId)?.name ?? "") : ""
+                color: root.colTextMuted
+                font.pixelSize: 11
+                weightAxis: 500
+            }
 
             MenuRow {
                 icon: WidgetStore.isPinned(root.menuTileId) ? "dock_to_left" : "pin_drop"
@@ -790,8 +696,8 @@ Item {
         signal triggered()
 
         width: parent.width
-        height: visible ? 36 : 0
-        radius: 13
+        height: visible ? 32 : 0
+        radius: 8
         clip: true
         color: rowMouse.containsMouse ? root.colLayerHover : "transparent"
 

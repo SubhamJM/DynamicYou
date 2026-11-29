@@ -39,19 +39,28 @@ Item {
         Rectangle {
             Layout.preferredWidth: 342
             Layout.fillHeight: true
-            radius: 22
-            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+            radius: 15
+            color: Theme.surfaceHigh
+
+            CalText {
+                x: 14
+                y: 14
+                font.pixelSize: 18
+                weightAxis: 640
+                text: I18n.tr("Stopwatch")
+            }
 
             Item {
                 id: dial
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: 34
-                width: 236
-                height: 236
+                y: 54
+                width: 222
+                height: 222
 
                 CalRing {
                     anchors.fill: parent
-                    thickness: 8
+                    thickness: 7
+                    dialMarks: true
                     value: Chrono.swActive ? (page.elapsed % 60000) / 60000 : 0
                     progressColor: Theme.accent
                     trackColor: Qt.alpha(Theme.text, 0.09)
@@ -80,22 +89,17 @@ Item {
                 }
             }
 
-            Row {
+            RowLayout {
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 20
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 10
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: 14
+                spacing: 8
 
-                // Lap Expressive Pill
                 MatusCtrl.MatusExpressiveButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    buttonHeight: 38
-                    height: 38
-                    fixedRounding: true
-                    fixedRadius: 19
-                    horizontalPadding: 13
-                    fontSize: 12
-                    fontWeightAxis: 450
+                    Layout.fillWidth: true
+                    buttonHeight: 32
+                    horizontalPadding: 8
                     iconSize: 16
                     iconName: "flag"
                     text: I18n.tr("Lap")
@@ -103,64 +107,26 @@ Item {
                     onClicked: Chrono.swLap()
                 }
 
-                // Play/Pause Accent Pill (morphs pill <-> squircle + MatusRipple)
-                Rectangle {
-                    id: swPlayPill
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 72
-                    height: 44
-                    readonly property real targetRad: swPlayM.pressed ? 11 : (Chrono.swRunning ? 15 : 22)
-                    topLeftRadius: targetRad
-                    topRightRadius: targetRad
-                    bottomLeftRadius: targetRad
-                    bottomRightRadius: targetRad
-                    color: Theme.accent
-                    scale: swPlayM.pressed ? 0.985 : (swPlayM.containsMouse ? 1.015 : 1.0)
-                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-
-                    Matus.MatusRipple {
-                        id: swPlayRipple
-                        anchors.fill: parent
-                        topLeftRadius: swPlayPill.topLeftRadius
-                        topRightRadius: swPlayPill.topRightRadius
-                        bottomLeftRadius: swPlayPill.bottomLeftRadius
-                        bottomRightRadius: swPlayPill.bottomRightRadius
-                        rippleColor: Theme.onAccent
-                    }
-
-                    CalIcon {
-                        anchors.centerIn: parent
-                        text: Chrono.swRunning ? "pause" : "play_arrow"
-                        font.pixelSize: 24
-                        filled: true
-                        color: Theme.onAccent
-                        z: 2
-                    }
-
-                    MouseArea {
-                        id: swPlayM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onPressed: (mouse) => swPlayRipple.triggerRipple(mouse.x, mouse.y)
-                        onClicked: Chrono.swToggle()
-                    }
+                MatusCtrl.MatusExpressiveButton {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: implicitWidth
+                    Layout.preferredWidth: Math.max(104, implicitWidth)
+                    buttonHeight: 32
+                    horizontalPadding: 8
+                    squareRadius: 10
+                    active: true
+                    accentColor: Theme.accent
+                    onAccentColor: Theme.onAccent
+                    iconName: Chrono.swRunning ? "pause" : "play_arrow"
+                    text: Chrono.swRunning ? I18n.tr("Pause")
+                        : Chrono.swActive ? I18n.tr("Resume") : I18n.tr("Start")
+                    onClicked: Chrono.swToggle()
                 }
 
-                // Reset Expressive Pill
                 MatusCtrl.MatusExpressiveButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    buttonHeight: 38
-                    height: 38
-                    fixedRounding: true
-                    fixedRadius: 19
-                    horizontalPadding: 13
-                    fontSize: 12
-                    fontWeightAxis: 450
+                    Layout.fillWidth: true
+                    buttonHeight: 32
+                    horizontalPadding: 8
                     iconSize: 16
                     iconName: "replay"
                     text: I18n.tr("Reset")
@@ -174,15 +140,15 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 22
-            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+            radius: 15
+            color: Theme.surfaceHigh
 
             CalText {
                 id: lapHead
-                x: 18
-                y: 16
-                font.pixelSize: 15
-                weightAxis: 480
+                x: 14
+                y: 14
+                font.pixelSize: 18
+                weightAxis: 640
                 tabular: true
                 text: page.splits.length
                     ? page.splits.length + (page.splits.length === 1 ? I18n.tr(" lap") : I18n.tr(" laps"))
@@ -194,12 +160,12 @@ Item {
                 anchors.centerIn: parent
                 spacing: 10
 
-                Rectangle {
+                Matus.MaterialShape {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 48
                     height: 48
-                    radius: 24
-                    color: Qt.alpha(Theme.accent, 0.12)
+                    shape: Matus.MaterialShape.Shape.Cookie4Sided
+                    color: Qt.alpha(Theme.accent, 0.15)
 
                     CalIcon {
                         anchors.centerIn: parent

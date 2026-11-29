@@ -155,11 +155,11 @@ Rectangle {
             MatusCtrl.MatusExpressiveButton {
                 id: clearButton
                 property bool clickHandled: false
-                Layout.preferredHeight: 40
-                buttonHeight: 40
-                squareRadius: 16
-                pressedRadius: 12
-                horizontalPadding: 18
+                Layout.preferredHeight: 32
+                buttonHeight: 32
+                squareRadius: 9
+                pressedRadius: 6
+                horizontalPadding: 11
                 fontSize: 12
                 fontWeightAxis: 450
                 iconSize: 15
@@ -188,11 +188,11 @@ Rectangle {
             MatusCtrl.MatusExpressiveButton {
                 id: nextButton
                 property bool clickHandled: false
-                Layout.preferredHeight: 40
-                buttonHeight: 40
-                squareRadius: 16
-                pressedRadius: 12
-                horizontalPadding: 18
+                Layout.preferredHeight: 32
+                buttonHeight: 32
+                squareRadius: 9
+                pressedRadius: 6
+                horizontalPadding: 11
                 fontSize: 12
                 fontWeightAxis: 470
                 iconSize: 16

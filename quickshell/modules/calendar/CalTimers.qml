@@ -138,30 +138,49 @@ Item {
             id: dialCard
             Layout.preferredWidth: 312
             Layout.fillHeight: true
-            radius: 22
-            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+            radius: 15
+            color: Theme.surfaceHigh
 
             CalText {
-                x: 18
-                y: 16
-                font.pixelSize: 15
-                weightAxis: 480
+                x: 14
+                y: 14
+                font.pixelSize: 18
+                weightAxis: 640
                 text: page.focused ? (page.focused.label || I18n.tr("Timer")) : I18n.tr("New timer")
             }
 
             Item {
                 id: dial
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: 48
-                width: 192
-                height: 192
+                y: 54
+                width: 204
+                height: 204
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: dialCard.width - 28
+                    height: 118
+                    radius: 12
+                    color: Theme.surfaceHighest
+                    opacity: page.focused ? 0 : 1
+                    visible: opacity > 0
+                    Behavior on opacity { Matus.MatusAnim { type: Matus.MatusAnim.FastEffects } }
+                }
 
                 CalRing {
                     anchors.fill: parent
-                    thickness: 8
+                    opacity: page.focused ? 1 : 0
+                    visible: opacity > 0
+                    thickness: 11
+                    Behavior on opacity { Matus.MatusAnim { type: Matus.MatusAnim.FastEffects } }
+                    dialMarks: true
                     value: page.totalMs > 0 ? page.remainMs / page.totalMs : 0
                     progressColor: (page.focused && page.remainMs <= 0) ? (Theme.colors.error || "#f38ba8") : Theme.accent
-                    trackColor: Qt.alpha(Theme.text, 0.09)
+                    trackColor: Qt.alpha(Theme.text, 0.10)
+                    Behavior on value {
+                        enabled: page.shown
+                        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                    }
                 }
 
                 Column {
@@ -220,8 +239,8 @@ Item {
                         required property var modelData
                         readonly property bool isSel: page.setup === modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 28
-                        buttonHeight: 28
+                        Layout.preferredHeight: 32
+                        buttonHeight: 32
                         squareRadius: 10
                         pressedRadius: 8
                         horizontalPadding: 4
@@ -235,16 +254,15 @@ Item {
                 }
             }
 
-            // Bottom transport row (MatusIconButton + Zenith Play/Pause Pill)
-            Row {
+            RowLayout {
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 16
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 12
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: 14
+                spacing: 8
 
                 Matus.MatusIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    buttonSize: 38
+                    buttonSize: 32
                     iconSize: 19
                     iconName: page.focused ? "replay" : "remove"
                     restShape: Matus.MaterialShape.Shape.Circle
@@ -258,57 +276,22 @@ Item {
                     onClicked: page.focused ? Chrono.reset(page.focused.id) : page.nudgeSetup(-60)
                 }
 
-                Rectangle {
-                    id: timerPlayPill
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 72
-                    height: 44
-                    readonly property bool runningNow: Boolean(page.focused && page.focused.running)
-                    readonly property real targetRad: playMouse.pressed ? 11 : (runningNow ? 15 : 22)
-                    topLeftRadius: targetRad
-                    topRightRadius: targetRad
-                    bottomLeftRadius: targetRad
-                    bottomRightRadius: targetRad
-                    color: Theme.accent
-                    scale: playMouse.pressed ? 0.985 : (playMouse.containsMouse ? 1.015 : 1.0)
-                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-
-                    Matus.MatusRipple {
-                        id: timerPlayRipple
-                        anchors.fill: parent
-                        topLeftRadius: timerPlayPill.topLeftRadius
-                        topRightRadius: timerPlayPill.topRightRadius
-                        bottomLeftRadius: timerPlayPill.bottomLeftRadius
-                        bottomRightRadius: timerPlayPill.bottomRightRadius
-                        rippleColor: Theme.onAccent
-                    }
-
-                    CalIcon {
-                        anchors.centerIn: parent
-                        text: timerPlayPill.runningNow ? "pause" : "play_arrow"
-                        font.pixelSize: 24
-                        filled: true
-                        color: Theme.onAccent
-                        z: 2
-                    }
-
-                    MouseArea {
-                        id: playMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onPressed: (mouse) => timerPlayRipple.triggerRipple(mouse.x, mouse.y)
-                        onClicked: page.focused ? Chrono.toggle(page.focused.id) : page.start()
-                    }
+                MatusCtrl.MatusExpressiveButton {
+                    Layout.fillWidth: true
+                    buttonHeight: 32
+                    squareRadius: 10
+                    active: true
+                    accentColor: Theme.accent
+                    onAccentColor: Theme.onAccent
+                    iconName: page.focused?.running ? "pause" : "play_arrow"
+                    text: page.focused?.running ? I18n.tr("Pause")
+                        : page.focused && page.remainMs > 0 ? I18n.tr("Resume")
+                        : I18n.tr("Start")
+                    onClicked: page.focused ? Chrono.toggle(page.focused.id) : page.start()
                 }
 
                 Matus.MatusIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    buttonSize: 38
+                    buttonSize: 32
                     iconSize: 19
                     iconName: "add"
                     restShape: Matus.MaterialShape.Shape.Circle
@@ -333,22 +316,18 @@ Item {
                 id: pomo
                 property bool tuning: false
                 readonly property real t: Math.max(0, Math.min(1, (pomo.height - 170) / Math.max(1, parent.height - 170)))
-                readonly property bool tinted: Chrono.pomoActive && !pomo.tuning
-
                 width: parent.width
                 height: pomo.tuning ? parent.height : 172
-                radius: 22
-                color: pomo.tinted
-                    ? Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Theme.primaryContainer, 0.45)
-                    : Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+                radius: 15
+                color: Theme.surfaceHigh
 
-                Behavior on height { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                Behavior on height { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                 Behavior on color { ColorAnimation { duration: 160 } }
 
                 Column {
                     id: pomoHead
-                    x: 18
-                    y: 16
+                    x: 14
+                    y: 14
                     spacing: 2
 
                     Row {
@@ -364,8 +343,8 @@ Item {
 
                         CalText {
                             anchors.verticalCenter: parent.verticalCenter
-                            font.pixelSize: 15
-                            weightAxis: 480
+                            font.pixelSize: 17
+                            weightAxis: 640
                             text: Chrono.pomoActive ? Chrono.phaseLabel(Chrono.pomoPhase) : I18n.tr("Pomodoro")
                         }
                     }
@@ -419,8 +398,8 @@ Item {
                     anchors.bottom: pomoCount.top
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.leftMargin: 18
-                    anchors.rightMargin: 18
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
                     visible: opacity > 0
                     opacity: Math.max(0, (pomo.t - 0.35) / 0.65)
                     clip: true
@@ -437,8 +416,8 @@ Item {
                                     required property var modelData
                                     readonly property bool sel: Chrono.pomoPreset === modelData.key
                                     width: ppTxt.implicitWidth + 18
-                                    height: 26
-                                    radius: 13
+                                    height: 32
+                                    radius: 9
                                     color: sel ? Theme.accent : Qt.alpha(Theme.text, 0.06)
 
                                     CalText {
@@ -488,8 +467,8 @@ Item {
                                 delegate: Rectangle {
                                     required property var modelData
                                     width: optTxt.implicitWidth + 18
-                                    height: 26
-                                    radius: 13
+                                    height: 32
+                                    radius: 9
                                     color: modelData.active ? Theme.primaryContainer : Theme.surfaceHighest
 
                                     CalText {
@@ -513,7 +492,7 @@ Item {
 
                 CalText {
                     id: pomoCount
-                    x: 18
+                    x: 14
                     anchors.bottom: dots.top
                     anchors.bottomMargin: 6
                     font.pixelSize: text.length > 5 ? 32 : 38
@@ -524,7 +503,7 @@ Item {
 
                 Row {
                     id: dots
-                    x: 20
+                    x: 14
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 18
                     spacing: 6
@@ -536,11 +515,11 @@ Item {
                             readonly property bool done: index < Chrono.pomoRound % Math.max(1, Prefs.pomodoroRounds)
                             readonly property bool current: Chrono.pomoPhase === "focus" && index === Chrono.pomoRound % Math.max(1, Prefs.pomodoroRounds)
                             anchors.verticalCenter: parent.verticalCenter
-                            width: current ? 20 : 8
-                            height: 8
-                            radius: 4
+                            width: current ? 24 : 12
+                            height: 4
+                            radius: 2
                             color: done || current ? Theme.accent : Qt.alpha(Theme.text, 0.18)
-                            Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on width { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                         }
                     }
                 }
@@ -581,8 +560,8 @@ Item {
                         id: pomoPlayPill
                         anchors.verticalCenter: parent.verticalCenter
                         width: 46
-                        height: 36
-                        readonly property real targetRad: pomoPlayMouse.pressed ? 10 : (Chrono.pomoRunning ? 13 : 18)
+                        height: 32
+                        readonly property real targetRad: pomoPlayMouse.pressed ? 7 : (Chrono.pomoRunning ? 9 : 12)
                         topLeftRadius: targetRad
                         topRightRadius: targetRad
                         bottomLeftRadius: targetRad
@@ -633,8 +612,8 @@ Item {
                 width: parent.width
                 visible: opacity > 0
                 opacity: 1 - Math.min(1, pomo.t * 2.5)
-                radius: 22
-                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+                radius: 15
+                color: Theme.surfaceHigh
 
                 RowLayout {
                     id: listHead
@@ -642,7 +621,7 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.topMargin: 14
-                    anchors.leftMargin: 18
+                    anchors.leftMargin: 14
                     anchors.rightMargin: 14
 
                     CalText {
@@ -656,10 +635,9 @@ Item {
 
                     MatusCtrl.MatusExpressiveButton {
                         visible: Chrono.timers.some((t) => !t.running && t.left <= 0)
-                        buttonHeight: 26
-                        height: 26
-                        fixedRounding: true
-                        fixedRadius: 13
+                        buttonHeight: 32
+                        height: 32
+                        squareRadius: 9
                         horizontalPadding: 10
                         fontSize: 11
                         fontWeightAxis: 450
@@ -697,10 +675,15 @@ Item {
                                 width: timerCol.width
                                 height: 50
                                 radius: 14
-                                color: isFocus ? Theme.primaryContainer : Theme.surfaceHighest
+                                color: isFocus || timerMouse.containsMouse
+                                    ? Matus.Theming.withAlpha(Theme.accent, isFocus ? 0.15 : 0.08)
+                                    : Theme.surfaceHighest
+                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
                                 MouseArea {
+                                    id: timerMouse
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: page.focusId = modelData.id
                                 }
@@ -739,9 +722,9 @@ Item {
                                     }
 
                                     Matus.MatusIconButton {
-                                        Layout.preferredWidth: 28
-                                        Layout.preferredHeight: 28
-                                        buttonSize: 28
+                                        Layout.preferredWidth: 32
+                                        Layout.preferredHeight: 32
+                                        buttonSize: 32
                                         iconSize: 15
                                         iconName: rem <= 0 ? "replay" : (modelData.running ? "pause" : "play_arrow")
                                         iconFill: 1
@@ -754,9 +737,9 @@ Item {
                                     }
 
                                     Matus.MatusIconButton {
-                                        Layout.preferredWidth: 28
-                                        Layout.preferredHeight: 28
-                                        buttonSize: 28
+                                        Layout.preferredWidth: 32
+                                        Layout.preferredHeight: 32
+                                        buttonSize: 32
                                         iconSize: 15
                                         iconName: "close"
                                         flat: true

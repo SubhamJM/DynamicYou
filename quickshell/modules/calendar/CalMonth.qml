@@ -10,6 +10,8 @@ Item {
     property int monthIndex: Loc.now().getMonth()
     property var selected: null
     property int cell: 38
+    property int cellSpacing: 4
+    readonly property int gridHeight: cell * 6 + cellSpacing * 5
     property real slideX: 0
     property bool mondayFirst: Prefs.weekStartMonday
 
@@ -23,9 +25,11 @@ Item {
             && month.selected.month === now.getMonth()
             && month.selected.day === now.getDate();
     }
-    readonly property var weekdays: month.mondayFirst
-        ? ["M", "T", "W", "T", "F", "S", "S"]
-        : ["S", "M", "T", "W", "T", "F", "S"]
+    readonly property var weekdays: {
+        const first = month.mondayFirst ? 1 : 0;
+        return Array.from({ length: 7 }, (_, i) =>
+            new Date(2024, 0, first + i).toLocaleDateString(I18n.locale, "ddd"));
+    }
 
     readonly property var cells: {
         Agenda.checkedDay;
@@ -77,8 +81,8 @@ Item {
         slideIn.restart();
     }
 
-    implicitWidth: month.cell * 7
-    implicitHeight: 36 + 8 + 22 + month.cell * 6
+    implicitWidth: month.cell * 7 + month.cellSpacing * 6
+    implicitHeight: head.height + 8 + weekRow.height + month.gridHeight
 
     Connections {
         target: Agenda
@@ -99,8 +103,9 @@ Item {
         target: month
         property: "slideX"
         to: 0
-        duration: 180
-        easing.type: Easing.OutCubic
+        duration: 240
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Matus.MatusMotion.curveEmphasizedDecel
     }
 
     // Header: Month Year + Nav pills
@@ -109,27 +114,50 @@ Item {
         width: parent.width
         height: 36
 
-        Row {
+        Item {
             anchors.left: parent.left
-            anchors.leftMargin: 6
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
+            width: titleLabels.implicitWidth
+            height: 32
+            transform: Translate { x: month.slideX * 0.24 }
 
-            CalText {
-                anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 15
-                weightAxis: 640
-                color: Theme.accent
-                text: new Date(month.year, month.monthIndex, 1).toLocaleDateString(Qt.locale(), "MMMM")
+            Rectangle {
+                anchors.fill: parent
+                radius: 6
+                color: Qt.alpha(Theme.accent, titleMouse.containsMouse ? 0.10 : 0)
+                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
             }
 
-            CalText {
-                anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 15
-                weightAxis: 500
-                color: Theme.subtext
-                tabular: true
-                text: String(month.year)
+            MouseArea {
+                id: titleMouse
+                anchors.fill: parent
+                z: 1
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: month.todayRequested()
+            }
+
+            Row {
+                id: titleLabels
+                anchors.centerIn: parent
+                spacing: 6
+
+                CalText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.pixelSize: 20
+                    weightAxis: 670
+                    color: Theme.text
+                    text: new Date(month.year, month.monthIndex, 1).toLocaleDateString(Qt.locale(), "MMMM")
+                }
+
+                CalText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.pixelSize: 13
+                    weightAxis: 560
+                    color: Theme.subtext
+                    tabular: true
+                    text: String(month.year)
+                }
             }
         }
 
@@ -140,7 +168,8 @@ Item {
 
             Matus.MatusIconButton {
                 visible: !month.isCurrent || (month.selected !== null && !month.todaySelected)
-                buttonSize: 30
+                buttonSize: 32
+                flat: true
                 iconSize: 16
                 iconName: "today"
                 restShape: Matus.MaterialShape.Shape.Circle
@@ -155,7 +184,8 @@ Item {
             }
 
             Matus.MatusIconButton {
-                buttonSize: 30
+                buttonSize: 32
+                flat: true
                 iconSize: 18
                 iconName: "chevron_left"
                 restShape: Matus.MaterialShape.Shape.Circle
@@ -170,7 +200,8 @@ Item {
             }
 
             Matus.MatusIconButton {
-                buttonSize: 30
+                buttonSize: 32
+                flat: true
                 iconSize: 18
                 iconName: "chevron_right"
                 restShape: Matus.MaterialShape.Shape.Circle
@@ -186,12 +217,20 @@ Item {
         }
     }
 
+    WheelHandler {
+        acceptedDevices: PointerDevice.Mouse
+        onWheel: event => {
+            if (event.angleDelta.y !== 0)
+                month.page(event.angleDelta.y > 0 ? -1 : 1);
+        }
+    }
+
     Item {
         id: body
         anchors.top: head.bottom
         anchors.topMargin: 8
         width: parent.width
-        height: weekRow.height + month.cell * 6
+        height: weekRow.height + month.gridHeight
         clip: true
 
         Item {
@@ -204,20 +243,20 @@ Item {
                 id: weekRow
                 width: parent.width
                 height: 22
+                spacing: month.cellSpacing
 
                 Repeater {
                     model: month.weekdays
 
                     CalText {
                         required property var modelData
-                        required property int index
                         width: month.cell
+                        height: weekRow.height
                         horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 11
                         weightAxis: 620
-                        color: (month.mondayFirst ? index >= 5 : (index === 0 || index === 6))
-                            ? Theme.accent
-                            : Theme.subtext
+                        color: Theme.subtext
                         text: modelData
                     }
                 }
@@ -226,6 +265,7 @@ Item {
             Grid {
                 anchors.top: weekRow.bottom
                 columns: 7
+                spacing: month.cellSpacing
 
                 Repeater {
                     model: month.cells
@@ -241,17 +281,16 @@ Item {
                         width: month.cell
                         height: month.cell
 
-                        // Clean circular pill (today = filled accent, selected = soft squircle/circle)
                         Rectangle {
                             anchors.centerIn: parent
-                            width: month.cell - 5
-                            height: month.cell - 5
-                            radius: dayCell.modelData.today ? (dayMouse.pressed ? 11 : width / 2) : (dayCell.isSelected ? 12 : width / 2)
-                            color: dayCell.modelData.today
-                                ? Theme.accent
-                                : (dayCell.isSelected
-                                    ? Qt.alpha(Theme.accent, 0.22)
-                                    : (dayMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : "transparent"))
+                            width: month.cell - 2
+                            height: width
+                            radius: dayMouse.pressed ? 9 : width / 2
+                            color: dayCell.isSelected
+                                ? (dayCell.modelData.today ? "transparent" : Theme.accent)
+                                : Qt.alpha(Theme.accent, dayMouse.containsMouse ? 0.14 : 0)
+                            border.width: dayCell.modelData.today && !dayCell.isSelected ? 1 : 0
+                            border.color: Theme.accent
                             scale: dayMouse.pressed ? 0.94 : 1.0
 
                             Behavior on color { ColorAnimation { duration: 110 } }
@@ -259,17 +298,29 @@ Item {
                             Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                         }
 
+                        Loader {
+                            anchors.centerIn: parent
+                            width: month.cell - 1
+                            height: width
+                            active: dayCell.modelData.today && dayCell.isSelected
+                            scale: dayMouse.pressed ? 0.89 : 1
+                            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+
+                            sourceComponent: Matus.MaterialShape {
+                                shape: dayMouse.pressed ? Matus.MaterialShape.Shape.Circle : Matus.MaterialShape.Shape.Cookie9Sided
+                                color: Theme.accent
+                            }
+                        }
+
                         CalText {
                             anchors.centerIn: parent
-                            anchors.verticalCenterOffset: dayCell.modelData.marked ? -2 : 0
-                            font.pixelSize: 13
+                            anchors.verticalCenterOffset: dayCell.modelData.marked ? -3 : 0
+                            font.pixelSize: 15
                             weightAxis: dayCell.modelData.today ? 700 : (dayCell.isSelected ? 640 : 520)
                             tabular: true
-                            color: dayCell.modelData.today
-                                ? Theme.onAccent
-                                : (dayCell.isSelected
-                                    ? Theme.accent
-                                    : (dayCell.modelData.other ? Qt.alpha(Theme.text, 0.30) : Theme.text))
+                            color: dayCell.isSelected ? Theme.onAccent
+                                : dayCell.modelData.today ? Theme.accent
+                                : dayCell.modelData.other ? Qt.alpha(Theme.text, 0.38) : Theme.text
                             text: String(dayCell.modelData.day)
                         }
 
@@ -278,11 +329,11 @@ Item {
                             visible: dayCell.modelData.marked
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 5
+                            anchors.bottomMargin: 3
                             width: 4
                             height: 4
                             radius: 2
-                            color: dayCell.modelData.today
+                            color: dayCell.isSelected
                                 ? Theme.onAccent
                                 : (dayCell.modelData.other ? Qt.alpha(Theme.accent, 0.45) : Theme.accent)
                         }

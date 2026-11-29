@@ -43,6 +43,7 @@ Item {
     property int selectedProviderIndex: 0
     property bool providerPickerOpen: false
     property bool filtersOpen: false
+    property bool topicsOpen: false
     property bool showTagsOnHover: true
     property bool matchThemeColor: false
     property bool saveToThemeFolder: true
@@ -191,7 +192,7 @@ Item {
         id: segBar
         property var items: []
         property int currentIndex: 0
-        property real barHeight: 40
+        property real barHeight: 32
         signal selected(int idx)
 
         implicitWidth: Math.max(120, items.length * 64)
@@ -438,6 +439,7 @@ Item {
             return
         const option = root.discoveryOptions[index]
         root.selectedDiscoveryIndex = index
+        root.topicsOpen = false
         root.requestWallpapers(option.tags, 1, true, option.category, "wallhaven")
     }
 
@@ -563,7 +565,7 @@ Item {
             if (saved === null) return
             if (wallhavenResponseListView.contentHeight > 0)
                 wallhavenResponseListView.contentY = Math.max(0, Math.min(root.restoreContentY, Math.max(0, wallhavenResponseListView.contentHeight - wallhavenResponseListView.height)))
-            topicStrip.contentX = Math.max(0, Math.min(saved.topicX, Math.max(0, topicStrip.contentWidth - topicStrip.width)))
+            topicStrip.contentX = Math.max(0, Math.min(saved.topicX ?? 0, Math.max(0, topicStrip.contentWidth - topicStrip.width)))
         }
     }
 
@@ -682,14 +684,14 @@ Item {
             fill: parent
             margins: root.padding
         }
-        spacing: 12
+        spacing: 8
 
         // ── 1. Search Wallhaven ───────────────────────────
         Rectangle {
             id: tagInputContainer
             Layout.fillWidth: true
-            implicitHeight: Math.max(50, inputRow.implicitHeight + 10)
-            radius: 17
+            implicitHeight: Math.max(42, inputRow.implicitHeight + 8)
+            radius: 12
             color: tagInputField.activeFocus ? root.cTileHover : root.cCardBg
             Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -777,9 +779,9 @@ Item {
                             event.accepted = true
                         } else if (event.key === Qt.Key_Down) {
                             if (!tagInputField.text.startsWith(root.commandPrefix) && root.suggestionList.length > 0)
-                                tagSuggestions.selectedIndex = Math.min(root.suggestionList.length - 1, tagSuggestions.selectedIndex + 1)
+                                tagSuggestions.selectedIndex = Math.min(tagSuggestionRepeater.count - 1, tagSuggestions.selectedIndex + 1)
                             else
-                                commandSuggestions.selectedIndex = Math.min(root.suggestionList.length - 1, commandSuggestions.selectedIndex + 1)
+                                commandSuggestions.selectedIndex = Math.min(commandSuggestionRepeater.count - 1, commandSuggestions.selectedIndex + 1)
                             event.accepted = true
                         } else if (event.key === Qt.Key_Enter || event.key === Qt.Key_Return) {
                             if (event.modifiers & Qt.ShiftModifier) {
@@ -851,7 +853,7 @@ Item {
         }
 
         DescriptionBox {
-            text: root.suggestionList[commandSuggestions.selectedIndex]?.description ?? ""
+            text: commandSuggestions.visible ? (root.suggestionList[commandSuggestions.selectedIndex]?.description ?? "") : ""
             showArrows: root.suggestionList.length > 1
         }
 
@@ -947,7 +949,7 @@ Item {
             id: discoveryPanel
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
-            implicitHeight: root.discoveryAutoHidden ? 0 : Math.max(54, discoveryContent.implicitHeight)
+            implicitHeight: root.discoveryAutoHidden ? 0 : discoveryContent.implicitHeight
             opacity: root.discoveryAutoHidden ? 0 : 1
             visible: opacity > 0
             enabled: !root.discoveryAutoHidden
@@ -960,14 +962,14 @@ Item {
                 id: discoveryContent
                 anchors.left: parent.left
                 anchors.right: parent.right
-                spacing: 10
+                spacing: 7
 
                 // Borderless Controls Strip (Status + Theme Match + NSFW + Filters)
                 Rectangle {
                     id: contextBar
                     Layout.fillWidth: true
-                    implicitHeight: 54
-                    radius: 17
+                    implicitHeight: 44
+                    radius: 12
                     color: root.cCardBg
 
                     RowLayout {
@@ -1025,16 +1027,38 @@ Item {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     root.filtersOpen = !root.filtersOpen
-                                    if (root.filtersOpen) root.providerPickerOpen = false
+                                    if (root.filtersOpen) {
+                                        root.providerPickerOpen = false
+                                        root.topicsOpen = false
+                                    }
                                 }
+                            }
+                        }
+
+                        MatusCtrl.MatusExpressiveButton {
+                            Layout.preferredHeight: 32
+                            buttonHeight: 32
+                            squareRadius: 8
+                            horizontalPadding: 10
+                            fontSize: 11
+                            iconSize: 15
+                            iconName: "sell"
+                            text: "Topics"
+                            active: root.topicsOpen
+                            accentColor: Theme.accent
+                            onAccentColor: Theme.onAccent
+                            inactiveColor: root.cTileBg
+                            onClicked: {
+                                root.topicsOpen = !root.topicsOpen
+                                if (root.topicsOpen) root.filtersOpen = false
                             }
                         }
 
                         // Expressive Theme-Match Color Filter Toggle
                         MatusCtrl.MatusExpressiveButton {
-                            Layout.preferredHeight: 36
+                            Layout.preferredHeight: 32
                             Layout.alignment: Qt.AlignVCenter
-                            buttonHeight: 36
+                            buttonHeight: 32
                             squareRadius: 15
                             pressedRadius: 11
                             horizontalPadding: 11
@@ -1102,7 +1126,72 @@ Item {
                             }
                             onClicked: {
                                 root.filtersOpen = !root.filtersOpen
-                                if (root.filtersOpen) root.providerPickerOpen = false
+                                if (root.filtersOpen) {
+                                    root.providerPickerOpen = false
+                                    root.topicsOpen = false
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: root.topicsOpen ? 44 : 0
+                    opacity: root.topicsOpen ? 1 : 0
+                    visible: height > 0.5 || opacity > 0.01
+                    enabled: root.topicsOpen
+                    clip: true
+                    radius: 12
+                    color: root.cCardBg
+
+                    Behavior on Layout.preferredHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: 130 } }
+
+                    Flickable {
+                        id: topicStrip
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        contentWidth: topicButtons.implicitWidth
+                        contentHeight: height
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        flickableDirection: Flickable.HorizontalFlick
+
+                        WheelHandler {
+                            onWheel: event => {
+                                const step = event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y
+                                topicStrip.contentX = Math.max(0, Math.min(
+                                    topicStrip.contentWidth - topicStrip.width,
+                                    topicStrip.contentX - step))
+                                event.accepted = true
+                            }
+                        }
+
+                        Row {
+                            id: topicButtons
+                            height: parent.height
+                            spacing: 5
+                            Repeater {
+                                model: root.discoveryOptions
+                                delegate: MatusCtrl.MatusExpressiveButton {
+                                    required property var modelData
+                                    required property int index
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData.label
+                                    active: index === root.selectedDiscoveryIndex
+                                    buttonHeight: 32
+                                    squareRadius: 8
+                                    pressedRadius: 6
+                                    fontSize: 11
+                                    fontWeightAxis: active ? 500 : 430
+                                    horizontalPadding: 9
+                                    accentColor: Theme.accent
+                                    onAccentColor: Theme.onAccent
+                                    inactiveColor: root.cTileBg
+                                    onClicked: root.selectDiscovery(index)
+                                }
                             }
                         }
                     }
@@ -1160,7 +1249,7 @@ Item {
                             SegmentedBar {
                                 items: root.fitOptions
                                 currentIndex: root.fitModeIndex
-                                barHeight: 40
+                                barHeight: 32
                                 onSelected: (idx) => root.selectFitMode(root.fitModeIds[idx])
                             }
                         }
@@ -1186,7 +1275,7 @@ Item {
                                 SegmentedBar {
                                     items: root.rankingOptions
                                     currentIndex: Math.max(0, root.selectedRankingIndex)
-                                    barHeight: 40
+                                    barHeight: 32
                                     onSelected: (idx) => root.selectRanking(idx)
                                 }
                             }
@@ -1208,7 +1297,7 @@ Item {
                                 SegmentedBar {
                                     items: root.resultCountOptions.map(n => String(n))
                                     currentIndex: Math.max(0, root.resultCountOptions.indexOf(root.resultCount))
-                                    barHeight: 40
+                                    barHeight: 32
                                     onSelected: (idx) => root.selectResultCount(root.resultCountOptions[idx])
                                 }
                             }
@@ -1221,8 +1310,8 @@ Item {
 
                             MatusCtrl.MatusExpressiveButton {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 40
-                                buttonHeight: 40
+                                Layout.preferredHeight: 32
+                                buttonHeight: 32
                                 squareRadius: 16
                                 pressedRadius: 11
                                 iconName: "sell"
@@ -1238,8 +1327,8 @@ Item {
 
                             MatusCtrl.MatusExpressiveButton {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 40
-                                buttonHeight: 40
+                                Layout.preferredHeight: 32
+                                buttonHeight: 32
                                 squareRadius: 16
                                 pressedRadius: 11
                                 iconName: "folder_special"
@@ -1259,61 +1348,6 @@ Item {
             }
         }
 
-        // Horizontal topic navigation keeps the image results at full width.
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 62
-            radius: 18
-            color: root.cCardBg
-
-            Flickable {
-                id: topicStrip
-                anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                contentWidth: topicButtons.implicitWidth
-                contentHeight: height
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                flickableDirection: Flickable.HorizontalFlick
-
-                WheelHandler {
-                    onWheel: event => {
-                        const step = event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y
-                        topicStrip.contentX = Math.max(0, Math.min(
-                            topicStrip.contentWidth - topicStrip.width,
-                            topicStrip.contentX - step))
-                        event.accepted = true
-                    }
-                }
-
-                Row {
-                    id: topicButtons
-                    height: parent.height
-                    spacing: 8
-                    Repeater {
-                        model: root.discoveryOptions
-                        delegate: MatusCtrl.MatusExpressiveButton {
-                            required property var modelData
-                            required property int index
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData.label
-                            active: index === root.selectedDiscoveryIndex
-                            buttonHeight: 42
-                            squareRadius: 17
-                            pressedRadius: 12
-                            fontSize: 12
-                            fontWeightAxis: active ? 500 : 430
-                            horizontalPadding: 18
-                            accentColor: Theme.accent
-                            onAccentColor: Theme.onAccent
-                            inactiveColor: root.cTileBg
-                            onClicked: root.selectDiscovery(index)
-                        }
-                    }
-                }
-            }
-        }
 
         Item {
             Layout.fillWidth: true
@@ -1360,6 +1394,7 @@ Item {
                     } else if ((dragging || flicking) && delta > 12) {
                         root.providerPickerOpen = false
                         root.filtersOpen = false
+                        root.topicsOpen = false
                         root.discoveryAutoHidden = true
                     }
                     root.previousListContentY = contentY
@@ -1884,16 +1919,16 @@ Item {
             // Bottom Expressive Action Buttons
             RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 40
+                Layout.preferredHeight: 32
                 spacing: 8
 
                 Item { Layout.fillWidth: true }
 
                 MatusCtrl.MatusExpressiveButton {
-                    Layout.preferredHeight: 36
-                    buttonHeight: 36
+                    Layout.preferredHeight: 32
+                    buttonHeight: 32
                     fixedRounding: true
-                    fixedRadius: 18
+                    fixedRadius: 11
                     horizontalPadding: 16
                     fontSize: 12
                     fontWeightAxis: 480
@@ -1908,10 +1943,10 @@ Item {
                 }
 
                 MatusCtrl.MatusExpressiveButton {
-                    Layout.preferredHeight: 36
-                    buttonHeight: 36
+                    Layout.preferredHeight: 32
+                    buttonHeight: 32
                     fixedRounding: true
-                    fixedRadius: 18
+                    fixedRadius: 11
                     horizontalPadding: 15
                     fontSize: 12
                     fontWeightAxis: 450
@@ -1926,10 +1961,10 @@ Item {
                 }
 
                 MatusCtrl.MatusExpressiveButton {
-                    Layout.preferredHeight: 36
-                    buttonHeight: 36
+                    Layout.preferredHeight: 32
+                    buttonHeight: 32
                     fixedRounding: true
-                    fixedRadius: 18
+                    fixedRadius: 11
                     horizontalPadding: 15
                     fontSize: 12
                     fontWeightAxis: 460
@@ -1949,10 +1984,10 @@ Item {
                 }
 
                 MatusCtrl.MatusExpressiveButton {
-                    Layout.preferredHeight: 36
-                    buttonHeight: 36
+                    Layout.preferredHeight: 32
+                    buttonHeight: 32
                     fixedRounding: true
-                    fixedRadius: 18
+                    fixedRadius: 11
                     horizontalPadding: 14
                     fontSize: 12
                     fontWeightAxis: 450

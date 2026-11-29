@@ -33,8 +33,9 @@ QtObject {
     // Closing / collapse to idle.
     readonly property int animNotchExit: 210
 
-    // Switching between two expanded cards: Smooth glide (300ms)
-    readonly property int animNotchSwitch: 300
+    // Keep the frame and content on the same timing during a direct switch.
+    readonly property int animNotchSwitch: 280
+    readonly property int animContentSwitch: 220
 
     // OSD Toast mode: Snappy compact toast morph (180ms)
     readonly property int animOsdMorph: 180
@@ -96,7 +97,7 @@ QtObject {
         "bluetooth":     { width: 476, height: 360, radius: 28 },
         "recorder":      { width: 408, height: 350, radius: 24 },
         "battery":       { width: 440, height: 460, radius: 22 },
-        "powermenu":     { width: 536, height: 118, radius: 28 },
+        "powermenu":     { width: 536, height: 164, radius: 24 },
         "calendar":      { width: 740, height: 504, radius: 26 },
         "clipboard":     { width: 480, height: 500, radius: 24 },
         "utility":       { width: 408, height: 442, radius: 28 },

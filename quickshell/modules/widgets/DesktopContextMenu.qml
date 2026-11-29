@@ -27,7 +27,7 @@ PanelWindow {
     signal widgetConfigureRequested(string tileId)
 
     // Unified obsidian notch-matched palette
-    readonly property color colSurface: Theme.colors.bg
+    readonly property color colSurface: Theme.surfaceHigh
     readonly property color colTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
     readonly property color colTrackBg: Qt.alpha(Theme.text, 0.045)
     readonly property color colLayerHover: Qt.alpha(Theme.text, 0.085)
@@ -75,8 +75,8 @@ PanelWindow {
     property var carouselModel: []
     property string openSubmenuKind: "" // "" | "widgets"
     property real submenuAnchorY: 0
-    readonly property int menuWidth: 336
-    readonly property int submenuWidth: 296
+    readonly property int menuWidth: 286
+    readonly property int submenuWidth: 258
     property real revealProgress: 0
 
     function applyWallpaper(path) {
@@ -283,7 +283,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
             readonly property bool fitsBelow: (menuWindow.anchorY + pointerGap + height) <= (menuWindow.height - pad)
 
             width: menuWindow.menuWidth
-            height: Math.round(menuCol.implicitHeight + 24)
+            height: Math.round(menuCol.implicitHeight + 28)
             x: Math.round(fitsRight
                 ? Math.max(pad, menuWindow.anchorX + pointerGap)
                 : Math.max(pad, Math.min(menuWindow.width - width - pad, menuWindow.anchorX - width - pointerGap)))
@@ -291,7 +291,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
                 ? Math.max(menuWindow.topInset + 6, menuWindow.anchorY + pointerGap)
                 : Math.max(menuWindow.topInset + 6, Math.min(menuWindow.height - height - pad, menuWindow.anchorY - height - pointerGap)))
 
-            radius: 22
+            radius: 14
             color: menuWindow.colSurface
             opacity: menuWindow.revealProgress
 
@@ -324,17 +324,32 @@ print(json.dumps({"active": active_wall, "items": entries}))
 
             ColumnLayout {
                 id: menuCol
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
-                spacing: 8
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+                spacing: 9
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 7
+
+                    WIcon {
+                        text: "desktop_windows"
+                        color: menuWindow.colTextMuted
+                    }
+
+                    WLabel {
+                        text: "Desktop"
+                        font.pixelSize: 14
+                        weightAxis: 500
+                    }
+                }
 
                 // --- 1. Flush Borderless Wallpaper Carousel Strip (zero outer nested box) ---
                 Item {
                     id: carousel
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 114
+                    Layout.preferredHeight: 86
 
-                    property int hoveredIndex: -1
-                    readonly property int focusedIndex: hoveredIndex >= 0 ? hoveredIndex : listView.currentIndex
+                    readonly property int focusedIndex: listView.currentIndex
                     readonly property real largeRatio: 0.52
                     readonly property real mediumRatio: 0.32
                     readonly property real smallRatio: 0.12
@@ -458,13 +473,11 @@ print(json.dumps({"active": active_wall, "items": entries}))
                                 }
                             }
 
-                            // Clean accent ring ONLY when active (matching WallpaperSelector)
+                            // Hover feedback over the preview
                             Rectangle {
                                 anchors.fill: parent
                                 radius: 14
                                 color: sliceMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.06) : "transparent"
-                                border.width: sliceRoot.isActiveWall ? 2 : 0
-                                border.color: menuWindow.colPrimary
                             }
 
                             // Top-right check badge matching WallpaperSelector
@@ -506,8 +519,6 @@ print(json.dumps({"active": active_wall, "items": entries}))
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onEntered: carousel.hoveredIndex = sliceRoot.index
-                                onExited: if (carousel.hoveredIndex === sliceRoot.index) carousel.hoveredIndex = -1
                                 onClicked: {
                                     listView.currentIndex = sliceRoot.index;
                                     menuWindow.applyWallpaper(sliceRoot.modelData.path);
@@ -517,10 +528,20 @@ print(json.dumps({"active": active_wall, "items": entries}))
                     }
                 }
 
-                // --- 2. Clean Borderless Action List (Widgets, Widget Gallery, Settings) ---
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 3
+
+                    MenuActionRow {
+                        icon: "dashboard_customize"
+                        label: "Widget gallery"
+                        featured: true
+                        onHoveredRowChanged: (isHov) => { if (isHov) submenuCloseTimer.restart(); }
+                        onTriggered: {
+                            menuWindow.menuDismissed();
+                            WidgetStore.openSidebar();
+                        }
+                    }
 
                     MenuActionRow {
                         icon: "widgets"
@@ -535,16 +556,6 @@ print(json.dumps({"active": active_wall, "items": entries}))
                         onTriggered: {
                             menuWindow.menuDismissed();
                             WidgetStore.toggleSidebar();
-                        }
-                    }
-
-                    MenuActionRow {
-                        icon: "dashboard_customize"
-                        label: "Widget gallery"
-                        onHoveredRowChanged: (isHov) => { if (isHov) submenuCloseTimer.restart(); }
-                        onTriggered: {
-                            menuWindow.menuDismissed();
-                            WidgetStore.openSidebar();
                         }
                     }
 
@@ -597,8 +608,8 @@ print(json.dumps({"active": active_wall, "items": entries}))
 
         Rectangle {
             width: menuWindow.submenuWidth
-            implicitHeight: wSubLayout.implicitHeight + 20
-            radius: 22
+            implicitHeight: wSubLayout.implicitHeight + 28
+            radius: 14
             color: menuWindow.colSurface
 
             Rectangle {
@@ -640,7 +651,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
 
             ColumnLayout {
                 id: wSubLayout
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
                 spacing: 3
 
                 SubmenuToggleRow {
@@ -673,7 +684,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
                         readonly property bool pinned: WidgetStore.isPinned(modelData)
 
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 36
+                        Layout.preferredHeight: 32
                         radius: 13
                         clip: true
                         color: qwMa.containsMouse ? menuWindow.colLayerHover : "transparent"
@@ -775,8 +786,6 @@ print(json.dumps({"active": active_wall, "items": entries}))
         Layout.fillWidth: true
         Layout.topMargin: 2
         Layout.bottomMargin: 2
-        Layout.leftMargin: 6
-        Layout.rightMargin: 6
         Layout.preferredHeight: 1
         color: Qt.alpha(Theme.text, 0.06)
     }
@@ -807,7 +816,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
         signal toggled()
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 36
+        Layout.preferredHeight: 32
         radius: 13
         clip: true
         color: tMa.containsMouse ? menuWindow.colLayerHover : "transparent"
@@ -910,18 +919,19 @@ print(json.dumps({"active": active_wall, "items": entries}))
         property string valueText: ""
         property bool hasSubmenu: false
         property bool submenuActive: false
+        property bool featured: false
         signal triggered()
         signal hoveredRowChanged(bool hovered, var rowItem)
 
         readonly property bool isLit: rowMouse.containsMouse || rowHover.hovered || submenuActive
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 38
-        radius: 14
+        Layout.preferredHeight: 32
+        radius: 8
         clip: true
-        color: submenuActive
+        color: submenuActive || (featured && isLit)
             ? menuWindow.colSelection
-            : (isLit ? menuWindow.colLayerHover : "transparent")
+            : isLit ? menuWindow.colLayerHover : featured ? Theme.bg : "transparent"
 
         Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 

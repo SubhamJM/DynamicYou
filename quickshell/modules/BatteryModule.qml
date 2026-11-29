@@ -18,13 +18,11 @@ Item {
         event.accepted = true;
     }
 
-    readonly property int calculatedHeight: 460
+    readonly property int calculatedHeight: 476
 
     // Theming & Color Tokens
     readonly property color textSecondary: Theme.alpha(Theme.text, 0.72)
-    readonly property color textMuted: Theme.alpha(Theme.text, 0.45)
-    readonly property color panelColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-    readonly property color dividerColor: Theme.alpha(Theme.text, 0.05)
+    readonly property color textMuted: Theme.alpha(Theme.text, 0.58)
     readonly property color chargingColor: (typeof Theme !== "undefined" && Theme.success) ? Theme.success : "#4ade80"
     readonly property color warningColor: "#ecc46e"
     readonly property color errorColor: (typeof Theme !== "undefined" && Theme.error) ? Theme.error : "#ff5449"
@@ -237,25 +235,25 @@ Item {
     ColumnLayout {
         id: mainCol
         anchors.fill: parent
-        anchors.leftMargin: 0
-        anchors.rightMargin: 0
-        anchors.topMargin: 0
-        anchors.bottomMargin: 0
-        spacing: 8
+        spacing: 10
 
         // 1. Header Bar
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 34
+            Layout.preferredHeight: 32
             spacing: 8
 
-            IrisIconButton {
-                buttonSize: 30
-                buttonRadius: 15
-                flat: true
-                icon: "arrow_back"
+            Matus.MatusIconButton {
+                buttonSize: 32
+                iconName: "arrow_back"
                 iconSize: 16
-                iconColor: batteryModule.textSecondary
+                bgColor: Theme.surfaceHigh
+                iconColor: Theme.text
+                hoverIconColor: Theme.text
+                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Morph
+                rippleColor: Theme.accent
                 Accessible.role: Accessible.Button
                 Accessible.name: "Back to Control Center"
                 onClicked: root.switchMode("utility", true)
@@ -263,150 +261,106 @@ Item {
 
             Label {
                 text: "Power & Battery"
-                font.pixelSize: 15
-                font.weight: Font.Normal
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
                 color: Theme.text
             }
 
             Item { Layout.fillWidth: true }
         }
 
-        // 2. Hero Battery Card
         Panel {
             Layout.fillWidth: true
-            Layout.preferredHeight: 152
-            radius: 14
-            color: Theme.alpha(Theme.colors.card_bg || Theme.text, 0.45)
-            border.width: 0
+            Layout.preferredHeight: 176
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 14
-                anchors.rightMargin: 14
-                anchors.topMargin: 12
-                anchors.bottomMargin: 12
-                spacing: 8
+                anchors.margins: 14
+                spacing: 7
 
-                // Top: Big Percentage & Status Badge
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 12
+                Row {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 9
+
+                    MaterialSymbol {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: batteryModule.isCharging ? "battery_charging_full" : "battery_std"
+                        iconSize: 22
+                        color: batteryModule.statusColor
+                    }
 
                     Label {
+                        anchors.verticalCenter: parent.verticalCenter
                         text: batteryModule.hasBatteryLevel ? batteryModule.batteryLevel + "%" : "—"
-                        font.family: "Readex Pro"
-                        font.pixelSize: 36
-                        font.weight: Font.Bold
+                        font.pixelSize: 40
+                        font.weight: Font.DemiBold
                         font.features: ({ "tnum": 1 })
-                        color: Theme.text
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                        spacing: 3
-
-                        Rectangle {
-                            Layout.alignment: Qt.AlignRight
-                            Layout.preferredHeight: 24
-                            Layout.preferredWidth: statusBadgeRow.implicitWidth + 18
-                            radius: 12
-                            color: Theme.alpha(batteryModule.statusColor, 0.16)
-                            border.width: 0
-
-                            Row {
-                                id: statusBadgeRow
-                                anchors.centerIn: parent
-                                spacing: 4
-
-                                MaterialSymbol {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: batteryModule.isCharging ? "bolt"
-                                        : batteryModule.isFull || batteryModule.isOnAC ? "power" : "battery_std"
-                                    iconSize: 13
-                                    color: batteryModule.statusColor
-                                }
-
-                                Label {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: batteryModule.powerState
-                                    color: batteryModule.statusColor
-                                    font.pixelSize: 11
-                                    font.weight: Font.DemiBold
-                                }
-                            }
-                        }
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: batteryModule.batteryStatus
-                            color: batteryModule.textSecondary
-                            font.pixelSize: 11
-                            horizontalAlignment: Text.AlignRight
-                            elide: Text.ElideRight
-                        }
                     }
                 }
 
-                // Middle: Visual Battery Charge Bar
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: batteryModule.powerState + " · " + batteryModule.batteryStatus
+                    color: batteryModule.textSecondary
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                }
+
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 6
-                    radius: 3
-                    color: Theme.alpha(Theme.text, 0.08)
+                    Layout.preferredHeight: 4
+                    radius: 2
+                    color: Theme.surfaceHighest
 
                     Rectangle {
-                        id: batteryFill
+                        width: batteryModule.hasBatteryLevel
+                            ? parent.width * Math.max(0, Math.min(100, batteryModule.batteryLevel)) / 100 : 0
                         height: parent.height
-                        radius: 3
+                        radius: parent.radius
                         color: batteryModule.statusColor
-                        width: Math.max(0, Math.min(parent.width, parent.width * (batteryModule.batteryLevel / 100.0)))
 
                         Behavior on width {
-                            NumberAnimation { duration: 400; easing.type: Easing.OutCubic }
+                            Matus.MatusAnim { type: Matus.MatusAnim.DefaultSpatial }
                         }
-                        Behavior on color {
-                            ColorAnimation { duration: 250 }
-                        }
+                    }
 
-                        // Subtle charging pulse animation
-                        SequentialAnimation on opacity {
-                            running: batteryModule.isCharging
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 0.65; duration: 900; easing.type: Easing.InOutQuad }
-                            NumberAnimation { to: 1.0; duration: 900; easing.type: Easing.InOutQuad }
-                        }
+                    Rectangle {
+                        visible: batteryModule.hasBatteryLevel && batteryModule.chargeThresholdSupported
+                            && batteryModule.chargeThreshold < 100
+                        x: Math.round((parent.width - width) * batteryModule.chargeThreshold / 100)
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 2
+                        height: 8
+                        radius: 1
+                        color: Theme.text
                     }
                 }
 
-                Divider {
-                    Layout.fillWidth: true
-                    color: Theme.alpha(Theme.text, 0.07)
-                }
-
-                // Bottom: 3 Balanced Metric Tiles
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     spacing: 8
 
                     Metric {
-                        title: "BATTERY HEALTH"
+                        Layout.fillHeight: true
+                        title: "Battery health"
                         value: batteryModule.telemetryReady ? batteryModule.healthPercentage + "%" : "—"
                         detail: !batteryModule.telemetryReady ? "" : batteryModule.healthPercentage >= 80 ? "Good" : "Service"
                         detailColor: batteryModule.healthPercentage >= 80 ? batteryModule.chargingColor : batteryModule.warningColor
                     }
 
-                    Divider { Layout.fillHeight: true; Layout.topMargin: 2; Layout.bottomMargin: 2 }
+                    MetricSeparator {}
 
                     Metric {
-                        title: "FULL CAPACITY"
+                        Layout.fillHeight: true
+                        title: "Full capacity"
                         value: batteryModule.telemetryReady && batteryModule.fullEnergyWh > 0
                             ? batteryModule.fullEnergyWh.toFixed(1) + " Wh" : "—"
                         detail: batteryModule.telemetryReady ? batteryModule.currentEnergyWh.toFixed(1) + " Wh now" : ""
                     }
 
-                    Divider { Layout.fillHeight: true; Layout.topMargin: 2; Layout.bottomMargin: 2 }
+                    MetricSeparator {}
 
                     Button {
                         id: powerMetric
@@ -420,15 +374,12 @@ Item {
                         onClicked: batteryModule.pollAll()
 
                         contentItem: Metric {
-                            title: "POWER DRAW"
+                            highlighted: powerMetric.hovered || powerMetric.activeFocus
+                            title: "Power draw"
                             value: batteryModule.telemetryReady ? Math.max(0, batteryModule.currentPowerW).toFixed(1) + " W" : "—"
                             detail: batteryModule.telemetryReady ? batteryModule.voltageV.toFixed(1) + " V" : ""
                         }
-                        background: Rectangle {
-                            radius: 8
-                            color: powerMetric.hovered || powerMetric.activeFocus ? Theme.alpha(Theme.text, 0.08) : "transparent"
-                            Behavior on color { ColorAnimation { duration: 120 } }
-                        }
+                        background: null
                     }
                 }
             }
@@ -441,21 +392,21 @@ Item {
 
             Label {
                 Layout.leftMargin: 4
-                text: "POWER PROFILE"
+                text: "Power profile"
                 color: batteryModule.textSecondary
-                font.pixelSize: 10
+                font.pixelSize: 12
                 font.weight: Font.Medium
-                font.letterSpacing: 0.8
             }
 
             MatusCtrl.MatusConnectedToggleRow {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 40
-                buttonHeight: 40
+                Layout.preferredHeight: 32
+                buttonHeight: 32
                 spacing: 6
-                bounceExpand: 8
+                bounceExpand: 5
                 fixedRounding: true
-                fixedRadius: 12
+                fixedRadius: 8
+                centerContent: true
                 model: [
                     { id: "power-saver", text: "Power Saver", icon: "energy_savings_leaf", active: batteryModule.activeProfile === "power-saver", iconOnly: false, tint: Theme.accent, onTint: Theme.onAccent },
                     { id: "balanced", text: "Balanced", icon: "airwave", active: batteryModule.activeProfile === "balanced", iconOnly: false, tint: Theme.accent, onTint: Theme.onAccent },
@@ -469,79 +420,54 @@ Item {
             }
         }
 
-        // 4. Settings Card (Battery Care, Display Eco, Keyboard Backlight)
-        Panel {
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 154
-            radius: 14
-            color: batteryModule.panelColor
-            border.width: 0
+            spacing: 4
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 6
-                anchors.rightMargin: 6
-                anchors.topMargin: 6
-                anchors.bottomMargin: 6
-                spacing: 2
+            SettingRow {
+                glyph: "battery_saver"
+                title: "Battery care"
+                subtitle: batteryModule.chargeLimitMessage !== ""
+                    ? batteryModule.chargeLimitMessage
+                    : !batteryModule.chargeThresholdSupported
+                        ? "Charge threshold limit not supported"
+                        : batteryModule.chargeThreshold === 80
+                            ? "Charge capped at 80% to protect health"
+                            : "Charging to 100% full capacity"
+                buttonLabel: batteryModule.chargeLimitPending ? "Applying…"
+                    : !batteryModule.chargeThresholdSupported ? "Unavailable"
+                    : batteryModule.chargeThreshold === 80 ? "80% Limit" : "100% Full"
+                settingActive: batteryModule.chargeThreshold === 80
+                supported: batteryModule.chargeThresholdSupported && !batteryModule.chargeLimitPending
+                showWhenDisabled: true
+                onClicked: batteryModule.toggleChargeThreshold()
+            }
 
-                SettingRow {
-                    glyph: "battery_saver"
-                    title: "Battery care"
-                    subtitle: batteryModule.chargeLimitMessage !== ""
-                        ? batteryModule.chargeLimitMessage
-                        : !batteryModule.chargeThresholdSupported
-                            ? "Charge threshold limit not supported"
-                            : batteryModule.chargeThreshold === 80
-                                ? "Charge capped at 80% to protect health"
-                                : "Charging to 100% full capacity"
-                    buttonLabel: batteryModule.chargeLimitPending ? "Applying…"
-                        : !batteryModule.chargeThresholdSupported ? "Unavailable"
-                        : batteryModule.chargeThreshold === 80 ? "80% Limit" : "100% Full"
-                    settingActive: batteryModule.chargeThreshold === 80
-                    supported: batteryModule.chargeThresholdSupported && !batteryModule.chargeLimitPending
-                    showWhenDisabled: true
-                    onClicked: batteryModule.toggleChargeThreshold()
-                }
 
-                Divider {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 46
-                    Layout.rightMargin: 8
-                    color: Theme.alpha(Theme.text, 0.05)
-                }
+            SettingRow {
+                glyph: "speed"
+                title: "Display eco"
+                subtitle: batteryModule.refreshRateSupported ? "Switch between available refresh rates" : "No alternate refresh rate available"
+                buttonLabel: batteryModule.refreshRateSupported ? batteryModule.refreshRate + " Hz" : "Unavailable"
+                supported: batteryModule.refreshRateSupported
+                showWhenDisabled: true
+                settingActive: batteryModule.refreshRate <= 60
+                onClicked: batteryModule.toggleRefreshRate()
+            }
 
-                SettingRow {
-                    glyph: "speed"
-                    title: "Display eco"
-                    subtitle: batteryModule.refreshRateSupported ? "Switch between available refresh rates" : "No alternate refresh rate available"
-                    buttonLabel: batteryModule.refreshRateSupported ? batteryModule.refreshRate + " Hz" : "Unavailable"
-                    supported: batteryModule.refreshRateSupported
-                    showWhenDisabled: true
-                    settingActive: batteryModule.refreshRate <= 60
-                    onClicked: batteryModule.toggleRefreshRate()
-                }
 
-                Divider {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 46
-                    Layout.rightMargin: 8
-                    color: Theme.alpha(Theme.text, 0.05)
-                }
-
-                SettingRow {
-                    glyph: "keyboard"
-                    title: "Keyboard backlight"
-                    subtitle: !batteryModule.kbdBacklightSupported ? "No keyboard backlight detected" : batteryModule.kbdBacklight > 0
-                        ? "Hardware key illumination enabled"
-                        : "Backlight off to conserve battery"
-                    buttonLabel: !batteryModule.kbdBacklightSupported ? "Unavailable" : batteryModule.kbdBacklight > 0 ? "On" : "Off"
-                    supported: batteryModule.kbdBacklightSupported
-                    showWhenDisabled: true
-                    settingActive: batteryModule.kbdBacklight > 0
-                    onClicked: batteryModule.toggleKbdBacklight()
-                }
+            SettingRow {
+                glyph: "keyboard"
+                title: "Keyboard backlight"
+                subtitle: !batteryModule.kbdBacklightSupported ? "No keyboard backlight detected" : batteryModule.kbdBacklight > 0
+                    ? "Hardware key illumination enabled"
+                    : "Backlight off to conserve battery"
+                buttonLabel: !batteryModule.kbdBacklightSupported ? "Unavailable" : batteryModule.kbdBacklight > 0 ? "On" : "Off"
+                supported: batteryModule.kbdBacklightSupported
+                showWhenDisabled: true
+                settingActive: batteryModule.kbdBacklight > 0
+                onClicked: batteryModule.toggleKbdBacklight()
             }
         }
     }
@@ -558,22 +484,22 @@ Item {
 
     component Panel: Rectangle {
         radius: 14
-        color: batteryModule.panelColor
+        color: Theme.surfaceHigh
         border.width: 0
     }
 
-    component Divider: Rectangle {
-        implicitWidth: 1
-        implicitHeight: 1
-        color: batteryModule.dividerColor
-        border.width: 0
+    component MetricSeparator: Rectangle {
+        Layout.preferredWidth: 1
+        Layout.preferredHeight: 28
+        color: Qt.alpha(Theme.text, 0.12)
     }
 
-    component Metric: ColumnLayout {
+    component Metric: Item {
         id: metric
         required property string title
         required property string value
         property string detail: ""
+        property bool highlighted: false
         property color detailColor: batteryModule.textSecondary
 
         Layout.fillWidth: true
@@ -581,30 +507,50 @@ Item {
         Layout.preferredWidth: 1
         Layout.maximumWidth: Infinity
         Layout.alignment: Qt.AlignVCenter
-        spacing: 1
 
-        Label {
-            text: metric.title
-            color: batteryModule.textMuted
-            font.pixelSize: 9
-            font.weight: Font.DemiBold
-            font.letterSpacing: 0.6
+        implicitHeight: readings.implicitHeight + 8
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 8
+            color: metric.highlighted
+                ? Qt.alpha(Theme.text, 0.10) : "transparent"
+            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
         }
 
-        Label {
-            text: metric.value
-            font.pixelSize: 13
-            font.weight: Font.Bold
-            font.features: ({ "tnum": 1 })
-            color: Theme.text
-        }
+        Column {
+            id: readings
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 4
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
 
-        Label {
-            text: metric.detail
-            visible: text !== ""
-            color: metric.detailColor
-            font.pixelSize: 10
-            font.weight: Font.Medium
+            Label {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: metric.title
+                color: batteryModule.textSecondary
+                font.pixelSize: 10
+            }
+
+            Label {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: metric.value
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
+                font.features: ({ "tnum": 1 })
+            }
+
+            Label {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: metric.detail
+                color: metric.detailColor
+                font.pixelSize: 10
+            }
         }
     }
 
@@ -621,8 +567,8 @@ Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredHeight: 46
-        leftPadding: 8
-        rightPadding: 8
+        leftPadding: 14
+        rightPadding: 14
         topPadding: 0
         bottomPadding: 0
         hoverEnabled: true
@@ -636,12 +582,12 @@ Item {
 
             // Circular Icon Badge (concentric inside rounded card)
             Rectangle {
-                Layout.preferredWidth: 34
-                Layout.preferredHeight: 34
-                radius: width / 2
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                radius: 8
                 color: setting.settingActive
-                    ? Theme.accent
-                    : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.08)
+                    ? Qt.alpha(Theme.accent, 0.14)
+                    : Theme.surfaceHighest
                 border.width: 0
 
                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
@@ -651,7 +597,7 @@ Item {
                     text: setting.glyph
                     fill: setting.settingActive ? 1 : 0
                     font.pixelSize: 17
-                    color: setting.settingActive ? Theme.onAccent : Matus.Theming.surfaceVariantOn
+                    color: setting.settingActive ? Theme.accent : Theme.subtext
                 }
             }
 
@@ -681,9 +627,10 @@ Item {
             // Interactive Tonal State Pill Button / Toggle
             Rectangle {
                 id: pillBtn
-                Layout.preferredHeight: 28
-                implicitWidth: pillRow.implicitWidth + 20
-                radius: 14
+                Layout.preferredHeight: 32
+                Layout.preferredWidth: 94
+                radius: setting.down ? 6 : 8
+                Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                 color: {
                     if (!setting.enabled && !setting.showWhenDisabled)
                         return Theme.alpha(Theme.text, 0.05);
@@ -725,7 +672,7 @@ Item {
 
         background: Rectangle {
             radius: 10
-            color: setting.down || setting.hovered ? Theme.alpha(Theme.text, 0.06) : "transparent"
+            color: setting.down || setting.hovered ? Theme.surfaceHighest : Theme.surfaceHigh
             border.width: 0
             Behavior on color { ColorAnimation { duration: 100 } }
         }

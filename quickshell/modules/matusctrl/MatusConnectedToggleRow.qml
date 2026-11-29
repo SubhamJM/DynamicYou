@@ -24,6 +24,7 @@ Item {
     property real squareRadius: 16
     property real pressedRadius: 9
     property bool fixedRounding: false
+    property bool centerContent: false
     property real fixedRadius: 14
     property color inactiveColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
 
@@ -180,9 +181,11 @@ Item {
 
                 // Inner content
                 RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: seg.isIconOnly ? 0 : 11
-                    anchors.rightMargin: seg.isIconOnly ? 0 : 10
+                    readonly property real availableWidth: Math.max(0, parent.width - (seg.isIconOnly ? 0 : 21))
+                    x: root.centerContent ? (parent.width - width) / 2 : (seg.isIconOnly ? 0 : 11)
+                    width: root.centerContent && !seg.isIconOnly
+                        ? Math.min(availableWidth, implicitWidth) : availableWidth
+                    height: parent.height
                     spacing: 7
                     z: 2
 

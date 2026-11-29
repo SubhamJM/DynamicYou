@@ -149,10 +149,19 @@ Item {
             digit.show();
         }
 
-        width: 28
-        height: 28
+        width: 62
+        height: 52
         onValueChanged: if (!field.activeFocus) digit.show()
         Component.onCompleted: digit.show()
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: digit.typing ? Theme.primaryContainer : Theme.surfaceHighest
+            border.width: digit.typing ? 1 : 0
+            border.color: Theme.accent
+            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+        }
 
         TextInput {
             id: field
@@ -162,13 +171,13 @@ Item {
             maximumLength: 2
             inputMethodHints: Qt.ImhDigitsOnly
             selectByMouse: true
-            color: digit.typing ? Theme.accent : Theme.text
+            color: digit.typing ? Theme.fgPrimaryContainer : Theme.text
             selectionColor: Qt.alpha(Theme.accent, 0.35)
             selectedTextColor: Theme.text
             font.family: "Google Sans Flex"
-            font.pixelSize: 13
+            font.pixelSize: 32
             font.weight: Font.Normal
-            font.variableAxes: ({ "wght": 450 })
+            font.variableAxes: ({ "wght": 620 })
             font.features: ({ "tnum": 1 })
             renderType: Text.QtRendering
 
@@ -208,16 +217,15 @@ Item {
 
         // Left: Borderless Month Card
         Rectangle {
-            id: monthCard
             Layout.preferredWidth: 312
             Layout.fillHeight: true
-            radius: 22
-            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+            color: "transparent"
 
             CalMonth {
                 id: month
                 anchors.centerIn: parent
-                cell: 40
+                cell: 36
+                cellSpacing: 4
                 selected: page.selected
                 onTodayRequested: page.selectToday()
                 onPicked: (y, m, d) => {
@@ -233,12 +241,12 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 22
-            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+            radius: 15
+            color: Theme.surfaceHigh
 
             Item {
                 anchors.fill: parent
-                anchors.margins: 16
+                anchors.margins: 14
 
                 Column {
                     id: dayHead
@@ -246,7 +254,7 @@ Item {
                     spacing: 2
 
                     CalText {
-                        font.pixelSize: 17
+                        font.pixelSize: 20
                         weightAxis: 640
                         text: page.selectedDate.toLocaleDateString(I18n.locale, I18n.tr("dddd"))
                     }
@@ -286,19 +294,19 @@ Item {
                                 required property var modelData
                                 width: itemsCol.width
                                 height: 50
-                                radius: 15
+                                radius: 10
                                 color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 8
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
                                     spacing: 10
 
                                     Rectangle {
                                         Layout.preferredWidth: 30
                                         Layout.preferredHeight: 30
-                                        radius: 15
+                                        radius: 8
                                         color: Qt.alpha(Theme.accent, 0.14)
 
                                         CalIcon {
@@ -333,9 +341,9 @@ Item {
                                     }
 
                                     Matus.MatusIconButton {
-                                        Layout.preferredWidth: 28
-                                        Layout.preferredHeight: 28
-                                        buttonSize: 28
+                                        Layout.preferredWidth: 32
+                                        Layout.preferredHeight: 32
+                                        buttonSize: 32
                                         iconSize: 15
                                         iconName: "delete"
                                         flat: true
@@ -357,12 +365,12 @@ Item {
                     anchors.verticalCenter: list.verticalCenter
                     spacing: 10
 
-                    Rectangle {
+                    Matus.MaterialShape {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: 46
                         height: 46
-                        radius: 23
-                        color: Qt.alpha(Theme.accent, 0.12)
+                        shape: Matus.MaterialShape.Shape.Cookie4Sided
+                        color: Qt.alpha(Theme.accent, 0.15)
 
                         CalIcon {
                             anchors.centerIn: parent
@@ -393,7 +401,7 @@ Item {
                         id: inputPill
                         width: parent.width
                         height: 38
-                        radius: 19
+                        radius: 10
                         color: nameInput.activeFocus ? Qt.alpha(Theme.text, 0.095) : Qt.alpha(Theme.text, 0.055)
 
                         Behavior on color { ColorAnimation { duration: 120 } }
@@ -458,7 +466,7 @@ Item {
                         id: repTrack
                         width: parent.width
                         height: 32
-                        radius: 16
+                        radius: 9
                         color: Qt.alpha(Theme.text, 0.055)
 
                         readonly property real segW: (width - 6) / Math.max(1, Agenda.repeatOptions.length)
@@ -474,9 +482,9 @@ Item {
                             y: 3
                             width: repTrack.segW
                             height: parent.height - 6
-                            radius: 13
+                            radius: 6
                             color: Theme.accent
-                            Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on x { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                         }
 
                         Row {
@@ -513,102 +521,121 @@ Item {
                         }
                     }
 
-                    // Bottom Row: Time Pill + Add Expressive Button
-                    RowLayout {
+                    Rectangle {
                         width: parent.width
-                        spacing: 8
+                        height: 76
+                        radius: 12
+                        color: Theme.bg
 
-                        Rectangle {
-                            id: timeBox
-                            Layout.preferredHeight: 34
-                            Layout.preferredWidth: timeRow.implicitWidth + 20
-                            radius: 17
-                            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 10
 
-                            Row {
-                                id: timeRow
-                                anchors.centerIn: parent
-                                spacing: 2
+                            TimeDigit {
+                                id: hourDigit
+                                value: page.shownHour
+                                span: Prefs.clock24h ? 24 : 12
+                                nextDigit: minuteDigit
+                                onTyped: (v) => page.typeHour(v)
+                                onMeridiem: (wantPm) => page.setPm(wantPm)
+                                onAccepted: page.submit()
+                            }
 
-                                TimeDigit {
-                                    id: hourDigit
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    value: page.shownHour
-                                    span: Prefs.clock24h ? 24 : 12
-                                    nextDigit: minuteDigit
-                                    onTyped: (v) => page.typeHour(v)
-                                    onMeridiem: (wantPm) => page.setPm(wantPm)
-                                    onAccepted: page.submit()
-                                }
+                            CalText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                font.pixelSize: 27
+                                weightAxis: 600
+                                color: Theme.text
+                                text: ":"
+                            }
 
-                                CalText {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    font.pixelSize: 13
-                                    weightAxis: 480
-                                    color: Theme.subtext
-                                    text: ":"
-                                }
+                            TimeDigit {
+                                id: minuteDigit
+                                value: page.newMinute
+                                span: 60
+                                onTyped: (v) => page.typeMinute(v)
+                                onMeridiem: (wantPm) => page.setPm(wantPm)
+                                onAccepted: page.submit()
+                            }
 
-                                TimeDigit {
-                                    id: minuteDigit
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    value: page.newMinute
-                                    span: 60
-                                    onTyped: (v) => page.typeMinute(v)
-                                    onMeridiem: (wantPm) => page.setPm(wantPm)
-                                    onAccepted: page.submit()
-                                }
+                            Rectangle {
+                                visible: !Prefs.clock24h
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 80
+                                height: 32
+                                radius: 8
+                                color: Theme.surfaceHigh
 
                                 Rectangle {
-                                    visible: !Prefs.clock24h
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 32
-                                    height: 24
-                                    radius: 12
-                                    color: ampmMouse.containsMouse ? Qt.alpha(Theme.accent, 0.22) : Qt.alpha(Theme.accent, 0.14)
+                                    x: page.pm ? 40 : 2
+                                    y: 2
+                                    width: 38
+                                    height: 28
+                                    radius: 6
+                                    color: Theme.accent
 
-                                    CalText {
-                                        anchors.centerIn: parent
-                                        font.pixelSize: 11
-                                        weightAxis: 470
-                                        color: Theme.accent
-                                        text: page.pm ? I18n.tr("PM") : I18n.tr("AM")
-                                    }
+                                    Behavior on x { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                                }
 
-                                    MouseArea {
-                                        id: ampmMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: page.setPm(!page.pm)
+                                Row {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 2
+                                    anchors.rightMargin: 2
+
+                                    Repeater {
+                                        model: [I18n.tr("AM"), I18n.tr("PM")]
+
+                                        Item {
+                                            required property int index
+                                            required property string modelData
+                                            width: 38
+                                            height: 32
+
+                                            CalText {
+                                                anchors.centerIn: parent
+                                                text: modelData
+                                                color: page.pm === (index === 1) ? Theme.onAccent
+                                                    : periodMouse.containsMouse ? Theme.text : Theme.subtext
+                                                font.pixelSize: 11
+                                                weightAxis: 600
+                                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                                            }
+
+                                            MouseArea {
+                                                id: periodMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: page.setPm(index === 1)
+                                            }
+                                        }
                                     }
                                 }
                             }
-
-                            WheelHandler {
-                                onWheel: (e) => page.step(e.angleDelta.y > 0 ? 1 : -1)
-                            }
                         }
 
-                        Item { Layout.fillWidth: true }
-
-                        MatusCtrl.MatusExpressiveButton {
-                            readonly property bool enabledBtn: nameInput.text.trim() !== "" && !page.past
-                            Layout.preferredHeight: 34
-                            buttonHeight: 34
-                            fixedRounding: true
-                            fixedRadius: 17
-                            horizontalPadding: 14
-                            fontSize: 12
-                            fontWeightAxis: 460
-                            iconSize: 16
-                            iconName: "add"
-                            text: I18n.tr("Add")
-                            active: enabledBtn
-                            enabled: enabledBtn
-                            onAccentColor: Theme.onAccent
-                            onClicked: page.submit()
+                        WheelHandler {
+                            onWheel: event => page.step(event.angleDelta.y > 0 ? 1 : -1)
                         }
+                    }
+
+                    MatusCtrl.MatusExpressiveButton {
+                        readonly property bool enabledBtn: nameInput.text.trim() !== "" && !page.past
+                        width: parent.width
+                        height: 32
+                        buttonHeight: 32
+                        fixedRounding: true
+                        fixedRadius: 8
+                        horizontalPadding: 14
+                        fontSize: 12
+                        fontWeightAxis: 460
+                        iconSize: 16
+                        iconName: "add"
+                        text: I18n.tr("Add reminder")
+                        active: enabledBtn
+                        enabled: enabledBtn
+                        onAccentColor: Theme.onAccent
+                        onClicked: page.submit()
                     }
                 }
             }

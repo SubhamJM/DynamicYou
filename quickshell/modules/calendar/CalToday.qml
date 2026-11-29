@@ -16,10 +16,20 @@ Item {
     readonly property bool night: page.wx ? !page.wx.isDay : (page.now.getHours() < 6 || page.now.getHours() >= 20)
     readonly property var hours: {
         if (!page.wx || !page.wx.hours) return [];
-        const out = [];
-        for (let i = 0; i < page.wx.hours.length && out.length < 8; i += 3) out.push(page.wx.hours[i]);
+        const out = [{
+            code: page.wx.code,
+            day: page.wx.isDay,
+            tempC: page.wx.tempC,
+            tempF: page.wx.tempF
+        }];
+        for (let i = 3; i < page.wx.hours.length && out.length < 8; i += 3)
+            out.push(page.wx.hours[i]);
         return out;
     }
+
+    readonly property var hourlyTemperatures: page.hours.map(hour => Number(hour.tempC))
+    readonly property real hourlyLow: page.hourlyTemperatures.length ? Math.min(...page.hourlyTemperatures) : 0
+    readonly property real hourlyHigh: page.hourlyTemperatures.length ? Math.max(...page.hourlyTemperatures) : 0
 
     readonly property string userName: Quickshell.env("USER") || ""
     readonly property string greeting: {
@@ -54,19 +64,31 @@ Item {
             Rectangle {
                 Layout.preferredWidth: 244
                 Layout.fillHeight: true
-                radius: 22
-                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Theme.primaryContainer, 0.35)
+                radius: 15
+                color: Theme.surfaceHigh
                 clip: true
+
+                Matus.MaterialShape {
+                    anchors.centerIn: parent
+                    width: 178
+                    height: 178
+                    rotation: clockHover.hovered ? 0 : -12
+                    shape: clockHover.hovered ? Matus.MaterialShape.Shape.Cookie4Sided : Matus.MaterialShape.Shape.Square
+                    color: Qt.alpha(Theme.text, 0.065)
+                    Behavior on rotation { Matus.MatusAnim { type: Matus.MatusAnim.DefaultSpatial } }
+                }
+
+                HoverHandler { id: clockHover }
 
                 Column {
                     anchors.left: parent.left
                     anchors.top: parent.top
-                    anchors.margins: 18
+                    anchors.margins: 14
                     spacing: 2
 
                     CalText {
-                        font.pixelSize: 16
-                        weightAxis: 480
+                        font.pixelSize: 19
+                        weightAxis: 620
                         color: Theme.text
                         text: page.now.toLocaleDateString(I18n.locale, I18n.tr("dddd"))
                     }
@@ -82,13 +104,13 @@ Item {
                 // Giant stacked crisp clock
                 Column {
                     anchors.centerIn: parent
-                    anchors.verticalCenterOffset: 4
+                    anchors.verticalCenterOffset: -7
                     spacing: -14
 
                     CalText {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        font.pixelSize: 68
-                        weightAxis: 480
+                        font.pixelSize: 64
+                        weightAxis: 630
                         tabular: true
                         color: Theme.text
                         text: {
@@ -99,38 +121,18 @@ Item {
 
                     CalText {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        font.pixelSize: 68
-                        weightAxis: 480
+                        font.pixelSize: 64
+                        weightAxis: 630
                         tabular: true
                         color: Theme.accent
                         text: String(page.now.getMinutes()).padStart(2, "0")
-
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.top: parent.bottom
-                            anchors.topMargin: -4
-                            width: secText.implicitWidth + 16
-                            height: 22
-                            radius: 11
-                            color: Qt.alpha(Theme.text, 0.08)
-
-                            CalText {
-                                id: secText
-                                anchors.centerIn: parent
-                                font.pixelSize: 12
-                                weightAxis: 460
-                                tabular: true
-                                color: Theme.subtext
-                                text: String(page.now.getSeconds()).padStart(2, "0") + "s"
-                            }
-                        }
                     }
                 }
 
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 16
+                    anchors.bottomMargin: 14
                     spacing: 6
 
                     Rectangle {
@@ -138,7 +140,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: ampmText.implicitWidth + 14
                         height: 22
-                        radius: 11
+                        radius: 6
                         color: Theme.accent
 
                         CalText {
@@ -165,8 +167,8 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 22
-                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+                radius: 15
+                color: Theme.surfaceHigh
 
                 Column {
                     visible: page.wx === null
@@ -194,7 +196,7 @@ Item {
                 ColumnLayout {
                     visible: page.wx !== null
                     anchors.fill: parent
-                    anchors.margins: 16
+                    anchors.margins: 14
                     spacing: 10
 
                     // Current Condition Header
@@ -202,12 +204,15 @@ Item {
                         Layout.fillWidth: true
                         spacing: 12
 
-                        // Circular Weather Badge
-                        Rectangle {
+                        Matus.MaterialShape {
                             Layout.preferredWidth: 56
                             Layout.preferredHeight: 56
-                            radius: 28
-                            color: Qt.alpha(Theme.accent, 0.14)
+                            shape: weatherHover.hovered
+                                ? Matus.MaterialShape.Shape.Cookie4Sided
+                                : (page.night ? Matus.MaterialShape.Shape.Square : Matus.MaterialShape.Shape.Sunny)
+                            color: Qt.alpha(Theme.accent, 0.20)
+
+                            HoverHandler { id: weatherHover }
 
                             WeatherIcon {
                                 anchors.centerIn: parent
@@ -227,8 +232,8 @@ Item {
                                 spacing: 8
 
                                 CalText {
-                                    font.pixelSize: 30
-                                    weightAxis: 480
+                                    font.pixelSize: 34
+                                    weightAxis: 650
                                     tabular: true
                                     text: page.wx ? Units.deg(page.wx.tempC, page.wx.tempF) : ""
                                 }
@@ -239,8 +244,8 @@ Item {
                                     visible: WeatherSource.place !== ""
                                     Layout.preferredHeight: 24
                                     Layout.preferredWidth: Math.min(180, placeRow.implicitWidth + 16)
-                                    radius: 12
-                                    color: Qt.alpha(Theme.text, 0.06)
+                                    radius: 6
+                                    color: Theme.surfaceHighest
 
                                     Row {
                                         id: placeRow
@@ -301,8 +306,8 @@ Item {
                                 required property var modelData
                                 width: chipRow.implicitWidth + 16
                                 height: 26
-                                radius: 13
-                                color: Qt.alpha(Theme.text, 0.06)
+                                radius: 7
+                                color: Theme.surfaceHighest
 
                                 Row {
                                     id: chipRow
@@ -328,12 +333,20 @@ Item {
                         }
                     }
 
-                    // Hourly Strip inside soft tonal tray
+                    CalText {
+                        visible: page.hours.length > 0
+                        text: I18n.tr("Hourly forecast")
+                        color: Theme.subtext
+                        font.pixelSize: 11
+                        weightAxis: 650
+                    }
+
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 82
-                        radius: 14
-                        color: Qt.alpha(Theme.text, 0.035)
+                        visible: page.hours.length > 0
+                        Layout.preferredHeight: 92
+                        radius: 10
+                        color: Theme.surfaceHighest
 
                         Row {
                             anchors.fill: parent
@@ -347,8 +360,11 @@ Item {
                                     required property int index
                                     width: parent.width / Math.max(1, page.hours.length)
                                     height: parent.height
-                                    radius: 10
-                                    color: index === 0 ? Qt.alpha(Theme.accent, 0.14) : "transparent"
+                                    radius: 7
+                                    color: Qt.alpha(Theme.accent, index === 0 ? 0.16 : hourHover.hovered ? 0.10 : 0)
+                                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+                                    HoverHandler { id: hourHover }
 
                                     Column {
                                         anchors.centerIn: parent
@@ -381,13 +397,36 @@ Item {
                                             tabular: true
                                             text: Units.deg(modelData.tempC, modelData.tempF)
                                         }
+
+                                        Item {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            width: 24
+                                            height: 12
+
+                                            Rectangle {
+                                                anchors.bottom: parent.bottom
+                                                width: parent.width
+                                                height: 3 + 9 * (modelData.tempC - page.hourlyLow)
+                                                    / Math.max(1, page.hourlyHigh - page.hourlyLow)
+                                                radius: 2
+                                                color: Qt.alpha(Theme.accent, hourHover.hovered || index === 0 ? 0.88 : 0.38)
+                                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
-                    // 5-Day Outlook Strip
+                    CalText {
+                        visible: page.wx && page.wx.days && page.wx.days.length > 1
+                        text: I18n.tr("Daily forecast")
+                        color: Theme.subtext
+                        font.pixelSize: 11
+                        weightAxis: 650
+                    }
+
                     Row {
                         Layout.fillWidth: true
 
@@ -442,8 +481,8 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 58
-            radius: 18
-            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
+            radius: 12
+            color: Theme.surfaceHigh
 
             RowLayout {
                 anchors.fill: parent
@@ -454,7 +493,7 @@ Item {
                 Rectangle {
                     Layout.preferredWidth: 36
                     Layout.preferredHeight: 36
-                    radius: 18
+                    radius: 10
                     color: Agenda.next ? Qt.alpha(Theme.accent, 0.16) : Qt.alpha(Theme.text, 0.07)
 
                     CalIcon {
@@ -496,8 +535,8 @@ Item {
                 MatusCtrl.MatusExpressiveButton {
                     Layout.preferredHeight: 32
                     buttonHeight: 32
-                    fixedRounding: true
-                    fixedRadius: 16
+                    squareRadius: 10
+                    pressedRadius: 7
                     horizontalPadding: 12
                     fontSize: 12
                     fontWeightAxis: 460

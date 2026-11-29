@@ -6,11 +6,11 @@ MatusCtrl.MatusExpressiveButton {
     property string buttonText: ""
 
     text: buttonText
-    buttonHeight: 36
-    squareRadius: 15
-    pressedRadius: 11
-    horizontalPadding: 14
-    fontSize: 12
+    buttonHeight: 32
+    squareRadius: 8
+    pressedRadius: 6
+    horizontalPadding: 9
+    fontSize: 11
     fontWeightAxis: active ? 500 : 430
     accentColor: Theme.accent
     onAccentColor: Theme.onAccent

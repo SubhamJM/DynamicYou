@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
@@ -31,7 +32,7 @@ FocusScope {
 
     property string sortMode: "recent" // "recent" (default) | "oldest" | "name_asc" | "name_desc" | "shuffle"
     property bool liveOnly: false
-    property bool sortDropdownOpen: false
+    property bool optionsOpen: false
     property int filterGeneration: 0
 
     function filterWallpapers() {
@@ -179,7 +180,7 @@ FocusScope {
 
     function openPicker() {
         wallModule.userInteracted = false;
-        wallModule.sortDropdownOpen = false;
+        wallModule.optionsOpen = false;
         if (wallModule.searchText !== "") wallModule.searchText = "";
         if (searchInput && searchInput.text !== "") searchInput.text = "";
         if (fullWallpaperModel.count === 0) {
@@ -216,7 +217,7 @@ FocusScope {
             if (root.activeMode === "wallpaper") {
                 wallModule.openPicker();
             } else {
-                wallModule.sortDropdownOpen = false;
+                wallModule.optionsOpen = false;
             }
         }
     }
@@ -483,26 +484,25 @@ for f, mtime in files_with_mtime:
         anchors.fill: parent
 
         // ------------------------------------------
-        // 1. TOP HEADER BAR: Clean Matushell Action Pills
+        // Wallpaper toolbar
         // ------------------------------------------
-        Item {
+        RowLayout {
             id: topHeaderBar
             anchors.top: parent.top
             anchors.topMargin: 14
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: 22
-            anchors.rightMargin: 22
-            height: 36
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            height: 32
+            spacing: 8
             z: 20
 
             readonly property color ctrlSurface: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
 
-            // Left Stack: Back Button, Title, Count Pill, Themes, Live
             RowLayout {
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 10
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 6
 
                 Matus.MatusIconButton {
                     Layout.preferredWidth: 32
@@ -533,234 +533,174 @@ for f, mtime in files_with_mtime:
                     font.hintingPreference: Font.PreferNoHinting
                     color: Theme.text
                 }
+            }
 
-                // Wallpaper Count Pill
-                Rectangle {
-                    visible: displayModel.count > 0
-                    Layout.preferredHeight: 22
-                    Layout.preferredWidth: countLabel.implicitWidth + 14
-                    radius: 11
-                    color: Qt.alpha(Theme.text, 0.08)
+            Item { Layout.fillWidth: true }
+
+            Rectangle {
+                id: searchBar
+                Layout.fillWidth: true
+                Layout.minimumWidth: 108
+                Layout.preferredWidth: 380
+                Layout.maximumWidth: 400
+                Layout.preferredHeight: 32
+                radius: 9
+                color: searchInput.activeFocus ? Theme.surfaceHighest : Theme.surfaceHigh
+
+                Behavior on color { ColorAnimation { duration: 140 } }
+
+                MouseArea {
+                    anchors.fill: parent
+                    z: -1
+                    cursorShape: Qt.IBeamCursor
+                    onClicked: {
+                        if (searchInput) searchInput.forceActiveFocus();
+                    }
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 4
+                    spacing: 6
 
                     Text {
-                        id: countLabel
-                        anchors.centerIn: parent
-                        text: displayModel.count.toString()
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 11
-                        font.weight: Font.Normal
-                        font.variableAxes: ({ "wght": 440 })
-                        font.features: ({ "tnum": 1 })
-                        renderType: Text.QtRendering
+                        text: "search"
+                        font.family: Theme.fontFamilyIcon
+                        font.pixelSize: 16
+                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
+                        renderType: Text.CurveRendering
                         font.hintingPreference: Font.PreferNoHinting
-                        color: Theme.subtext
+                        color: searchInput.activeFocus ? Theme.accent : Qt.alpha(Theme.text, 0.48)
                     }
-                }
 
-                // Switch to Themes Pill
-                MatusCtrl.MatusExpressiveButton {
-                    Layout.preferredHeight: 32
-                    buttonHeight: 32
-                    fixedRounding: true
-                    fixedRadius: 16
-                    horizontalPadding: 12
-                    fontSize: 12
-                    fontWeightAxis: 450
-                    iconSize: 15
-                    iconName: "palette"
-                    text: "Themes"
-                    onClicked: {
-                        if (typeof root !== "undefined") root.switchMode("theme", true);
+                    // Input + Ghost Placeholder Container
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            elide: Text.ElideRight
+                            visible: searchInput.text === ""
+                            text: "Search wallpapers…"
+                            font.family: "Google Sans Flex"
+                            font.pixelSize: 12
+                            font.weight: Font.Normal
+                            font.variableAxes: ({ "wght": 430 })
+                            renderType: Text.QtRendering
+                            font.hintingPreference: Font.PreferNoHinting
+                            color: Qt.alpha(Theme.text, 0.42)
+                        }
+
+                        TextInput {
+                            id: searchInput
+                            anchors.fill: parent
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.family: "Google Sans Flex"
+                            font.pixelSize: 12
+                            font.weight: Font.Normal
+                            renderType: Text.QtRendering
+                            font.hintingPreference: Font.PreferNoHinting
+                            color: Theme.text
+                            selectionColor: Theme.accent
+                            selectedTextColor: Theme.onAccent
+                            clip: true
+                            text: wallModule.searchText
+                            onTextChanged: {
+                                var t = text.trim().toLowerCase();
+                                if (t === ">theme" || t === ">themes") {
+                                    if (typeof root !== "undefined") root.switchMode("theme", true);
+                                    return;
+                                }
+                                if (wallModule.searchText !== text) {
+                                    wallModule.searchText = text;
+                                }
+                            }
+
+                            Keys.onTabPressed: (event) => {
+                                if (typeof root !== "undefined") root.switchMode("theme", true);
+                                event.accepted = true;
+                            }
+
+                            Keys.onLeftPressed: (event) => {
+                                if (cursorPosition === 0) {
+                                    if (wallStrip) wallStrip.step(-1);
+                                    event.accepted = true;
+                                }
+                            }
+                            Keys.onRightPressed: (event) => {
+                                if (cursorPosition === text.length) {
+                                    if (wallStrip) wallStrip.step(1);
+                                    event.accepted = true;
+                                }
+                            }
+                            Keys.onUpPressed: (event) => {
+                                if (wallStrip) wallStrip.step(-1);
+                                event.accepted = true;
+                            }
+                            Keys.onDownPressed: (event) => {
+                                if (wallStrip) wallStrip.step(1);
+                                event.accepted = true;
+                            }
+                            Keys.onReturnPressed: (event) => {
+                                if (wallStrip) wallStrip.activateCurrent();
+                                event.accepted = true;
+                            }
+                            Keys.onEnterPressed: (event) => {
+                                if (wallStrip) wallStrip.activateCurrent();
+                                event.accepted = true;
+                            }
+                            Keys.onEscapePressed: (event) => {
+                                if (searchInput.text !== "") {
+                                    searchInput.text = "";
+                                } else if (typeof root !== "undefined") {
+                                    root.collapseToIdle();
+                                }
+                                event.accepted = true;
+                            }
+                        }
                     }
-                }
 
-                // Live Wallpapers Filter Toggle
-                MatusCtrl.MatusExpressiveButton {
-                    Layout.preferredHeight: 32
-                    buttonHeight: 32
-                    squareRadius: 11
-                    pressedRadius: 9
-                    horizontalPadding: 12
-                    fontSize: 12
-                    fontWeightAxis: wallModule.liveOnly ? 480 : 440
-                    iconSize: 16
-                    iconName: "play_circle"
-                    text: "Live"
-                    active: wallModule.liveOnly
-                    onAccentColor: Theme.onAccent
-                    onClicked: {
-                        wallModule.liveOnly = !wallModule.liveOnly;
-                        wallModule.userInteracted = false;
-                        wallModule.filterWallpapers();
+                    // Clear button when text present
+                    Matus.MatusIconButton {
+                        visible: searchInput.text !== ""
+                        Layout.preferredWidth: 26
+                        Layout.preferredHeight: 26
+                        buttonSize: 26
+                        iconSize: 14
+                        iconName: "close"
+                        flat: true
+                        iconColor: Theme.subtext
+                        hoverIconColor: Theme.text
+                        onClicked: {
+                            searchInput.text = "";
+                            searchInput.forceActiveFocus();
+                        }
                     }
                 }
             }
 
-            // Right Stack: First, Shuffle, Last, Sort Dropdown Pill
-            RowLayout {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
+            Item { Layout.fillWidth: true }
 
-                Matus.MatusIconButton {
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    buttonSize: 32
-                    iconSize: 18
-                    iconName: "first_page"
-                    restShape: Matus.MaterialShape.Shape.Circle
-                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                    engage: Matus.MatusIconButton.Engage.Morph
-                    bgColor: topHeaderBar.ctrlSurface
-                    hoverColor: Qt.alpha(Theme.accent, 0.22)
-                    iconColor: Theme.alpha(Theme.text, 0.85)
-                    hoverIconColor: Theme.text
-                    rippleColor: Theme.accent
-                    onClicked: {
-                        if (displayModel.count > 0 && wallStrip) {
-                            wallModule.userInteracted = true;
-                            wallStrip.setIndexImmediate(0);
-                        }
-                    }
-                }
-
-                Matus.MatusIconButton {
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    buttonSize: 32
-                    iconSize: 17
-                    iconName: "shuffle"
-                    restShape: Matus.MaterialShape.Shape.Circle
-                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                    engage: Matus.MatusIconButton.Engage.Leap
-                    bgColor: topHeaderBar.ctrlSurface
-                    hoverColor: Qt.alpha(Theme.accent, 0.22)
-                    iconColor: Theme.accent
-                    hoverIconColor: Theme.accent
-                    rippleColor: Theme.accent
-                    onClicked: {
-                        if (displayModel.count > 0 && wallStrip) {
-                            wallModule.userInteracted = true;
-                            var randIdx = Math.floor(Math.random() * displayModel.count);
-                            wallStrip.setIndexImmediate(randIdx);
-                        }
-                    }
-                }
-
-                Matus.MatusIconButton {
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    buttonSize: 32
-                    iconSize: 18
-                    iconName: "last_page"
-                    restShape: Matus.MaterialShape.Shape.Circle
-                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                    engage: Matus.MatusIconButton.Engage.Morph
-                    bgColor: topHeaderBar.ctrlSurface
-                    hoverColor: Qt.alpha(Theme.accent, 0.22)
-                    iconColor: Theme.alpha(Theme.text, 0.85)
-                    hoverIconColor: Theme.text
-                    rippleColor: Theme.accent
-                    onClicked: {
-                        if (displayModel.count > 0 && wallStrip) {
-                            wallModule.userInteracted = true;
-                            wallStrip.setIndexImmediate(displayModel.count - 1);
-                        }
-                    }
-                }
-
-                Item { Layout.preferredWidth: 4 }
-
-                // Sort Dropdown Pill (Expressive morphing surface + MatusRipple)
-                Rectangle {
-                    id: sortButton
-                    Layout.preferredHeight: 32
-                    Layout.preferredWidth: sortRow.implicitWidth + 22
-                    readonly property real targetRad: sortMouse.pressed ? 9 : (wallModule.sortDropdownOpen ? 11 : 16)
-                    topLeftRadius: targetRad
-                    topRightRadius: targetRad
-                    bottomLeftRadius: targetRad
-                    bottomRightRadius: targetRad
-                    color: wallModule.sortDropdownOpen
-                        ? Theme.accent
-                        : (sortMouse.containsMouse ? Qt.alpha(Theme.text, 0.12) : topHeaderBar.ctrlSurface)
-                    scale: sortMouse.pressed ? 0.985 : (sortMouse.containsMouse ? 1.01 : 1.0)
-
-                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-
-                    Matus.MatusRipple {
-                        id: sortRipple
-                        anchors.fill: parent
-                        topLeftRadius: sortButton.topLeftRadius
-                        topRightRadius: sortButton.topRightRadius
-                        bottomLeftRadius: sortButton.bottomLeftRadius
-                        bottomRightRadius: sortButton.bottomRightRadius
-                        rippleColor: wallModule.sortDropdownOpen ? Theme.onAccent : Theme.accent
-                    }
-
-                    Row {
-                        id: sortRow
-                        anchors.centerIn: parent
-                        spacing: 5
-                        z: 2
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "sort"
-                            font.family: Theme.fontFamilyIcon
-                            font.pixelSize: 15
-                            font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                            renderType: Text.CurveRendering
-                            font.hintingPreference: Font.PreferNoHinting
-                            color: wallModule.sortDropdownOpen ? Theme.onAccent : Theme.accent
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: {
-                                if (wallModule.sortMode === "oldest") return "Oldest";
-                                if (wallModule.sortMode === "name_asc") return "Name A–Z";
-                                if (wallModule.sortMode === "name_desc") return "Name Z–A";
-                                if (wallModule.sortMode === "shuffle") return "Shuffle";
-                                return "Recent";
-                            }
-                            font.family: "Google Sans Flex"
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
-                            font.variableAxes: ({ "wght": wallModule.sortDropdownOpen ? 480 : 450 })
-                            renderType: Text.QtRendering
-                            font.hintingPreference: Font.PreferNoHinting
-                            color: wallModule.sortDropdownOpen ? Theme.onAccent : Theme.text
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "expand_more"
-                            font.family: Theme.fontFamilyIcon
-                            font.pixelSize: 16
-                            font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                            renderType: Text.CurveRendering
-                            font.hintingPreference: Font.PreferNoHinting
-                            color: wallModule.sortDropdownOpen ? Theme.onAccent : Theme.subtext
-                            rotation: wallModule.sortDropdownOpen ? 180 : 0
-                            Behavior on rotation { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                        }
-                    }
-
-                    MouseArea {
-                        id: sortMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onPressed: (mouse) => sortRipple.triggerRipple(mouse.x, mouse.y)
-                        onClicked: wallModule.sortDropdownOpen = !wallModule.sortDropdownOpen
-                    }
-                }
+            MatusCtrl.MatusExpressiveButton {
+                Layout.preferredHeight: 32
+                buttonHeight: 32
+                fixedRounding: true
+                fixedRadius: 9
+                horizontalPadding: 10
+                fontSize: 12
+                iconSize: 16
+                iconName: wallModule.liveOnly ? "play_circle" : "tune"
+                text: "Options"
+                active: wallModule.optionsOpen || wallModule.liveOnly
+                accentColor: Theme.accent
+                onAccentColor: Theme.onAccent
+                inactiveColor: topHeaderBar.ctrlSurface
+                Accessible.name: "Wallpaper options"
+                onClicked: wallModule.optionsOpen = !wallModule.optionsOpen
             }
         }
 
@@ -770,34 +710,84 @@ for f, mtime in files_with_mtime:
         MouseArea {
             anchors.fill: parent
             z: 90
-            visible: wallModule.sortDropdownOpen
-            onClicked: wallModule.sortDropdownOpen = false
+            visible: wallModule.optionsOpen
+            onClicked: wallModule.optionsOpen = false
         }
 
         // ------------------------------------------
-        // Borderless Sort Dropdown Card
+        // Wallpaper options
         // ------------------------------------------
         Rectangle {
-            id: sortDropdownCard
+            id: optionsCard
             z: 100
             anchors.top: topHeaderBar.bottom
             anchors.topMargin: 8
             anchors.right: topHeaderBar.right
-            width: 196
-            height: sortCol.implicitHeight + 12
-            radius: 16
-            color: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surface, 0.25)
+            width: 216
+            height: optionsCol.implicitHeight + 20
+            radius: 11
+            color: Theme.surfaceHigh
             border.width: 0
-            visible: wallModule.sortDropdownOpen
+            visible: wallModule.optionsOpen
             clip: true
 
             Column {
-                id: sortCol
+                id: optionsCol
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 6
-                spacing: 3
+                anchors.margins: 10
+                spacing: 4
+
+                RowLayout {
+                    width: parent.width
+                    spacing: 5
+
+                    MatusCtrl.MatusExpressiveButton {
+                        Layout.fillWidth: true
+                        buttonHeight: 32
+                        fixedRounding: true
+                        fixedRadius: 8
+                        horizontalPadding: 8
+                        fontSize: 11
+                        iconSize: 15
+                        iconName: "palette"
+                        text: "Themes"
+                        onClicked: {
+                            wallModule.optionsOpen = false;
+                            if (typeof root !== "undefined") root.switchMode("theme", true);
+                        }
+                    }
+
+                    MatusCtrl.MatusExpressiveButton {
+                        Layout.fillWidth: true
+                        buttonHeight: 32
+                        fixedRounding: true
+                        fixedRadius: 8
+                        horizontalPadding: 8
+                        fontSize: 11
+                        iconSize: 15
+                        iconName: "play_circle"
+                        text: "Live only"
+                        active: wallModule.liveOnly
+                        accentColor: Theme.accent
+                        onAccentColor: Theme.onAccent
+                        onClicked: {
+                            wallModule.liveOnly = !wallModule.liveOnly;
+                            wallModule.userInteracted = false;
+                            wallModule.filterWallpapers();
+                            wallModule.optionsOpen = false;
+                        }
+                    }
+                }
+
+                Text {
+                    topPadding: 5
+                    text: "Sort by"
+                    font.family: Theme.fontFamilyBody
+                    font.pixelSize: 11
+                    color: Theme.subtext
+                }
 
                 Repeater {
                     model: [
@@ -813,11 +803,11 @@ for f, mtime in files_with_mtime:
                         required property var modelData
                         readonly property bool active: wallModule.sortMode === modelData.mode
 
-                        width: sortCol.width
-                        height: 36
-                        radius: 11
+                        width: optionsCol.width
+                        height: 32
+                        radius: 8
                         color: sortItemRect.active
-                            ? Qt.alpha(Theme.accent, 0.16)
+                            ? Theme.accent
                             : (itemMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : Qt.alpha(Theme.text, 0.03))
 
                         Behavior on color { ColorAnimation { duration: 100 } }
@@ -826,7 +816,7 @@ for f, mtime in files_with_mtime:
                             id: dropItemRipple
                             anchors.fill: parent
                             cornerRadius: sortItemRect.radius
-                            rippleColor: Theme.accent
+                            rippleColor: sortItemRect.active ? Theme.onAccent : Theme.accent
                         }
 
                         RowLayout {
@@ -843,7 +833,7 @@ for f, mtime in files_with_mtime:
                                 font.variableAxes: ({ "FILL": sortItemRect.active ? 1 : 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
                                 renderType: Text.CurveRendering
                                 font.hintingPreference: Font.PreferNoHinting
-                                color: sortItemRect.active ? Theme.accent : Theme.subtext
+                                color: sortItemRect.active ? Theme.onAccent : Theme.subtext
                             }
 
                             Text {
@@ -855,7 +845,7 @@ for f, mtime in files_with_mtime:
                                 font.variableAxes: ({ "wght": sortItemRect.active ? 470 : 430 })
                                 renderType: Text.QtRendering
                                 font.hintingPreference: Font.PreferNoHinting
-                                color: sortItemRect.active ? Theme.accent : Theme.text
+                                color: sortItemRect.active ? Theme.onAccent : Theme.text
                                 elide: Text.ElideRight
                             }
 
@@ -867,7 +857,7 @@ for f, mtime in files_with_mtime:
                                 font.variableAxes: ({ "FILL": 1, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
                                 renderType: Text.CurveRendering
                                 font.hintingPreference: Font.PreferNoHinting
-                                color: Theme.accent
+                                color: Theme.onAccent
                             }
                         }
 
@@ -879,7 +869,7 @@ for f, mtime in files_with_mtime:
                             onPressed: (mouse) => dropItemRipple.triggerRipple(mouse.x, mouse.y)
                             onClicked: {
                                 wallModule.sortMode = sortItemRect.modelData.mode;
-                                wallModule.sortDropdownOpen = false;
+                                wallModule.optionsOpen = false;
                                 wallModule.filterWallpapers();
                             }
                         }
@@ -895,8 +885,8 @@ for f, mtime in files_with_mtime:
             id: stripContainer
             anchors.top: topHeaderBar.bottom
             anchors.topMargin: 8
-            anchors.bottom: searchBar.top
-            anchors.bottomMargin: 8
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 14
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: 18
@@ -907,6 +897,10 @@ for f, mtime in files_with_mtime:
                 id: wallStrip
                 anchors.fill: parent
                 model: displayModel
+                heroW: Theme.dp(390)
+                heroH: Theme.dp(242)
+                midW: Theme.dp(215)
+                midH: Theme.dp(133)
                 onInteracted: wallModule.userInteracted = true
                 appliedPath: wallModule.lastAppliedWallpaper
 
@@ -914,151 +908,45 @@ for f, mtime in files_with_mtime:
             }
         }
 
-        // ------------------------------------------
-        // Bottom: Borderless Matushell Pill Search Bar
-        // ------------------------------------------
-        Rectangle {
-            id: searchBar
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 14
-            anchors.left: parent.left
+        Row {
             anchors.right: parent.right
-            anchors.leftMargin: 22
-            anchors.rightMargin: 22
-            height: 38
-            radius: 19
-            color: searchInput.activeFocus ? Qt.alpha(Theme.text, 0.085) : Qt.alpha(Theme.text, 0.055)
-            border.width: 0
+            anchors.bottom: parent.bottom
+            anchors.rightMargin: 14
+            anchors.bottomMargin: 24
+            spacing: 4
+            z: 21
 
-            Behavior on color { ColorAnimation { duration: 140 } }
+            Repeater {
+                model: [
+                    { label: "First wallpaper", icon: "first_page" },
+                    { label: "Random wallpaper", icon: "shuffle" },
+                    { label: "Last wallpaper", icon: "last_page" }
+                ]
 
-            MouseArea {
-                anchors.fill: parent
-                z: -1
-                cursorShape: Qt.IBeamCursor
-                onClicked: {
-                    if (searchInput) searchInput.forceActiveFocus();
-                }
-            }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 10
-                spacing: 10
-
-                Text {
-                    text: "search"
-                    font.family: Theme.fontFamilyIcon
-                    font.pixelSize: 18
-                    font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                    renderType: Text.CurveRendering
-                    font.hintingPreference: Font.PreferNoHinting
-                    color: searchInput.activeFocus ? Theme.accent : Qt.alpha(Theme.text, 0.48)
-                }
-
-                // Input + Ghost Placeholder Container
-                Item {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left
-                        visible: searchInput.text === ""
-                        text: "Search wallpapers…"
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 13
-                        font.weight: Font.Normal
-                        font.variableAxes: ({ "wght": 430 })
-                        renderType: Text.QtRendering
-                        font.hintingPreference: Font.PreferNoHinting
-                        color: Qt.alpha(Theme.text, 0.42)
-                    }
-
-                    TextInput {
-                        id: searchInput
-                        anchors.fill: parent
-                        verticalAlignment: TextInput.AlignVCenter
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 13
-                        font.weight: Font.Normal
-                        renderType: Text.QtRendering
-                        font.hintingPreference: Font.PreferNoHinting
-                        color: Theme.text
-                        selectionColor: Theme.accent
-                        selectedTextColor: Theme.onAccent
-                        clip: true
-                        text: wallModule.searchText
-                        onTextChanged: {
-                            var t = text.trim().toLowerCase();
-                            if (t === ">theme" || t === ">themes") {
-                                if (typeof root !== "undefined") root.switchMode("theme", true);
-                                return;
-                            }
-                            if (wallModule.searchText !== text) {
-                                wallModule.searchText = text;
-                            }
-                        }
-
-                        Keys.onTabPressed: (event) => {
-                            if (typeof root !== "undefined") root.switchMode("theme", true);
-                            event.accepted = true;
-                        }
-
-                        Keys.onLeftPressed: (event) => {
-                            if (cursorPosition === 0) {
-                                if (wallStrip) wallStrip.step(-1);
-                                event.accepted = true;
-                            }
-                        }
-                        Keys.onRightPressed: (event) => {
-                            if (cursorPosition === text.length) {
-                                if (wallStrip) wallStrip.step(1);
-                                event.accepted = true;
-                            }
-                        }
-                        Keys.onUpPressed: (event) => {
-                            if (wallStrip) wallStrip.step(-1);
-                            event.accepted = true;
-                        }
-                        Keys.onDownPressed: (event) => {
-                            if (wallStrip) wallStrip.step(1);
-                            event.accepted = true;
-                        }
-                        Keys.onReturnPressed: (event) => {
-                            if (wallStrip) wallStrip.activateCurrent();
-                            event.accepted = true;
-                        }
-                        Keys.onEnterPressed: (event) => {
-                            if (wallStrip) wallStrip.activateCurrent();
-                            event.accepted = true;
-                        }
-                        Keys.onEscapePressed: (event) => {
-                            if (searchInput.text !== "") {
-                                searchInput.text = "";
-                            } else if (typeof root !== "undefined") {
-                                root.collapseToIdle();
-                            }
-                            event.accepted = true;
-                        }
-                    }
-                }
-
-                // Clear button when text present
                 Matus.MatusIconButton {
-                    visible: searchInput.text !== ""
-                    Layout.preferredWidth: 24
-                    Layout.preferredHeight: 24
-                    buttonSize: 24
-                    iconSize: 14
-                    iconName: "close"
-                    flat: true
-                    iconColor: Theme.subtext
+                    required property var modelData
+                    required property int index
+
+                    buttonSize: 32
+                    iconSize: 17
+                    iconName: modelData.icon
+                    enabled: displayModel.count > 0
+                    bgColor: topHeaderBar.ctrlSurface
+                    hoverColor: Qt.alpha(Theme.accent, 0.22)
+                    iconColor: Theme.text
                     hoverIconColor: Theme.text
+                    rippleColor: Theme.accent
+                    Accessible.name: modelData.label
+                    Controls.ToolTip.text: modelData.label
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.delay: 400
+
                     onClicked: {
-                        searchInput.text = "";
-                        searchInput.forceActiveFocus();
+                        const count = displayModel.count;
+                        if (count <= 0) return;
+                        wallModule.userInteracted = true;
+                        wallStrip.setIndexImmediate(index === 0 ? 0
+                            : index === 1 ? Math.floor(Math.random() * count) : count - 1);
                     }
                 }
             }

@@ -17,6 +17,7 @@ Item {
     // --- Public API ---
     property real value: 0.5
     property bool valueReady: true
+    property bool animateValueChanges: true
     property string icon: "volume_up"
     property string percentText: ""
     property bool active: true
@@ -44,7 +45,7 @@ Item {
     property real animPosition: (root.valueReady && !root.muted) ? root.currentRatio : 0.0
 
     Behavior on animPosition {
-        enabled: !root.isPressed
+        enabled: root.animateValueChanges && !root.isPressed
         Matus.MatusAnim {
             type: Matus.MatusAnim.DefaultSpatial
         }
@@ -74,7 +75,8 @@ Item {
     readonly property real _mainAvailable: Math.max(0, width - (_handleGap * 2))
     readonly property real _handlePos: _handleGap + (animPosition * _mainAvailable)
     readonly property real _filledLength: Math.max(0, _handlePos - (_handleThickness / 2 + _handleGap))
-    readonly property real _emptyLength: Math.max(0, (width - _handlePos) - (_handleThickness / 2 + _handleGap))
+    readonly property real _emptyLength: root.valueReady
+        ? Math.max(0, (width - _handlePos) - (_handleThickness / 2 + _handleGap)) : width
     readonly property real _remainingOpacity: Math.max(0, Math.min(1, _emptyLength / 14))
 
     readonly property color _errorColor: (typeof Theme !== "undefined" && Theme.colors && Theme.colors.error)
@@ -149,6 +151,7 @@ Item {
     // Expressive vertical pill handle
     Rectangle {
         id: handlePill
+        visible: root.valueReady
         width: root._handleThickness
         height: root._liveHandleHeight
         radius: width / 2

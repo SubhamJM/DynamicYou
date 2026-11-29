@@ -60,15 +60,19 @@ FocusScope {
         return Theme.accent || "#7aa2f7";
     }
 
-    function onColorFor(c) {
-        return (c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722) > 0.52 ? "#101014" : "#ffffff";
-    }
-
     function triggerAction(idx) {
         if (idx >= 0 && idx < actionsList.length) {
             Quickshell.execDetached(["sh", "-c", actionsList[idx].cmd]);
             root.collapseToIdle();
         }
+    }
+
+    function onColor(color) {
+        function linear(channel) {
+            return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+        }
+        const luminance = 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
+        return luminance > 0.179 ? "#000000" : "#ffffff";
     }
 
     Keys.onLeftPressed: (event) => {
@@ -112,225 +116,182 @@ FocusScope {
         }
     }
 
-    component MatusIcon: Text {
-        property bool filled: false
-        property int weightAxis: 480
-        font.family: Theme.fontFamilyIcon
-        font.pixelSize: 19
-        font.variableAxes: ({
-            "FILL": filled ? 1 : 0,
-            "GRAD": Theme.fontIconGrad,
-            "opsz": 20,
-            "wght": weightAxis
-        })
-        renderType: Text.CurveRendering
-        font.hintingPreference: Font.PreferNoHinting
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-    }
-
     component PLabel: Text {
-        property int weightAxis: 450
-        font.family: "Google Sans Flex"
+        color: Theme.text
+        font.family: Theme.fontFamilyBody
         font.pixelSize: 12
-        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
-        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
-        renderType: Text.QtRendering
-        font.hintingPreference: Font.PreferNoHinting
+        renderType: Text.NativeRendering
     }
 
-    RowLayout {
+    ColumnLayout {
         anchors.fill: parent
         anchors.margins: 14
-        spacing: 10
+        spacing: 8
 
-        // Expressive MatusIconButton Back Trigger
-        Matus.MatusIconButton {
-            Layout.preferredWidth: 34
-            Layout.preferredHeight: 34
-            Layout.alignment: Qt.AlignVCenter
-            buttonSize: 34
-            iconSize: 17
-            iconName: "arrow_back"
-            restShape: Matus.MaterialShape.Shape.Circle
-            morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-            engage: Matus.MatusIconButton.Engage.Leap
-            bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-            hoverColor: Qt.alpha(Theme.accent, 0.22)
-            iconColor: Theme.alpha(Theme.text, 0.85)
-            hoverIconColor: Theme.text
-            rippleColor: Theme.accent
-            onClicked: {
-                var target = (root.previousExpandedMode && root.previousExpandedMode !== "powermenu")
-                    ? root.previousExpandedMode : "idle";
-                if (target === "idle") root.collapseToIdle();
-                else root.switchMode(target, true);
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Matus.MatusIconButton {
+                buttonSize: 32
+                iconSize: 16
+                iconName: "arrow_back"
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Morph
+                bgColor: Theme.surfaceHigh
+                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                iconColor: Theme.subtext
+                hoverIconColor: Theme.text
+                rippleColor: Theme.accent
+                Accessible.name: "Back"
+                onClicked: {
+                    var target = (root.previousExpandedMode && root.previousExpandedMode !== "powermenu")
+                        ? root.previousExpandedMode : "idle";
+                    if (target === "idle") root.collapseToIdle();
+                    else root.switchMode(target, true);
+                }
+            }
+
+            PLabel {
+                text: "Power menu"
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+            }
+
+            Item { Layout.fillWidth: true }
+
+            PLabel {
+                text: "Hold a button to activate"
+                color: Theme.subtext
+                font.pixelSize: 11
             }
         }
 
-        // 5 Zenith + Matushell expressive tiles (hold 400ms or Enter/shortcut to trigger)
         RowLayout {
             Layout.fillWidth: true
-            Layout.fillHeight: true
             spacing: 8
 
             Repeater {
                 model: powerMenu.actionsList
 
-                delegate: Rectangle {
-                    id: tile
+                delegate: Item {
+                    id: action
                     required property int index
                     required property var modelData
 
-                    readonly property bool isFocused: powerMenu.currentIndex === index
-                    readonly property bool isHot: isFocused || tileMouse.containsMouse
-                    readonly property bool isDanger: modelData.role === "danger"
-                    readonly property color roleColor: powerMenu.colorForRole(modelData.role)
-                    readonly property color onRoleColor: powerMenu.onColorFor(roleColor)
-                    property real progress: 0.0
-                    readonly property bool isCharging: progress > 0.001
-
-                    readonly property real targetRadius: tileMouse.pressed ? 11 : (isHot ? 18 : 24)
-                    readonly property color baseTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                    readonly property bool selected: powerMenu.currentIndex === index
+                    readonly property bool safeAction: modelData.role === "safe"
+                    readonly property color accent: powerMenu.colorForRole(modelData.role)
+                    readonly property color ink: selected || !safeAction ? accent : Theme.subtext
+                    readonly property color buttonInk: selected ? powerMenu.onColor(accent) : ink
+                    property real holdProgress: 0
 
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    topLeftRadius: targetRadius
-                    topRightRadius: targetRadius
-                    bottomLeftRadius: targetRadius
-                    bottomRightRadius: targetRadius
-                    clip: true
+                    Layout.preferredWidth: 1
+                    implicitHeight: content.implicitHeight
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData.label
+                    Accessible.onPressAction: powerMenu.triggerAction(action.index)
 
-                    color: tileMouse.pressed
-                        ? Qt.alpha(roleColor, 0.24)
-                        : (isHot
-                            ? Qt.alpha(roleColor, 0.16)
-                            : (isDanger ? Qt.alpha(roleColor, 0.11) : baseTileBg))
-                    border.width: 0
-
-                    scale: tileMouse.pressed ? 0.98 : (tileMouse.containsMouse ? 1.01 : 1.0)
-                    transformOrigin: Item.Center
-
-                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-
-                    Matus.MatusRipple {
-                        id: tileRipple
+                    ColumnLayout {
+                        id: content
                         anchors.fill: parent
-                        topLeftRadius: tile.topLeftRadius
-                        topRightRadius: tile.topRightRadius
-                        bottomLeftRadius: tile.bottomLeftRadius
-                        bottomRightRadius: tile.bottomRightRadius
-                        rippleColor: tile.roleColor
-                    }
+                        spacing: 4
 
-                    NumberAnimation on progress {
-                        id: chargeAnim
-                        from: 0.0
-                        to: 1.0
-                        duration: 400
-                        running: false
-                        onFinished: {
-                            if (tile.progress >= 1.0) {
-                                powerMenu.triggerAction(tile.index);
+                        Rectangle {
+                            id: button
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 58
+                            radius: holdMouse.pressed ? 12 : action.selected ? 26 : 15
+                            color: action.selected ? action.accent : Theme.surfaceHigh
+                            clip: true
+
+                            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                            Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+
+                            Matus.MatusRipple {
+                                id: ripple
+                                anchors.fill: parent
+                                cornerRadius: button.radius
+                                rippleColor: action.buttonInk
+                            }
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                height: parent.height
+                                width: parent.width * action.holdProgress
+                                color: Qt.alpha(action.buttonInk, 0.23)
+                            }
+
+                            Matus.MatusIcon {
+                                anchors.centerIn: parent
+                                text: action.modelData.icon
+                                font.pixelSize: 27
+                                fill: action.selected ? 1 : 0
+                                color: action.buttonInk
+                                scale: holdMouse.pressed ? 0.9 : 1
+                                Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                            }
+                        }
+
+                        PLabel {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: action.modelData.label
+                            color: action.selected ? action.ink : Theme.text
+                            font.pixelSize: 12
+                            font.weight: action.selected ? Font.DemiBold : Font.Normal
+                        }
+
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: 18
+                            Layout.preferredHeight: 14
+                            radius: 4
+                            color: Theme.surfaceHigh
+
+                            PLabel {
+                                anchors.centerIn: parent
+                                text: action.modelData.keyHint
+                                color: Theme.subtext
+                                font.pixelSize: 9
                             }
                         }
                     }
 
-                    // Bottom-up tonal hold progress wash
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        height: parent.height * tile.progress
-                        visible: tile.isCharging
-                        color: Qt.alpha(tile.roleColor, 0.22)
-                    }
-
-                    // Bottom rounded progress indicator bar
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.bottom: parent.bottom
-                        anchors.leftMargin: 8
-                        anchors.bottomMargin: 5
-                        height: 3
-                        radius: 1.5
-                        width: Math.max(0, (parent.width - 16) * tile.progress)
-                        visible: tile.isCharging
-                        color: tile.roleColor
-                    }
-
-                    // Subtle keycap accelerator letter in top-right corner
-                    PLabel {
-                        anchors.top: parent.top
-                        anchors.right: parent.right
-                        anchors.topMargin: 9
-                        anchors.rightMargin: 11
-                        text: tile.modelData.keyHint
-                        font.pixelSize: 9
-                        weightAxis: 480
-                        color: tile.isHot ? Qt.alpha(tile.roleColor, 0.90) : Qt.alpha(Theme.text, 0.36)
-
-                        Behavior on color { ColorAnimation { duration: 130 } }
-                    }
-
-                    Column {
-                        anchors.centerIn: parent
-                        anchors.verticalCenterOffset: 2
-                        spacing: 6
-                        z: 2
-
-                        MatusIcon {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: tile.modelData.icon
-                            font.pixelSize: 22
-                            filled: tile.isHot || tile.isCharging || tile.isDanger
-                            weightAxis: 480
-                            color: (tile.isHot || tile.isCharging || tile.isDanger)
-                                ? tile.roleColor
-                                : Qt.alpha(Theme.text, 0.88)
-                            scale: tileMouse.pressed ? 0.94 : (tile.isHot ? 1.03 : 1.0)
-
-                            Behavior on color { ColorAnimation { duration: 130 } }
-                            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                        }
-
-                        PLabel {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: tile.modelData.label
-                            font.pixelSize: 11
-                            weightAxis: tile.isHot ? 480 : 440
-                            color: tile.isHot
-                                ? Theme.text
-                                : (tile.isDanger ? Qt.alpha(tile.roleColor, 0.92) : Qt.alpha(Theme.text, 0.78))
-
-                            Behavior on color { ColorAnimation { duration: 130 } }
+                    NumberAnimation on holdProgress {
+                        id: holdAnimation
+                        from: 0
+                        to: 1
+                        duration: 400
+                        running: false
+                        onFinished: {
+                            if (holdMouse.pressed && holdMouse.containsMouse)
+                                powerMenu.triggerAction(action.index);
                         }
                     }
 
                     MouseArea {
-                        id: tileMouse
+                        id: holdMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: powerMenu.currentIndex = tile.index
-                        onPressed: (mouse) => {
-                            powerMenu.currentIndex = tile.index;
-                            tile.progress = 0.0;
-                            tileRipple.triggerRipple(mouse.x, mouse.y);
-                            chargeAnim.restart();
+
+                        onEntered: powerMenu.currentIndex = action.index
+                        onPressed: mouse => {
+                            powerMenu.currentIndex = action.index;
+                            ripple.triggerRipple(mouse.x, Math.min(mouse.y, button.height));
+                            holdAnimation.restart();
                         }
-                        onReleased: {
-                            chargeAnim.stop();
-                            tile.progress = 0.0;
+                        onContainsMouseChanged: {
+                            if (!containsMouse) cancelHold();
                         }
-                        onCanceled: {
-                            chargeAnim.stop();
-                            tile.progress = 0.0;
+                        onReleased: cancelHold()
+                        onCanceled: cancelHold()
+
+                        function cancelHold() {
+                            holdAnimation.stop();
+                            action.holdProgress = 0;
                         }
                     }
                 }

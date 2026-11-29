@@ -98,6 +98,7 @@ Item {
 
         // Subtle accent circle behind art
         Rectangle {
+            visible: artFrame.visible
             width: WidgetStore.s(210)
             height: width
             radius: width / 2
@@ -109,8 +110,8 @@ Item {
         // Framed square album cover with Sekai Pop outline & ON AIR chip
         SekaiPill {
             id: artFrame
-            visible: root.showArt
-            width: root.showArt ? WidgetStore.s(208) : 0
+            visible: root.hasPlayer && root.showArt
+            width: visible ? WidgetStore.s(208) : 0
             height: WidgetStore.s(208)
             anchors {
                 left: parent.left

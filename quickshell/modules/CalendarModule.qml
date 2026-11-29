@@ -46,7 +46,7 @@ FocusScope {
 
     Timer {
         id: tabSwitchTimer
-        interval: 260
+        interval: 320
         onTriggered: calRoot.tabSwitching = false
     }
 
@@ -56,20 +56,20 @@ FocusScope {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.margins: 14
         anchors.topMargin: 12
         spacing: 12
 
         // Zenith + Matushell Top Bar: Back Circle + Borderless Sliding Pill Tabs
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
+            Layout.preferredHeight: 38
             spacing: 10
 
             Matus.MatusIconButton {
-                Layout.preferredWidth: 34
-                Layout.preferredHeight: 34
-                buttonSize: 34
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                buttonSize: 32
                 iconSize: 17
                 iconName: "arrow_back"
                 restShape: Matus.MaterialShape.Shape.Circle
@@ -88,9 +88,9 @@ FocusScope {
             Rectangle {
                 id: tabBar
                 Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                radius: 18
-                color: Qt.alpha(Theme.text, 0.055)
+                Layout.preferredHeight: 38
+                radius: 13
+                color: Theme.surfaceHigh
 
                 readonly property real segW: (width - 6) / Math.max(1, calRoot.tabs.length)
 
@@ -100,11 +100,11 @@ FocusScope {
                     y: 3
                     width: tabBar.segW
                     height: parent.height - 6
-                    radius: 15
+                    radius: 10
                     color: Theme.accent
 
                     Behavior on x {
-                        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                        Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
                     }
                 }
 
@@ -123,6 +123,21 @@ FocusScope {
 
                             width: tabBar.segW
                             height: tabBar.height - 6
+
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: 2
+                                radius: 8
+                                color: Qt.alpha(Theme.accent, !active && tabM.containsMouse ? 0.12 : 0)
+                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                            }
+
+                            Matus.MatusRipple {
+                                id: tabRipple
+                                anchors.fill: parent
+                                cornerRadius: 10
+                                rippleColor: active ? Theme.onAccent : Theme.accent
+                            }
 
                             Row {
                                 anchors.centerIn: parent
@@ -152,6 +167,7 @@ FocusScope {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
+                                onPressed: mouse => tabRipple.triggerRipple(mouse.x, mouse.y)
                                 onClicked: calRoot.showTab(modelData.key)
                             }
                         }
@@ -176,8 +192,9 @@ FocusScope {
                 Behavior on x {
                     enabled: calRoot.tabSwitching
                     NumberAnimation {
-                        duration: 240
-                        easing.type: Easing.OutCubic
+                        duration: 280
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Matus.MatusMotion.curveEmphasized
                     }
                 }
 

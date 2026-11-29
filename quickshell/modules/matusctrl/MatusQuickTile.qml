@@ -21,7 +21,9 @@ Rectangle {
     property string subtitle: ""
     property bool active: false     // Full accent squircle surface
     property bool chipLit: false    // When !active, highlights the left icon badge in accent (Standby)
+    property bool splitAction: true
     property bool showChevron: false
+    property string trailingIcon: showChevron ? "chevron_right" : ""
     property color accentColor: Matus.Theming.primary
     property color onAccentColor: Matus.Theming.primaryOn
     property color inactiveColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
@@ -133,7 +135,7 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        acceptedButtons: root.splitAction ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
         onPressed: (mouse) => {
             if (mouse.button === Qt.LeftButton || mouse.button === Qt.RightButton)
                 ripple.triggerRipple(mouse.x, mouse.y);
@@ -148,9 +150,9 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: root.active ? 14 : 6
+        anchors.leftMargin: root.active && root.splitAction ? 14 : 6
         anchors.rightMargin: 12
-        spacing: root.active ? 11 : 10
+        spacing: root.active && root.splitAction ? 11 : 10
         z: 2
 
         Behavior on anchors.leftMargin {
@@ -162,8 +164,9 @@ Rectangle {
         // Left: Circular Icon Badge / Power Hotspot (concentric with full-pill container)
         Rectangle {
             id: iconBadge
-            Layout.preferredWidth: root.active ? 32 : (root.height - 12)
-            Layout.preferredHeight: root.active ? 32 : (root.height - 12)
+            readonly property real badgeSize: root.active ? Math.min(32, root.height - 12) : root.height - 12
+            Layout.preferredWidth: badgeSize
+            Layout.preferredHeight: badgeSize
             Layout.alignment: Qt.AlignVCenter
             radius: width / 2
 
@@ -202,7 +205,7 @@ Rectangle {
                 anchors.centerIn: parent
                 text: root.icon
                 fill: (root.active || root.chipLit) ? 1 : 0
-                font.pixelSize: 20
+                font.pixelSize: Math.min(20, iconBadge.badgeSize - 4)
                 color: (root.active || root.chipLit) ? root.onAccentColor : Matus.Theming.surfaceOn
 
                 Behavior on fill {
@@ -220,6 +223,7 @@ Rectangle {
             MouseArea {
                 id: iconMouse
                 anchors.fill: parent
+                enabled: root.splitAction
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 preventStealing: true
@@ -278,11 +282,11 @@ Rectangle {
             }
         }
 
-        // Right chevron indicator (only when panel subview exists)
+        // Trailing indicator
         Matus.MatusIcon {
-            visible: root.showChevron
+            visible: root.trailingIcon !== ""
             Layout.alignment: Qt.AlignVCenter
-            text: "chevron_right"
+            text: root.trailingIcon
             font.pixelSize: 16
             opacity: root.active ? 0.72 : 0.65
             color: root.active ? root.onAccentColor : Matus.Theming.surfaceVariantOn

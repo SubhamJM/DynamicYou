@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls as Controls
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
@@ -62,7 +63,7 @@ PanelWindow {
 
     readonly property real edgeMargin: 16
     readonly property real shelfWidth: Math.round(Math.min(1260, Math.max(680, width - edgeMargin * 2)))
-    readonly property real shelfHeight: 274
+    readonly property real shelfHeight: 284
 
     property bool panelPresented: false
     property bool presentationOpen: false
@@ -241,7 +242,7 @@ PanelWindow {
             // Dedicated shadow layer (no text inside FBO)
             Rectangle {
                 anchors.fill: parent
-                radius: 26
+                radius: 18
                 color: root.colSurface
                 layer.enabled: root.panelPresented && width > 1 && height > 1
                 layer.smooth: true
@@ -261,7 +262,7 @@ PanelWindow {
             Rectangle {
                 id: shelfSurface
                 anchors.fill: parent
-                radius: 26
+                radius: 18
                 color: root.colSurface
 
                 // Prevent click-through to desktop backdrop
@@ -273,122 +274,27 @@ PanelWindow {
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 14
-                    spacing: 10
+                    spacing: 8
 
                     // --- Top Head Bar: Sliding Pill Category Tabs + Borderless Search Pill + Controls ---
                     RowLayout {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 36
+                        Layout.preferredHeight: 32
                         spacing: 8
 
-                        // Borderless Sliding Pill Category Track
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 36
-                            radius: 18
-                            color: root.colTrackBg
-                            clip: true
-
-                            Flickable {
-                                id: tabsFlick
-                                anchors.fill: parent
-                                anchors.margins: 3
-                                contentWidth: tabsRow.implicitWidth
-                                contentHeight: height
-                                clip: true
-                                boundsBehavior: Flickable.StopAtBounds
-
-                                property real indX: 0
-                                property real indW: 0
-
-                                // Sliding solid accent indicator
-                                Rectangle {
-                                    visible: tabsFlick.indW > 0
-                                    x: tabsFlick.indX
-                                    y: 0
-                                    width: tabsFlick.indW
-                                    height: tabsFlick.height
-                                    radius: 15
-                                    color: root.colPrimary
-
-                                    Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-                                    Behavior on width { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-                                }
-
-                                Row {
-                                    id: tabsRow
-                                    height: tabsFlick.height
-                                    spacing: 2
-
-                                    Repeater {
-                                        id: tabsRep
-                                        model: Catalog.sources()
-
-                                        delegate: Item {
-                                            id: tabChip
-                                            required property var modelData
-                                            readonly property bool selected: root.activeSource === modelData.id
-
-                                            height: tabsFlick.height
-                                            width: tabInner.implicitWidth + 22
-
-                                            function syncIndicator() {
-                                                if (selected) {
-                                                    tabsFlick.indX = x;
-                                                    tabsFlick.indW = width;
-                                                }
-                                            }
-                                            Component.onCompleted: syncIndicator()
-                                            onSelectedChanged: syncIndicator()
-                                            onXChanged: syncIndicator()
-                                            onWidthChanged: syncIndicator()
-
-                                            Row {
-                                                id: tabInner
-                                                anchors.centerIn: parent
-                                                spacing: 6
-
-                                                WIcon {
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    text: tabChip.modelData.icon
-                                                    font.pixelSize: 15
-                                                    filled: tabChip.selected
-                                                    color: tabChip.selected
-                                                        ? root.colOnPrimary
-                                                        : (tabMa.containsMouse ? root.colText : root.colTextMuted)
-                                                    Behavior on color { ColorAnimation { duration: 110 } }
-                                                }
-
-                                                WLabel {
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    text: tabChip.modelData.label
-                                                    color: tabChip.selected
-                                                        ? root.colOnPrimary
-                                                        : (tabMa.containsMouse ? root.colText : root.colTextMuted)
-                                                    font.pixelSize: 12
-                                                    weightAxis: tabChip.selected ? 480 : 420
-                                                    Behavior on color { ColorAnimation { duration: 110 } }
-                                                }
-                                            }
-
-                                            MouseArea {
-                                                id: tabMa
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: root.activeSource = tabChip.modelData.id
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        WLabel {
+                            text: "Widget gallery"
+                            font.pixelSize: 17
+                            weightAxis: 500
                         }
+
+                        Item { Layout.fillWidth: true }
 
                         // Borderless Search Pill
                         Rectangle {
-                            Layout.preferredWidth: 215
-                            Layout.preferredHeight: 36
-                            radius: 18
+                            Layout.preferredWidth: 248
+                            Layout.preferredHeight: 32
+                            radius: 9
                             color: searchBox.activeFocus ? root.colTrackFocus : root.colTrackBg
                             Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -434,6 +340,10 @@ PanelWindow {
                                     buttonSize: 24
                                     iconSize: 14
                                     iconName: "close"
+                            Accessible.name: "Close gallery"
+                            Controls.ToolTip.text: "Close gallery"
+                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.delay: 400
                                     flat: true
                                     iconColor: root.colTextMuted
                                     hoverIconColor: root.colText
@@ -448,9 +358,9 @@ PanelWindow {
 
                         // Borderless Pinned Counter Pill
                         Rectangle {
-                            Layout.preferredHeight: 36
+                            Layout.preferredHeight: 32
                             Layout.preferredWidth: countTxt.implicitWidth + 20
-                            radius: 18
+                            radius: 9
                             color: WidgetStore.desktopCardIds.length > 0
                                 ? Qt.alpha(root.colPrimary, 0.14)
                                 : root.colTrackBg
@@ -468,11 +378,15 @@ PanelWindow {
 
                         // Circular Expressive Icon Actions (matching 36px top bar height)
                         Matus.MatusIconButton {
-                            Layout.preferredWidth: 36
-                            Layout.preferredHeight: 36
-                            buttonSize: 36
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
+                            buttonSize: 32
                             iconSize: 17
                             iconName: "grid_4x4"
+                            Accessible.name: "Snap to grid"
+                            Controls.ToolTip.text: "Snap to grid"
+                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.delay: 400
                             restShape: Matus.MaterialShape.Shape.Circle
                             morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                             engage: Matus.MatusIconButton.Engage.Leap
@@ -486,11 +400,15 @@ PanelWindow {
 
                         Matus.MatusIconButton {
                             visible: WidgetStore.desktopCardIds.length > 0
-                            Layout.preferredWidth: 36
-                            Layout.preferredHeight: 36
-                            buttonSize: 36
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
+                            buttonSize: 32
                             iconSize: 17
                             iconName: "layers_clear"
+                            Accessible.name: "Return all widgets"
+                            Controls.ToolTip.text: "Return all widgets"
+                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.delay: 400
                             restShape: Matus.MaterialShape.Shape.Circle
                             morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                             engage: Matus.MatusIconButton.Engage.Leap
@@ -503,9 +421,9 @@ PanelWindow {
                         }
 
                         Matus.MatusIconButton {
-                            Layout.preferredWidth: 36
-                            Layout.preferredHeight: 36
-                            buttonSize: 36
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
+                            buttonSize: 32
                             iconSize: 17
                             iconName: "close"
                             restShape: Matus.MaterialShape.Shape.Circle
@@ -517,6 +435,109 @@ PanelWindow {
                             hoverIconColor: root.colText
                             rippleColor: root.colPrimary
                             onClicked: WidgetStore.closeSidebar()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: tabsRow.implicitWidth + 6
+                        Layout.maximumWidth: parent.width
+                        Layout.preferredHeight: 38
+                        radius: 11
+                        color: root.colTrackBg
+                        clip: true
+
+                        Flickable {
+                            id: tabsFlick
+                            anchors.fill: parent
+                            anchors.margins: 3
+                            contentWidth: tabsRow.implicitWidth
+                            contentHeight: height
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+
+                            property real indX: 0
+                            property real indW: 0
+
+                            // Sliding solid accent indicator
+                            Rectangle {
+                                visible: tabsFlick.indW > 0
+                                x: tabsFlick.indX
+                                y: 0
+                                width: tabsFlick.indW
+                                height: tabsFlick.height
+                                radius: 8
+                                color: root.colPrimary
+
+                                Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                                Behavior on width { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                            }
+
+                            Row {
+                                id: tabsRow
+                                height: tabsFlick.height
+                                spacing: 2
+
+                                Repeater {
+                                    id: tabsRep
+                                    model: Catalog.sources()
+
+                                    delegate: Item {
+                                        id: tabChip
+                                        required property var modelData
+                                        readonly property bool selected: root.activeSource === modelData.id
+
+                                        height: tabsFlick.height
+                                        width: tabInner.implicitWidth + 22
+
+                                        function syncIndicator() {
+                                            if (selected) {
+                                                tabsFlick.indX = x;
+                                                tabsFlick.indW = width;
+                                            }
+                                        }
+                                        Component.onCompleted: syncIndicator()
+                                        onSelectedChanged: syncIndicator()
+                                        onXChanged: syncIndicator()
+                                        onWidthChanged: syncIndicator()
+
+                                        Row {
+                                            id: tabInner
+                                            anchors.centerIn: parent
+                                            spacing: 6
+
+                                            WIcon {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: tabChip.modelData.icon
+                                                font.pixelSize: 15
+                                                filled: tabChip.selected
+                                                color: tabChip.selected
+                                                    ? root.colOnPrimary
+                                                    : (tabMa.containsMouse ? root.colText : root.colTextMuted)
+                                                Behavior on color { ColorAnimation { duration: 110 } }
+                                            }
+
+                                            WLabel {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: tabChip.modelData.label
+                                                color: tabChip.selected
+                                                    ? root.colOnPrimary
+                                                    : (tabMa.containsMouse ? root.colText : root.colTextMuted)
+                                                font.pixelSize: 12
+                                                weightAxis: tabChip.selected ? 480 : 420
+                                                Behavior on color { ColorAnimation { duration: 110 } }
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: tabMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.activeSource = tabChip.modelData.id
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 

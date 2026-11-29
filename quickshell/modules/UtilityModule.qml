@@ -44,9 +44,9 @@ Item {
     NumberAnimation {
         id: sectionReveal
         property: "opacity"
-        from: 0.72
+        from: 0.50
         to: 1
-        duration: 145
+        duration: NotchConfig.animContentSwitch
         easing.type: Easing.OutCubic
     }
 
@@ -341,7 +341,7 @@ Item {
     property var audioSinks: []
     property var audioSources: []
     property bool audioDevicesReady: false
-    readonly property int audioPanelHeight: Math.max(220, Math.min(440, Math.ceil(audioContentCol.implicitHeight) + 72))
+    readonly property int audioPanelHeight: Math.ceil(audioSubviewContainer.implicitHeight) + 70
     readonly property var defaultSink: {
         for (var i = 0; i < utilModule.audioSinks.length; i++) {
             if (utilModule.audioSinks[i].isDefault) return utilModule.audioSinks[i];
@@ -1383,10 +1383,8 @@ Item {
         property bool input: false
         signal chosen(string name)
 
-        readonly property color outline: Theme.alpha(Theme.text, 0.10)
-
         Layout.fillWidth: true
-        spacing: 5
+        spacing: 4
 
         CrispText {
             Layout.leftMargin: 3
@@ -1396,106 +1394,48 @@ Item {
             weightAxis: 580
         }
 
-        Rectangle {
+        CrispText {
             Layout.fillWidth: true
-            implicitHeight: rows.implicitHeight + 4
-            radius: 14
-            color: Theme.alpha(Theme.text, 0.055)
-            border.color: group.outline
+            Layout.leftMargin: 3
+            Layout.preferredHeight: 24
+            verticalAlignment: Text.AlignVCenter
+            visible: group.devices.length === 0
+            text: utilModule.audioDevicesReady ? group.emptyText : "Looking for devices…"
+            color: Theme.alpha(Theme.text, 0.64)
+            font.pixelSize: 12
+            weightAxis: 430
+        }
 
-            ColumnLayout {
-                id: rows
-                anchors.fill: parent
-                anchors.margins: 2
-                spacing: 0
+        Repeater {
+            model: group.devices
 
-                CrispText {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 10
-                    Layout.preferredHeight: 34
-                    verticalAlignment: Text.AlignVCenter
-                    visible: group.devices.length === 0
-                    text: utilModule.audioDevicesReady ? group.emptyText : "Looking for devices…"
-                    color: Theme.alpha(Theme.text, 0.64)
-                    font.pixelSize: 12
-                    weightAxis: 430
-                }
+            MatusCtrl.MatusQuickTile {
+                id: device
+                required property var modelData
 
-                Repeater {
-                    model: group.devices
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
+                splitAction: false
+                title: utilModule.cleanDeviceName(modelData.name, modelData.desc)
+                icon: group.input ? "mic" : utilModule.getSinkIcon(modelData.name, modelData.desc)
+                active: modelData.isDefault
+                trailingIcon: active ? "check" : ""
+                squareRadius: 11
+                hoverScale: 1
+                activeFocusOnTab: true
+                border.width: activeFocus ? 1 : 0
+                border.color: active ? onAccentColor : accentColor
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: title
+                Accessible.checkable: true
+                Accessible.checked: active
+                Accessible.onPressAction: clicked()
+                Keys.onSpacePressed: clicked()
+                Keys.onReturnPressed: clicked()
 
-                    ColumnLayout {
-                        id: entry
-                        required property var modelData
-                        required property int index
-
-                        Layout.fillWidth: true
-                        spacing: 0
-
-                        Rectangle {
-                            visible: entry.index > 0
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 9
-                            Layout.rightMargin: 9
-                            Layout.preferredHeight: 1
-                            color: group.outline
-                        }
-
-                        Button {
-                            id: device
-                            readonly property bool selected: entry.modelData.isDefault
-
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 34
-                            leftPadding: 10
-                            rightPadding: 10
-                            topPadding: 0
-                            bottomPadding: 0
-                            hoverEnabled: true
-                            text: utilModule.cleanDeviceName(entry.modelData.name, entry.modelData.desc)
-                            Accessible.role: Accessible.RadioButton
-                            Accessible.checkable: true
-                            Accessible.checked: selected
-                            onClicked: {
-                                if (!selected) group.chosen(entry.modelData.name);
-                            }
-
-                            background: Rectangle {
-                                radius: 10
-                                color: device.selected ? Theme.alpha(Theme.accent, device.down ? 0.22 : 0.14)
-                                    : Theme.alpha(Theme.text, device.down ? 0.12 : device.hovered ? 0.07 : 0)
-                                border.color: device.visualFocus ? Theme.accent : "transparent"
-                                Behavior on color { ColorAnimation { duration: utilModule.feedbackDuration } }
-                            }
-
-                            contentItem: RowLayout {
-                                spacing: 9
-
-                                CrispIcon {
-                                    text: group.input ? "mic" : utilModule.getSinkIcon(entry.modelData.name, entry.modelData.desc)
-                                    iconSize: 16
-                                    fill: device.selected ? 1 : 0
-                                    color: device.selected ? Theme.accent : Theme.alpha(Theme.text, 0.72)
-                                }
-
-                                CrispText {
-                                    Layout.fillWidth: true
-                                    text: device.text
-                                    color: Theme.text
-                                    font.pixelSize: 12
-                                    weightAxis: device.selected ? 580 : 440
-                                    elide: Text.ElideRight
-                                }
-
-                                CrispIcon {
-                                    visible: device.selected
-                                    text: "check"
-                                    iconSize: 16
-                                    color: Theme.accent
-                                }
-                            }
-                        }
-                    }
+                onClicked: {
+                    if (!active)
+                        group.chosen(modelData.name);
                 }
             }
         }
@@ -1653,6 +1593,7 @@ Item {
 
             // ROW 1: Hero Horizontal Volume Slider (MatusSlider)
             MatusCtrl.MatusSlider {
+                animateValueChanges: false
                 Layout.fillWidth: true
                 Layout.preferredHeight: 44
                 trackHeight: 36
@@ -1678,6 +1619,7 @@ Item {
                 spacing: 8
 
                 MatusCtrl.MatusSlider {
+                    animateValueChanges: false
                     Layout.fillWidth: true
                     Layout.preferredWidth: 3
                     Layout.preferredHeight: 44
@@ -1698,6 +1640,7 @@ Item {
                 }
 
                 MatusCtrl.MatusSlider {
+                    animateValueChanges: false
                     Layout.fillWidth: true
                     Layout.preferredWidth: 2
                     Layout.preferredHeight: 44
@@ -1870,52 +1813,26 @@ Item {
 
         }
 
-        Item {
+        ColumnLayout {
             id: audioSubviewContainer
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: utilModule.activeSection === "audio"
+            spacing: 10
 
-            Flickable {
-                id: audioScroll
-                anchors.fill: parent
-                contentWidth: width
-                contentHeight: audioContentCol.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
+            AudioDeviceGroup {
+                heading: "Output"
+                emptyText: "No audio outputs found"
+                devices: utilModule.audioSinks
+                onChosen: name => utilModule.setDefaultSink(name)
+            }
 
-                ScrollBar.vertical: ScrollBar {
-                    width: 5
-                    policy: ScrollBar.AsNeeded
-                }
-
-                WheelHandler {
-                    onWheel: event => {
-                        const maxY = Math.max(0, audioScroll.contentHeight - audioScroll.height);
-                        audioScroll.contentY = Math.max(0, Math.min(maxY, audioScroll.contentY - event.angleDelta.y));
-                    }
-                }
-
-                ColumnLayout {
-                    id: audioContentCol
-                    width: audioScroll.width - (audioScroll.contentHeight > audioScroll.height ? 7 : 0)
-                    spacing: 10
-
-                    AudioDeviceGroup {
-                        heading: "Output"
-                        emptyText: "No audio outputs found"
-                        devices: utilModule.audioSinks
-                        onChosen: name => utilModule.setDefaultSink(name)
-                    }
-
-                    AudioDeviceGroup {
-                        heading: "Microphone"
-                        emptyText: "No microphones found"
-                        devices: utilModule.audioSources
-                        input: true
-                        onChosen: name => utilModule.setDefaultSource(name)
-                    }
-                }
+            AudioDeviceGroup {
+                heading: "Microphone"
+                emptyText: "No microphones found"
+                devices: utilModule.audioSources
+                input: true
+                onChosen: name => utilModule.setDefaultSource(name)
             }
         }
 
