@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-target=$(realpath -e -- "${1:?Select a wallpaper}")
-library=$(realpath -e -- "$HOME/Pictures/Wallpapers")
-case "$target" in
-    "$library/"*) ;;
-    *) printf 'Wallpaper must be under ~/Pictures/Wallpapers\n' >&2; exit 1 ;;
-esac
-target="$HOME/Pictures/Wallpapers/${target#"$library/"}"
-test -f "$target"
+selected="${1:?Select a wallpaper}"
+source_folder="${3:-$HOME/Pictures/Wallpapers}"
+target=$(realpath -e -- "$selected")
+source_dir=$(realpath -e -- "$source_folder")
+if [[ ! -d "$source_dir" || ! -f "$target" || "$target" != "${source_dir%/}/"* ]]; then
+    printf 'Select a file inside the wallpaper source folder\n' >&2
+    exit 1
+fi
+# Preserve the path shown in the picker when the source folder is a symlink.
+if [[ -n ${3:-} && "$selected" == /* ]]; then
+    target="$selected"
+else
+    target="${source_folder%/}/${target#"${source_dir%/}/"}"
+fi
 display="$target"
 case "${target,,}" in
     *.mp4|*.webm|*.mkv|*.mov|*.m4v)

@@ -12,7 +12,7 @@ FocusScope {
     focus: true
 
     readonly property real targetWidth: 740
-    readonly property real targetHeight: 504
+    readonly property real targetHeight: tab === "calendar" ? (calendarPage.composerOpen ? 426 : 396) : 504
 
     property string tab: "calendar"
     property bool tabSwitching: false

@@ -28,7 +28,7 @@ SETTINGS = CONFIG / "dynamic-you/install.json"
 LEGACY_SETTINGS = CONFIG / "dynamic-you/matugen.json"
 APPS = {
     "kitty": "Kitty terminal colors",
-    "zen": "Zen Browser and supported site colors",
+    "zen": "Zen Browser",
     "gtk": "GTK application colors",
     "starship": "the current Starship prompt palette",
     "qt6ct": "a selectable qt6ct palette",

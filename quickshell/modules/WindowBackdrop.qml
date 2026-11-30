@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import "../"
 import qs.services
+import qs.modules.common as Common
 
 // Niri-style blurred desktop backdrop painted on WlrLayer.Bottom strictly beneath desktop widgets
 // and windows whenever any window is open on a monitor's active or special workspace.
@@ -77,7 +78,8 @@ Scope {
             readonly property bool hasWindow: (typeof HyprlandData !== "undefined" && HyprlandData.windowListLoaded)
                 ? HyprlandData.monitorHasWindow(win.screenKey)
                 : false
-            readonly property bool shouldBlur: !win.isFullscreen
+            readonly property bool shouldBlur: Common.Config.options.background.blurWhenWindowsOpen
+                && !win.isFullscreen
                 && win.hasWindow
                 && backdropRoot.displayImagePath !== ""
 

@@ -4,6 +4,7 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Bluetooth
+import qs.modules.common
 import "../"
 import "matusnip" as Matus
 import "matusctrl" as MatusCtrl
@@ -1515,6 +1516,19 @@ Item {
                 spacing: 3
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 visible: utilModule.activeSection === ""
+
+                HeaderQuickBtn {
+                    glyph: "lyrics"
+                    hint: Config.options.bar.showMediaLyrics ? "Hide bar lyrics" : "Show bar lyrics"
+                    active: Config.options.bar.showMediaLyrics
+                    iconFill: active ? 1 : 0
+                    iconColor: active ? utilModule.colAccent : utilModule.colSubtext
+                    hoverIconColor: utilModule.colAccent
+                    Accessible.role: Accessible.Button
+                    Accessible.checkable: true
+                    Accessible.checked: active
+                    onClicked: Config.options.bar.showMediaLyrics = !Config.options.bar.showMediaLyrics
+                }
 
                 HeaderQuickBtn {
                     glyph: "travel_explore"

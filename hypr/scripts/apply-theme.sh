@@ -32,10 +32,6 @@ if [[ -d "$THEMES_DIR/$TARGET_THEME" ]]; then
     if ! python3 "$CONFIG_DIR/hypr/scripts/apply-kde-theme.py"; then
         printf 'Could not update the KDE theme.\n' >&2
     fi
-    if ! python3 "$CONFIG_DIR/hypr/scripts/apply-zen-theme.py"; then
-        printf 'Could not update the Zen theme.\n' >&2
-    fi
-
     if [[ -f "$THEMES_DIR/$TARGET_THEME/gtk-colors.css" ]]; then
         mkdir -p "$CONFIG_DIR/gtk-3.0" "$CONFIG_DIR/gtk-4.0"
         cp "$THEMES_DIR/$TARGET_THEME/gtk-colors.css" "$CONFIG_DIR/gtk-3.0/gtk.css"

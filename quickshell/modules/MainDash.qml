@@ -11,6 +11,7 @@ import "."
 import "." as DashComponents
 import "./widgets"
 import qs.services
+import qs.modules.common
 
 Item {
     id: dash
@@ -89,8 +90,8 @@ Item {
     }
 
     readonly property int restingIdleWidth: {
-        var source = (dash.isMediaPlaying && !dash.showMusicInfo && typeof musicIdleGlances !== "undefined")
-            ? musicIdleGlances
+        var source = (dash.isMediaPlaying && dash.showBarLyrics && !dash.showMusicInfo && typeof mediaIsland !== "undefined")
+            ? mediaIsland
             : (typeof idleGlances !== "undefined" ? idleGlances : null);
         var w = Math.max(176, (source && source.implicitWidth > 40 ? Math.ceil(source.implicitWidth) : 176) + 28);
         return w + (w % 2);
@@ -102,7 +103,7 @@ Item {
         }
         if (root.isNotifPopupActive) return notificationBannerLoader.item ? notificationBannerLoader.item.preferredWidth : 380;
         if (displayedIslandType === "workspace" || root.isWorkspacePeeking) {
-            var ww = Math.max(dash.restingIdleWidth, (wsIslandLoader.item ? wsIslandLoader.item.implicitWidth : 120) + 36);
+            const ww = dash.workspacePeekWidth;
             return ww + (ww % 2);
         }
         if (displayedIslandType === "bluetooth" || btIslandExpanded) return Math.max(dash.restingIdleWidth, (btPopupLoader.item ? btPopupLoader.item.implicitWidth : 180) + 36);
@@ -112,7 +113,9 @@ Item {
     }
 
     implicitWidth: {
-        if (isIslandActive || (displayedIslandType !== "" && displayedIslandType !== "notif" && islandContainer.opacity > 0.01)) return activeIslandWidth;
+        // Start the return to the resting width as the workspace indicators fade.
+        if (isIslandActive || (displayedIslandType !== "" && displayedIslandType !== "notif"
+                && displayedIslandType !== "workspace" && islandContainer.opacity > 0.01)) return activeIslandWidth;
         if (root.activeMode === "hover") {
             var hw = Math.ceil(dashRow.implicitWidth) + 32;
             return hw + (hw % 2);
@@ -124,6 +127,7 @@ Item {
     }
 
     property bool showMusicInfo: false
+    readonly property bool showBarLyrics: Config.options.bar.showMediaLyrics
     property string playbackStatus: activeMprisPlayer ? (activeMprisPlayer.playbackState === MprisPlaybackState.Playing ? "Playing" : "Paused") : ""
     property bool isMediaPlaying: activeMprisPlayer ? (activeMprisPlayer.playbackState === MprisPlaybackState.Playing || activeMprisPlayer.isPlaying) : false
     property string currentSongTitle: (activeMprisPlayer && activeMprisPlayer.trackTitle) ? activeMprisPlayer.trackTitle.trim() : ""
@@ -371,6 +375,11 @@ Item {
     readonly property int activeWsId: Hyprland.focusedWorkspace?.id > 0 ? Hyprland.focusedWorkspace.id : 1
     readonly property int workspaceGroupStart: Math.floor((activeWsId - 1) / 10) * 10 + 1
     property var workspaceIds: [1, 2]
+    readonly property int workspaceDotWidth: 8
+    readonly property int workspacePillWidth: 26
+    readonly property int workspaceDotSpacing: 12
+    readonly property int workspacePeekWidth: workspacePillWidth
+        + Math.max(0, workspaceIds.length - 1) * (workspaceDotWidth + workspaceDotSpacing) + 36
     onActiveWsIdChanged: refreshWorkspaceIds()
 
     property real wsWheelAcc: 0
@@ -432,7 +441,9 @@ Item {
         return 0;
     }
 
-    Component.onCompleted: refreshWorkspaceIds()
+    Component.onCompleted: {
+        refreshWorkspaceIds();
+    }
 
     Connections {
         target: typeof Hyprland !== "undefined" ? Hyprland : null
@@ -653,7 +664,7 @@ Item {
             Row {
                 id: wsIslandRow
                 anchors.centerIn: parent
-                spacing: 12
+                spacing: dash.workspaceDotSpacing
 
                 Repeater {
                     model: dash.workspaceIds
@@ -663,7 +674,7 @@ Item {
                         required property int modelData
                         readonly property bool isFocused: modelData === dash.activeWsId
 
-                        width: isFocused ? 26 : 8
+                        width: isFocused ? dash.workspacePillWidth : dash.workspaceDotWidth
                         height: 22
                         anchors.verticalCenter: parent.verticalCenter
 
@@ -998,7 +1009,8 @@ Item {
     Item {
         id: idleRow
         anchors.fill: parent
-        opacity: (root.activeMode === "idle" && !dash.isMediaPlaying && !dash.isIslandActive) ? 1.0 : 0.0
+        opacity: (root.activeMode === "idle" && !dash.isIslandActive
+            && (!dash.isMediaPlaying || (!dash.showBarLyrics && !dash.showMusicInfo))) ? 1.0 : 0.0
         visible: opacity > 0.001
         Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
@@ -1037,9 +1049,15 @@ Item {
     Item {
         id: musicIdleCapsule
         anchors.fill: parent
-        opacity: (root.activeMode === "idle" && dash.isMediaPlaying && !dash.showMusicInfo && !dash.isIslandActive) ? 1.0 : 0.0
+        readonly property bool restingMusic: root.activeMode === "idle" && dash.isMediaPlaying
+            && dash.showBarLyrics && !dash.showMusicInfo
+        property real musicBlend: restingMusic && !dash.isIslandActive ? 1 : 0
+        readonly property real workspaceReveal: dash.displayedIslandType === "workspace"
+            ? NotchConfig.revealBetween(dash.width / Math.max(1, mediaIsland.implicitWidth + 28), 0.8, 1)
+            : 1
+        opacity: musicBlend * workspaceReveal
         visible: opacity > 0.001
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on musicBlend { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
 
         MouseArea {
             anchors.fill: parent
@@ -1056,18 +1074,37 @@ Item {
             }
         }
 
-        DashComponents.IslandIdleGlances {
-            id: musicIdleGlances
+        RowLayout {
+            id: mediaIsland
             anchors.centerIn: parent
             z: 2
-            clockDate: clock.date
-            isScreenRecording: root.isScreenRecording
-            notificationCount: (typeof globalNotifModel !== "undefined") ? globalNotifModel.count : 0
-            dndEnabled: root.dndEnabled
-            activeNetType: dash.activeNetType
-            activeNetName: dash.activeNetName
-            activeNetSignal: dash.activeNetSignal
-            onTimerOpenRequested: tab => root.openClockTab(tab)
+            spacing: 8
+
+            IrisArtwork {
+                visible: !mediaLyrics.showingLyric
+                source: visible ? dash.currentAlbumArt : ""
+                circular: false
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 21
+                Layout.alignment: Qt.AlignVCenter
+            }
+
+            IslandMediaLyrics {
+                id: mediaLyrics
+                // Keep the lyric clock running while a workspace peek covers the bar.
+                active: musicIdleCapsule.restingMusic && !root.notchHidden
+                playing: dash.isMediaPlaying
+                lyricsEnabled: dash.showBarLyrics
+                title: dash.currentSongTitle
+                Layout.alignment: Qt.AlignVCenter
+            }
+
+            IrisWaveform {
+                visible: !mediaLyrics.showingLyric
+                running: visible && dash.isMediaPlaying && !root.notchHidden
+                Layout.preferredWidth: 30
+                Layout.alignment: Qt.AlignVCenter
+            }
         }
     }
 

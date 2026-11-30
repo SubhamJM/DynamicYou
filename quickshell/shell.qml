@@ -26,6 +26,7 @@ import "./" // Imports NotchConfig singleton
 import qs
 import qs.services
 import qs.modules.irislock
+import qs.modules.common as Common
 
 ShellRoot {
     id: root
@@ -1547,7 +1548,7 @@ for f, mtime in files_with_mtime:
             }
 
             Region {
-                item: (!root.notchHidden && mediaBubble.mediaActive) ? mediaBubble : null
+                item: mediaBubble.visible ? mediaBubble : null
             }
         }
 
@@ -2514,7 +2515,8 @@ for f, mtime in files_with_mtime:
             }
 
             visible: opacity > 0.001
-            opacity: (mediaActive && root.isDashMode && !root.notchHidden) ? 1.0 : 0.0
+            opacity: mediaActive && root.isDashMode && !root.notchHidden
+                && (root.activeMode !== "idle" || !Common.Config.options.bar.showMediaLyrics) ? 1.0 : 0.0
             scale: mediaActive ? 1.0 : 0.75
             transformOrigin: Item.Center
 

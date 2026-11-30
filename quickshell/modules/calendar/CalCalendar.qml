@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import qs
 import "../"
@@ -24,6 +25,7 @@ Item {
     property bool hourGuessed: false
     property bool halfPicked: false
     property string newRepeat: ""
+    property bool composerOpen: false
     readonly property bool pm: page.newHour >= 12
     readonly property int shownHour: Prefs.clock24h ? page.newHour : (page.newHour % 12 === 0 ? 12 : page.newHour % 12)
     readonly property bool past: {
@@ -32,7 +34,15 @@ Item {
     }
     readonly property bool shown: page.visible && (!page.host || page.host.expanded)
 
-    onShownChanged: if (page.shown) page.freshTime()
+    onShownChanged: {
+        if (page.shown) page.freshTime();
+        else page.composerOpen = false;
+    }
+
+    Keys.onEscapePressed: event => {
+        event.accepted = page.composerOpen;
+        if (event.accepted) page.closeComposer();
+    }
 
     function selectToday() {
         const n = Loc.now();
@@ -79,7 +89,15 @@ Item {
     }
 
     function focusName() {
-        nameInput.forceActiveFocus();
+        page.composerOpen = true;
+        Qt.callLater(() => {
+            if (page.composerOpen && page.shown) nameInput.forceActiveFocus();
+        });
+    }
+
+    function closeComposer() {
+        page.composerOpen = false;
+        composerToggle.forceActiveFocus();
     }
 
     function submit() {
@@ -88,6 +106,7 @@ Item {
         Agenda.add(page.selected.year, page.selected.month, page.selected.day, page.newHour, page.newMinute, name, page.newRepeat);
         nameInput.text = "";
         page.newRepeat = "";
+        page.closeComposer();
     }
 
     function step(minutes) {
@@ -131,6 +150,7 @@ Item {
         property int value: 0
         property int span: 60
         property Item nextDigit: null
+        required property string label
         readonly property bool typing: field.activeFocus
 
         signal typed(int v)
@@ -149,18 +169,17 @@ Item {
             digit.show();
         }
 
-        width: 62
-        height: 52
+        width: 25
+        height: 32
         onValueChanged: if (!field.activeFocus) digit.show()
         Component.onCompleted: digit.show()
 
         Rectangle {
-            anchors.fill: parent
-            radius: 12
-            color: digit.typing ? Theme.primaryContainer : Theme.surfaceHighest
-            border.width: digit.typing ? 1 : 0
-            border.color: Theme.accent
-            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: digit.typing ? 2 : 1
+            color: digit.typing ? Theme.accent : Qt.alpha(Theme.text, 0.20)
         }
 
         TextInput {
@@ -170,12 +189,14 @@ Item {
             verticalAlignment: Text.AlignVCenter
             maximumLength: 2
             inputMethodHints: Qt.ImhDigitsOnly
+            activeFocusOnTab: true
+            Accessible.name: digit.label
             selectByMouse: true
-            color: digit.typing ? Theme.fgPrimaryContainer : Theme.text
+            color: Theme.text
             selectionColor: Qt.alpha(Theme.accent, 0.35)
             selectedTextColor: Theme.text
             font.family: "Google Sans Flex"
-            font.pixelSize: 32
+            font.pixelSize: 18
             font.weight: Font.Normal
             font.variableAxes: ({ "wght": 620 })
             font.features: ({ "tnum": 1 })
@@ -192,7 +213,10 @@ Item {
             onAccepted: digit.accepted()
             Keys.onUpPressed: digit.nudge(1)
             Keys.onDownPressed: digit.nudge(-1)
-            Keys.onTabPressed: digit.nextDigit ? digit.nextDigit.take() : digit.show()
+            Keys.onTabPressed: event => {
+                if (digit.nextDigit) digit.nextDigit.take();
+                else event.accepted = false;
+            }
             Keys.onPressed: (e) => {
                 const c = e.text.toLowerCase();
                 if (c === "a" || c === "p") digit.meridiem(c === "p");
@@ -200,6 +224,49 @@ Item {
 
             validator: RegularExpressionValidator {
                 regularExpression: /[0-9]{0,2}/
+            }
+        }
+    }
+
+    component TextChoice: Controls.AbstractButton {
+        id: choice
+        property bool selected: false
+        property bool segmented: false
+        height: 32
+        hoverEnabled: true
+        Accessible.role: Accessible.RadioButton
+        Accessible.checkable: true
+        Accessible.checked: selected
+
+        contentItem: CalText {
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 12
+            weightAxis: choice.selected ? 580 : 430
+            color: choice.selected ? (choice.segmented ? Theme.onAccent : Theme.accent)
+                : (choice.hovered ? Theme.text : Theme.subtext)
+            text: choice.text
+            elide: Text.ElideRight
+        }
+
+        background: Item {
+            Rectangle {
+                anchors.fill: parent
+                radius: 6
+                visible: choice.segmented && choice.visualFocus
+                color: "transparent"
+                border.width: 1
+                border.color: choice.selected ? Theme.onAccent : Theme.accent
+            }
+
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                width: Math.min(parent.width, choice.contentItem.implicitWidth + 8)
+                height: 2
+                radius: 1
+                visible: !choice.segmented && (choice.selected || choice.visualFocus)
+                color: choice.visualFocus ? Theme.text : Theme.accent
             }
         }
     }
@@ -223,7 +290,9 @@ Item {
 
             CalMonth {
                 id: month
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.topMargin: 16
                 cell: 36
                 cellSpacing: 4
                 selected: page.selected
@@ -237,7 +306,7 @@ Item {
             }
         }
 
-        // Right: Borderless Day Agenda & Reminder Composer Card
+        // Right: selected day and reminder editor.
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -248,36 +317,108 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 14
 
-                Column {
+                RowLayout {
                     id: dayHead
                     width: parent.width
-                    spacing: 2
+                    spacing: 12
 
-                    CalText {
-                        font.pixelSize: 20
-                        weightAxis: 640
-                        text: page.selectedDate.toLocaleDateString(I18n.locale, I18n.tr("dddd"))
+                    Rectangle {
+                        Layout.preferredWidth: 38
+                        Layout.preferredHeight: 38
+                        radius: 10
+                        color: Theme.primaryContainer
+
+                        CalText {
+                            anchors.centerIn: parent
+                            text: page.selectedDate.toLocaleDateString(I18n.locale, "d")
+                            font.pixelSize: 19
+                            weightAxis: 620
+                            tabular: true
+                            color: Theme.fgPrimaryContainer
+                        }
                     }
 
-                    CalText {
-                        font.pixelSize: 12
-                        weightAxis: 480
-                        color: Theme.subtext
-                        tabular: true
-                        text: page.selectedDate.toLocaleDateString(I18n.locale, I18n.tr("d MMMM yyyy"))
-                            + (page.dayItems.length
-                                ? " · " + page.dayItems.length + (page.dayItems.length === 1 ? I18n.tr(" reminder") : I18n.tr(" reminders"))
-                                : "")
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+
+                        CalText {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            font.pixelSize: 16
+                            weightAxis: 620
+                            text: page.selectedDate.toLocaleDateString(I18n.locale, I18n.tr("dddd"))
+                        }
+
+                        CalText {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            font.pixelSize: 12
+                            color: Theme.subtext
+                            text: page.selectedDate.toLocaleDateString(I18n.locale, I18n.tr("MMMM yyyy"))
+                                + (page.dayItems.length > 0 ? " · " + page.dayItems.length
+                                    + (page.dayItems.length === 1 ? I18n.tr(" reminder") : I18n.tr(" reminders")) : "")
+                        }
                     }
+
+                    Controls.AbstractButton {
+                        id: composerToggle
+                        Layout.preferredHeight: 32
+                        Layout.preferredWidth: Math.max(88, toggleContents.implicitWidth + 20)
+                        text: page.composerOpen ? I18n.tr("Close") : I18n.tr("Reminder")
+                        Accessible.name: page.composerOpen ? I18n.tr("Close reminder editor") : I18n.tr("New reminder")
+                        hoverEnabled: true
+                        onClicked: page.composerOpen ? page.closeComposer() : page.focusName()
+
+                        background: Rectangle {
+                            radius: 9
+                            color: page.composerOpen ? Qt.alpha(Theme.text, composerToggle.hovered ? 0.07 : 0)
+                                : composerToggle.hovered ? Qt.tint(Theme.accent, Qt.alpha(Theme.onAccent, 0.10)) : Theme.accent
+                            border.width: composerToggle.visualFocus ? 1 : 0
+                            border.color: page.composerOpen ? Theme.accent : Theme.onAccent
+                        }
+
+                        contentItem: Item {
+                            Row {
+                                id: toggleContents
+                                anchors.centerIn: parent
+                                spacing: 4
+
+                                CalIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: page.composerOpen ? "close" : "add"
+                                    font.pixelSize: 15
+                                    color: page.composerOpen ? Theme.text : Theme.onAccent
+                                }
+
+                                CalText {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: composerToggle.text
+                                    font.pixelSize: 12
+                                    color: page.composerOpen ? Theme.text : Theme.onAccent
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    id: agendaRule
+                    anchors.top: dayHead.bottom
+                    anchors.topMargin: 12
+                    width: parent.width
+                    height: 1
+                    color: Qt.alpha(Theme.text, 0.09)
                 }
 
                 Flickable {
                     id: list
-                    anchors.top: dayHead.bottom
-                    anchors.topMargin: 12
-                    anchors.bottom: form.top
-                    anchors.bottomMargin: 12
+                    anchors.top: agendaRule.bottom
+                    anchors.topMargin: 10
+                    anchors.bottom: page.composerOpen ? form.top : parent.bottom
+                    anchors.bottomMargin: page.composerOpen ? 12 : 0
                     width: parent.width
+                    contentWidth: width
                     contentHeight: itemsCol.implicitHeight
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
@@ -295,7 +436,7 @@ Item {
                                 width: itemsCol.width
                                 height: 50
                                 radius: 10
-                                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                                color: Qt.alpha(Theme.text, 0.045)
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -332,7 +473,7 @@ Item {
 
                                         CalText {
                                             width: parent.width
-                                            font.pixelSize: 11
+                                            font.pixelSize: 12
                                             weightAxis: 420
                                             color: Theme.subtext
                                             tabular: true
@@ -350,6 +491,7 @@ Item {
                                         iconColor: Qt.alpha(Theme.text, 0.55)
                                         hoverIconColor: Theme.colors.error || "#f38ba8"
                                         rippleColor: Theme.colors.error || "#f38ba8"
+                                        Accessible.name: I18n.tr("Delete reminder")
                                         onClicked: Agenda.remove(modelData.id)
                                     }
                                 }
@@ -358,96 +500,82 @@ Item {
                     }
                 }
 
-                // Clean Empty day state
-                Column {
+                Row {
                     visible: page.dayItems.length === 0
-                    anchors.horizontalCenter: list.horizontalCenter
-                    anchors.verticalCenter: list.verticalCenter
-                    spacing: 10
+                    anchors.top: list.top
+                    anchors.left: list.left
+                    width: list.width
+                    height: 32
+                    spacing: 8
 
-                    Matus.MaterialShape {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 46
-                        height: 46
-                        shape: Matus.MaterialShape.Shape.Cookie4Sided
-                        color: Qt.alpha(Theme.accent, 0.15)
-
-                        CalIcon {
-                            anchors.centerIn: parent
-                            text: "event_available"
-                            font.pixelSize: 22
-                            color: Theme.accent
-                        }
+                    CalIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "event_available"
+                        font.pixelSize: 16
+                        color: Theme.accent
                     }
 
                     CalText {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        font.pixelSize: 13
+                        anchors.verticalCenter: parent.verticalCenter
+                        font.pixelSize: 12
                         weightAxis: 430
                         color: Theme.subtext
-                        text: I18n.tr("A free day")
+                        text: I18n.tr("No reminders scheduled")
                     }
                 }
 
-                // Bottom Reminder Composer
                 Column {
                     id: form
+                    enabled: page.composerOpen
+                    opacity: page.composerOpen ? 1 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                     anchors.bottom: parent.bottom
                     width: parent.width
-                    spacing: 10
+                    spacing: 7
 
-                    // Clean borderless pill text input
                     Rectangle {
-                        id: inputPill
-                        width: parent.width
-                        height: 38
-                        radius: 10
-                        color: nameInput.activeFocus ? Qt.alpha(Theme.text, 0.095) : Qt.alpha(Theme.text, 0.055)
+                        width: form.width
+                        height: 1
+                        color: Qt.alpha(Theme.text, 0.10)
+                    }
 
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                    Rectangle {
+                        width: form.width
+                        height: 33
+                        radius: 8
+                        color: Qt.alpha(Theme.text, nameInput.activeFocus ? 0.075 : 0.05)
+                        border.width: 1
+                        border.color: nameInput.activeFocus ? Qt.alpha(Theme.accent, 0.75) : Qt.alpha(Theme.text, 0.07)
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 14
-                            anchors.rightMargin: 14
-                            spacing: 8
-
-                            CalIcon {
-                                text: "edit_calendar"
-                                font.pixelSize: 16
-                                color: nameInput.activeFocus ? Theme.accent : Theme.subtext
-                            }
-
-                            Item {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-
-                                CalText {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.left: parent.left
-                                    visible: nameInput.text === ""
-                                    font.pixelSize: 13
-                                    weightAxis: 430
-                                    color: Qt.alpha(Theme.text, 0.42)
-                                    text: I18n.tr("New reminder…")
-                                }
-
-                                TextInput {
-                                    id: nameInput
-                                    anchors.fill: parent
-                                    verticalAlignment: TextInput.AlignVCenter
-                                    font.family: "Google Sans Flex"
-                                    font.pixelSize: 13
-                                    font.weight: Font.Normal
-                                    renderType: Text.QtRendering
-                                    color: Theme.text
-                                    selectionColor: Theme.accent
-                                    selectedTextColor: Theme.onAccent
-                                    clip: true
-                                    onAccepted: page.submit()
-                                }
-                            }
+                        CalText {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: nameInput.text === ""
+                            font.pixelSize: 13
+                            color: Theme.subtext
+                            text: I18n.tr("Reminder name")
                         }
+
+                        TextInput {
+                            id: nameInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.family: "Google Sans Flex"
+                            font.pixelSize: 13
+                            renderType: Text.QtRendering
+                            color: Theme.text
+                            selectionColor: Theme.accent
+                            selectedTextColor: Theme.onAccent
+                            clip: true
+                            activeFocusOnTab: true
+                            Accessible.name: I18n.tr("Reminder name")
+                            onAccepted: page.submit()
+                        }
+
                     }
 
                     // Past-time warning hint
@@ -461,27 +589,21 @@ Item {
                             : I18n.tr("That day has already gone by")
                     }
 
-                    // Animated Sliding Pill Repeat Bar
                     Rectangle {
-                        id: repTrack
-                        width: parent.width
+                        id: repeatTrack
+                        width: form.width
                         height: 32
                         radius: 9
                         color: Qt.alpha(Theme.text, 0.055)
 
-                        readonly property real segW: (width - 6) / Math.max(1, Agenda.repeatOptions.length)
-                        readonly property int repIdx: {
-                            for (var i = 0; i < Agenda.repeatOptions.length; i++) {
-                                if (Agenda.repeatOptions[i].key === page.newRepeat) return i;
-                            }
-                            return 0;
-                        }
+                        readonly property real segmentWidth: (width - 6) / Math.max(1, Agenda.repeatOptions.length)
+                        readonly property int selectedIndex: Math.max(0, Agenda.repeatOptions.findIndex(option => option.key === page.newRepeat))
 
                         Rectangle {
-                            x: 3 + repTrack.repIdx * repTrack.segW
+                            x: 3 + repeatTrack.selectedIndex * repeatTrack.segmentWidth
                             y: 3
-                            width: repTrack.segW
-                            height: parent.height - 6
+                            width: repeatTrack.segmentWidth
+                            height: repeatTrack.height - 6
                             radius: 6
                             color: Theme.accent
                             Behavior on x { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
@@ -494,45 +616,39 @@ Item {
                             Repeater {
                                 model: Agenda.repeatOptions
 
-                                delegate: Item {
+                                delegate: TextChoice {
                                     required property var modelData
-                                    readonly property bool active: page.newRepeat === modelData.key
-                                    width: repTrack.segW
-                                    height: repTrack.height - 6
-
-                                    CalText {
-                                        anchors.centerIn: parent
-                                        font.pixelSize: 11
-                                        weightAxis: active ? 480 : 420
-                                        color: active ? Theme.onAccent : (repMouse.containsMouse ? Theme.text : Theme.subtext)
-                                        text: modelData.label
-                                        Behavior on color { ColorAnimation { duration: 110 } }
-                                    }
-
-                                    MouseArea {
-                                        id: repMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: page.newRepeat = modelData.key
-                                    }
+                                    width: repeatTrack.segmentWidth
+                                    height: repeatTrack.height - 6
+                                    segmented: true
+                                    selected: page.newRepeat === modelData.key
+                                    text: modelData.label
+                                    onClicked: page.newRepeat = modelData.key
                                 }
                             }
                         }
                     }
 
-                    Rectangle {
-                        width: parent.width
-                        height: 76
-                        radius: 12
-                        color: Theme.bg
+                    Item {
+                        width: form.width
+                        height: 36
+
+                        CalText {
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            font.pixelSize: 12
+                            color: Theme.subtext
+                            text: I18n.tr("Time")
+                        }
 
                         Row {
-                            anchors.centerIn: parent
-                            spacing: 10
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 5
 
                             TimeDigit {
                                 id: hourDigit
+                                label: I18n.tr("Hour")
                                 value: page.shownHour
                                 span: Prefs.clock24h ? 24 : 12
                                 nextDigit: minuteDigit
@@ -543,7 +659,7 @@ Item {
 
                             CalText {
                                 anchors.verticalCenter: parent.verticalCenter
-                                font.pixelSize: 27
+                                font.pixelSize: 15
                                 weightAxis: 600
                                 color: Theme.text
                                 text: ":"
@@ -551,6 +667,7 @@ Item {
 
                             TimeDigit {
                                 id: minuteDigit
+                                label: I18n.tr("Minute")
                                 value: page.newMinute
                                 span: 60
                                 onTyped: (v) => page.typeMinute(v)
@@ -558,57 +675,21 @@ Item {
                                 onAccepted: page.submit()
                             }
 
-                            Rectangle {
+                            Row {
                                 visible: !Prefs.clock24h
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 80
-                                height: 32
-                                radius: 8
-                                color: Theme.surfaceHigh
+                                spacing: 2
 
-                                Rectangle {
-                                    x: page.pm ? 40 : 2
-                                    y: 2
-                                    width: 38
-                                    height: 28
-                                    radius: 6
-                                    color: Theme.accent
+                                Repeater {
+                                    model: [I18n.tr("AM"), I18n.tr("PM")]
 
-                                    Behavior on x { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                                }
-
-                                Row {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 2
-                                    anchors.rightMargin: 2
-
-                                    Repeater {
-                                        model: [I18n.tr("AM"), I18n.tr("PM")]
-
-                                        Item {
-                                            required property int index
-                                            required property string modelData
-                                            width: 38
-                                            height: 32
-
-                                            CalText {
-                                                anchors.centerIn: parent
-                                                text: modelData
-                                                color: page.pm === (index === 1) ? Theme.onAccent
-                                                    : periodMouse.containsMouse ? Theme.text : Theme.subtext
-                                                font.pixelSize: 11
-                                                weightAxis: 600
-                                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-                                            }
-
-                                            MouseArea {
-                                                id: periodMouse
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: page.setPm(index === 1)
-                                            }
-                                        }
+                                    delegate: TextChoice {
+                                        required property int index
+                                        required property string modelData
+                                        width: 30
+                                        text: modelData
+                                        selected: page.pm === (index === 1)
+                                        onClicked: page.setPm(index === 1)
                                     }
                                 }
                             }
@@ -621,11 +702,12 @@ Item {
 
                     MatusCtrl.MatusExpressiveButton {
                         readonly property bool enabledBtn: nameInput.text.trim() !== "" && !page.past
-                        width: parent.width
+                        width: form.width
                         height: 32
                         buttonHeight: 32
                         fixedRounding: true
                         fixedRadius: 8
+                        inactiveColor: "transparent"
                         horizontalPadding: 14
                         fontSize: 12
                         fontWeightAxis: 460

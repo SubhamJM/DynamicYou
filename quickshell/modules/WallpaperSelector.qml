@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
 import qs
+import qs.modules.common
 import qs.lucidui
 import qs.luciddocks
 import qs.lucidprefs as LP
@@ -33,7 +34,36 @@ FocusScope {
     property string sortMode: "recent" // "recent" (default) | "oldest" | "name_asc" | "name_desc" | "shuffle"
     property bool liveOnly: false
     property bool optionsOpen: false
+    property bool sourcesOpen: false
     property int filterGeneration: 0
+    property string customPathDraft: ""
+    readonly property string customBrowsePath: String(Config.options.wallpaperSelector.activePath ?? "")
+
+    function normalizeDirectory(path) {
+        let normalized = String(path ?? "").trim();
+        if (normalized.startsWith("file://")) normalized = decodeURIComponent(normalized.slice(7));
+        const home = Quickshell.env("HOME") || "";
+        if (normalized === "~") normalized = home;
+        else if (normalized.startsWith("~/")) normalized = home + normalized.slice(1);
+        if (normalized !== "/") normalized = normalized.replace(/\/+$/, "");
+        return normalized;
+    }
+
+    function openCustomDirectory(path) {
+        const normalized = wallModule.normalizeDirectory(path);
+        if (!normalized) return;
+        Config.options.wallpaperSelector.activePath = normalized;
+        wallModule.customPathDraft = normalized;
+        wallModule.userInteracted = false;
+        wallModule.scanWallpapers();
+    }
+
+    function resetWallpaperFolder() {
+        Config.options.wallpaperSelector.activePath = "";
+        wallModule.customPathDraft = "";
+        wallModule.userInteracted = false;
+        wallModule.scanWallpapers();
+    }
 
     function filterWallpapers() {
         const generation = ++wallModule.filterGeneration;
@@ -181,6 +211,7 @@ FocusScope {
     function openPicker() {
         wallModule.userInteracted = false;
         wallModule.optionsOpen = false;
+        wallModule.sourcesOpen = false;
         if (wallModule.searchText !== "") wallModule.searchText = "";
         if (searchInput && searchInput.text !== "") searchInput.text = "";
         if (fullWallpaperModel.count === 0) {
@@ -243,11 +274,12 @@ FocusScope {
     Process {
         id: wallpaperScanner
         running: false
-        command: ["sh", "-c", `python3 -c "
-import os, glob, subprocess
+        command: ["python3", "-c", `
+import os, subprocess, sys, urllib.parse
 
 home = os.path.expanduser('~')
-theme = '${Theme.currentThemeName}'.strip()
+theme = (sys.argv[1] if len(sys.argv) > 1 else '').strip()
+custom_path_arg = sys.argv[2] if len(sys.argv) > 2 else ''
 if not theme or theme.lower() == 'default':
     name_file = os.path.join(home, '.config/active-theme/theme-name.txt')
     if os.path.exists(name_file):
@@ -260,16 +292,30 @@ if not theme or theme.lower() == 'default':
 
 theme_lower = theme.lower()
 
-# Check candidates for theme wallpaper directory
-candidates = [
-    os.path.join(home, f'Pictures/Wallpapers/{theme}'),
-    os.path.join(home, f'Pictures/Wallpapers/{theme_lower}'),
-]
-wall_dir = ''
-for c in candidates:
-    if os.path.isdir(c):
-        wall_dir = c
-        break
+def normalize_path(value):
+    value = os.path.expanduser(str(value or '').strip())
+    if value.startswith('file://'):
+        value = urllib.parse.unquote(urllib.parse.urlparse(value).path)
+    return os.path.abspath(value) if value else ''
+
+# Browse the selected folder until Reset returns to the active theme source.
+custom_path = normalize_path(custom_path_arg)
+if custom_path:
+    roots = [custom_path]
+else:
+    theme_candidates = [
+        os.path.join(home, f'Pictures/Wallpapers/{theme}'),
+        os.path.join(home, f'Pictures/Wallpapers/{theme_lower}'),
+    ]
+    theme_dir = next((normalize_path(path) for path in theme_candidates if os.path.isdir(path)), '')
+    roots = [theme_dir] if theme_dir else [os.path.join(home, 'Pictures/Wallpapers')]
+wall_dirs = []
+seen_dirs = set()
+for candidate in roots:
+    candidate = normalize_path(candidate)
+    if candidate and candidate not in seen_dirs and os.path.isdir(candidate):
+        seen_dirs.add(candidate)
+        wall_dirs.append(candidate)
 
 # Get current active wallpaper path from awww query
 active_wall = ''
@@ -287,24 +333,12 @@ except Exception:
 
 exts = ('.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mkv', '.mov', '.m4v')
 files = []
-if wall_dir and os.path.exists(wall_dir):
-    for root_dir, dirs, fnames in os.walk(wall_dir):
+for base in wall_dirs:
+    for root_dir, dirs, fnames in os.walk(base):
         dirs[:] = [d for d in dirs if not d.startswith('.')]
         for fn in fnames:
             if fn.lower().endswith(exts) and not fn.startswith('.'):
                 files.append(os.path.join(root_dir, fn))
-
-# Fallback: if theme folder has 0 wallpapers, use main Wallpapers directory
-if not files:
-    for base in [os.path.join(home, 'Pictures/Wallpapers')]:
-        if os.path.isdir(base):
-            for root_dir, dirs, fnames in os.walk(base):
-                dirs[:] = [d for d in dirs if not d.startswith('.')]
-                for fn in fnames:
-                    if fn.lower().endswith(exts) and not fn.startswith('.'):
-                        files.append(os.path.join(root_dir, fn))
-            if files:
-                break
 
 files_with_mtime = []
 saved = os.path.join(home, '.config/active-theme/current-wallpaper.txt')
@@ -315,7 +349,7 @@ try:
         active_wall = selected
 except OSError:
     pass
-if active_wall and os.path.isfile(active_wall) and active_wall not in files:
+if not custom_path and active_wall and os.path.isfile(active_wall) and active_wall not in files:
     files.append(active_wall)
 for f in set(files):
     if os.path.isfile(f):
@@ -348,8 +382,7 @@ for f, mtime in files_with_mtime:
     except Exception:
         pass
     print(f'{name}|||{f}|||{thumb_path}|||{active_wall}|||{int(mtime)}')
-"
-        `]
+`, Theme.currentThemeName, wallModule.customBrowsePath]
         stdout: StdioCollector {
             onStreamFinished: {
                 var raw = this.text.trim();
@@ -442,13 +475,38 @@ for f, mtime in files_with_mtime:
         }
     }
 
+    // Use the asynchronous desktop folder chooser instead of QtQuick.Dialogs,
+    // which can block layer-shell popups on some Wayland setups.
+    Process {
+        id: folderChooser
+        running: false
+        command: [
+            "bash", "-c",
+            "start_dir=\"$1\"; [ -d \"$start_dir\" ] || start_dir=\"$HOME/Pictures\"; " +
+            "if command -v zenity >/dev/null 2>&1; then " +
+            "zenity --file-selection --directory --filename=\"$start_dir/\" --title='Add Wallpaper Folder' 2>/dev/null; " +
+            "elif command -v kdialog >/dev/null 2>&1; then " +
+            "kdialog --title 'Add Wallpaper Folder' --getexistingdirectory \"$start_dir\" 2>/dev/null; fi",
+            "sh",
+            wallModule.customBrowsePath.length > 0
+                ? wallModule.customBrowsePath
+                : (Quickshell.env("HOME") || "") + "/Pictures"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const selected = this.text.trim();
+                if (selected) wallModule.openCustomDirectory(selected);
+            }
+        }
+    }
+
     // Background process to generate missing recursive thumbnails (including live videos)
     Process {
         id: thumbsRunner
         running: false
         command: [
             Quickshell.env("HOME") + "/.config/quickshell/scripts/wallpaper_thumbs.sh",
-            Quickshell.env("HOME") + "/Pictures/Wallpapers"
+            wallModule.customBrowsePath || Quickshell.env("HOME") + "/Pictures/Wallpapers"
         ]
         onExited: {
             for (let i = 0; i < fullWallpaperModel.count; i++) {
@@ -460,21 +518,36 @@ for f, mtime in files_with_mtime:
         }
     }
 
-    function applyWallpaperPath(path) {
-        if (!path) return;
-        wallModule.lastAppliedWallpaper = path;
-        if (typeof root !== "undefined") {
-            root.cachedActiveWallpaper = path;
+    Process {
+        id: wallpaperApply
+        property string selectedPath: ""
+        stderr: StdioCollector { id: applyErrors }
+        onExited: (code, status) => {
+            if (code !== 0 || status !== 0) {
+                const detail = applyErrors.text.trim().split("\n").pop();
+                Quickshell.execDetached(["notify-send", "Could not apply wallpaper",
+                    detail || "Check that the selected file is readable."]);
+                return;
+            }
+            wallModule.lastAppliedWallpaper = wallpaperApply.selectedPath;
+            if (typeof root !== "undefined") {
+                root.cachedActiveWallpaper = wallpaperApply.selectedPath;
+                if (root.activeMode === "wallpaper") root.collapseToIdle();
+            }
         }
-        var trans = (Theme.activeTransition && Theme.activeTransition.trim()) || "simple";
-        Quickshell.execDetached([
-            Quickshell.env("HOME") + "/.config/quickshell/scripts/apply_wallpaper.sh",
+    }
+
+    function applyWallpaperPath(path: string): void {
+        if (!path || wallpaperApply.running) return;
+        wallpaperApply.selectedPath = path;
+        const trans = (Theme.activeTransition && Theme.activeTransition.trim()) || "simple";
+        wallpaperApply.command = [
+            Quickshell.shellPath("scripts/apply_wallpaper.sh"),
             path,
-            trans
-        ]);
-        if (typeof root !== "undefined") {
-            root.collapseToIdle();
-        }
+            trans,
+            wallModule.customBrowsePath
+        ];
+        wallpaperApply.running = true;
     }
 
     // ==========================================
@@ -695,7 +768,7 @@ for f, mtime in files_with_mtime:
                 iconSize: 16
                 iconName: wallModule.liveOnly ? "play_circle" : "tune"
                 text: "Options"
-                active: wallModule.optionsOpen || wallModule.liveOnly
+                active: wallModule.optionsOpen || wallModule.liveOnly || wallModule.customBrowsePath.length > 0
                 accentColor: Theme.accent
                 onAccentColor: Theme.onAccent
                 inactiveColor: topHeaderBar.ctrlSurface
@@ -723,7 +796,7 @@ for f, mtime in files_with_mtime:
             anchors.top: topHeaderBar.bottom
             anchors.topMargin: 8
             anchors.right: topHeaderBar.right
-            width: 216
+            width: 320
             height: optionsCol.implicitHeight + 20
             radius: 11
             color: Theme.surfaceHigh
@@ -736,21 +809,21 @@ for f, mtime in files_with_mtime:
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 10
+                anchors.margins: 12
                 spacing: 4
 
                 RowLayout {
                     width: parent.width
-                    spacing: 5
+                    spacing: 4
 
                     MatusCtrl.MatusExpressiveButton {
                         Layout.fillWidth: true
                         buttonHeight: 32
                         fixedRounding: true
                         fixedRadius: 8
-                        horizontalPadding: 8
-                        fontSize: 11
-                        iconSize: 15
+                        horizontalPadding: 5
+                        fontSize: 10
+                        iconSize: 14
                         iconName: "palette"
                         text: "Themes"
                         onClicked: {
@@ -764,9 +837,25 @@ for f, mtime in files_with_mtime:
                         buttonHeight: 32
                         fixedRounding: true
                         fixedRadius: 8
-                        horizontalPadding: 8
-                        fontSize: 11
-                        iconSize: 15
+                        horizontalPadding: 5
+                        fontSize: 10
+                        iconSize: 14
+                        iconName: "folder_open"
+                        text: wallModule.customBrowsePath ? "Custom" : "Folders"
+                        active: wallModule.sourcesOpen || wallModule.customBrowsePath.length > 0
+                        accentColor: Theme.accent
+                        onAccentColor: Theme.onAccent
+                        onClicked: wallModule.sourcesOpen = !wallModule.sourcesOpen
+                    }
+
+                    MatusCtrl.MatusExpressiveButton {
+                        Layout.fillWidth: true
+                        buttonHeight: 32
+                        fixedRounding: true
+                        fixedRadius: 8
+                        horizontalPadding: 5
+                        fontSize: 10
+                        iconSize: 14
                         iconName: "play_circle"
                         text: "Live only"
                         active: wallModule.liveOnly
@@ -777,6 +866,131 @@ for f, mtime in files_with_mtime:
                             wallModule.userInteracted = false;
                             wallModule.filterWallpapers();
                             wallModule.optionsOpen = false;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: wallModule.sourcesOpen
+                    width: optionsCol.width
+                    height: sourcesColumn.implicitHeight + 16
+                    radius: 9
+                    color: Qt.alpha(Theme.text, 0.035)
+
+                    Column {
+                        id: sourcesColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 10
+                        spacing: 6
+
+                        RowLayout {
+                            width: parent.width
+                            spacing: 6
+
+                            Column {
+                                Layout.fillWidth: true
+                                spacing: 1
+
+                                Text {
+                                    text: "Wallpaper folder"
+                                    font.family: Theme.fontFamilyBody
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                    color: Theme.text
+                                }
+
+                                Text {
+                                    text: wallModule.customBrowsePath
+                                        ? "Using this folder until you reset"
+                                        : "Using the current theme folder"
+                                    font.family: Theme.fontFamilyBody
+                                    font.pixelSize: 10
+                                    color: Theme.subtext
+                                }
+                            }
+
+                            Matus.MatusIconButton {
+                                buttonSize: 28
+                                iconSize: 16
+                                iconName: "folder_open"
+                                bgColor: topHeaderBar.ctrlSurface
+                                hoverColor: Qt.alpha(Theme.accent, 0.2)
+                                iconColor: Theme.text
+                                hoverIconColor: Theme.text
+                                Accessible.name: "Choose a wallpaper folder"
+                                onClicked: folderChooser.running = true
+                            }
+                        }
+
+                        RowLayout {
+                            width: parent.width
+                            spacing: 5
+
+                            Controls.TextField {
+                                id: customPathInput
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 32
+                                placeholderText: wallModule.customBrowsePath || "Enter a folder path"
+                                text: wallModule.customPathDraft
+                                onTextChanged: wallModule.customPathDraft = text
+                                selectByMouse: true
+                                color: Theme.text
+                                placeholderTextColor: Theme.subtext
+                                selectionColor: Theme.accent
+                                selectedTextColor: Theme.onAccent
+                                font.family: Theme.fontFamilyBody
+                                font.pixelSize: 11
+                                background: Rectangle {
+                                    radius: 8
+                                    color: customPathInput.activeFocus ? Theme.surfaceHighest : Theme.surfaceHigh
+                                }
+                                onAccepted: wallModule.openCustomDirectory(text)
+                            }
+
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.preferredWidth: 80
+                                buttonHeight: 32
+                                fixedRounding: true
+                                fixedRadius: 8
+                                text: "Open"
+                                iconName: "arrow_forward"
+                                iconSize: 14
+                                fontSize: 10
+                                Accessible.name: "Open this wallpaper folder"
+                                enabled: wallModule.customPathDraft.trim().length > 0
+                                onClicked: wallModule.openCustomDirectory(wallModule.customPathDraft)
+                            }
+                        }
+
+                        RowLayout {
+                            width: parent.width
+                            spacing: 6
+
+                            Text {
+                                Layout.fillWidth: true
+                                visible: wallModule.customBrowsePath.length > 0
+                                text: wallModule.customBrowsePath
+                                elide: Text.ElideMiddle
+                                font.family: Theme.fontFamilyBody
+                                font.pixelSize: 10
+                                color: Theme.subtext
+                            }
+
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.fillWidth: true
+                                buttonHeight: 32
+                                fixedRounding: true
+                                fixedRadius: 8
+                                horizontalPadding: 8
+                                fontSize: 10
+                                iconSize: 14
+                                iconName: "restart_alt"
+                                text: "Reset to theme"
+                                enabled: wallModule.customBrowsePath.length > 0
+                                onClicked: wallModule.resetWallpaperFolder()
+                            }
                         }
                     }
                 }

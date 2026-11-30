@@ -149,20 +149,15 @@ Singleton {
     function monitorHasWindow(monitorName) {
         if (!monitorName) return false;
         const monitor = root.monitors.find(candidate => candidate?.name === monitorName);
-        if (!monitor) return root.windowList.length > 0;
+        if (!monitor) return false;
         const activeId = Number(monitor.activeWorkspace?.id ?? NaN);
         const specialName = String(monitor.specialWorkspace?.name ?? "");
-        if (specialName !== "" && root.windowList.some(w => !w.hidden && w.workspace?.name === specialName)) {
-            return true;
-        }
-        if (isFinite(activeId)) {
-            if (root.windowList.some(w => !w.hidden && root.sameWorkspace(Number(w.workspace?.id ?? NaN), activeId))) {
-                return true;
-            }
-            const ws = root.workspaceById ? root.workspaceById[activeId] : null;
-            if (ws && Number(ws.windows || 0) > 0) return true;
-        }
-        return false;
+        return root.windowList.some(w => {
+            if (!w?.mapped || w.hidden || w.monitor !== monitor.id) return false;
+            if (specialName !== "" && w.workspace?.name === specialName) return true;
+            const id = Number(w.workspace?.id ?? NaN);
+            return Number.isFinite(activeId) && Number.isFinite(id) && root.sameWorkspace(id, activeId);
+        });
     }
 
     // Internals

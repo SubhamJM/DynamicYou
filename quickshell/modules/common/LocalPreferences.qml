@@ -146,6 +146,7 @@ Singleton {
         "wallpapers.paths",
         "wallpaperSelector.customDefaultPath",
         "wallpaperSelector.directories",
+        "wallpaperSelector.activePath",
         // Choices a theme has no business overriding.
         "appearance.iconTheme",
         "appearance.icons.enableThemed",

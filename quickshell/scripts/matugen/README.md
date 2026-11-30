@@ -28,7 +28,7 @@ Use `"light"` or `"auto"` for mode. Auto uses ImageMagick to pick light or dark 
 
 - Quickshell watches its palette cache and Hyprland applies the same primary and outline. The wallpaper palette takes precedence over the media accent in the shell.
 - Kitty loads the generated palette via an include. Starship recolors the existing active palette table while preserving its prompt layout. Running Kitty instances of the current user reload their configuration. An optional `kittySocket` such as `unix:/path/to/your/kitty.sock` also updates clients using that socket.
-- Zen’s default profile is discovered from `installs.ini` or `profiles.ini`, including the usual native and Flatpak locations. Start Zen once if it has no profile. Its existing CSS and preferences are preserved, and the generated browser and supported-site styles are imported. Native CSS changes take effect on restart. If the profile already uses Lucid’s watcher, Dynamic You uses it for live updates. With Fx AutoConfig already installed, add Dynamic You’s equivalent watcher with `update.py --install-zen-live`, then restart Zen once. The tool only installs the palette watcher for this explicit option.
+- Zen is left on its own profile appearance. Wallpaper palette updates do not write to Zen.
 - GTK loads an imported generated stylesheet. Also generated are the DynamicYou qt6ct and KDE schemes, a Vesktop theme stylesheet, and the Matugen VS Code cache formats. Select the matching scheme or theme in those applications if applicable.
 
 Generated files go under the current user’s config and cache directories. Dynamic You reads its own palette at `${XDG_CACHE_HOME:-$HOME/.cache}/dynamic-you/palette.json`.

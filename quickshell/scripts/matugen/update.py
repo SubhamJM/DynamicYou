@@ -2,7 +2,6 @@
 """Derive one wallpaper palette and publish it to Dynamic You and its apps."""
 
 import argparse
-import configparser
 from copy import deepcopy
 import fcntl
 import json
@@ -133,32 +132,6 @@ def render(work, scheme, mode, template):
     return output.read_text()
 
 
-def zen_profile():
-    configured = os.environ.get("ZEN_ROOT")
-    roots = [Path(configured)] if configured else [
-        CONFIG / "zen", HOME / ".zen",
-        HOME / ".var/app/app.zen_browser.zen/config/zen",
-        HOME / ".var/app/app.zen_browser.zen/.zen",
-    ]
-    for root in roots:
-        for filename in ("installs.ini", "profiles.ini"):
-            parser = configparser.ConfigParser(interpolation=None)
-            try:
-                parser.read(root / filename)
-            except configparser.Error:
-                continue
-            defaults = [parser[section].get("Default") for section in parser.sections()
-                        if filename == "installs.ini" or section.startswith("Install")]
-            if filename == "profiles.ini":
-                defaults += [parser[section].get("Path") for section in parser.sections()
-                             if section.startswith("Profile") and parser[section].get("Default") == "1"]
-            for default in filter(None, defaults):
-                path = root / default
-                if path.is_dir():
-                    return path
-    return None
-
-
 def add_import(path, target):
     old = path.read_text() if path.exists() else ""
     if re.search(r"@import[^;]*" + re.escape(target) + r"""[\x27\x22)]""", old):
@@ -214,35 +187,6 @@ def restore_shared():
         shutil.rmtree(directory)
 
 
-def update_zen(profile, work, scheme, mode):
-    if profile is None:
-        return
-    prefs = profile / "user.js"
-    current = prefs.read_text() if prefs.exists() else ""
-    key = "toolkit.legacyUserProfileCustomizations.stylesheets"
-    if not re.search(r'user_pref\(\s*"' + re.escape(key) + r'"', current):
-        remember_shared(prefs.resolve())
-        with prefs.open("a", encoding="utf-8") as file:
-            file.write(f'\nuser_pref("{key}", true);\n')
-    chrome = profile / "chrome"
-    # An existing Lucid live reloader expects these names. Fresh profiles get
-    # owned imports that work through Zen's native CSS support.
-    live = (chrome / "JS/lucid-zen.sys.mjs").is_file() and not (chrome / "JS/dynamic-you-zen.sys.mjs").is_file()
-    if live:
-        css = ("lucid-zen.css", "lucid-sites.css")
-    else:
-        css = ("dynamic-you-zen.css", "dynamic-you-sites.css")
-    for template, output, entry in (
-        ("zen-userchrome.css", css[0], "userChrome.css"),
-        ("zen-sites.css", css[1], "userContent.css"),
-    ):
-        rendered = render(work, scheme, mode, template)
-        remember_shared(chrome / output)
-        remember_shared((chrome / entry).resolve())
-        write(chrome / output, rendered)
-        add_import(chrome / entry, output)
-
-
 def publish_apps(work, scheme, mode, prefs):
     targets = [
         ("kitty.conf", STATE / "kitty.conf"),
@@ -262,10 +206,6 @@ def publish_apps(work, scheme, mode, prefs):
             write(path, rendered)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             errors.append(str(error))
-    try:
-        update_zen(zen_profile(), work, scheme, mode)
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
-        errors.append(str(error))
     try:
         enable_app_includes()
         update_prompt(roles(json.loads(scheme.read_text())))
@@ -449,24 +389,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--deactivate", action="store_true")
-    actions.add_argument("--install-zen-live", action="store_true",
-                         help="install the palette watcher into an existing Fx AutoConfig profile")
     parser.add_argument("image", nargs="?", type=Path)
     options = parser.parse_args()
     try:
         if options.deactivate:
             deactivate()
-            return 0
-        if options.install_zen_live:
-            profile = zen_profile()
-            if not profile or not (profile / "chrome/utils/boot.sys.mjs").is_file():
-                raise ValueError("Zen live updates require a Zen profile with Fx AutoConfig already enabled")
-            chrome = profile / "chrome"
-            if (chrome / "JS/lucid-zen.sys.mjs").is_file():
-                print("Zen already has the compatible Lucid palette watcher.")
-            else:
-                write(chrome / "JS/dynamic-you-zen.sys.mjs", (HERE / "zen-live.sys.mjs").read_text())
-                print("Restart Zen once to load the Dynamic You palette watcher.")
             return 0
         image = (options.image or ACTIVE / "current-wallpaper").expanduser().resolve(strict=True)
         if not image.is_file():

@@ -5265,6 +5265,8 @@ Singleton {
             }
 
             property JsonObject bar: JsonObject {
+                // Show the active synchronized lyric in the resting music island.
+                property bool showMediaLyrics: true
                 property bool borderless: false
                 property bool expressiveGroupColor: false
                 property JsonObject clock: JsonObject {
@@ -8312,6 +8314,7 @@ Singleton {
             property JsonObject wallpaperSelector: JsonObject {
                 property bool useSystemFileDialog: false
                 property list<var> directories: []
+                property string activePath: ""
                 property bool useCustomDefaultPath: false
                 property string customDefaultPath: FileUtils.trimFileProtocol(`${Directories.pictures}/Wallpapers`)
                 property string sortField: "modified"
