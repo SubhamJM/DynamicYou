@@ -1,8 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import Quickshell
-import Quickshell.Wayland
 import Quickshell.Widgets
 import qs.services
 import "../" as Dynamic
@@ -21,9 +19,7 @@ FocusScope {
     readonly property color cOnAccent: Dynamic.Theme.onAccent
     readonly property color cText: Dynamic.Theme.text
     readonly property color cSubtext: Dynamic.Theme.subtext
-    readonly property color cSubtextDim: Dynamic.Theme.subtextDim
-    readonly property color cCardBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
-    readonly property color cSelectedBg: Qt.alpha(Dynamic.Theme.accent, 0.16)
+    readonly property color cCardBg: Dynamic.Theme.surfaceHigh
 
     // ========================================================
     // PUBLIC INTERFACES & SHELL COMPATIBILITY CONTRACT
@@ -42,28 +38,20 @@ FocusScope {
     }
     readonly property int calculatedCount: resultsModel.count
     readonly property bool browsing: searchInputField.text.trim() === ""
-    readonly property int topAppLimit: 6
-    readonly property bool showTopApps: browsing && effectiveMode === "apps"
-    property int selectedTileIndex: 0
-    readonly property int selectedIndex: showTopApps ? selectedTileIndex : resultsList.currentIndex
-    readonly property var runningAppIds: showTopApps
-        ? new Set(ToplevelManager.toplevels.values.map(window => desktopId(window.appId))) : null
+    readonly property int selectedIndex: resultsList.currentIndex
+    readonly property int visibleRowLimit: 8
 
-    property real calculatedListHeight: 112
+    property real calculatedListHeight: 48
     property var rowRawEntries: []
-    readonly property real targetWidth: 620
+    readonly property real targetWidth: 520
     readonly property int panelMargin: 14
     readonly property int sectionGap: 8
-    readonly property int searchHeight: 40
-    readonly property int toolbarHeight: 30
-    readonly property int suggestionHeight: 76
-    readonly property int resultHeight: 46
-    readonly property int calculationHeight: 58
-    readonly property int resultGap: 4
-    readonly property real targetHeight: {
-        const headerHeight = 2 * panelMargin + searchHeight + toolbarHeight + 2 * sectionGap;
-        return headerHeight + (showTopApps ? suggestionHeight : Math.min(320, calculatedListHeight));
-    }
+    readonly property int searchHeight: Matus.Theming.rowHeight
+    readonly property int hintsHeight: 22
+    readonly property int resultHeight: Matus.Theming.rowHeightTall
+    readonly property int calculationHeight: 64
+    readonly property real targetHeight: 2 * panelMargin + hintsHeight + searchHeight
+        + 2 * sectionGap + calculatedListHeight
 
     readonly property var launcherModes: [
         { id: "apps", label: "Apps", icon: "apps" },
@@ -71,13 +59,6 @@ FocusScope {
         { id: "calc", label: "Calculator", icon: "calculate" },
         { id: "web", label: "Web", icon: "travel_explore" }
     ]
-
-    readonly property int modeIndex: {
-        for (var i = 0; i < launcherModes.length; i++) {
-            if (launcherModes[i].id === launcher.effectiveMode) return i;
-        }
-        return 0;
-    }
 
     component MIcon: Text {
         property bool filled: false
@@ -110,10 +91,6 @@ FocusScope {
         color: launcher.cText
     }
 
-    function desktopId(id) {
-        return (id || "").toLowerCase().replace(/\.desktop$/, "");
-    }
-
     // ========================================================
     // SEARCH WIDGET PROXY (For shell.qml IPC and status checks)
     // ========================================================
@@ -133,8 +110,8 @@ FocusScope {
             readonly property int count: resultsModel.count
             readonly property int currentIndex: launcher.selectedIndex
             function selectFirst() {
-                if (launcher.showTopApps) launcher.selectedTileIndex = 0;
-                else if (resultsModel.count > 0) resultsList.currentIndex = 0;
+                resultsList.currentIndex = resultsModel.count > 0 ? 0 : -1;
+                resultsList.positionViewAtBeginning();
             }
         }
 
@@ -177,12 +154,8 @@ FocusScope {
         const count = resultsModel.count;
         if (count === 0) return false;
         const next = (selectedIndex + step + count) % count;
-        if (showTopApps) {
-            selectedTileIndex = next;
-        } else {
-            resultsList.currentIndex = next;
-            resultsList.positionViewAtIndex(next, ListView.Contain);
-        }
+        resultsList.currentIndex = next;
+        resultsList.positionViewAtIndex(next, ListView.Contain);
         return true;
     }
 
@@ -269,8 +242,9 @@ FocusScope {
         } catch (e) {}
         if (browsing) {
             if (activeMode !== "apps") activeMode = "apps";
-            selectedTileIndex = 0;
+            searchWidgetProxy.appResults.selectFirst();
         }
+        modeReveal.restart();
         searchInputField.forceActiveFocus();
         Qt.callLater(() => {
             searchInputField.forceActiveFocus();
@@ -283,12 +257,22 @@ FocusScope {
         if (searchInputField.text !== q) searchInputField.text = q;
     }
 
-    function cycleMode(delta) {
-        var modes = ["apps", "commands", "calc", "web"];
-        var at = modes.indexOf(launcher.activeMode);
-        if (at === -1) at = 0;
-        launcher.activeMode = modes[(at + delta + modes.length) % modes.length];
+    function selectMode(mode: string): void {
+        const query = searchInputField.text;
+        if (/^[>?=]/.test(query))
+            searchInputField.text = query.substring(1);
+        launcher.activeMode = mode;
         searchInputField.forceActiveFocus();
+    }
+
+    onEffectiveModeChanged: {
+        if (resultsList) modeReveal.restart();
+    }
+
+    function cycleMode(delta: int): void {
+        const modes = launcher.launcherModes;
+        const current = modes.findIndex(mode => mode.id === launcher.effectiveMode);
+        selectMode(modes[(current + delta + modes.length) % modes.length].id);
     }
 
     // ========================================================
@@ -297,16 +281,6 @@ FocusScope {
     Keys.onEscapePressed: collapse()
     Keys.onDownPressed: navDown()
     Keys.onUpPressed: navUp()
-
-    Keys.onLeftPressed: event => {
-        if (showTopApps) event.accepted = navUp();
-        else event.accepted = false;
-    }
-
-    Keys.onRightPressed: event => {
-        if (showTopApps) event.accepted = navDown();
-        else event.accepted = false;
-    }
 
     Keys.onReturnPressed: activateSelected()
     Keys.onEnterPressed: activateSelected()
@@ -378,10 +352,9 @@ FocusScope {
         return -1;
     }
 
-    function topApps(apps) {
+    function rankedApps(apps) {
         return apps.map(app => ({ app, score: AppUsage.getScore(app.id) }))
             .sort((a, b) => b.score - a.score || a.app.name.localeCompare(b.app.name))
-            .slice(0, topAppLimit)
             .map(result => result.app);
     }
 
@@ -404,13 +377,7 @@ FocusScope {
         var raw = searchInputField.text;
         var trimmed = raw.trim();
         var q = trimmed.toLowerCase();
-        var mode = launcher.activeMode;
-
-        if (raw.startsWith(">") && mode !== "commands") {
-            mode = "commands";
-        } else if (raw.startsWith("?") && mode !== "web") {
-            mode = "web";
-        }
+        const mode = launcher.effectiveMode;
 
         var rows = [];
 
@@ -455,7 +422,7 @@ FocusScope {
 
             if (appsList && appsList.length > 0) {
                 if (q === "") {
-                    for (const app of topApps(appsList))
+                    for (const app of rankedApps(appsList))
                         rows.push(appResult(app));
                 } else {
                     var scored = [];
@@ -607,7 +574,7 @@ FocusScope {
 
         var rawEntries = [];
         resultsModel.clear();
-        var visibleCount = Math.min(launcher.topAppLimit, rows.length);
+        var visibleCount = Math.min(launcher.visibleRowLimit, rows.length);
         var measuredH = 0;
         for (var k = 0; k < rows.length; k++) {
             var entry = rows[k];
@@ -621,11 +588,7 @@ FocusScope {
             }
         }
         launcher.rowRawEntries = rawEntries;
-        if (visibleCount > 1) {
-            measuredH += (visibleCount - 1) * launcher.resultGap;
-        } else if (rows.length === 0) {
-            measuredH = 104;
-        }
+        if (rows.length === 0) measuredH = launcher.resultHeight;
         launcher.calculatedListHeight = measuredH;
         if (resultsModel.count > 0) {
             searchWidgetProxy.appResults.selectFirst();
@@ -636,61 +599,110 @@ FocusScope {
         id: resultsModel
     }
 
-    // ========================================================
-    // UI LAYOUT: ZENITH + MATUSHELL LAUNCHER
-    // ========================================================
+    component KeyHint: Row {
+        id: hint
+        required property string shortcut
+        required property string label
+        spacing: 5
+
+        Rectangle {
+            width: keyText.implicitWidth + 10
+            height: 18
+            radius: 5
+            color: launcher.cCardBg
+
+            LLabel {
+                id: keyText
+                anchors.centerIn: parent
+                text: hint.shortcut
+                font.family: "monospace"
+                font.pixelSize: 10
+            }
+        }
+
+        LLabel {
+            anchors.verticalCenter: parent.verticalCenter
+            text: hint.label
+            color: launcher.cSubtext
+            font.pixelSize: 11
+        }
+    }
+
     Item {
         id: mainContainer
         anchors.fill: parent
         anchors.margins: launcher.panelMargin
 
-        // ----------------------------------------------------
-        // 1. TOP BORDERLESS SEARCH BAR
-        // ----------------------------------------------------
+        Row {
+            id: shortcuts
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            height: launcher.hintsHeight
+            spacing: 14
+
+            KeyHint { shortcut: "↑↓"; label: "Navigate" }
+            KeyHint {
+                shortcut: "Enter"
+                label: {
+                    const i = launcher.selectedIndex;
+                    if (i < 0 || i >= resultsModel.count) return "Open";
+                    return resultsModel.get(i).actionText || "Open";
+                }
+            }
+            KeyHint { shortcut: "Tab"; label: "Switch view" }
+        }
+
         Rectangle {
             id: headerBox
-            anchors.top: parent.top
+            anchors.top: shortcuts.bottom
+            anchors.topMargin: launcher.sectionGap
             anchors.left: parent.left
             anchors.right: parent.right
             height: launcher.searchHeight
-            radius: 14
-            color: searchInputField.activeFocus
-                ? Qt.alpha(Dynamic.Theme.text, 0.085)
-                : Qt.alpha(Dynamic.Theme.text, 0.055)
-            Behavior on color { ColorAnimation { duration: 120 } }
+            radius: Matus.Theming.radiusLg
+            color: launcher.cCardBg
 
-            MIcon {
-                id: searchLeadingIcon
+            Matus.MatusIconButton {
+                id: modeIcon
                 anchors.left: parent.left
-                anchors.leftMargin: 14
+                anchors.leftMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 17
-                filled: searchInputField.activeFocus
-                color: searchInputField.activeFocus ? launcher.cAccent : launcher.cSubtext
-                text: {
-                    if (launcher.effectiveMode === "commands") return "terminal";
-                    if (launcher.effectiveMode === "calc") return "calculate";
-                    if (launcher.effectiveMode === "web") return "travel_explore";
-                    return "search";
+                buttonSize: 32
+                iconSize: 17
+                active: true
+                bgColor: launcher.cAccent
+                iconColor: launcher.cOnAccent
+                rippleColor: launcher.cOnAccent
+                iconName: launcher.effectiveMode === "apps" ? "search" : currentMode.icon
+                morphShape: {
+                    switch (launcher.effectiveMode) {
+                    case "commands": return Matus.MaterialShape.Shape.Cookie4Sided;
+                    case "calc": return Matus.MaterialShape.Shape.Cookie6Sided;
+                    case "web": return Matus.MaterialShape.Shape.Clover4Leaf;
+                    default: return Matus.MaterialShape.Shape.Cookie9Sided;
+                    }
                 }
-                Behavior on color { ColorAnimation { duration: 120 } }
+                readonly property var currentMode: launcher.launcherModes.find(mode => mode.id === launcher.effectiveMode)
+                Accessible.name: currentMode.label + ". Switch view"
+                ToolTip.text: currentMode.label + " · Switch view"
+                ToolTip.visible: hovered
+                ToolTip.delay: 350
+                onClicked: launcher.cycleMode(1)
             }
 
             TextInput {
                 id: searchInputField
-                anchors.left: searchLeadingIcon.right
+                anchors.left: modeIcon.right
                 anchors.leftMargin: 10
-                anchors.right: trailingControls.left
-                anchors.rightMargin: 8
+                anchors.right: clearSearch.left
+                anchors.rightMargin: 6
                 anchors.verticalCenter: parent.verticalCenter
                 clip: true
                 focus: true
                 activeFocusOnTab: true
                 font.family: "Google Sans Flex"
-                font.pixelSize: 13
-                font.weight: Font.Normal
-                renderType: Text.QtRendering
-                font.hintingPreference: Font.PreferNoHinting
+                font.pixelSize: 16
+                font.variableAxes: ({ "wght": 500 })
                 color: launcher.cText
                 selectionColor: launcher.cAccent
                 selectedTextColor: launcher.cOnAccent
@@ -699,283 +711,99 @@ FocusScope {
                 Keys.forwardTo: [launcher]
 
                 LLabel {
-                    id: placeholder
                     anchors.fill: parent
                     verticalAlignment: Text.AlignVCenter
                     visible: searchInputField.text === "" && !searchInputField.inputMethodComposing
                     text: {
-                        if (launcher.effectiveMode === "commands") return "Type command or prefix with '>'…";
-                        if (launcher.effectiveMode === "calc") return "Enter calculation (e.g. 54 * 12)…";
-                        if (launcher.effectiveMode === "web") return "Search the web or type a URL…";
-                        return "Search apps…";
+                        switch (launcher.effectiveMode) {
+                        case "commands": return "Type a command…";
+                        case "calc": return "Enter a calculation…";
+                        case "web": return "Search the web…";
+                        default: return "Search apps…";
+                        }
                     }
-                    color: Qt.alpha(launcher.cText, 0.40)
-                    font.pixelSize: 13
-                    weightAxis: 420
+                    color: launcher.cSubtext
+                    font.pixelSize: 16
+                    elide: Text.ElideRight
                 }
             }
 
-            Row {
-                id: trailingControls
+            Matus.MatusIconButton {
+                id: clearSearch
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
-
-                Rectangle {
-                    id: countBadge
-                    height: 22
-                    width: countText.implicitWidth + 12
-                    radius: 11
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: Qt.alpha(Dynamic.Theme.text, 0.08)
-                    visible: !launcher.showTopApps && resultsModel.count > 0
-
-                    LLabel {
-                        id: countText
-                        anchors.centerIn: parent
-                        text: {
-                            var n = resultsModel.count;
-                            if (launcher.effectiveMode === "apps" && searchInputField.text === "") {
-                                return n + (n === 1 ? " app" : " apps");
-                            }
-                            return n + (n === 1 ? " result" : " results");
-                        }
-                        color: launcher.cSubtext
-                        font.pixelSize: 11
-                        weightAxis: 440
-                        tabular: true
-                    }
+                buttonSize: 28
+                iconSize: 15
+                iconName: "close"
+                Accessible.name: "Clear search"
+                visible: searchInputField.text !== ""
+                flat: true
+                iconColor: launcher.cSubtext
+                hoverIconColor: launcher.cText
+                rippleColor: launcher.cAccent
+                onClicked: {
+                    searchInputField.clear();
+                    searchInputField.forceActiveFocus();
                 }
+            }
+        }
 
-                Matus.MatusIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    buttonSize: 24
-                    iconSize: 14
-                    iconName: "close"
-                    flat: true
-                    iconColor: launcher.cSubtext
-                    hoverIconColor: launcher.cText
-                    rippleColor: launcher.cAccent
-                    visible: searchInputField.text.length > 0
-                    onClicked: {
-                        searchInputField.text = "";
-                        searchInputField.forceActiveFocus();
+        // Reveal the new view after its layout is ready. The notch owns panel geometry.
+        ParallelAnimation {
+            id: modeReveal
+
+            Matus.MatusAnim {
+                target: headerBox
+                property: "scale"
+                from: 0.97
+                to: 1
+                type: Matus.MatusAnim.FastSpatial
+            }
+
+            SequentialAnimation {
+                ParallelAnimation {
+                    PropertyAction { target: resultsList; property: "opacity"; value: 0 }
+                    PropertyAction { target: resultsShift; property: "x"; value: 18 }
+                }
+                PauseAnimation { duration: 45 }
+                ParallelAnimation {
+                    Matus.MatusAnim {
+                        target: resultsList
+                        property: "opacity"
+                        to: 1
+                        type: Matus.MatusAnim.FastEffects
+                    }
+                    Matus.MatusAnim {
+                        target: resultsShift
+                        property: "x"
+                        to: 0
+                        type: Matus.MatusAnim.DefaultSpatial
                     }
                 }
             }
         }
 
-        // ----------------------------------------------------
-        // Search modes fill the width beneath the search field.
-        // ----------------------------------------------------
-        Rectangle {
-            id: modeBar
-            anchors.top: headerBox.bottom
-            anchors.topMargin: launcher.sectionGap
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: launcher.toolbarHeight
-            radius: 10
-            color: Qt.alpha(Dynamic.Theme.text, 0.055)
-
-            readonly property real segW: (width - 6) / Math.max(1, launcher.launcherModes.length)
-
-            Rectangle {
-                x: 3 + launcher.modeIndex * modeBar.segW
-                y: 3
-                width: modeBar.segW
-                height: parent.height - 6
-                radius: 8
-                color: launcher.cAccent
-
-                Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-            }
-
-            Row {
-                anchors.fill: parent
-                anchors.margins: 3
-
-                Repeater {
-                    model: launcher.launcherModes
-
-                    delegate: Item {
-                        required property var modelData
-                        readonly property bool isActive: launcher.effectiveMode === modelData.id
-                        width: modeBar.segW
-                        height: modeBar.height - 6
-
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 6
-
-                            MIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                font.pixelSize: 15
-                                filled: isActive
-                                text: modelData.icon
-                                color: isActive ? launcher.cOnAccent : (modeMouse.containsMouse ? launcher.cText : launcher.cSubtext)
-                                Behavior on color { ColorAnimation { duration: 110 } }
-                            }
-
-                            LLabel {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.label
-                                font.pixelSize: 12
-                                weightAxis: isActive ? 480 : 420
-                                color: isActive ? launcher.cOnAccent : (modeMouse.containsMouse ? launcher.cText : launcher.cSubtext)
-                                Behavior on color { ColorAnimation { duration: 110 } }
-                            }
-                        }
-
-                        MouseArea {
-                            id: modeMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                var txt = searchInputField.text;
-                                if (txt.startsWith(">") || txt.startsWith("?") || txt.startsWith("=")) {
-                                    searchInputField.text = txt.substring(1);
-                                }
-                                launcher.activeMode = modelData.id;
-                                searchInputField.forceActiveFocus();
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Suggested apps
-        Item {
-            id: browseTilesContainer
-            anchors.top: modeBar.bottom
-            anchors.topMargin: launcher.sectionGap
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: launcher.suggestionHeight
-            visible: launcher.showTopApps
-
-            RowLayout {
-                id: browseTilesRow
-                anchors.fill: parent
-                spacing: 4
-
-                Repeater {
-                    model: launcher.showTopApps ? resultsModel : null
-
-                    delegate: Item {
-                        id: tile
-                        required property int index
-                        required property string title
-                        required property string iconName
-                        required property string appId
-                        readonly property bool selected: launcher.selectedTileIndex === index
-                        readonly property bool running: launcher.runningAppIds?.has(launcher.desktopId(appId)) ?? false
-
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: 1
-
-                        Rectangle {
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            radius: 12
-                            color: tile.selected ? launcher.cSelectedBg : "transparent"
-                            Behavior on color { ColorAnimation { duration: 120 } }
-                        }
-
-                        Column {
-                            anchors.centerIn: parent
-                            width: parent.width - 10
-                            spacing: 7
-
-                            Item {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: 38
-                                height: 38
-
-                                IconImage {
-                                    id: suggestionIcon
-                                    anchors.centerIn: parent
-                                    width: 34
-                                    height: 34
-                                    asynchronous: true
-                                    source: tile.iconName ? Quickshell.iconPath(tile.iconName, true) : ""
-                                    visible: status === Image.Ready
-                                    scale: tileMouse.pressed ? 0.92 : ((tile.selected || tileMouse.containsMouse) ? 1.08 : 1.0)
-                                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                                }
-
-                                MIcon {
-                                    anchors.centerIn: parent
-                                    visible: !suggestionIcon.visible
-                                    text: "apps"
-                                    font.pixelSize: 28
-                                    color: tile.selected ? launcher.cAccent : launcher.cText
-                                    scale: tileMouse.pressed ? 0.92 : ((tile.selected || tileMouse.containsMouse) ? 1.08 : 1.0)
-                                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                                }
-
-                                // Running dot tucked cleanly at top-right of icon
-                                Rectangle {
-                                    anchors.top: parent.top
-                                    anchors.right: parent.right
-                                    visible: tile.running
-                                    width: 6
-                                    height: 6
-                                    radius: 3
-                                    color: tile.selected ? launcher.cAccent : Qt.alpha(launcher.cAccent, 0.80)
-                                }
-                            }
-
-                            LLabel {
-                                width: parent.width
-                                horizontalAlignment: Text.AlignHCenter
-                                text: tile.title
-                                color: tile.selected ? launcher.cText : launcher.cSubtext
-                                font.pixelSize: 11
-                                weightAxis: tile.selected ? 470 : 420
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
-                            }
-                        }
-
-                        MouseArea {
-                            id: tileMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onEntered: launcher.selectedTileIndex = tile.index
-                            onClicked: launcher.activateItem(resultsModel.get(tile.index), tile.index)
-                        }
-                    }
-                }
-            }
-
-        }
-
-        // ----------------------------------------------------
-        // 4. RESULTS LIST (Uniform Tonal Rows, Zero Nested Bubbles)
-        // ----------------------------------------------------
         ListView {
             id: resultsList
-            anchors.top: modeBar.bottom
+            property point lastPointerPosition: Qt.point(-1, -1)
+            anchors.top: headerBox.bottom
             anchors.topMargin: launcher.sectionGap
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             clip: true
-            spacing: launcher.resultGap
             boundsBehavior: Flickable.StopAtBounds
-            visible: !launcher.showTopApps
-            model: visible ? resultsModel : null
+            model: resultsModel
             currentIndex: 0
+            keyNavigationEnabled: false
+            highlightMoveDuration: 140
+            highlightMoveVelocity: -1
+            transform: Translate { id: resultsShift }
 
             ScrollBar.vertical: ScrollBar {
                 active: resultsList.moving || resultsList.contentHeight > resultsList.height
-                policy: !launcher.showTopApps && resultsList.contentHeight > resultsList.height
+                policy: resultsList.contentHeight > resultsList.height
                     ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
                 width: 4
                 contentItem: Rectangle {
@@ -991,27 +819,27 @@ FocusScope {
 
                 readonly property bool isSelected: resultsList.currentIndex === index
                 readonly property bool isCalcHero: model.kind === "calc" && model.title !== "Calculator ready" && model.title !== "Invalid expression"
-                property bool isHovered: false
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: 11
-                    color: rowDelegate.isSelected
-                        ? launcher.cSelectedBg
-                        : (rowDelegate.isCalcHero ? Qt.alpha(launcher.cAccent, 0.10) : "transparent")
-                    Behavior on color { ColorAnimation { duration: 100 } }
-
-                    Matus.MatusRipple {
-                        id: rowRipple
-                        anchors.fill: parent
-                        cornerRadius: parent.radius
-                        rippleColor: launcher.cAccent
+                    anchors.margins: 1
+                    radius: Matus.Theming.radiusSm
+                    color: {
+                        if (rowMouse.pressed)
+                            return Qt.alpha(launcher.cText, Matus.Theming.opacityPress);
+                        if (rowDelegate.isSelected)
+                            return Qt.alpha(launcher.cAccent, Matus.Theming.opacityHover);
+                        if (rowMouse.containsMouse)
+                            return Qt.alpha(launcher.cText, Matus.Theming.opacityHover);
+                        return "transparent";
+                    }
+                    Behavior on color {
+                        Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
                     }
 
-                    // Clean 28px Leading Icon Slot (zero nested grey circles)
                     Item {
                         id: rowIconSlot
-                        x: 12
+                        x: 10
                         width: 28
                         height: 28
                         anchors.verticalCenter: parent.verticalCenter
@@ -1049,9 +877,10 @@ FocusScope {
                         LLabel {
                             width: parent.width
                             text: model.title
-                            color: launcher.cText
-                            font.pixelSize: rowDelegate.isCalcHero ? 18 : 13
-                            weightAxis: (rowDelegate.isSelected || rowDelegate.isCalcHero) ? 480 : 440
+                            color: rowDelegate.isSelected ? launcher.cAccent : launcher.cText
+                            font.pixelSize: rowDelegate.isCalcHero ? 22 : 15
+                            weightAxis: 500
+                            textFormat: Text.PlainText
                             tabular: rowDelegate.isCalcHero
                             elide: Text.ElideRight
                         }
@@ -1059,8 +888,10 @@ FocusScope {
                         LLabel {
                             width: parent.width
                             text: model.subtitle
-                            color: launcher.cSubtext
-                            font.pixelSize: 11
+                            color: rowDelegate.isSelected ? Matus.Theming.secondary
+                                : Qt.alpha(launcher.cText, Matus.Theming.opacityHint)
+                            font.pixelSize: 12
+                            textFormat: Text.PlainText
                             weightAxis: 420
                             elide: Text.ElideRight
                             visible: model.subtitle !== ""
@@ -1070,53 +901,26 @@ FocusScope {
                 }
 
                 MouseArea {
+                    id: rowMouse
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onEntered: {
-                        rowDelegate.isHovered = true;
+                    onPositionChanged: mouse => {
+                        const pointer = rowMouse.mapToGlobal(mouse.x, mouse.y);
+                        const previous = resultsList.lastPointerPosition;
+                        if (pointer.x === previous.x && pointer.y === previous.y) return;
+                        resultsList.lastPointerPosition = pointer;
                         resultsList.currentIndex = index;
                     }
-                    onExited: rowDelegate.isHovered = false
-                    onPressed: (mouse) => rowRipple.triggerRipple(mouse.x, mouse.y)
                     onClicked: launcher.activateItem(resultsModel.get(index), index)
                 }
             }
 
-            // Empty State View
-            Item {
+            LLabel {
                 anchors.centerIn: parent
-                width: parent.width - 32
-                height: 100
                 visible: resultsModel.count === 0
-
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 6
-
-                    MIcon {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        font.pixelSize: 24
-                        text: "search_off"
-                        color: launcher.cAccent
-                    }
-
-                    LLabel {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: "No results found"
-                        color: launcher.cText
-                        font.pixelSize: 13
-                        weightAxis: 460
-                    }
-
-                    LLabel {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Try math (25 * 4), '>' for commands, or '?' for web"
-                        color: launcher.cSubtext
-                        font.pixelSize: 11
-                        weightAxis: 420
-                    }
-                }
+                text: launcher.browsing ? "No apps found" : "No results found"
+                color: launcher.cSubtext
             }
         }
     }
