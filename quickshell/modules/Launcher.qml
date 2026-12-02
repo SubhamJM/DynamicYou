@@ -29,12 +29,13 @@ FocusScope {
     property var allApps: (typeof root !== "undefined" && root.cachedApps && root.cachedApps.length > 0) ? root.cachedApps : []
 
     property string activeMode: "apps" // "apps" | "commands" | "calc" | "web"
-    readonly property string effectiveMode: {
-        var raw = searchInputField.text;
+    readonly property string effectiveMode: resolveMode(searchInputField.text, activeMode)
+
+    function resolveMode(raw: string, selected: string): string {
         if (raw.startsWith(">")) return "commands";
         if (raw.startsWith("?")) return "web";
         if (raw.startsWith("=")) return "calc";
-        return launcher.activeMode;
+        return selected;
     }
     readonly property int calculatedCount: resultsModel.count
     readonly property bool browsing: searchInputField.text.trim() === ""
@@ -377,7 +378,7 @@ FocusScope {
         var raw = searchInputField.text;
         var trimmed = raw.trim();
         var q = trimmed.toLowerCase();
-        const mode = launcher.effectiveMode;
+        const mode = resolveMode(raw, launcher.activeMode);
 
         var rows = [];
 
@@ -684,7 +685,7 @@ FocusScope {
                 }
                 readonly property var currentMode: launcher.launcherModes.find(mode => mode.id === launcher.effectiveMode)
                 Accessible.name: currentMode.label + ". Switch view"
-                ToolTip.text: currentMode.label + " · Switch view"
+                ToolTip.text: "Switch view"
                 ToolTip.visible: hovered
                 ToolTip.delay: 350
                 onClicked: launcher.cycleMode(1)

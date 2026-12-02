@@ -266,6 +266,7 @@ FocusScope {
     function scanWallpapers() {
         if (wallpaperScanner.running) wallpaperScanner.running = false;
         Qt.callLater(() => {
+            wallpaperScanner.refreshThumbnails = true;
             wallpaperScanner.running = true;
         });
     }
@@ -273,6 +274,7 @@ FocusScope {
     // Background Wallpaper Scanner Process
     Process {
         id: wallpaperScanner
+        property bool refreshThumbnails: true
         running: false
         command: ["python3", "-c", `
 import os, subprocess, sys, urllib.parse
@@ -359,7 +361,7 @@ for f in set(files):
             files_with_mtime.append((f, 0.0))
 
 # Default sort: most recent first (mtime descending)
-files_with_mtime.sort(key=lambda x: x[1], reverse=True)
+files_with_mtime.sort(key=lambda entry: (-entry[1], entry[0]))
 
 thumbs_dir = os.path.join(home, '.cache/lucid/wallpaper-thumbs/680x422')
 thumbs_map = {}
@@ -470,7 +472,8 @@ for f, mtime in files_with_mtime:
                     wallModule.filterWallpapers();
                 }
 
-                thumbsRunner.running = true;
+                if (wallpaperScanner.refreshThumbnails && scanned.some(item => !item.thumb))
+                    thumbsRunner.running = true;
             }
         }
     }
@@ -509,8 +512,10 @@ for f, mtime in files_with_mtime:
             wallModule.customBrowsePath || Quickshell.env("HOME") + "/Pictures/Wallpapers"
         ]
         onExited: {
+            if (wallpaperScanner.running) return;
             for (let i = 0; i < fullWallpaperModel.count; i++) {
                 if (!fullWallpaperModel.get(i).thumb) {
+                    wallpaperScanner.refreshThumbnails = false;
                     wallpaperScanner.running = true;
                     break;
                 }

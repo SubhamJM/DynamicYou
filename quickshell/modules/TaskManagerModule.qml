@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
@@ -5,7 +7,6 @@ import Quickshell
 import Quickshell.Io
 import "../"
 import "matusnip" as Matus
-import "matusctrl" as MatusCtrl
 
 FocusScope {
     id: taskManagerRoot
@@ -31,26 +32,15 @@ FocusScope {
         color: taskManagerRoot.colText
     }
 
-    // ==========================================
-    // PROPERTIES & THEME (Zenith + Matushell Aesthetic)
-    // ==========================================
-    readonly property color colAccent: Theme.accent
-    readonly property color colCpuMetric: "#82b8ff"
-    readonly property color colMemory: "#f0ba78"
-    readonly property color colGraphics: "#c6a5f5"
-    readonly property color colNetwork: "#78d4ba"
-    readonly property color colUpload: "#a9c7ff"
-    readonly property color colCard: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-    readonly property color colCardHover: Matus.Theming.surfaceContainerHighest
-    readonly property color colPanelSurface: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.45)
-    readonly property color colCardSelected: Qt.rgba(colAccent.r, colAccent.g, colAccent.b, 0.13)
-    readonly property color colDanger: Theme.error
-    readonly property color colDangerBg: Theme.alpha(colDanger, 0.14)
-    readonly property color colWarning: "#e2b06b"
-    readonly property color colSuccess: "#6fd19c"
     readonly property color colText: Theme.text
     readonly property color colSubtext: Theme.subtext
-    readonly property color colMuted: Theme.subtextDim
+    readonly property int tableInset: 14
+    readonly property int tableGap: 10
+    readonly property int pidWidth: 76
+    readonly property int cpuWidth: 88
+    readonly property int memoryWidth: 100
+    readonly property int actionsWidth: 72
+    readonly property int processNameInset: 65
 
     // System Metrics & State
     property real cpuTotal: 0.0
@@ -116,6 +106,7 @@ FocusScope {
     property bool sortAsc: false
     property string searchQuery: ""
     property string statusMessage: ""
+    property bool snapshotReady: false
 
     // Expose dynamic list metrics for reactive Notch container height
     readonly property real listViewContentHeight: processList.contentHeight
@@ -149,7 +140,7 @@ FocusScope {
     }
 
     function killProcess(pid, force) {
-        if (!pid || pid <= 0) return;
+        if (!pid || pid <= 0 || taskKiller.running) return;
         var modeName = force ? "Force terminating (SIGKILL)" : "Terminating";
         statusMessage = modeName + " PID " + pid + "...";
         statusTimer.restart();
@@ -463,6 +454,7 @@ FocusScope {
                         }
                         taskManagerRoot.appsChildrenByPid = chMap;
 
+                        taskManagerRoot.snapshotReady = true;
                         taskManagerRoot.applyFilterAndSort();
                     }
                 } catch (e) {
@@ -485,1333 +477,890 @@ FocusScope {
         running: false
     }
 
-    // ==========================================
-    // MAIN LAYOUT
-    // ==========================================
+    readonly property var resources: [
+        {
+            name: "Processor", tone: Theme.accent, level: cpuTotal / 100, icon: "memory", shape: Matus.MaterialShape.Shape.Cookie9Sided,
+            value: Math.round(cpuTotal) + "%", compact: Math.round(cpuTotal) + "%",
+            detail: [cpuCount + " threads", cpuTemp >= 0 ? Math.round(cpuTemp) + " °C" : "",
+                cpuMhz > 0 ? (cpuMhz / 1000).toFixed(1) + " GHz" : ""].filter(Boolean).join(" · "),
+            hint: cpuModel + "\nLoad " + load1 + " / " + load5 + " / " + load15,
+            series: cpuHistory, ceiling: 100, hot: cpuTotal >= 90
+        },
+        {
+            name: "Memory", tone: Theme.m3.tertiary || Theme.accent, level: memPercent / 100, icon: "storage", shape: Matus.MaterialShape.Shape.Cookie4Sided,
+            value: memUsedGb.toFixed(1) + " GB", compact: Math.round(memPercent) + "%",
+            detail: "of " + memTotalGb.toFixed(1) + " GB · " + Math.round(memPercent) + "%",
+            hint: swapTotalGb > 0 ? "Swap " + swapUsedGb.toFixed(1) + " / " + swapTotalGb.toFixed(1) + " GB" : "No swap configured",
+            series: memHistory, ceiling: 100, hot: memPercent >= 90
+        },
+        {
+            name: "Graphics", tone: "#b8a6ed", level: gpuUsage / 100, icon: "developer_board", shape: Matus.MaterialShape.Shape.Cookie6Sided,
+            value: Math.round(gpuUsage) + "%", compact: Math.round(gpuUsage) + "%",
+            detail: gpuTemp >= 0 ? Math.round(gpuTemp) + " °C" : "",
+            hint: gpuName, series: gpuHistory, ceiling: 100, hot: gpuUsage >= 90
+        },
+        {
+            name: "Network", tone: "#8fc6ec", level: netRxRate / networkScale, icon: "swap_vert", shape: Matus.MaterialShape.Shape.Clover4Leaf,
+            value: "↓ " + netRxStr, compact: netRxStr, detail: "↑ " + netTxStr,
+            hint: "Disk " + diskUsedGb.toFixed(0) + " / " + diskTotalGb.toFixed(0)
+                + " GB used · " + Math.round(diskPercent) + "%",
+            series: netHistory, upload: uploadHistory, ceiling: networkScale, hot: false
+        }
+    ]
+    function chartValue(resourceIndex: int, value: real): string {
+        if (resourceIndex !== 3) return Math.round(value) + "%";
+        if (value >= 1048576) return (value / 1048576).toFixed(1) + " MB/s";
+        if (value >= 1024) return (value / 1024).toFixed(1) + " KB/s";
+        return Math.round(value) + " B/s";
+    }
+
+    function sortBy(field: string): void {
+        sortAsc = sortField === field ? !sortAsc : field === "name";
+        sortField = field;
+        applyFilterAndSort(true);
+    }
+
+    function memoryText(mb: real): string {
+        return mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : Math.round(mb) + " MB";
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 4
+        anchors.margins: 2
         spacing: 10
-
-        // ── 1. HEADER BAR ─────────────────────────────────────────
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            spacing: 10
-
-            Matus.MatusIconButton {
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                buttonSize: 32
-                iconSize: 17
-                iconName: "arrow_back"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Leap
-                bgColor: taskManagerRoot.colCard
-                hoverColor: Qt.alpha(Theme.accent, 0.22)
-                iconColor: Theme.alpha(Theme.text, 0.85)
-                hoverIconColor: Theme.text
-                rippleColor: Theme.accent
-                onClicked: root.collapseToIdle()
-            }
-
-            // Header Title & Dynamic Subtitle
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-
-                Rectangle {
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    radius: 16
-                    color: Qt.alpha(taskManagerRoot.colAccent, 0.14)
-
-                    MaterialSymbol {
-                        anchors.centerIn: parent
-                        text: "monitoring"
-                        iconSize: 18
-                        color: taskManagerRoot.colAccent
-                        fill: 1
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-
-                    TLabel {
-                        text: "Task Manager"
-                        font.pixelSize: 15
-                        weightAxis: 480
-                    }
-                    TLabel {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        text: taskManagerRoot.statusMessage !== ""
-                            ? taskManagerRoot.statusMessage
-                            : (taskManagerRoot.distroName + (taskManagerRoot.kernelVer !== "" ? "  ·  " + taskManagerRoot.kernelVer : "") + "  ·  " + taskManagerRoot.cpuModel + (taskManagerRoot.uptimeStr !== "" ? "  ·  Up " + taskManagerRoot.uptimeStr : ""))
-                        font.pixelSize: 10
-                        weightAxis: 420
-                        tabular: true
-                        color: taskManagerRoot.statusMessage !== "" ? taskManagerRoot.colAccent : taskManagerRoot.colSubtext
-                    }
-                }
-            }
-
-            // Close Button
-            Matus.MatusIconButton {
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                buttonSize: 32
-                iconSize: 16
-                iconName: "close"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Morph
-                bgColor: taskManagerRoot.colCard
-                hoverColor: taskManagerRoot.colDangerBg
-                iconColor: taskManagerRoot.colSubtext
-                hoverIconColor: taskManagerRoot.colDanger
-                rippleColor: taskManagerRoot.colDanger
-                onClicked: root.collapseToIdle()
-            }
-        }
 
         RowLayout {
             Layout.fillWidth: true
             spacing: 9
 
-            MetricCard {
-                title: "CPU"
-                glyph: "memory"
-                tone: taskManagerRoot.colCpuMetric
-                alert: taskManagerRoot.cpuTotal > 80
-                value: Math.round(taskManagerRoot.cpuTotal) + "%"
-                detail: taskManagerRoot.cpuTemp >= 0 ? taskManagerRoot.cpuTemp.toFixed(0) + " °C" : ""
-                history: taskManagerRoot.cpuHistory
-                caption: taskManagerRoot.cpuCount + "T · Load " + taskManagerRoot.load1 + " / " + taskManagerRoot.load5
-                secondary: taskManagerRoot.cpuMhz > 0 ? (taskManagerRoot.cpuMhz / 1000).toFixed(1) + " GHz" : ""
+            IconAction {
+                glyph: "arrow_back"
+                hint: "Back to Control Center"
+                onTriggered: root.switchMode("utility", true)
             }
-            MetricCard {
-                title: "Memory"
-                glyph: "storage"
-                tone: taskManagerRoot.colMemory
-                chart: "allocation"
-                current: taskManagerRoot.memPercent
-                alert: taskManagerRoot.memPercent >= 85
-                value: Math.round(taskManagerRoot.memPercent) + "%"
-                detail: taskManagerRoot.memUsedGb.toFixed(1) + " / " + taskManagerRoot.memTotalGb.toFixed(1) + " GB"
-                history: taskManagerRoot.memHistory
-                caption: taskManagerRoot.swapTotalGb > 0
-                    ? "Swap " + taskManagerRoot.swapUsedGb.toFixed(1) + " / " + taskManagerRoot.swapTotalGb.toFixed(1) + " GB"
-                    : "No swap configured"
+
+            TLabel {
+                Layout.fillWidth: true
+                text: "Task Manager"
+                font.pixelSize: 19
+                weightAxis: 500
             }
-            MetricCard {
-                title: "Graphics"
-                glyph: "developer_board"
-                tone: taskManagerRoot.colGraphics
-                chart: "bars"
-                alert: taskManagerRoot.gpuUsage > 80
-                value: Math.round(taskManagerRoot.gpuUsage) + "%"
-                detail: taskManagerRoot.gpuTemp >= 0 ? taskManagerRoot.gpuTemp.toFixed(0) + " °C" : ""
-                history: taskManagerRoot.gpuHistory
-                caption: taskManagerRoot.gpuName
+
+            TLabel {
+                text: taskManagerRoot.uptimeStr ? "Up " + taskManagerRoot.uptimeStr : ""
+                color: taskManagerRoot.colSubtext
+                font.pixelSize: 11
             }
-            MetricCard {
-                title: "Network & disk"
-                glyph: "swap_vert"
-                tone: taskManagerRoot.colNetwork
-                chart: "traffic"
-                detailTone: taskManagerRoot.colUpload
-                value: "↓ " + taskManagerRoot.netRxStr
-                detail: "↑ " + taskManagerRoot.netTxStr
-                history: taskManagerRoot.netHistory
-                caption: "File system  " + taskManagerRoot.diskUsedGb.toFixed(0) + " / " + taskManagerRoot.diskTotalGb.toFixed(0) + " GB"
-                secondary: Math.round(taskManagerRoot.diskPercent) + "%"
-                compactValue: true
+
+            IconAction {
+                glyph: "refresh"
+                hint: "Refresh process list"
+                onTriggered: taskManagerRoot.refresh()
+            }
+
+            IconAction {
+                glyph: "close"
+                hint: "Close Task Manager"
+                onTriggered: root.collapseToIdle()
             }
         }
 
-        // ── 2. FILTER TABS, EXPANDING SEARCH & SORT SELECTOR ─────────────
+        GridLayout {
+            id: resourceGrid
+            Layout.fillWidth: true
+            Layout.minimumHeight: 156
+            Layout.preferredHeight: 156
+            Layout.maximumHeight: 156
+            columns: 4
+            rows: 1
+            rowSpacing: 8
+            columnSpacing: 8
+            uniformCellWidths: true
+            uniformCellHeights: true
+
+            Repeater {
+                model: taskManagerRoot.resources.length
+
+                delegate: Rectangle {
+                    id: resourceCard
+                    required property int index
+                    readonly property var resource: taskManagerRoot.resources[index]
+                    readonly property color tone: resource.hot ? Theme.error : Theme.accent
+                    readonly property var samples: resource.series || []
+                    readonly property real ceiling: resource.ceiling || 100
+                    readonly property int sampleIndex: samples.length > 1
+                        ? Math.max(0, Math.min(samples.length - 1,
+                            Math.round(chartHover.point.position.x / Math.max(1, chart.width) * (samples.length - 1))))
+                        : -1
+
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumWidth: 0
+                    Layout.minimumHeight: 156
+                    Layout.preferredHeight: 156
+                    radius: 14
+                    color: resourceCardHover.hovered ? Theme.surfaceHighest : Theme.surfaceHigh
+                    border.width: 1
+                    border.color: Qt.alpha(Theme.text, 0.075)
+                    Accessible.name: resource.name + " usage history"
+                    ToolTip.text: resource.hint
+                    ToolTip.visible: resourceCardHover.hovered && taskManagerRoot.snapshotReady
+                    ToolTip.delay: 450
+                    HoverHandler { id: resourceCardHover }
+                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 11
+                        spacing: 3
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 7
+
+                            Item {
+                                Layout.preferredWidth: 24
+                                Layout.preferredHeight: 24
+
+                                Matus.MaterialShape {
+                                    anchors.fill: parent
+                                    shape: resourceCard.resource.shape
+                                    color: Qt.alpha(resourceCard.tone, 0.15)
+                                }
+
+                                MaterialSymbol {
+                                    anchors.centerIn: parent
+                                    text: resourceCard.resource.icon
+                                    color: resourceCard.tone
+                                    iconSize: 14
+                                }
+                            }
+
+                            TLabel {
+                                Layout.fillWidth: true
+                                text: resourceCard.resource.name
+                                color: Theme.text
+                                font.pixelSize: 12
+                                weightAxis: 480
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            TLabel {
+                                Layout.fillWidth: true
+                                text: taskManagerRoot.snapshotReady ? resourceCard.resource.value : "—"
+                                font.pixelSize: 19
+                                weightAxis: 500
+                                tabular: true
+                                elide: Text.ElideRight
+                            }
+
+                        }
+
+                        TLabel {
+                            Layout.fillWidth: true
+                            text: resourceCard.resource.detail || " "
+                            color: Theme.subtext
+                            font.pixelSize: 10
+                            tabular: true
+                            elide: Text.ElideRight
+                        }
+
+                        Item {
+                            id: resourcePlot
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.minimumHeight: 42
+                            readonly property int samplePosition: resourceCard.sampleIndex
+
+                            Item {
+                                id: chart
+                                anchors.left: parent.left
+                                anchors.right: axis.left
+                                anchors.rightMargin: 6
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                clip: true
+
+                                Repeater {
+                                    model: 3
+                                    delegate: Rectangle {
+                                        required property int index
+                                        width: chart.width
+                                        height: 1
+                                        y: Math.round(2 + index * Math.max(0, chart.height - 4) / 2)
+                                        color: Qt.alpha(Theme.text, 0.11)
+                                    }
+                                }
+
+                                Sparkline {
+                                    anchors.fill: parent
+                                    values: resourceCard.samples
+                                    maximum: resourceCard.ceiling
+                                    strokeColor: resourceCard.tone
+                                    strokeWidth: 1.8
+                                    fillOpacity: 0.27
+                                    showPeakDot: false
+                                }
+
+                                Sparkline {
+                                    anchors.fill: parent
+                                    visible: !!resourceCard.resource.upload
+                                    values: resourceCard.resource.upload || []
+                                    maximum: resourceCard.ceiling
+                                    strokeColor: Theme.subtext
+                                    strokeWidth: 1.3
+                                    showPeakDot: false
+                                    fillArea: false
+                                }
+
+                                HoverHandler { id: chartHover }
+
+                                Rectangle {
+                                    visible: chartHover.hovered && resourceCard.sampleIndex >= 0
+                                    width: 1
+                                    height: parent.height
+                                    x: width / 2 + (parent.width - width)
+                                        * Math.max(0, resourceCard.sampleIndex)
+                                        / Math.max(1, resourceCard.samples.length - 1)
+                                    color: Qt.alpha(resourceCard.tone, 0.55)
+                                }
+                            }
+
+                            Item {
+                                id: axis
+                                anchors.right: parent.right
+                                width: 52
+                                height: parent.height
+
+                                Repeater {
+                                    model: 3
+                                    delegate: TLabel {
+                                        required property int index
+                                        width: axis.width
+                                        y: Math.max(0, axis.height - height) * index / 2
+                                        horizontalAlignment: Text.AlignRight
+                                        text: taskManagerRoot.chartValue(resourceCard.index,
+                                            resourceCard.ceiling * (1 - index / 2))
+                                        color: Theme.subtext
+                                        font.pixelSize: 9
+                                        tabular: true
+                                    }
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 5
+
+                            TLabel {
+                                Layout.fillWidth: true
+                                text: resourceCard.samples.length < 2 ? "Collecting…"
+                                    : chartHover.hovered && resourceCard.sampleIndex >= 0
+                                        ? taskManagerRoot.chartValue(resourceCard.index,
+                                            resourceCard.samples[resourceCard.sampleIndex])
+                                        : resourceCard.samples.length + " samples"
+                                color: Theme.subtext
+                                font.pixelSize: 9
+                                elide: Text.ElideRight
+                            }
+
+                            TLabel {
+                                visible: resourceCard.samples.length > 1
+                                text: "Peak " + taskManagerRoot.chartValue(resourceCard.index,
+                                    Math.max(0, ...resourceCard.samples))
+                                color: resourceCard.tone
+                                font.pixelSize: 9
+                                tabular: true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 34
-            spacing: 8
+            spacing: 10
 
-            // Animated Sliding Pill Category Tabs (Apps | Background | All)
             Rectangle {
-                id: catTrack
-                Layout.preferredHeight: 34
-                Layout.preferredWidth: tabsRow.implicitWidth + 6
-                radius: 17
-                color: Qt.alpha(Theme.text, 0.055)
-
-                readonly property Item activeChip: taskManagerRoot.activeTab === 0
-                    ? appTabBtn : (taskManagerRoot.activeTab === 1 ? bgTabBtn : allTabBtn)
-
-                Rectangle {
-                    x: 3 + (catTrack.activeChip ? catTrack.activeChip.x : 0)
-                    y: 3
-                    width: catTrack.activeChip ? catTrack.activeChip.width : 80
-                    height: parent.height - 6
-                    radius: 14
-                    color: Theme.accent
-
-                    Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-                    Behavior on width { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-                }
+                Layout.preferredWidth: scopeButtons.implicitWidth + 8
+                Layout.preferredHeight: 40
+                radius: 11
+                color: Theme.surfaceHigh
 
                 Row {
-                    id: tabsRow
+                    id: scopeButtons
                     anchors.centerIn: parent
-                    spacing: 2
+                    spacing: 3
 
-                    // Tab 0: Apps
-                    Item {
-                        id: appTabBtn
-                        width: appTabRow.implicitWidth + 20
-                        height: 28
-                        readonly property bool active: taskManagerRoot.activeTab === 0
+                    Repeater {
+                        model: ["Apps", "Background", "All"]
 
-                        RowLayout {
-                            id: appTabRow
-                            anchors.centerIn: parent
-                            spacing: 5
-                            MaterialSymbol {
-                                text: "apps"
-                                iconSize: 14
-                                fill: appTabBtn.active ? 1 : 0
-                                color: appTabBtn.active ? Theme.onAccent : (appTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
-                                Behavior on color { ColorAnimation { duration: 110 } }
-                            }
-                            TLabel {
-                                text: "Apps (" + taskManagerRoot.tasksAppsCount + ")"
-                                font.pixelSize: 11
-                                weightAxis: appTabBtn.active ? 480 : 420
-                                tabular: true
-                                color: appTabBtn.active ? Theme.onAccent : (appTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
-                                Behavior on color { ColorAnimation { duration: 110 } }
-                            }
-                        }
+                        delegate: ToolButton {
+                            id: scope
+                            required property int index
+                            required property string modelData
+                            readonly property bool selected: taskManagerRoot.activeTab === index
 
-                        MouseArea {
-                            id: appTabMouse
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
+                            text: modelData
+                            width: index === 1 ? 96 : 60
+                            height: 32
+                            padding: 0
                             hoverEnabled: true
+                            Accessible.selected: selected
+
+                            background: Rectangle {
+                                radius: 8
+                                color: scope.selected ? Theme.accent
+                                    : scope.hovered || scope.visualFocus ? Theme.surfaceHighest : "transparent"
+                                opacity: scope.down ? 0.82 : 1
+                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                            }
+
+                            contentItem: TLabel {
+                                text: scope.text
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                color: scope.selected ? Theme.onAccent : Theme.text
+                                weightAxis: 480
+                            }
+
                             onClicked: {
-                                taskManagerRoot.activeTab = 0;
+                                taskManagerRoot.activeTab = index;
                                 taskManagerRoot.applyFilterAndSort(true);
-                            }
-                        }
-                    }
-
-                    // Tab 1: Background
-                    Item {
-                        id: bgTabBtn
-                        width: bgTabRow.implicitWidth + 20
-                        height: 28
-                        readonly property bool active: taskManagerRoot.activeTab === 1
-
-                        RowLayout {
-                            id: bgTabRow
-                            anchors.centerIn: parent
-                            spacing: 5
-                            MaterialSymbol {
-                                text: "tune"
-                                iconSize: 14
-                                fill: bgTabBtn.active ? 1 : 0
-                                color: bgTabBtn.active ? Theme.onAccent : (bgTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
-                                Behavior on color { ColorAnimation { duration: 110 } }
-                            }
-                            TLabel {
-                                text: "Background (" + taskManagerRoot.tasksBgCount + ")"
-                                font.pixelSize: 11
-                                weightAxis: bgTabBtn.active ? 480 : 420
-                                tabular: true
-                                color: bgTabBtn.active ? Theme.onAccent : (bgTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
-                                Behavior on color { ColorAnimation { duration: 110 } }
-                            }
-                        }
-
-                        MouseArea {
-                            id: bgTabMouse
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            hoverEnabled: true
-                            onClicked: {
-                                taskManagerRoot.activeTab = 1;
-                                taskManagerRoot.applyFilterAndSort(true);
-                            }
-                        }
-                    }
-
-                    // Tab 2: All Processes
-                    Item {
-                        id: allTabBtn
-                        width: allTabRow.implicitWidth + 20
-                        height: 28
-                        readonly property bool active: taskManagerRoot.activeTab === 2
-
-                        RowLayout {
-                            id: allTabRow
-                            anchors.centerIn: parent
-                            spacing: 5
-                            MaterialSymbol {
-                                text: "view_list"
-                                iconSize: 14
-                                fill: allTabBtn.active ? 1 : 0
-                                color: allTabBtn.active ? Theme.onAccent : (allTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
-                                Behavior on color { ColorAnimation { duration: 110 } }
-                            }
-                            TLabel {
-                                text: "All (" + taskManagerRoot.tasksTotalCount + ")"
-                                font.pixelSize: 11
-                                weightAxis: allTabBtn.active ? 480 : 420
-                                tabular: true
-                                color: allTabBtn.active ? Theme.onAccent : (allTabMouse.containsMouse ? taskManagerRoot.colText : taskManagerRoot.colSubtext)
-                                Behavior on color { ColorAnimation { duration: 110 } }
-                            }
-                        }
-
-                        MouseArea {
-                            id: allTabMouse
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            hoverEnabled: true
-                            onClicked: {
-                                taskManagerRoot.activeTab = 2;
-                                taskManagerRoot.applyFilterAndSort(true);
+                                processList.positionViewAtBeginning();
+                                taskManagerRoot.forceSearchFocus();
                             }
                         }
                     }
                 }
             }
 
-            // Expanding Search Bar
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 34
-                radius: 17
-                color: searchInput.activeFocus ? Qt.alpha(Theme.text, 0.085) : Qt.alpha(Theme.text, 0.055)
-                Behavior on color { ColorAnimation { duration: 120 } }
+                Layout.preferredHeight: 40
+                radius: 11
+                color: searchInput.activeFocus ? Theme.surfaceHighest : Theme.surfaceHigh
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 8
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 4
                     spacing: 8
 
                     MaterialSymbol {
                         text: "search"
-                        iconSize: 16
-                        color: searchInput.activeFocus ? taskManagerRoot.colAccent : taskManagerRoot.colMuted
+                        iconSize: 17
+                        color: searchInput.activeFocus ? Theme.accent : Theme.subtext
                     }
 
                     TextField {
                         id: searchInput
                         Layout.fillWidth: true
-                        color: taskManagerRoot.colText
+                        padding: 0
+                        color: Theme.text
                         font.family: "Google Sans Flex"
-                        font.pixelSize: 12
-                        placeholderText: "Search app, window title, or PID…"
-                        placeholderTextColor: taskManagerRoot.colMuted
-                        background: Item {}
+                        font.pixelSize: 13
+                        placeholderText: "Search by name, window, user, or PID"
+                        placeholderTextColor: Theme.subtext
+                        background: null
                         selectByMouse: true
-                        renderType: Text.QtRendering
+                        Accessible.name: "Search processes"
 
                         onTextChanged: {
                             taskManagerRoot.searchQuery = text;
                             taskManagerRoot.applyFilterAndSort(true);
                         }
 
-                        Keys.onDownPressed: (event) => {
-                            if (processList.currentIndex < displayProcessModel.count - 1) {
-                                processList.currentIndex++;
+                        Keys.onDownPressed: event => {
+                            if (processList.count > 0) {
+                                processList.currentIndex = Math.min(processList.count - 1, processList.currentIndex + 1);
                                 processList.positionViewAtIndex(processList.currentIndex, ListView.Contain);
                             }
                             event.accepted = true;
                         }
-                        Keys.onUpPressed: (event) => {
-                            if (processList.currentIndex > 0) {
-                                processList.currentIndex--;
+
+                        Keys.onUpPressed: event => {
+                            if (processList.count > 0) {
+                                processList.currentIndex = Math.max(0, processList.currentIndex - 1);
                                 processList.positionViewAtIndex(processList.currentIndex, ListView.Contain);
                             }
                             event.accepted = true;
                         }
-                        Keys.onDeletePressed: (event) => {
-                            if (processList.currentIndex >= 0 && processList.currentIndex < displayProcessModel.count) {
-                                var item = displayProcessModel.get(processList.currentIndex);
-                                if (item && item.pid) {
-                                    var force = (event.modifiers & Qt.ShiftModifier);
-                                    taskManagerRoot.killProcess(item.pid, force);
-                                    event.accepted = true;
-                                }
+
+                        Keys.onDeletePressed: event => {
+                            const index = processList.currentIndex;
+                            if (text === "" && index >= 0 && index < displayProcessModel.count) {
+                                taskManagerRoot.killProcess(displayProcessModel.get(index).pid,
+                                    (event.modifiers & Qt.ShiftModifier) !== 0);
+                                event.accepted = true;
+                            } else {
+                                event.accepted = false;
                             }
                         }
                     }
 
-                    // Clear search button
-                    Matus.MatusIconButton {
-                        visible: searchInput.text.length > 0
-                        Layout.preferredWidth: 22
-                        Layout.preferredHeight: 22
-                        buttonSize: 22
-                        iconSize: 13
-                        iconName: "close"
-                        flat: true
-                        iconColor: taskManagerRoot.colSubtext
-                        hoverIconColor: taskManagerRoot.colText
-                        onClicked: {
-                            searchInput.text = "";
+                    IconAction {
+                        glyph: "close"
+                        hint: "Clear search"
+                        visible: searchInput.text !== ""
+                        onTriggered: {
+                            searchInput.clear();
                             searchInput.forceActiveFocus();
                         }
                     }
                 }
             }
-
-            // Sort Selector Pills (CPU | RAM | Name)
-            RowLayout {
-                spacing: 5
-
-                MatusCtrl.MatusExpressiveButton {
-                    Layout.preferredHeight: 34
-                    buttonHeight: 34
-                    fixedRounding: true
-                    fixedRadius: 17
-                    horizontalPadding: 11
-                    fontSize: 11
-                    fontWeightAxis: taskManagerRoot.sortField === "cpu" ? 480 : 430
-                    iconSize: 13
-                    iconName: taskManagerRoot.sortField === "cpu" ? (taskManagerRoot.sortAsc ? "arrow_upward" : "arrow_downward") : ""
-                    text: "CPU"
-                    active: taskManagerRoot.sortField === "cpu"
-                    onClicked: {
-                        if (taskManagerRoot.sortField === "cpu") {
-                            taskManagerRoot.sortAsc = !taskManagerRoot.sortAsc;
-                        } else {
-                            taskManagerRoot.sortField = "cpu";
-                            taskManagerRoot.sortAsc = false;
-                        }
-                        taskManagerRoot.applyFilterAndSort(true);
-                    }
-                }
-
-                MatusCtrl.MatusExpressiveButton {
-                    Layout.preferredHeight: 34
-                    buttonHeight: 34
-                    fixedRounding: true
-                    fixedRadius: 17
-                    horizontalPadding: 11
-                    fontSize: 11
-                    fontWeightAxis: taskManagerRoot.sortField === "mem" ? 480 : 430
-                    iconSize: 13
-                    iconName: taskManagerRoot.sortField === "mem" ? (taskManagerRoot.sortAsc ? "arrow_upward" : "arrow_downward") : ""
-                    text: "RAM"
-                    active: taskManagerRoot.sortField === "mem"
-                    onClicked: {
-                        if (taskManagerRoot.sortField === "mem") {
-                            taskManagerRoot.sortAsc = !taskManagerRoot.sortAsc;
-                        } else {
-                            taskManagerRoot.sortField = "mem";
-                            taskManagerRoot.sortAsc = false;
-                        }
-                        taskManagerRoot.applyFilterAndSort(true);
-                    }
-                }
-
-                MatusCtrl.MatusExpressiveButton {
-                    Layout.preferredHeight: 34
-                    buttonHeight: 34
-                    fixedRounding: true
-                    fixedRadius: 17
-                    horizontalPadding: 11
-                    fontSize: 11
-                    fontWeightAxis: taskManagerRoot.sortField === "name" ? 480 : 430
-                    iconSize: 13
-                    iconName: taskManagerRoot.sortField === "name" ? (taskManagerRoot.sortAsc ? "arrow_upward" : "arrow_downward") : ""
-                    text: "Name"
-                    active: taskManagerRoot.sortField === "name"
-                    onClicked: {
-                        if (taskManagerRoot.sortField === "name") {
-                            taskManagerRoot.sortAsc = !taskManagerRoot.sortAsc;
-                        } else {
-                            taskManagerRoot.sortField = "name";
-                            taskManagerRoot.sortAsc = true;
-                        }
-                        taskManagerRoot.applyFilterAndSort(true);
-                    }
-                }
-            }
         }
 
-        // ── 3. COLUMN GUIDE SUBHEADER ─────────────────────────────
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 22
-            Layout.rightMargin: 24
-            Layout.preferredHeight: 16
-            spacing: 8
-
-            TLabel {
-                text: "Applications and processes"
-                font.pixelSize: 10
-                weightAxis: 440
-                color: taskManagerRoot.colMuted
-                Layout.fillWidth: true
-            }
-
-            TLabel {
-                text: "CPU"
-                font.pixelSize: 10
-                weightAxis: 440
-                color: taskManagerRoot.colMuted
-                horizontalAlignment: Text.AlignHCenter
-                Layout.preferredWidth: 86
-            }
-
-            TLabel {
-                text: "Memory"
-                font.pixelSize: 10
-                weightAxis: 440
-                color: taskManagerRoot.colMuted
-                horizontalAlignment: Text.AlignHCenter
-                Layout.preferredWidth: 86
-            }
-
-            TLabel {
-                text: "Actions"
-                font.pixelSize: 10
-                weightAxis: 440
-                color: taskManagerRoot.colMuted
-                horizontalAlignment: Text.AlignHCenter
-                Layout.preferredWidth: 136
-            }
-        }
-
-        // ── 4. PROCESS LIST VIEW ─────────────────────────────────
         Rectangle {
+            id: table
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 18
-            color: taskManagerRoot.colPanelSurface
+            radius: 14
+            color: Theme.surfaceHigh
             clip: true
 
-            ListView {
-                id: processList
+            ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 4
-                model: displayProcessModel
-                spacing: 5
-                boundsBehavior: Flickable.StopAtBounds
-                clip: true
-                cacheBuffer: 140
-                pixelAligned: true
-                highlightFollowsCurrentItem: false
+                spacing: 0
 
-                HoverHandler { id: processHover }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: taskManagerRoot.tableInset
+                    Layout.rightMargin: taskManagerRoot.tableInset
+                    Layout.preferredHeight: 34
+                    spacing: taskManagerRoot.tableGap
 
-                ScrollBar.vertical: ScrollBar {
-                    id: vbar
-                    active: true
-                    width: 5
-                    policy: ScrollBar.AsNeeded
-                    contentItem: Rectangle {
-                        implicitWidth: 5
-                        radius: 2.5
-                        color: vbar.pressed 
-                            ? Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.6) 
-                            : (vbar.hovered ? Qt.rgba(255, 255, 255, 0.35) : Qt.rgba(255, 255, 255, 0.18))
-                        Behavior on color { ColorAnimation { duration: 100 } }
+                    SortHeader {
+                        field: "name"
+                        title: "Process"
+                        Layout.fillWidth: true
+                        alignLeft: true
+                        leftPadding: taskManagerRoot.processNameInset
                     }
+                    TLabel {
+                        text: "PID"
+                        Layout.preferredWidth: taskManagerRoot.pidWidth
+                        horizontalAlignment: Text.AlignRight
+                        color: Theme.subtext
+                        font.pixelSize: 11
+                    }
+                    SortHeader {
+                        field: "cpu"
+                        title: "CPU"
+                        Layout.preferredWidth: taskManagerRoot.cpuWidth
+                    }
+                    SortHeader {
+                        field: "mem"
+                        title: "Memory"
+                        Layout.preferredWidth: taskManagerRoot.memoryWidth
+                    }
+                    Item { Layout.preferredWidth: taskManagerRoot.actionsWidth }
                 }
 
-                delegate: Rectangle {
-                    id: procRow
-                    property int itemPid: model.pid
-                    property bool hasWin: model.has_window || false
-                    readonly property var childList: taskManagerRoot.appsChildrenByPid[model.pid] || []
-                    readonly property bool hasChildren: childList.length > 0
-                    readonly property bool isExpanded: !!taskManagerRoot.expandedPids[model.pid]
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 1
+                    Layout.leftMargin: taskManagerRoot.tableInset
+                    Layout.rightMargin: taskManagerRoot.tableInset
+                    color: Qt.alpha(Theme.text, 0.10)
+                }
 
-                    width: processList.width - 6
-                    height: isExpanded ? (54 + (childList.length * 35) + 12) : 54
-                    radius: 14
-                    color: (processList.currentIndex === index)
-                        ? taskManagerRoot.colCardSelected
-                        : (rowMouse.containsMouse ? taskManagerRoot.colCardHover : taskManagerRoot.colCard)
+                ListView {
+                    id: processList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
                     clip: true
+                    model: displayProcessModel
+                    boundsBehavior: Flickable.StopAtBounds
+                    reuseItems: true
+                    pixelAligned: true
+                    keyNavigationEnabled: false
 
-                    Behavior on color { ColorAnimation { duration: 110 } }
-                    Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutQuad } }
+                    HoverHandler { id: processHover }
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 0
+                    ScrollBar.vertical: ScrollBar {
+                        id: vbar
+                        width: 5
+                        policy: ScrollBar.AsNeeded
+                    }
 
-                        // ── Main Top-Level Process Card Row (54px) ──
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 54
+                    delegate: Column {
+                        id: processGroup
+                        required property var model
+                        required property int index
+                        readonly property var childrenForProcess: taskManagerRoot.appsChildrenByPid[model.pid] || []
+                        readonly property bool expanded: taskManagerRoot.activeTab === 0
+                            && !!taskManagerRoot.expandedPids[model.pid]
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 14
-                                anchors.rightMargin: 14
-                                spacing: 8
+                        width: ListView.view.width
 
-                                // Dropdown Expand Chevron Button
-                                IrisIconButton {
-                                    Layout.preferredWidth: 20
-                                    Layout.preferredHeight: 20
-                                    buttonSize: 20
-                                    buttonRadius: 10
-                                    flat: true
-                                    visible: procRow.hasChildren
-                                    icon: "keyboard_arrow_right"
-                                    iconSize: 15
-                                    iconColor: procRow.isExpanded ? taskManagerRoot.colAccent : taskManagerRoot.colSubtext
-                                    rotation: procRow.isExpanded ? 90 : 0
-                                    Behavior on rotation { NumberAnimation { duration: 140 } }
-                                    onClicked: taskManagerRoot.toggleExpand(procRow.itemPid)
-                                }
-
-                                Item {
-                                    visible: !procRow.hasChildren
-                                    Layout.preferredWidth: 20
-                                }
-
-                                // Circular Application Icon Badge
-                                Rectangle {
-                                    Layout.preferredWidth: 36
-                                    Layout.preferredHeight: 36
-                                    radius: 18
-                                    color: model.category === "app"
-                                        ? Qt.alpha(taskManagerRoot.colAccent, 0.14)
-                                        : Qt.alpha(Theme.text, 0.07)
-                                    clip: true
-
-                                    IrisIcon {
-                                        anchors.centerIn: parent
-                                        icon: (model.icon_name && model.icon_name !== "") ? model.icon_name : (model.icon || "memory")
-                                        isApp: Boolean(model.icon_name)
-                                        iconSize: 20
-                                        fill: model.category === "app" ? 1 : 0
-                                        color: model.category === "app" ? taskManagerRoot.colAccent : taskManagerRoot.colSubtext
-                                        fallbackSymbol: model.icon || "memory"
-                                        cornerRadius: 10
-                                    }
-                                }
-
-                                // Process Identity & Title
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    Layout.alignment: Qt.AlignVCenter
-                                    spacing: 2
-                                    clip: true
-
-                                    RowLayout {
-                                        spacing: 6
-                                        Layout.fillWidth: true
-
-                                        TLabel {
-                                            text: model.display_name || model.name
-                                            font.pixelSize: 13
-                                            weightAxis: 460
-                                            elide: Text.ElideRight
-                                            maximumLineCount: 1
-                                        }
-
-                                        // Active Workspace Tag
-                                        Rectangle {
-                                            visible: model.workspace !== "" && model.workspace !== undefined
-                                            Layout.preferredHeight: 18
-                                            Layout.preferredWidth: wsTagText.implicitWidth + 10
-                                            radius: 9
-                                            color: Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.16)
-                                            TLabel {
-                                                id: wsTagText
-                                                anchors.centerIn: parent
-                                                text: "WS " + model.workspace
-                                                font.pixelSize: 9
-                                                weightAxis: 460
-                                                tabular: true
-                                                color: taskManagerRoot.colAccent
-                                            }
-                                        }
-
-                                        // Multi-process Dropdown Pill Badge
-                                        Rectangle {
-                                            visible: procRow.hasChildren
-                                            Layout.preferredHeight: 18
-                                            Layout.preferredWidth: countTagRow.implicitWidth + 12
-                                            radius: 9
-                                            color: countTagMouse.containsMouse
-                                                ? Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.24)
-                                                : (procRow.isExpanded
-                                                    ? Qt.rgba(taskManagerRoot.colAccent.r, taskManagerRoot.colAccent.g, taskManagerRoot.colAccent.b, 0.16)
-                                                    : Qt.alpha(Theme.text, 0.08))
-
-                                            RowLayout {
-                                                id: countTagRow
-                                                anchors.centerIn: parent
-                                                spacing: 3
-                                                TLabel {
-                                                    text: (procRow.childList.length + 1) + " procs"
-                                                    font.pixelSize: 9
-                                                    weightAxis: 450
-                                                    tabular: true
-                                                    color: procRow.isExpanded ? taskManagerRoot.colAccent : taskManagerRoot.colSubtext
-                                                }
-                                                MaterialSymbol {
-                                                    text: "expand_more"
-                                                    iconSize: 12
-                                                    color: procRow.isExpanded ? taskManagerRoot.colAccent : taskManagerRoot.colMuted
-                                                    rotation: procRow.isExpanded ? 180 : 0
-                                                    Behavior on rotation { NumberAnimation { duration: 140 } }
-                                                }
-                                            }
-
-                                            MouseArea {
-                                                id: countTagMouse
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                hoverEnabled: true
-                                                onClicked: taskManagerRoot.toggleExpand(procRow.itemPid)
-                                            }
-                                        }
-
-                                        // User indicator if not current user
-                                        TLabel {
-                                            visible: model.user !== "" && model.user !== (Quickshell.env("USER") || "") && model.user !== "root"
-                                            text: model.user
-                                            font.pixelSize: 9
-                                            weightAxis: 420
-                                            color: taskManagerRoot.colMuted
-                                        }
-
-                                        Item { Layout.fillWidth: true }
-                                    }
-
-                                    RowLayout {
-                                        spacing: 6
-                                        Layout.fillWidth: true
-
-                                        Text {
-                                            text: "PID " + model.pid
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 10
-                                            color: taskManagerRoot.colMuted
-                                        }
-
-                                        TLabel {
-                                            visible: model.title !== "" && model.title !== model.name && model.title !== model.display_name
-                                            Layout.fillWidth: true
-                                            text: "·  " + model.title
-                                            font.pixelSize: 10
-                                            weightAxis: 420
-                                            color: taskManagerRoot.colSubtext
-                                            elide: Text.ElideRight
-                                            maximumLineCount: 1
-                                        }
-
-                                        Item {
-                                            visible: !(model.title !== "" && model.title !== model.name && model.title !== model.display_name)
-                                            Layout.fillWidth: true
-                                        }
-                                    }
-                                }
-
-                                // ── Right Data Columns: CPU, RAM, Actions ──
-                                RowLayout {
-                                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                    spacing: 8
-
-                                    // 1. CPU Column (86px)
-                                    ColumnLayout {
-                                        Layout.preferredWidth: 86
-                                        Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-                                        spacing: 3
-
-                                        Text {
-                                            Layout.alignment: Qt.AlignHCenter
-                                            text: taskManagerRoot.formatCpu(model.cpu, model.cpu_raw)
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 12
-                                            font.weight: Font.Medium
-                                            color: model.cpu > 50 ? taskManagerRoot.colDanger : (model.cpu > 20 ? taskManagerRoot.colWarning : taskManagerRoot.colText)
-                                        }
-
-                                        // Dynamic CPU Mini Progress Bar
-                                        Rectangle {
-                                            Layout.alignment: Qt.AlignHCenter
-                                            Layout.preferredWidth: 58
-                                            Layout.preferredHeight: 3
-                                            radius: 1.5
-                                            color: Qt.alpha(Theme.text, 0.09)
-
-                                            Rectangle {
-                                                anchors.left: parent.left
-                                                anchors.top: parent.top
-                                                anchors.bottom: parent.bottom
-                                                width: model.cpu_raw > 0 ? Math.max(2, parent.width * Math.min(1, model.cpu / 100)) : 0
-                                                radius: 1.5
-                                                color: model.cpu > 50 ? taskManagerRoot.colDanger : (model.cpu > 20 ? taskManagerRoot.colWarning : taskManagerRoot.colAccent)
-                                            }
-                                        }
-                                    }
-
-                                    // 2. RAM Column (86px)
-                                    ColumnLayout {
-                                        Layout.preferredWidth: 86
-                                        Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-                                        spacing: 2
-
-                                        Text {
-                                            Layout.alignment: Qt.AlignHCenter
-                                            text: model.mem_mb >= 1024 ? ((model.mem_mb / 1024).toFixed(1) + " GB") : (Math.round(model.mem_mb) + " MB")
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 12
-                                            font.weight: Font.Medium
-                                            color: model.mem_mb > 1500 ? taskManagerRoot.colAccent : taskManagerRoot.colText
-                                        }
-
-                                        TLabel {
-                                            Layout.alignment: Qt.AlignHCenter
-                                            text: model.mem_percent.toFixed(model.mem_percent < 1 && model.mem_percent > 0 ? 1 : 0) + "% RAM"
-                                            font.pixelSize: 9
-                                            weightAxis: 420
-                                            tabular: true
-                                            color: taskManagerRoot.colMuted
-                                        }
-                                    }
-
-                                    // 3. Action Buttons Row (136px: Focus + End)
-                                    RowLayout {
-                                        Layout.preferredWidth: 136
-                                        spacing: 6
-
-                                        ProcessAction {
-                                            visible: procRow.hasWin
-                                            text: "Focus"
-                                            glyph: "visibility"
-                                            hint: "Focus window"
-                                            onTriggered: taskManagerRoot.focusWindow(model.address, model.pid)
-                                        }
-
-                                        Item {
-                                            visible: !procRow.hasWin
-                                            Layout.preferredWidth: 64
-                                            Layout.preferredHeight: 30
-                                        }
-
-                                        ProcessAction {
-                                            text: "End"
-                                            glyph: "close"
-                                            hint: "End process. Right-click to force quit."
-                                            destructive: true
-                                            onTriggered: force => taskManagerRoot.killProcess(model.pid, force)
-                                        }
-                                    }
-                                }
-                            }
-
-                            MouseArea {
-                                id: rowMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.ArrowCursor
-                                propagateComposedEvents: true
-                                z: -1
-                                onClicked: (mouse) => {
-                                    processList.currentIndex = index;
-                                    mouse.accepted = false;
-                                }
-                            }
+                        ProcessLine {
+                            width: parent.width
+                            title: processGroup.model.display_name || processGroup.model.name
+                            subtitle: processGroup.model.title !== title && processGroup.model.title !== processGroup.model.name
+                                ? processGroup.model.title : ""
+                            glyph: processGroup.model.icon || "memory"
+                            appIcon: processGroup.model.icon_name || ""
+                            pid: processGroup.model.pid
+                            cpu: processGroup.model.cpu
+                            cpuRaw: processGroup.model.cpu_raw ?? cpu
+                            memory: processGroup.model.mem_mb || 0
+                            memoryPercent: processGroup.model.mem_percent || 0
+                            processUser: processGroup.model.user || ""
+                            canExpand: taskManagerRoot.activeTab === 0 && processGroup.childrenForProcess.length > 0
+                            expanded: processGroup.expanded
+                            selected: processList.currentIndex === processGroup.index
+                            windowAddress: processGroup.model.address || ""
+                            canFocusWindow: !!processGroup.model.has_window
+                            onSelectedByUser: processList.currentIndex = processGroup.index
                         }
 
-                        // ── Subprocess Accordion Dropdown List ──
-                        ColumnLayout {
-                            visible: procRow.isExpanded
-                            Layout.fillWidth: true
-                            spacing: 3
-                            Layout.topMargin: 4
-                            Layout.bottomMargin: 6
+                        Repeater {
+                            model: processGroup.expanded ? processGroup.childrenForProcess : []
 
-                            // Subtle Divider
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 1
-                                Layout.leftMargin: 14
-                                Layout.rightMargin: 14
-                                color: Qt.rgba(255, 255, 255, 0.06)
-                            }
-
-                            Repeater {
-                                model: (procRow.isExpanded && procRow.childList) ? procRow.childList : 0
-                                delegate: Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 32
-                                    Layout.leftMargin: 16
-                                    Layout.rightMargin: 12
-                                    radius: 8
-                                    color: childRowMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.05) : Qt.rgba(255, 255, 255, 0.015)
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 6
-                                        spacing: 8
-
-                                        MaterialSymbol {
-                                            text: modelData.icon || "subdirectory_arrow_right"
-                                            iconSize: 14
-                                            color: taskManagerRoot.colAccent
-                                        }
-
-                                        TLabel {
-                                            text: modelData.title
-                                            font.pixelSize: 11
-                                            weightAxis: 430
-                                            elide: Text.ElideRight
-                                            Layout.maximumWidth: 240
-                                        }
-
-                                        Text {
-                                            text: "PID " + modelData.pid
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
-                                            color: taskManagerRoot.colMuted
-                                        }
-
-                                        Item { Layout.fillWidth: true }
-
-                                        // Subprocess CPU (86px)
-                                        Text {
-                                            Layout.preferredWidth: 86
-                                            horizontalAlignment: Text.AlignHCenter
-                                            text: taskManagerRoot.formatCpu(modelData.cpu, modelData.cpu_raw)
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 11
-                                            color: (modelData.cpu > 20) ? taskManagerRoot.colWarning : taskManagerRoot.colSubtext
-                                        }
-
-                                        // Subprocess RAM (86px)
-                                        Text {
-                                            Layout.preferredWidth: 86
-                                            horizontalAlignment: Text.AlignHCenter
-                                            text: modelData.mem_mb >= 1024 ? ((modelData.mem_mb / 1024).toFixed(1) + " GB") : (Math.round(modelData.mem_mb || 0) + " MB")
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 11
-                                            color: taskManagerRoot.colSubtext
-                                        }
-
-                                        // Subprocess Action Column (136px)
-                                        RowLayout {
-                                            Layout.preferredWidth: 136
-                                            spacing: 6
-
-                                            Item { Layout.fillWidth: true }
-
-                                            ProcessAction {
-                                                text: "End"
-                                                glyph: "close"
-                                                hint: "End subprocess. Right-click to force quit."
-                                                destructive: true
-                                                onTriggered: force => taskManagerRoot.killProcess(modelData.pid, force)
-                                            }
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: childRowMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        propagateComposedEvents: true
-                                        z: -1
-                                    }
-                                }
+                            delegate: ProcessLine {
+                                required property var modelData
+                                required property int index
+                                width: processGroup.width
+                                nested: true
+                                lastChild: index === processGroup.childrenForProcess.length - 1
+                                title: modelData.title || modelData.name || "Subprocess"
+                                glyph: modelData.icon || "subdirectory_arrow_right"
+                                pid: modelData.pid
+                                cpu: modelData.cpu
+                                cpuRaw: modelData.cpu_raw ?? cpu
+                                memory: modelData.mem_mb || 0
                             }
                         }
                     }
-                }
 
-                // Empty State Placeholder
-                Item {
-                    anchors.centerIn: parent
-                    visible: displayProcessModel.count === 0
-                    width: 240
-                    height: 120
-
-                    ColumnLayout {
+                    TLabel {
                         anchors.centerIn: parent
-                        spacing: 8
-                        MaterialSymbol {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: "search_off"
-                            iconSize: 32
-                            color: taskManagerRoot.colMuted
-                        }
-                        TLabel {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: taskManagerRoot.searchQuery !== ""
-                                ? "No processes matching '" + taskManagerRoot.searchQuery + "'"
-                                : "No active processes found"
-                            font.pixelSize: 12
-                            weightAxis: 420
-                            color: taskManagerRoot.colSubtext
-                        }
+                        visible: processList.count === 0
+                        text: !taskManagerRoot.snapshotReady ? "Reading processes…"
+                            : taskManagerRoot.searchQuery.trim() ? "No matching processes" : "No processes in this view"
+                        color: Theme.subtext
                     }
                 }
             }
         }
 
-        // ── 5. FOOTER STATUS BAR ─────────────────────────────────
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 20
-            spacing: 10
+            Layout.leftMargin: 4
+            Layout.rightMargin: 4
+            Layout.preferredHeight: 18
 
             TLabel {
-                text: "Showing " + displayProcessModel.count + " item" + (displayProcessModel.count === 1 ? "" : "s")
-                font.pixelSize: 10
-                weightAxis: 420
-                tabular: true
-                color: taskManagerRoot.colSubtext
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: taskManagerRoot.statusMessage || (taskManagerRoot.displayCount + " shown · "
+                    + taskManagerRoot.tasksTotalCount + " total")
+                color: taskManagerRoot.statusMessage ? Theme.accent : Theme.subtext
+                font.pixelSize: 11
+                Accessible.role: Accessible.StaticText
             }
 
-            Item { Layout.fillWidth: true }
-
             TLabel {
-                text: "Esc close  ·  Del end  ·  Shift+Del force kill  ·  Right-click End to force"
-                font.pixelSize: 10
-                weightAxis: 420
-                color: taskManagerRoot.colMuted
+                text: taskManagerRoot.distroName + (taskManagerRoot.kernelVer ? " · " + taskManagerRoot.kernelVer : "")
+                color: Theme.subtext
+                font.pixelSize: 11
             }
         }
     }
-    component ProcessAction: Rectangle {
+
+    component SortHeader: ToolButton {
+        id: header
+        required property string field
+        required property string title
+        property bool alignLeft: false
+        readonly property bool sorted: taskManagerRoot.sortField === field
+        Layout.preferredHeight: 32
+        padding: 0
+        hoverEnabled: true
+        Accessible.name: sorted ? title + (taskManagerRoot.sortAsc ? ", ascending" : ", descending") : "Sort by " + title
+        onClicked: taskManagerRoot.sortBy(field)
+
+        background: Rectangle {
+            radius: 6
+            color: header.hovered || header.visualFocus ? Qt.alpha(Theme.text, 0.07) : "transparent"
+        }
+
+        contentItem: TLabel {
+            text: header.title + (header.sorted ? (taskManagerRoot.sortAsc ? "  ↑" : "  ↓") : "")
+            horizontalAlignment: header.alignLeft ? Text.AlignLeft : Text.AlignRight
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 11
+            weightAxis: 480
+            color: header.sorted ? Theme.accent : Theme.subtext
+        }
+    }
+
+    component ProcessLine: Rectangle {
+        id: line
+        required property string title
+        required property string glyph
+        required property int pid
+        required property real cpu
+        required property real cpuRaw
+        required property real memory
+        property string subtitle: ""
+        property string appIcon: ""
+        property string windowAddress: ""
+        property string processUser: ""
+        property real memoryPercent: -1
+        property bool canFocusWindow: false
+        property bool canExpand: false
+        property bool expanded: false
+        property bool nested: false
+        property bool lastChild: false
+        property bool selected: false
+        readonly property int childIndent: 28
+        readonly property bool showActions: selected || lineHover.hovered
+        signal selectedByUser()
+
+        height: nested ? 35 : 45
+        radius: 8
+        color: selected ? Qt.alpha(Theme.accent, 0.12)
+            : lineHover.hovered ? Qt.alpha(Theme.text, 0.06)
+            : nested ? Qt.alpha(Theme.bg, 0.38)
+            : expanded ? Qt.alpha(Theme.text, 0.035) : "transparent"
+        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+        HoverHandler { id: lineHover }
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.leftMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            width: 3
+            height: 20
+            radius: width / 2
+            visible: line.selected
+            color: Theme.accent
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: line.selectedByUser()
+            onDoubleClicked: {
+                if (line.canFocusWindow) taskManagerRoot.focusWindow(line.windowAddress, line.pid);
+                else if (line.canExpand) taskManagerRoot.toggleExpand(line.pid);
+            }
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: taskManagerRoot.tableInset
+            anchors.rightMargin: taskManagerRoot.tableInset
+            spacing: taskManagerRoot.tableGap
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: 6
+
+                Item {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    IconAction {
+                        anchors.centerIn: parent
+                        visible: line.canExpand
+                        glyph: line.expanded ? "expand_more" : "chevron_right"
+                        hint: line.expanded ? "Hide subprocesses" : "Show subprocesses"
+                        onTriggered: {
+                            line.selectedByUser();
+                            taskManagerRoot.toggleExpand(line.pid);
+                        }
+                    }
+                }
+
+                Item {
+                    visible: line.nested
+                    Layout.preferredWidth: line.childIndent - 6
+                    Layout.fillHeight: true
+
+                    Rectangle {
+                        x: 2
+                        width: 1
+                        height: line.lastChild ? parent.height / 2 : parent.height
+                        color: Qt.alpha(Theme.accent, 0.33)
+                    }
+
+                    Rectangle {
+                        x: 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 13
+                        height: 1
+                        color: Qt.alpha(Theme.accent, 0.33)
+                    }
+                }
+
+                IrisIcon {
+                    Layout.preferredWidth: 21
+                    Layout.preferredHeight: 22
+                    icon: line.appIcon || line.glyph
+                    isApp: line.appIcon !== ""
+                    iconSize: 20
+                    color: Theme.subtext
+                    fallbackSymbol: line.glyph
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+
+                    TLabel {
+                        Layout.fillWidth: true
+                        text: line.title
+                        textFormat: Text.PlainText
+                        color: line.selected ? Theme.accent : Theme.text
+                        weightAxis: line.nested ? 430 : 480
+                        font.pixelSize: line.nested ? 12 : 13
+                        elide: Text.ElideRight
+                    }
+
+                    TLabel {
+                        Layout.fillWidth: true
+                        visible: line.subtitle !== ""
+                        text: line.subtitle
+                        textFormat: Text.PlainText
+                        color: Theme.subtext
+                        font.pixelSize: 10
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+
+            ValueCell {
+                text: String(line.pid)
+                cellWidth: taskManagerRoot.pidWidth
+                color: Theme.subtext
+                hint: line.processUser ? "User: " + line.processUser : ""
+            }
+            ValueCell {
+                text: taskManagerRoot.formatCpu(line.cpu, line.cpuRaw)
+                cellWidth: taskManagerRoot.cpuWidth
+                color: line.cpu >= 50 ? Theme.error : line.cpu > 0 ? Theme.text : Theme.subtext
+                fraction: line.nested ? -1 : line.cpu / 100
+                meterTone: line.cpu >= 50 ? Theme.error : Theme.accent
+            }
+            ValueCell {
+                text: taskManagerRoot.memoryText(line.memory)
+                cellWidth: taskManagerRoot.memoryWidth
+                hint: line.memoryPercent >= 0 ? line.memoryPercent.toFixed(1) + "% of system memory" : ""
+                fraction: line.memoryPercent < 0 ? -1 : line.memoryPercent / 100
+                meterTone: taskManagerRoot.resources[1].tone
+            }
+
+            RowLayout {
+                Layout.preferredWidth: taskManagerRoot.actionsWidth
+                spacing: 8
+
+                IconAction {
+                    glyph: "open_in_new"
+                    hint: "Focus window"
+                    opacity: line.canFocusWindow && line.showActions ? 1 : 0
+                    enabled: line.canFocusWindow && line.showActions
+                    Accessible.ignored: !enabled
+                    onTriggered: taskManagerRoot.focusWindow(line.windowAddress, line.pid)
+                }
+
+                IconAction {
+                    glyph: "stop_circle"
+                    hint: "End process · Right-click to force quit"
+                    destructive: true
+                    opacity: line.showActions ? (enabled ? 1 : 0.35) : 0
+                    enabled: line.showActions && !taskKiller.running
+                    Accessible.ignored: !line.showActions
+                    onTriggered: force => taskManagerRoot.killProcess(line.pid, force)
+                }
+            }
+        }
+    }
+
+    component ValueCell: TLabel {
+        id: cell
+        required property int cellWidth
+        property string hint: ""
+        property real fraction: -1
+        property color meterTone: Theme.accent
+        Layout.preferredWidth: cellWidth
+        horizontalAlignment: Text.AlignRight
+        font.pixelSize: 12
+        tabular: true
+        ToolTip.text: hint
+        ToolTip.visible: valueHover.hovered && cell.hint !== ""
+        ToolTip.delay: 500
+        HoverHandler { id: valueHover }
+
+        Rectangle {
+            visible: cell.fraction >= 0
+            anchors.top: parent.bottom
+            anchors.topMargin: 2
+            anchors.right: parent.right
+            width: 36
+            height: 2
+            radius: 1
+            color: Qt.alpha(cell.meterTone, 0.17)
+
+            Rectangle {
+                width: cell.fraction > 0 ? Math.max(2, parent.width * Math.min(1, cell.fraction)) : 0
+                height: parent.height
+                radius: 1
+                color: cell.meterTone
+            }
+        }
+    }
+
+    component IconAction: Rectangle {
         id: action
-        required property string text
         required property string glyph
         required property string hint
         property bool destructive: false
         signal triggered(bool force)
 
-        readonly property color tone: destructive ? taskManagerRoot.colDanger : taskManagerRoot.colAccent
-        Layout.preferredWidth: 64
-        Layout.preferredHeight: 30
-        radius: 15
-        color: destructive
-            ? (pointer.pressed ? Theme.alpha(Theme.error, 0.28) : pointer.containsMouse ? Theme.alpha(Theme.error, 0.18) : Qt.alpha(Theme.text, 0.065))
-            : (pointer.pressed ? Theme.alpha(Theme.accent, 0.30) : pointer.containsMouse ? Theme.alpha(Theme.accent, 0.22) : Theme.alpha(Theme.accent, 0.14))
-
-        scale: pointer.pressed ? 0.985 : (pointer.containsMouse ? 1.008 : 1.0)
-        Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-        Behavior on color { ColorAnimation { duration: 115 } }
-
+        width: 32
+        height: 32
+        implicitWidth: width
+        implicitHeight: height
+        radius: 8
+        opacity: enabled ? 1 : 0.35
+        color: pointer.containsMouse
+            ? Qt.alpha(destructive ? Theme.error : Theme.accent, pointer.pressed ? 0.24 : 0.12) : "transparent"
+        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
         Accessible.role: Accessible.Button
-        Accessible.name: text
-        Accessible.description: hint
-        Accessible.onPressAction: triggered(false)
-        ToolTip.visible: pointer.containsMouse
-        ToolTip.delay: 600
+        Accessible.name: hint
+        Accessible.onPressAction: action.triggered(false)
         ToolTip.text: hint
+        ToolTip.visible: pointer.containsMouse
+        ToolTip.delay: 500
 
-        Matus.MatusRipple {
-            id: actionRipple
-            anchors.fill: parent
-            cornerRadius: action.radius
-            rippleColor: action.destructive ? Theme.error : Theme.accent
-        }
-
-        Row {
+        MaterialSymbol {
             anchors.centerIn: parent
-            spacing: 5
-            z: 2
-
-            MaterialSymbol {
-                anchors.verticalCenter: parent.verticalCenter
-                text: action.glyph
-                iconSize: 14
-                color: action.destructive
-                    ? (pointer.containsMouse ? Theme.error : Theme.alpha(Theme.text, 0.72))
-                    : Theme.accent
-            }
-
-            TLabel {
-                anchors.verticalCenter: parent.verticalCenter
-                text: action.text
-                color: action.destructive
-                    ? (pointer.containsMouse ? Theme.error : Theme.alpha(Theme.text, 0.85))
-                    : Theme.accent
-                font.pixelSize: 11
-                weightAxis: 460
-            }
+            text: action.glyph
+            iconSize: 17
+            color: pointer.containsMouse
+                ? (action.destructive ? Theme.error : Theme.accent) : Theme.subtext
         }
 
         MouseArea {
             id: pointer
             anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
             acceptedButtons: action.destructive ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
-            onPressed: (mouse) => actionRipple.triggerRipple(mouse.x, mouse.y)
             onClicked: event => action.triggered(action.destructive
                 && (event.button === Qt.RightButton || (event.modifiers & Qt.ShiftModifier) !== 0))
         }
     }
-
-    component MetricCard: Rectangle {
-        id: card
-        required property string title
-        required property string glyph
-        required property color tone
-        required property string value
-        required property var history
-        required property string caption
-        property string detail: ""
-        property string secondary: ""
-        property bool compactValue: false
-        property bool alert: false
-        property string chart: "line"
-        property real current: 0
-        property color detailTone: tone
-
-        Layout.fillWidth: true
-        Layout.preferredWidth: 1
-        Layout.minimumWidth: 0
-        Layout.preferredHeight: 142
-        radius: 16
-        clip: true
-        gradient: Gradient {
-            GradientStop { position: 0; color: Qt.tint(taskManagerRoot.colCard, Theme.alpha(card.tone, 0.16)) }
-            GradientStop { position: 1; color: Qt.tint(taskManagerRoot.colCard, Theme.alpha(card.tone, 0.03)) }
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 14
-            anchors.rightMargin: 14
-            anchors.topMargin: 10
-            anchors.bottomMargin: 10
-            spacing: 5
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Rectangle {
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
-                    radius: 14
-                    color: Theme.alpha(card.tone, 0.16)
-
-                    MaterialSymbol {
-                        anchors.centerIn: parent
-                        text: card.glyph
-                        iconSize: 15
-                        color: card.tone
-                    }
-                }
-
-                TLabel {
-                    Layout.fillWidth: true
-                    text: card.title
-                    color: taskManagerRoot.colSubtext
-                    font.pixelSize: 12
-                    weightAxis: 450
-                    elide: Text.ElideRight
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 5
-
-                Text {
-                    Layout.fillWidth: true
-                    text: card.value
-                    color: card.alert ? taskManagerRoot.colDanger : taskManagerRoot.colText
-                    font.family: Theme.fontFamilyNerd
-                    font.pixelSize: card.compactValue ? 17 : 25
-                    font.weight: Font.Medium
-                    elide: Text.ElideRight
-                }
-
-                Text {
-                    visible: card.detail !== ""
-                    text: card.detail
-                    color: card.detailTone
-                    font.family: Theme.fontFamilyNerd
-                    font.pixelSize: 10
-                    elide: Text.ElideRight
-                }
-            }
-
-            Loader {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.minimumHeight: 24
-                clip: true
-                sourceComponent: card.chart === "allocation" ? allocationChart
-                    : card.chart === "bars" ? graphicsChart : card.chart === "traffic" ? trafficChart : cpuChart
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 5
-
-                TLabel {
-                    Layout.fillWidth: true
-                    text: card.caption
-                    color: taskManagerRoot.colSubtext
-                    font.pixelSize: 10
-                    weightAxis: 420
-                    tabular: true
-                    elide: Text.ElideRight
-                }
-
-                Text {
-                    visible: card.secondary !== ""
-                    text: card.secondary
-                    color: card.tone
-                    font.family: Theme.fontFamilyNerd
-                    font.pixelSize: 9
-                }
-            }
-        }
-
-        Component {
-            id: cpuChart
-            Item {
-                Repeater {
-                    model: 3
-                    delegate: Rectangle {
-                        required property int index
-                        width: parent.width
-                        height: 1
-                        y: (index + 1) * parent.height / 4
-                        color: Theme.alpha(card.tone, 0.17)
-                    }
-                }
-
-                Sparkline {
-                    anchors.fill: parent
-                    values: card.history
-                    strokeColor: card.tone
-                    showPeakDot: false
-                    fillOpacity: 0.48
-                }
-            }
-        }
-
-        Component {
-            id: allocationChart
-            Item {
-                Row {
-                    id: allocation
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.topMargin: 3
-                    height: 10
-                    spacing: 3
-
-                    Repeater {
-                        model: 12
-                        delegate: Rectangle {
-                            id: segment
-                            required property int index
-                            width: Math.max(0, (allocation.width - 11 * allocation.spacing) / 12)
-                            height: allocation.height
-                            radius: 2
-                            color: Theme.alpha(card.tone, 0.18)
-                            Rectangle {
-                                width: segment.width * Math.max(0, Math.min(1, card.current * 0.12 - segment.index))
-                                height: parent.height
-                                radius: 2
-                                color: card.tone
-                                Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                            }
-                        }
-                    }
-                }
-
-                Sparkline {
-                    anchors.top: allocation.bottom
-                    anchors.topMargin: 5
-                    anchors.bottom: parent.bottom
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    values: card.history
-                    strokeColor: Theme.alpha(card.tone, 0.60)
-                    strokeWidth: 1
-                    fillArea: false
-                    showPeakDot: false
-                }
-            }
-        }
-
-        Component {
-            id: graphicsChart
-            Row {
-                id: samples
-                spacing: 3
-
-                Repeater {
-                    model: 18
-                    delegate: Item {
-                        id: sample
-                        required property int index
-                        readonly property int historyIndex: card.history.length - 18 + index
-                        readonly property real reading: historyIndex < 0 ? 0 : card.history[historyIndex]
-                        width: Math.max(0, (samples.width - 17 * samples.spacing) / 18)
-                        height: samples.height
-
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            width: parent.width
-                            height: parent.height
-                            radius: 2
-                            color: Theme.alpha(card.tone, 0.08)
-                        }
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            width: parent.width
-                            height: Math.max(2, parent.height * Math.min(100, sample.reading) / 100)
-                            radius: 2
-                            color: sample.reading > 0 ? card.tone : Theme.alpha(card.tone, 0.28)
-                            Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                        }
-                    }
-                }
-            }
-        }
-
-        Component {
-            id: trafficChart
-            Item {
-                Sparkline {
-                    anchors.fill: parent
-                    values: card.history
-                    maximum: taskManagerRoot.networkScale
-                    strokeColor: card.tone
-                    showPeakDot: false
-                    fillOpacity: 0.38
-                }
-                Sparkline {
-                    anchors.fill: parent
-                    values: taskManagerRoot.uploadHistory
-                    maximum: taskManagerRoot.networkScale
-                    strokeColor: card.detailTone
-                    strokeWidth: 1.4
-                    showPeakDot: false
-                    fillArea: false
-                }
-            }
-        }
-    }
-
 }

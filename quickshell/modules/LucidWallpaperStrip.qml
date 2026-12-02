@@ -20,7 +20,7 @@ Item {
     property int itemGap: Theme.dp(10)
     property int hoveredIndex: -1
     readonly property int hoverGrow: Theme.dp(6)
-    property alias currentIndex: view.currentIndex
+    property int currentIndex: -1
     // the wallpaper actually in use
     property string appliedPath: ""
     // the Live tab: the same picker over the videos
@@ -35,7 +35,6 @@ Item {
     property int previewInterval: 300
     property string pendingPreviewPath: ""
     property bool syncing: false
-    property int pendingCenterIndex: -1
 
     // where the card the user picked sits, as fractions of the window (-1 when
     // it is not known); the "from the chosen card" transition grows from there
@@ -60,74 +59,85 @@ Item {
     // arrow keys: one card along, and (for the styles laid out in rows) one row over
     function step(d) {
         strip.interacted();
-        if (strip.model)
-            view.currentIndex = Math.max(0, Math.min(strip.model.count - 1, view.currentIndex + d));
+        if (view.count > 0) {
+            const from = view.moving ? Math.round(view.centerIndex) : strip.currentIndex;
+            selectIndex(Math.max(0, Math.min(view.count - 1, from + d)));
+        }
     }
 
     function stepVertical(d) {
     }
 
     function activateCurrent() {
-        if (view.currentIndex < 0 || !strip.model)
+        if (strip.currentIndex < 0 || !strip.model)
             return;
 
-        var item = strip.model.get(view.currentIndex);
+        var item = strip.model.get(strip.currentIndex);
         if (item) {
-            strip.noteOrigin(view.currentItem);
+            strip.noteOrigin(view.itemAtIndex(strip.currentIndex)?.visualCard);
             strip.chosen(item.path);
         }
     }
 
-    function setIndexImmediate(i) {
+    function selectIndex(index: int): void {
+        view.cancelFlick();
+        strip.currentIndex = index;
+        view.centerOnSelection(true);
+    }
+
+    function setIndexImmediate(index: int): void {
         strip.syncing = true;
         previewThrottle.stop();
         strip.pendingPreviewPath = "";
-        view.highlightMoveDuration = 0;
-        view.currentIndex = i;
-        strip.pendingCenterIndex = i;
+        view.cancelFlick();
+        strip.currentIndex = index;
         view.forceLayout();
-        strip.centerPending();
-        restoreAnim.restart();
+        view.centerOnSelection(false);
+        strip.syncing = false;
     }
 
-    // deferred — straight from a delegate handler this crashes mid-incubation
-    function relayout() {
-        view.forceLayout();
-        if (strip.syncing && view.currentIndex >= 0) {
-            view.positionViewAtIndex(view.currentIndex, ListView.Center);
-        }
-    }
-
-    function centerPending() {
-        if (strip.pendingCenterIndex < 0)
+    onCurrentIndexChanged: {
+        strip.hoveredIndex = -1;
+        if (strip.syncing || strip.currentIndex < 0 || strip.currentIndex >= view.count)
             return;
 
-        view.positionViewAtIndex(strip.pendingCenterIndex, ListView.Center);
-        strip.pendingCenterIndex = -1;
+        strip.pendingPreviewPath = strip.model.get(strip.currentIndex).path;
+        previewThrottle.restart();
     }
+
+    function tierValue(values: var, distance: real): real {
+        const tier = Math.min(strip.sides, distance);
+        const lower = Math.floor(tier);
+        const upper = Math.ceil(tier);
+        return values[lower] + (values[upper] - values[lower]) * (tier - lower);
+    }
+
+    // Resting card centers, measured from the hero. Interpolating between
+    // adjacent layouts keeps every gap steady while both cards change size.
+    function restingOffset(delta: int): real {
+        if (delta === 0) return 0;
+        const distance = Math.abs(delta);
+        const widths = strip.cardWidths;
+        const tier = Math.min(distance, strip.sides);
+        let offset = strip.heroW / 2 + distance * strip.itemGap + widths[tier] / 2;
+        for (let i = 1; i < tier; ++i) offset += widths[i];
+        offset += Math.max(0, distance - tier) * widths[tier];
+        return delta < 0 ? -offset : offset;
+    }
+
+    readonly property var cardWidths: [heroW, midW, smallW, tinyW]
+    readonly property var cardHeights: [heroH, midH, smallH, tinyH]
+    readonly property var cardRadii: [Theme.shapeXl, Theme.shapeLg, Theme.shapeMd, Theme.shapeSm]
+    readonly property var cardOpacities: [1, 0.64, 0.36, 0.22]
 
     function emitPreview() {
         if (strip.pendingPreviewPath === "")
             return;
 
         // the transition can grow from the card being previewed
-        strip.noteOrigin(view.currentItem);
+        strip.noteOrigin(view.itemAtIndex(strip.currentIndex)?.visualCard);
         strip.previewed(strip.pendingPreviewPath);
         strip.pendingPreviewPath = "";
-    }
-
-    Timer {
-        id: restoreAnim
-
-        interval: 180
-        onTriggered: {
-            view.forceLayout();
-            if (view.currentIndex >= 0) {
-                view.positionViewAtIndex(view.currentIndex, ListView.Center);
-            }
-            view.highlightMoveDuration = Theme.ms(260);
-            strip.syncing = false;
-        }
     }
 
     Timer {
@@ -152,32 +162,53 @@ Item {
         interactive: true
         boundsBehavior: Flickable.StopAtBounds
         model: strip.model
-        highlightRangeMode: ListView.StrictlyEnforceRange
-        preferredHighlightBegin: (view.width - strip.heroW) / 2
-        preferredHighlightEnd: (view.width + strip.heroW) / 2
-        highlightMoveDuration: strip.syncing ? 0 : Theme.ms(260)
+        currentIndex: -1
+        readonly property real pitch: strip.midW + spacing
+        readonly property real sideInset: Math.max(0, (width - strip.midW) / 2)
+        readonly property real centerIndex: Math.max(0, Math.min(count - 1,
+            (contentX - originX + sideInset) / pitch))
+        readonly property int leftIndex: Math.floor(centerIndex)
+        readonly property real progress: centerIndex - leftIndex
+
+        leftMargin: sideInset
+        rightMargin: sideInset
         flickDeceleration: 3000
         visible: count > 0
         cacheBuffer: strip.heroW * 6
 
-        onWidthChanged: {
-            if (strip.syncing && view.currentIndex >= 0) {
-                view.forceLayout();
-                view.positionViewAtIndex(view.currentIndex, ListView.Center);
+        function centerOnSelection(animated: bool): void {
+            if (strip.currentIndex < 0 || strip.currentIndex >= count) {
+                scrollAnimation.stop();
+                return;
+            }
+            const destination = originX + strip.currentIndex * pitch - sideInset;
+            if (animated && scrollAnimation.running && scrollAnimation.to === destination)
+                return;
+            scrollAnimation.stop();
+            if (!animated || Math.abs(contentX - destination) < 0.5) {
+                contentX = destination;
+                return;
+            }
+            scrollAnimation.to = destination;
+            scrollAnimation.start();
+        }
+
+        onWidthChanged: centerOnSelection(false)
+        onMovementStarted: scrollAnimation.stop()
+        onMovementEnded: {
+            if (!strip.syncing && count > 0) {
+                strip.currentIndex = Math.round(centerIndex);
+                centerOnSelection(true);
             }
         }
 
-        onCurrentIndexChanged: {
-            Qt.callLater(strip.relayout);
-            if (strip.syncing || view.currentIndex < 0 || !strip.model)
-                return;
-
-            var item = strip.model.get(view.currentIndex);
-            if (!item)
-                return;
-
-            strip.pendingPreviewPath = item.path;
-            previewThrottle.restart();
+        NumberAnimation {
+            id: scrollAnimation
+            target: view
+            property: "contentX"
+            duration: Theme.ms(230)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: Theme.easeEmphasizedDecel
         }
 
         delegate: Item {
@@ -188,8 +219,9 @@ Item {
             required property string thumb
             required property bool temp
             required property int index
+            readonly property Item visualCard: cardFrame
 
-            readonly property bool isCurrent: view.currentIndex === slot.index
+            readonly property bool isCurrent: strip.currentIndex === slot.index
             readonly property bool isApplied: strip.appliedPath !== "" && strip.appliedPath === slot.path
             readonly property bool hovered: cardHover.hovered && stripHover.hovered
             readonly property bool pressed: cardTap.pressed && slot.hovered
@@ -201,32 +233,45 @@ Item {
                     strip.hoveredIndex = -1;
 
             }
-            readonly property int tier: Math.min(strip.sides, Math.abs(slot.index - view.currentIndex))
-            readonly property int targetW: slot.tier === 0 ? strip.heroW : (slot.tier === 1 ? strip.midW : (slot.tier === 2 ? strip.smallW : strip.tinyW))
-            readonly property int targetH: slot.tier === 0 ? strip.heroH : (slot.tier === 1 ? strip.midH : (slot.tier === 2 ? strip.smallH : strip.tinyH))
+            readonly property real distance: Math.abs(slot.index - view.centerIndex)
+            readonly property real leftOffset: strip.restingOffset(slot.index - view.leftIndex)
+            readonly property real rightOffset: strip.restingOffset(slot.index - view.leftIndex - 1)
+            readonly property real cardCenter: view.width / 2
+                + slot.leftOffset + (slot.rightOffset - slot.leftOffset) * view.progress
 
-            width: slot.targetW
+            // Keep ListView's layout fixed. Only the card inside each slot moves.
+            width: strip.midW
             height: view.height
-
-            onWidthChanged: Qt.callLater(strip.relayout)
-
-            Behavior on width {
-                enabled: !strip.syncing
-                NumberAnimation {
-                    duration: Theme.ms(260)
-                    easing.type: Easing.Bezier
-                    easing.bezierCurve: Theme.easeEmphasizedDecel
-                }
-            }
+            z: -slot.distance
 
             Item {
                 id: cardFrame
 
-                anchors.centerIn: parent
+                x: view.contentX + slot.cardCenter - slot.x - width / 2
+                anchors.verticalCenter: parent.verticalCenter
                 anchors.verticalCenterOffset: slot.hovered ? -Theme.dp(4) : 0
                 scale: slot.pressed ? 1 - 4 / width : (slot.hovered ? 1 + strip.hoverGrow / width : 1)
-                width: parent.width
-                height: slot.targetH
+                width: strip.tierValue(strip.cardWidths, slot.distance)
+                height: strip.tierValue(strip.cardHeights, slot.distance)
+
+                HoverHandler {
+                    id: cardHover
+                    cursorShape: Qt.PointingHandCursor
+                }
+
+                TapHandler {
+                    id: cardTap
+
+                    onTapped: {
+                        strip.interacted();
+                        if (slot.isCurrent) {
+                            strip.noteOrigin(cardFrame);
+                            strip.chosen(slot.path);
+                        } else {
+                            strip.selectIndex(slot.index);
+                        }
+                    }
+                }
 
                 Behavior on anchors.verticalCenterOffset {
                     enabled: !strip.syncing
@@ -244,29 +289,13 @@ Item {
                     }
                 }
 
-                Behavior on height {
-                    enabled: !strip.syncing
-                    NumberAnimation {
-                        duration: Theme.ms(260)
-                        easing.type: Easing.Bezier
-                        easing.bezierCurve: Theme.easeEmphasizedDecel
-                    }
-                }
-
                 ClippingRectangle {
                     id: card
 
                     anchors.fill: parent
-                    radius: slot.tier === 0 ? Theme.shapeXl : (slot.tier === 1 ? Theme.shapeLg : (slot.tier === 2 ? Theme.shapeMd : Theme.shapeSm))
+                    radius: strip.tierValue(strip.cardRadii, slot.distance)
                     color: Theme.bgTile
-                    opacity: (slot.tier === 0 || slot.hovered) ? 1 : (slot.tier === 1 ? 0.64 : (slot.tier === 2 ? 0.36 : 0.22))
-
-                    Behavior on opacity {
-                        enabled: !strip.syncing
-                        NumberAnimation {
-                            duration: Theme.ms(240)
-                        }
-                    }
+                    opacity: slot.hovered ? 1 : strip.tierValue(strip.cardOpacities, slot.distance)
 
                     // the small copy decodes in a millisecond, so it is read in step and
                     // is up on the card's first frame; an original still waiting for
@@ -324,9 +353,10 @@ Item {
                     anchors.fill: parent
                     radius: card.radius
                     color: "transparent"
-                    border.width: slot.tier === 0 ? 1.5 : 0
+                    border.width: 1.5
                     border.color: slot.isApplied ? Theme.accent : Qt.alpha(Theme.text, 0.22)
-                    visible: slot.tier === 0
+                    opacity: Math.max(0, 1 - slot.distance)
+                    visible: opacity > 0
                 }
 
                 Rectangle {
@@ -357,7 +387,7 @@ Item {
                         font.family: Theme.fontFamilyIcon
                         font.pixelSize: 15
                         font.hintingPreference: Font.PreferNoHinting
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 15, "wght": 500 })
+                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
                         renderType: Text.CurveRendering
                         antialiasing: true
                         smooth: true
@@ -394,24 +424,6 @@ Item {
                 }
             }
 
-            HoverHandler {
-                id: cardHover
-
-                cursorShape: Qt.PointingHandCursor
-            }
-
-            TapHandler {
-                id: cardTap
-
-                onTapped: {
-                    strip.interacted();
-                    if (slot.isCurrent) {
-                        strip.noteOrigin(slot);
-                        strip.chosen(slot.path);
-                    } else
-                        view.currentIndex = slot.index;
-                }
-            }
 
         }
 
@@ -434,7 +446,7 @@ Item {
         Row {
             id: capRow
 
-            readonly property int at: strip.hoveredIndex >= 0 ? strip.hoveredIndex : view.currentIndex
+            readonly property int at: strip.hoveredIndex >= 0 ? strip.hoveredIndex : strip.currentIndex
             readonly property var entry: strip.model && capRow.at >= 0 && capRow.at < strip.model.count ? strip.model.get(capRow.at) : null
 
             anchors.centerIn: parent

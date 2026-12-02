@@ -101,7 +101,7 @@ QtObject {
         "calendar":      { width: 740, height: 504, radius: 26 },
         "clipboard":     { width: 480, height: 500, radius: 24 },
         "utility":       { width: 408, height: 442, radius: 28 },
-        "music":         { width: 560, height: 285, radius: 22 },
+        "music":         { width: 400, height: 285, radius: 22 },
         "notes":         { width: 680, height: 480, radius: 22 },
         "cheatsheet":    { width: 800, height: 440, radius: 22 },
         "notifications": { width: 440, height: 380, radius: 22 },
