@@ -176,6 +176,8 @@ ColumnLayout {
 
             MouseArea {
                 id: cardMouse
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.openNotification(globalNotifModel.get(index))
                 anchors.fill: parent
                 hoverEnabled: true
             }

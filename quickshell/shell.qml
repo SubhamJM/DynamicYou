@@ -187,6 +187,28 @@ ShellRoot {
             .replace(/\s+/g, " ").trim();
     }
 
+    function openNotification(record) {
+        if (!record) return;
+        const action = record.notifObj?.actions?.find(a => a.identifier === "default");
+        const desktopId = (record.desktopId || "").replace(/\.desktop$/, "");
+        const appName = record.appName || "";
+        const entry = (desktopId && DesktopEntries.byId(desktopId))
+            || DesktopEntries.applications.values.find(e => e.name.toLowerCase() === appName.toLowerCase())
+            || DesktopEntries.heuristicLookup(desktopId || appName);
+        const ids = [desktopId, entry?.id, appName].filter(Boolean).map(id => id.toLowerCase());
+        const window = ToplevelManager.toplevels.values.find(w => ids.includes(w.appId.toLowerCase()));
+        if (root.notificationBanner?.notificationId === record.notificationId)
+            root.dismissNotificationBanner();
+        if (action || window || entry) {
+            if (root.activeMode === "notifications") root.collapseToIdle();
+            if (action) action.invoke();
+            else if (window) window.activate();
+            else entry.execute();
+        } else if (root.activeMode !== "notifications") {
+            root.switchMode("notifications", true);
+        }
+    }
+
     function dismissNotificationBanner() {
         notifPopupTimer.stop();
         root.isNotifPopupActive = false;
@@ -264,6 +286,7 @@ ShellRoot {
     // Native D-Bus Notification Server
     NotificationServer {
         id: notifServer
+        actionsSupported: true
 
         onNotification: (notification) => {
             notification.tracked = true;
@@ -273,28 +296,25 @@ ShellRoot {
             var appNameText = notification.appName || "System";
             var appIconText = notification.appIcon || "";
 
-            var exists = false;
-            for (var i = 0; i < globalNotifModel.count; i++) {
-                var item = globalNotifModel.get(i);
-                if (item.summary === summaryText && item.body === bodyText && item.appName === appNameText) {
-                    exists = true;
+            const record = {
+                notificationId: notification.id,
+                summary: summaryText, body: bodyText, appName: appNameText,
+                appIcon: appIconText, desktopId: notification.desktopEntry || "",
+                notifObj: notification
+            };
+            for (let i = 0; i < globalNotifModel.count; ++i) {
+                if (globalNotifModel.get(i).notificationId === notification.id) {
+                    globalNotifModel.remove(i);
                     break;
                 }
             }
-
-            if (!exists) {
-                globalNotifModel.insert(0, {
-                    "summary": summaryText,
-                    "body": bodyText,
-                    "appName": appNameText,
-                    "appIcon": appIconText,
-                    "notifObj": notification
-                });
-            }
+            globalNotifModel.insert(0, record);
 
             if (root.isServerReady && !root.dndEnabled) {
                 const app = root.notificationPreview(appNameText) || "System";
                 root.notificationBanner = {
+                    notificationId: record.notificationId, notifObj: notification,
+                    desktopId: record.desktopId, appName: appNameText,
                     summary: root.notificationPreview(summaryText) || app,
                     body: root.notificationPreview(bodyText),
                     app,
@@ -786,8 +806,7 @@ for f, mtime in files_with_mtime:
         var calculatedHeight = NotchConfig.modeDimensions["idle"] ? NotchConfig.modeDimensions["idle"].height : 38;
         if (root.isScreenshotIslandActive && root.isDashMode) {
             calculatedHeight = 44;
-        } else if (root.isNotifPopupActive && root.isDashMode) {
-            calculatedHeight = dashMod ? dashMod.notificationHeight : NotchConfig.heightNotifBanner;
+
         } else if (activeMode === "cheatsheet" && root.cheatsheetMod && root.cheatsheetMod.isAddingMode) {
             calculatedHeight = 500;
         } else if (activeMode === "launcher") {
@@ -853,14 +872,14 @@ for f, mtime in files_with_mtime:
     } 
 
     readonly property int targetRadius: {
-        if ((dashMod && dashMod.isIslandActive) || (root.isNotifPopupActive && root.isDashMode) || (root.isScreenshotIslandActive && root.isDashMode)) {
+        if ((dashMod && dashMod.isIslandActive) || (root.isScreenshotIslandActive && root.isDashMode)) {
             return 21;
         }
         if (activeMode === "idle") {
             return NotchConfig.modeDimensions["idle"] ? NotchConfig.modeDimensions["idle"].radius : 19;
         }
         if (activeMode === "hover") {
-            return 22;
+            return NotchConfig.modeDimensions["hover"].radius;
         }
         if (activeMode === "utility") {
             return 28;
@@ -1547,6 +1566,8 @@ for f, mtime in files_with_mtime:
                 item: (!root.notchHidden && root.isScreenRecording && recordingBubble.visible) ? recordingBubble : null
             }
 
+            Region { item: notificationToast.visible ? notificationToast : null }
+
             Region {
                 item: mediaBubble.visible ? mediaBubble : null
             }
@@ -1588,6 +1609,20 @@ for f, mtime in files_with_mtime:
                     }
                 }
             }
+        }
+
+        NotificationBanner {
+            id: notificationToast
+            z: 20
+            anchors.horizontalCenter: notchContainer.horizontalCenter
+            width: Math.min(preferredWidth, panel.width - 28)
+            y: Math.min(panel.height - height - 8, Math.max(0, notchContainer.y + notchContainer.height) + 8)
+                - (1 - blend) * 32
+            notification: root.notificationBanner
+            active: root.isNotifPopupActive && !root.notchHidden
+            onHoverChanged: hovered => root.setNotificationBannerHovered(hovered)
+            onDismissed: root.dismissNotificationBanner()
+            onOpened: root.openNotification(notification)
         }
 
         // Click-away backdrop: collapses open popups/hover when clicking outside

@@ -26,11 +26,10 @@ Item {
     property bool powerIslandExpanded: false
     property bool settingsOpen: false
     signal settingsRequested()
-    property bool isIslandActive: btIslandExpanded || powerIslandExpanded || netIslandExpanded || root.isNotifPopupActive || root.isWorkspacePeeking || root.isScreenshotIslandActive
+    property bool isIslandActive: btIslandExpanded || powerIslandExpanded || netIslandExpanded || root.isWorkspacePeeking || root.isScreenshotIslandActive
 
     readonly property string currentIslandType: {
         if (root.isScreenshotIslandActive) return "screenshot";
-        if (root.isNotifPopupActive) return "notif";
         if (btIslandExpanded) return "bluetooth";
         if (powerIslandExpanded) return "power";
         if (netIslandExpanded) return "net";
@@ -39,7 +38,6 @@ Item {
     }
 
     property string displayedIslandType: ""
-    readonly property real notificationHeight: notificationBannerLoader.item ? notificationBannerLoader.item.implicitHeight : NotchConfig.heightNotifBanner
 
     FileView {
         id: osReleaseFile
@@ -64,24 +62,19 @@ Item {
     onCurrentIslandTypeChanged: {
         if (currentIslandType !== "") {
             displayedIslandType = currentIslandType;
-        } else if (displayedIslandType === "notif" || !islandContainer.visible || islandContainer.opacity <= 0.01) {
+        } else if (!islandContainer.visible || islandContainer.opacity <= 0.01) {
             displayedIslandType = "";
         }
     }
 
     onIsIslandActiveChanged: {
-        if (!isIslandActive && (displayedIslandType === "notif" || !islandContainer.visible || islandContainer.opacity <= 0.01)) {
+        if (!isIslandActive && (!islandContainer.visible || islandContainer.opacity <= 0.01)) {
             displayedIslandType = "";
         }
     }
 
     Connections {
         target: root
-        function onIsNotifPopupActiveChanged() {
-            if (!root.isNotifPopupActive && dash.displayedIslandType === "notif") {
-                dash.displayedIslandType = "";
-            }
-        }
         function onActiveModeChanged() {
             if (root.activeMode !== "idle" && !dash.isIslandActive) {
                 dash.displayedIslandType = "";
@@ -101,7 +94,6 @@ Item {
         if (displayedIslandType === "screenshot" || root.isScreenshotIslandActive) {
             return Math.max(260, (screenshotPopupLoader.item ? screenshotPopupLoader.item.implicitWidth : 280) + 36);
         }
-        if (root.isNotifPopupActive) return notificationBannerLoader.item ? notificationBannerLoader.item.preferredWidth : 380;
         if (displayedIslandType === "workspace" || root.isWorkspacePeeking) {
             const ww = dash.workspacePeekWidth;
             return ww + (ww % 2);
@@ -114,7 +106,7 @@ Item {
 
     implicitWidth: {
         // Start the return to the resting width as the workspace indicators fade.
-        if (isIslandActive || (displayedIslandType !== "" && displayedIslandType !== "notif"
+        if (isIslandActive || (displayedIslandType !== ""
                 && displayedIslandType !== "workspace" && islandContainer.opacity > 0.01)) return activeIslandWidth;
         if (root.activeMode === "hover") {
             var hw = Math.ceil(dashRow.implicitWidth) + 28;
@@ -464,7 +456,7 @@ Item {
     Item {
         id: islandContainer
         anchors.fill: parent
-        readonly property bool showIsland: dash.isIslandActive && dash.currentIslandType !== "notif"
+        readonly property bool showIsland: dash.isIslandActive
         opacity: showIsland ? 1.0 : 0.0
         scale: showIsland ? 1.0 : 0.9
         visible: opacity > 0.01
@@ -968,41 +960,6 @@ Item {
     }
 
 
-    Loader {
-        id: notificationBannerLoader
-        z: 2
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        readonly property bool wantsBanner: (dash.currentIslandType === "notif" || dash.displayedIslandType === "notif") && root.isDashMode
-        active: wantsBanner
-        onActiveChanged: {
-            if (active) {
-                setSource(Qt.resolvedUrl("NotificationBanner.qml"), {
-                    notification: root.notificationBanner,
-                    active: true,
-                    surfaceWidth: dash.width,
-                    surfaceHeight: dash.height
-                });
-            } else {
-                source = "";
-            }
-        }
-        onLoaded: {
-            if (!item) return;
-            item.width = Qt.binding(() => Math.min(item.preferredWidth, root.isNotifPopupActive ? root.targetWidth : item.preferredWidth));
-            item.notification = Qt.binding(() => root.notificationBanner);
-            item.active = Qt.binding(() => dash.currentIslandType === "notif" && root.isDashMode);
-            item.surfaceWidth = Qt.binding(() => dash.width);
-            item.surfaceHeight = Qt.binding(() => dash.height);
-            item.hoverChanged.connect(hovered => root.setNotificationBannerHovered(hovered));
-            item.dismissed.connect(() => root.dismissNotificationBanner());
-            item.opened.connect(() => {
-                root.dismissNotificationBanner();
-                root.switchMode("notifications", true);
-            });
-        }
-    }
-
     // ========================================================
     // 1. IRIS IDLE CAPSULE (Look 1: Idle when no music)
     // ========================================================
@@ -1232,8 +1189,9 @@ Item {
         anchors.centerIn: parent
         width: implicitWidth
         height: 28
-        readonly property int groupGap: 6
-        implicitWidth: leftGroupRow.implicitWidth + centerItem.width + rightGroupRow.implicitWidth + 2 * groupGap
+        readonly property int groupGap: 14
+        readonly property int logoClockGap: 14
+        implicitWidth: leftGroupRow.implicitWidth + centerItem.width + rightGroupRow.implicitWidth + logoClockGap + groupGap
         readonly property color fgPrimary: Theme.colors.text_primary ?? "#f5f5f7"
         property real hoverBlend: root.activeMode === "hover" && !dash.isIslandActive ? 1 : 0
 
@@ -1247,7 +1205,7 @@ Item {
             }
         }
 
-        // ── 1. LEFT GROUP: LAUNCHER & WORKSPACES ─────────────────
+        // ── 1. LEFT GROUP: LAUNCHER ─────────────────
         Row {
             id: leftGroupRow
             anchors.verticalCenter: parent.verticalCenter
@@ -1298,100 +1256,54 @@ Item {
                 }
             }
 
+
+
+            // Bluetooth
             Rectangle {
-                id: workspaceRail
+                visible: dash.connectedBtDevice !== null
+                width: 26
+                height: 24
+                radius: 8
                 anchors.verticalCenter: parent.verticalCenter
-                width: wsRow.implicitWidth + 2 * inset
-                height: 28
-                color: "transparent"
+                color: btTileMouse.pressed
+                    ? Qt.alpha(dashRow.fgPrimary, 0.16)
+                    : (btTileMouse.containsMouse ? Qt.alpha(dashRow.fgPrimary, 0.10) : "transparent")
+                scale: btTileMouse.pressed ? 0.92 : 1.0
+                Accessible.role: Accessible.Button
+                Accessible.name: "Bluetooth"
 
-                readonly property int inset: 3
-                readonly property int cellWidth: 21
-                readonly property int activeIndex: dash.activeWsId - dash.workspaceGroupStart
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
-                Rectangle {
-                    id: workspaceMarker
-                    x: workspaceRail.inset + workspaceRail.activeIndex * (workspaceRail.cellWidth + wsRow.spacing)
-                        + (workspaceRail.cellWidth - width) / 2
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 1
-                    width: 10
-                    height: 2
-                    radius: 1
-                    visible: workspaceRail.activeIndex >= 0 && workspaceRail.activeIndex < dash.workspaceIds.length
-                    color: Theme.accent
+                Text {
+                    anchors.centerIn: parent
+                    text: dash.btConnected ? "bluetooth_connected"
+                        : Bluetooth.defaultAdapter?.enabled ? "bluetooth" : "bluetooth_disabled"
+                    color: Bluetooth.defaultAdapter?.enabled
+                        ? (btTileMouse.containsMouse ? Theme.accent : dashRow.fgPrimary)
+                        : Qt.alpha(dashRow.fgPrimary, 0.50)
+                    font.family: Theme.fontFamilyIcon
+                    font.pixelSize: 16
+                    font.hintingPreference: Font.PreferNoHinting
+                    font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
+                    renderType: Text.NativeRendering
+                    antialiasing: true
+                    smooth: true
 
-                    Behavior on x {
-                        enabled: root.activeMode === "hover"
-                        NumberAnimation {
-                            duration: Theme.ms(220)
-                            easing.type: Easing.OutCubic
-                        }
-                    }
+                    Behavior on color { ColorAnimation { duration: 140 } }
                 }
 
-                Row {
-                    id: wsRow
-                    anchors.centerIn: parent
-                    spacing: 2
-
-                    Repeater {
-                        model: dash.workspaceIds
-
-                        delegate: Rectangle {
-                            id: wsCell
-                            required property int modelData
-                            readonly property int wsId: modelData
-                            readonly property bool isFocused: wsCell.wsId === dash.activeWsId
-                            readonly property int winCount: dash.getWorkspaceWindowCount(wsCell.wsId)
-                            readonly property bool hasWindows: wsCell.winCount > 0
-
-                            width: workspaceRail.cellWidth
-                            height: 22
-                            radius: workspaceMarker.radius
-                            Accessible.role: Accessible.Button
-                            Accessible.name: "Workspace " + wsCell.wsId
-                            Accessible.selected: wsCell.isFocused
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            color: wsCellMouse.containsMouse && !wsCell.isFocused
-                                ? Qt.alpha(dashRow.fgPrimary, 0.10) : "transparent"
-                            Behavior on color { ColorAnimation { duration: 120 } }
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: String(wsCell.wsId)
-                                color: wsCell.isFocused
-                                    ? Theme.accent
-                                    : (wsCellMouse.containsMouse || wsCell.hasWindows
-                                        ? dashRow.fgPrimary
-                                        : Qt.alpha(dashRow.fgPrimary, 0.50))
-                                font.family: "Google Sans Flex"
-                                font.pixelSize: 12
-                                font.weight: wsCell.isFocused ? Font.Bold : Font.DemiBold
-                                font.variableAxes: ({ "wght": wsCell.isFocused ? 600 : 500, "wdth": 100 })
-                                font.features: ({ "tnum": 1 })
-                                font.hintingPreference: Font.PreferNoHinting
-                                renderType: Text.QtRendering
-                                antialiasing: true
-                                smooth: true
-                            }
-
-                            MouseArea {
-                                id: wsCellMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: dash.switchToWorkspace(wsCell.wsId)
-                                onWheel: (wheel) => {
-                                    wheel.accepted = true;
-                                    dash.handleWorkspaceScroll(wheel.angleDelta.y);
-                                }
-                            }
-                        }
-                    }
+                MouseArea {
+                    id: btTileMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.switchMode("bluetooth", false)
                 }
             }
+
+
+
         }
 
         Rectangle {
@@ -1405,66 +1317,59 @@ Item {
 
         Rectangle {
             anchors.horizontalCenter: centerItem.left
-            anchors.horizontalCenterOffset: -dashRow.groupGap / 2
+            anchors.horizontalCenterOffset: -dashRow.logoClockGap / 2
             anchors.verticalCenter: parent.verticalCenter
             width: 1
             height: 14
             color: Qt.alpha(dashRow.fgPrimary, 0.20)
         }
 
-        // ── 2. CENTER GROUP: MATUSHELL DATE & CLOCK ──────────────
+        // ── 2. CENTER GROUP: CLOCK ──────────────
         Item {
             id: centerItem
             anchors.left: leftGroupRow.right
-            anchors.leftMargin: dashRow.groupGap
+            anchors.leftMargin: dashRow.logoClockGap
             anchors.verticalCenter: parent.verticalCenter
-            width: centerGroupRow.implicitWidth + 12
+            width: hoverClockGroup.implicitWidth + 10
             height: 28
             Accessible.role: Accessible.Button
             Accessible.name: "Calendar and clock"
 
-            RowLayout {
-                id: centerGroupRow
-                z: 1
+            Row {
+                id: hoverClockGroup
                 anchors.centerIn: parent
-                spacing: 6
+                spacing: 5
 
-                Row {
-                    Layout.alignment: Qt.AlignVCenter
-                    spacing: 8
-
-                    IrisClock {
-                        id: hoverClock
-                        pixelSize: 16
-                        family: "Google Sans Flex"
-                        weight: Font.DemiBold
-                        axisWeight: 600
-                        renderType: Text.QtRendering
-                        text: {
-                            const hours = clock.date.getHours() % 12 || 12;
-                            const minutes = clock.date.getMinutes();
-                            return String(hours) + ":" + (minutes < 10 ? "0" : "") + minutes;
-                        }
-                        color: centerMouse.containsMouse ? Theme.accent : dashRow.fgPrimary
-                        separatorColor: Theme.accent
-                        isScreenRecording: root.isScreenRecording
-                    }
-
-                    Text {
-                        anchors.baseline: hoverClock.baseline
-                        text: Qt.formatDate(clock.date, "ddd, MMM d")
-                        color: Theme.subtext
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 12
-                        font.variableAxes: ({ "wght": 500 })
-                        font.hintingPreference: Font.PreferNoHinting
-                        renderType: Text.QtRendering
-                    }
+                Text {
+                    anchors.baseline: hoverClock.baseline
+                    text: Qt.formatDate(clock.date, "ddd, MMM d")
+                    color: dashRow.fgPrimary
+                    font.family: "Google Sans Flex"
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
                 }
-
-                BarTimeReadouts {
-                    Layout.alignment: Qt.AlignVCenter
-                    onOpenRequested: tab => root.openClockTab(tab)
+                Text {
+                    anchors.baseline: hoverClock.baseline
+                    text: "•"
+                    color: Theme.subtext
+                    font.family: "Google Sans Flex"
+                    font.pixelSize: 12
+                }
+                IrisClock {
+                    id: hoverClock
+                    pixelSize: 16
+                    family: "Google Sans Flex"
+                    weight: Font.DemiBold
+                    axisWeight: 600
+                    renderType: Text.QtRendering
+                    text: {
+                        const hours = clock.date.getHours() % 12 || 12;
+                        const minutes = clock.date.getMinutes();
+                        return String(hours) + ":" + (minutes < 10 ? "0" : "") + minutes;
+                    }
+                    color: centerMouse.containsMouse ? Theme.accent : dashRow.fgPrimary
+                    separatorColor: Theme.accent
+                    isScreenRecording: root.isScreenRecording
                 }
             }
 
@@ -1497,118 +1402,22 @@ Item {
                 Rectangle {
                     id: statusRail
                     anchors.verticalCenter: parent.verticalCenter
-                    width: statusRow.implicitWidth + 2 * inset
+                    width: statusRow.implicitWidth
                     height: 28
                     color: "transparent"
-
-                    readonly property int inset: 3
 
                     Row {
                         id: statusRow
                         anchors.centerIn: parent
-                        spacing: 2
+                        spacing: 6
 
-                        // 1. Network / Wi-Fi Quick Toggle
-                        Rectangle {
-                            width: 26
-                            height: 24
-                            radius: 8
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: netTileMouse.pressed
-                                ? Qt.alpha(dashRow.fgPrimary, 0.16)
-                                : (netTileMouse.containsMouse ? Qt.alpha(dashRow.fgPrimary, 0.10) : "transparent")
-                            scale: netTileMouse.pressed ? 0.92 : 1.0
-                            Accessible.role: Accessible.Button
-                            Accessible.name: "Network"
 
-                            Behavior on color { ColorAnimation { duration: 120 } }
-                            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
-                            Text {
-                                anchors.centerIn: parent
-                                text: dash.activeNetName !== ""
-                                    ? (dash.activeNetType === "eth" ? "lan" : "wifi")
-                                    : "wifi_off"
-                                color: dash.activeNetName !== ""
-                                    ? (netTileMouse.containsMouse ? Theme.accent : dashRow.fgPrimary)
-                                    : Qt.alpha(dashRow.fgPrimary, 0.50)
-                                font.family: Theme.fontFamilyIcon
-                                font.pixelSize: 16
-                                font.hintingPreference: Font.PreferNoHinting
-                                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                                renderType: Text.NativeRendering
-                                antialiasing: true
-                                smooth: true
 
-                                Behavior on color { ColorAnimation { duration: 140 } }
-                            }
-
-                            MouseArea {
-                                id: netTileMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.openUtility("wifi", false)
-                            }
-                        }
-
-                        // 2. Notifications / DND Quick Toggle
-                        Rectangle {
-                            width: 26
-                            height: 24
-                            radius: 8
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: notifTileMouse.pressed
-                                ? Qt.alpha(dashRow.fgPrimary, 0.16)
-                                : (notifTileMouse.containsMouse ? Qt.alpha(dashRow.fgPrimary, 0.10) : "transparent")
-                            scale: notifTileMouse.pressed ? 0.92 : 1.0
-                            Accessible.role: Accessible.Button
-                            Accessible.name: "Notifications"
-
-                            Behavior on color { ColorAnimation { duration: 120 } }
-                            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: root.dndEnabled ? "notifications_off" : "notifications"
-                                color: root.dndEnabled
-                                    ? Qt.alpha(dashRow.fgPrimary, 0.45)
-                                    : (notifTileMouse.containsMouse ? Theme.accent : dashRow.fgPrimary)
-                                font.family: Theme.fontFamilyIcon
-                                font.pixelSize: 16
-                                font.hintingPreference: Font.PreferNoHinting
-                                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                                renderType: Text.NativeRendering
-                                antialiasing: true
-                                smooth: true
-
-                                Behavior on color { ColorAnimation { duration: 140 } }
-                            }
-
-                            Rectangle {
-                                visible: !root.dndEnabled && (typeof globalNotifModel !== "undefined") && globalNotifModel.count > 0
-                                anchors.top: parent.top
-                                anchors.right: parent.right
-                                anchors.topMargin: 5
-                                anchors.rightMargin: 6
-                                width: 5
-                                height: 5
-                                radius: 2.5
-                                color: Theme.accent
-                            }
-
-                            MouseArea {
-                                id: notifTileMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.switchMode("notifications", false)
-                            }
-                        }
 
                         // 3. Shared Matushell Material Battery Capsule
                         Rectangle {
-                            width: 42
+                            width: hoverBattery.implicitWidth + 8
                             height: 24
                             radius: 8
                             anchors.verticalCenter: parent.verticalCenter
@@ -1636,7 +1445,7 @@ Item {
                             }
                         }
 
-                        // 4. Control Center Toggle (clean instant_mix sliders icon)
+                        // 4. Control Center Toggle (clean tune icon)
                         Rectangle {
                             width: 26
                             height: 24
@@ -1654,7 +1463,7 @@ Item {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: "instant_mix"
+                                text: "tune"
                                 color: ccMouse.containsMouse ? Theme.accent : dashRow.fgPrimary
                                 font.family: Theme.fontFamilyIcon
                                 font.pixelSize: 16
@@ -1675,12 +1484,16 @@ Item {
                                 onClicked: root.openUtility("", false)
                             }
                         }
+
+
+
+
                     }
                 }
 
-                // Power Menu Toggle (mirrored outer 32px circle opposite the Launcher button)
+                // Power Menu Toggle
                 Item {
-                    width: 28
+                    width: 26
                     height: 28
                     anchors.verticalCenter: parent.verticalCenter
                     Accessible.role: Accessible.Button

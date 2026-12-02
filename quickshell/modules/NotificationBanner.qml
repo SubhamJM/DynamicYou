@@ -6,13 +6,13 @@ import Quickshell.Widgets
 import qs
 
 // Matushell IslandNotificationPopup-style notification toast banner
-Item {
+Rectangle {
     id: banner
+    radius: Math.min(height / 2, 42)
+    color: Theme.surfaceHigh
 
     required property var notification
     required property bool active
-    required property real surfaceWidth
-    required property real surfaceHeight
     signal opened()
     signal dismissed()
     signal hoverChanged(bool hovered)
@@ -32,8 +32,9 @@ Item {
 
     implicitHeight: Math.max(70, layout.implicitHeight + 22)
     height: implicitHeight
-    opacity: blend * NotchConfig.revealBetween(surfaceWidth / Math.max(1, width), 0.55, 0.95)
-        * NotchConfig.revealBetween(surfaceHeight / Math.max(1, implicitHeight), 0.48, 0.92)
+    transformOrigin: Item.Top
+    scale: 0.88 + 0.12 * blend
+    opacity: Math.min(1, Math.max(0, blend))
     visible: opacity > 0.01
     enabled: active
 
@@ -57,7 +58,7 @@ Item {
     onIsHoveredChanged: {
         if (!active) return;
         if (isHovered) countdownAnim.pause();
-        else countdownAnim.resume();
+        else restartCountdown();
     }
 
     NumberAnimation {
@@ -72,8 +73,9 @@ Item {
 
     Behavior on blend {
         NumberAnimation {
-            duration: banner.active ? NotchConfig.animContentEnter : NotchConfig.animContentExit
-            easing.type: Easing.OutCubic
+            duration: Theme.ms(banner.active ? 330 : 155)
+            easing.type: banner.active ? Easing.OutBack : Easing.InCubic
+            easing.overshoot: 0.82
         }
     }
 
@@ -104,13 +106,12 @@ Item {
             Layout.fillWidth: true
             spacing: 10
 
-            // Squircle avatar (Matushell 32px radiusMd)
             ClippingRectangle {
                 id: notifAvatar
-                Layout.preferredWidth: 34
-                Layout.preferredHeight: 34
-                Layout.alignment: Qt.AlignTop
-                radius: 11
+                Layout.preferredWidth: 40
+                Layout.preferredHeight: 40
+                Layout.alignment: Qt.AlignVCenter
+                radius: width / 2
                 color: banner.isCritical ? Qt.alpha(Theme.error, 0.18) : Qt.alpha(Theme.accent, 0.14)
 
                 readonly property string iconSource: {
@@ -125,7 +126,7 @@ Item {
                 Image {
                     id: appImg
                     anchors.fill: parent
-                    anchors.margins: 4
+                    anchors.margins: 8
                     fillMode: Image.PreserveAspectFit
                     source: notifAvatar.iconSource
                     sourceSize: Qt.size(48, 48)
@@ -146,6 +147,26 @@ Item {
                     antialiasing: true
                     smooth: true
                 }
+                Canvas {
+                    anchors.fill: parent
+                    property real progress: banner.countdownProgress
+                    property color ink: banner.tint
+                    onProgressChanged: if (visible) requestPaint()
+                    onInkChanged: requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        ctx.strokeStyle = ink;
+                        ctx.lineWidth = 2;
+                        ctx.lineCap = "round";
+                        ctx.beginPath();
+                        ctx.arc(width / 2, height / 2, width / 2 - 2,
+                                -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * progress);
+                        ctx.stroke();
+                    }
+                }
+
             }
 
             ColumnLayout {
@@ -196,35 +217,7 @@ Item {
 
                     Item { Layout.fillWidth: true }
 
-                    MouseArea {
-                        id: closeBtn
-                        Layout.preferredWidth: 18
-                        Layout.preferredHeight: 18
-                        Layout.alignment: Qt.AlignVCenter
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: banner.dismissed()
 
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: height / 2
-                            color: closeBtn.containsMouse ? Qt.alpha(banner.fgPrimary, 0.14) : "transparent"
-                            Behavior on color { ColorAnimation { duration: 120 } }
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "close"
-                                color: closeBtn.containsMouse ? banner.fgPrimary : Qt.alpha(banner.fgPrimary, 0.6)
-                                font.family: Theme.fontFamilyIcon
-                                font.pixelSize: 14
-                                font.hintingPreference: Font.PreferNoHinting
-                                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                                renderType: Text.NativeRendering
-                                antialiasing: true
-                                smooth: true
-                            }
-                        }
-                    }
                 }
 
                 // Title / Summary
@@ -264,38 +257,37 @@ Item {
                     elide: Text.ElideRight
                 }
             }
-        }
 
-        // Matushell M3 timeout countdown progress indicator (3px segmented pill)
-        Item {
-            Layout.fillWidth: true
-            Layout.leftMargin: 6
-            Layout.rightMargin: 6
-            implicitHeight: 3
+            MouseArea {
+                id: closeBtn
+                Layout.preferredWidth: 26
+                Layout.preferredHeight: 26
+                Layout.alignment: Qt.AlignVCenter
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: banner.dismissed()
 
-            readonly property real activeW: Math.max(0, Math.min(width, width * banner.countdownProgress))
-            readonly property real trackX: activeW > 0 ? Math.min(width, activeW + 4) : 0
-            readonly property real trackW: Math.max(0, width - trackX)
+                Rectangle {
+                    anchors.fill: parent
+                    radius: height / 2
+                    color: closeBtn.containsMouse ? Qt.alpha(banner.fgPrimary, 0.14) : Qt.alpha(banner.fgPrimary, 0.06)
+                    Behavior on color { ColorAnimation { duration: 120 } }
 
-            Rectangle {
-                x: 0
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.activeW
-                height: 3
-                radius: 1.5
-                color: banner.tint
-                visible: width > 0
-            }
-
-            Rectangle {
-                x: parent.trackX
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.trackW
-                height: 3
-                radius: 1.5
-                color: Qt.alpha(banner.tint, 0.22)
-                visible: width > 0
+                    Text {
+                        anchors.centerIn: parent
+                        text: "close"
+                        color: closeBtn.containsMouse ? banner.fgPrimary : Qt.alpha(banner.fgPrimary, 0.6)
+                        font.family: Theme.fontFamilyIcon
+                        font.pixelSize: 14
+                        font.hintingPreference: Font.PreferNoHinting
+                        font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
+                        renderType: Text.NativeRendering
+                        antialiasing: true
+                        smooth: true
+                    }
+                }
             }
         }
+
     }
 }
