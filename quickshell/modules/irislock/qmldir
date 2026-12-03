@@ -1,12 +1,18 @@
 module qs.modules.irislock
 singleton LockConfig 1.0 LockConfig.qml
-IrisBatteryMark 1.0 IrisBatteryMark.qml
-IrisGlassEdge 1.0 IrisGlassEdge.qml
+singleton LockPalette 1.0 LockPalette.qml
 IrisLockContext 1.0 IrisLockContext.qml
-IrisLockMediaCard 1.0 IrisLockMediaCard.qml
 IrisLockKeyboard 1.0 IrisLockKeyboard.qml
-IrisLockStage 1.0 IrisLockStage.qml
-IrisLockSurface 1.0 IrisLockSurface.qml
-IrisLockInspector 1.0 IrisLockInspector.qml
-IrisLockRehearsal 1.0 IrisLockRehearsal.qml
 IrisLockManager 1.0 IrisLockManager.qml
+IrisLockRehearsal 1.0 IrisLockRehearsal.qml
+IrisLockSurface 1.0 IrisLockSurface.qml
+IrisVideoBackdrop 1.0 IrisVideoBackdrop.qml
+LockCardFrame 1.0 LockCardFrame.qml
+LockClockCard 1.0 LockClockCard.qml
+LockAuthCard 1.0 LockAuthCard.qml
+LockNotifCard 1.0 LockNotifCard.qml
+LockMediaCard 1.0 LockMediaCard.qml
+LockWeatherCard 1.0 LockWeatherCard.qml
+LockSystemCard 1.0 LockSystemCard.qml
+LockPowerCard 1.0 LockPowerCard.qml
+LockCardsStage 1.0 LockCardsStage.qml

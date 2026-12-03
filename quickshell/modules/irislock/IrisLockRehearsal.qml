@@ -9,6 +9,12 @@ Scope {
 
     property bool previewActive: false
     property bool recordingActive: false
+    property var notifModel: null
+    property bool dndEnabled: false
+
+    signal toggleDndRequested()
+    signal dismissNotificationRequested(int index, var notifObj)
+    signal clearNotificationsRequested()
 
     component RehearsalContext: QtObject {
         signal shouldReFocus()
@@ -18,8 +24,25 @@ Scope {
         property bool unlockInProgress: false
         property bool showFailure: false
         property bool fingerprintsConfigured: false
-        function clearText(): void { currentText = ""; }
-        function tryUnlock(): void {}
+        function clearText(): void {
+            currentText = "";
+            showFailure = false;
+        }
+        function tryUnlock(): void {
+            if (currentText.length === 0) return;
+            unlockInProgress = true;
+            fakeAuthTimer.restart();
+        }
+        property Timer fakeAuthTimer: Timer {
+            interval: 380
+            onTriggered: {
+                unlockInProgress = false;
+                root.previewActive = false;
+                currentText = "";
+                showFailure = false;
+                unlocked();
+            }
+        }
     }
 
     RehearsalContext { id: rehearsalContext }
@@ -31,8 +54,8 @@ Scope {
             id: window
             required property ShellScreen modelData
             screen: modelData
-            visible: LockConfig.editing || root.previewActive
-            color: "#0b0b10"
+            visible: root.previewActive
+            color: "#090a0f"
             exclusionMode: ExclusionMode.Ignore
             exclusiveZone: 0
             WlrLayershell.namespace: "quickshell:iris-lock-rehearsal"
@@ -42,13 +65,7 @@ Scope {
 
             Shortcut {
                 sequence: "Escape"
-                onActivated: {
-                    if (LockConfig.selection.length > 0) LockConfig.selection = "";
-                    else {
-                        LockConfig.editing = false;
-                        root.previewActive = false;
-                    }
-                }
+                onActivated: root.previewActive = false
             }
 
             Loader {
@@ -57,28 +74,16 @@ Scope {
                 active: window.visible
                 sourceComponent: IrisLockSurface {
                     context: rehearsalContext
-                    editing: LockConfig.editing
+                    previewMode: true
                     screenName: window.modelData?.name ?? ""
                     recordingActive: root.recordingActive
+                    notifModel: root.notifModel
+                    dndEnabled: root.dndEnabled
+                    onToggleDndRequested: root.toggleDndRequested()
+                    onDismissNotificationRequested: (index, notifObj) => root.dismissNotificationRequested(index, notifObj)
+                    onClearNotificationsRequested: root.clearNotificationsRequested()
+                    onClosePreviewRequested: root.previewActive = false
                 }
-            }
-
-            Loader {
-                id: inspectorLoader
-                active: LockConfig.editing
-                z: 20
-                anchors.fill: parent
-                sourceComponent: IrisLockInspector {
-                    visible: true
-                    avoid: surfaceLoader.item ? surfaceLoader.item.selectedRect : Qt.rect(0, 0, 0, 0)
-                }
-            }
-
-            Binding {
-                when: surfaceLoader.item !== null && inspectorLoader.item !== null
-                target: surfaceLoader.item
-                property: "peeking"
-                value: inspectorLoader.item ? inspectorLoader.item.peeking : false
             }
         }
     }

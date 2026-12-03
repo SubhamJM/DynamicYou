@@ -338,12 +338,9 @@ Singleton {
         if (unplugged || !root.chargedArmed) return;
         if (!(Config.options.battery.notifyCharged ?? true)) return;
 
-        // A firmware limit holding the pack is the finished state on this machine: saying "unplug"
-        // there would be advice against the whole point of the limit.
+        // A configured charge cap is intentional. Consume this cycle's alert without notifying.
         if (root.chargeLimitIsHeld()) {
             root.chargedArmed = false;
-            root.announceCharged(Translation.tr("Charged to %1%").arg(root.chargeLimit),
-                Translation.tr("The charge limit is holding it here — the charger can stay in."));
             return;
         }
         if (root.isFullyCharged || level >= 100) {

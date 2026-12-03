@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs
 
-Rectangle {
+LockCardFrame {
     id: kbd
 
     signal keyClicked(string key)
@@ -13,11 +13,8 @@ Rectangle {
     property bool showSymbols: false
     property bool shifted: false
 
-    height: 236
-    radius: 20
-    color: Qt.rgba(0.08, 0.08, 0.12, 0.84)
-    border.width: 1
-    border.color: Qt.rgba(1, 1, 1, 0.16)
+    height: 232
+    cardRadius: 24
 
     readonly property var row1: showSymbols
         ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
@@ -38,10 +35,14 @@ Rectangle {
 
         Layout.fillWidth: true
         Layout.fillHeight: true
-        radius: 10
+        radius: 12
         color: accent
-            ? Theme.accent
-            : (activeToggle ? Qt.rgba(1, 1, 1, 0.28) : (km.pressed ? Qt.rgba(1, 1, 1, 0.26) : (km.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.10))))
+            ? LockPalette.ink
+            : (activeToggle
+                ? LockPalette.lavenderBg
+                : (km.pressed
+                    ? Theme.m3.surface_bright
+                    : (km.containsMouse ? Theme.m3.surface_container_highest : Theme.m3.surface_container_high)))
         scale: km.pressed ? 0.94 : 1.0
         Behavior on scale { NumberAnimation { duration: 70 } }
         Behavior on color { ColorAnimation { duration: 90 } }
@@ -55,7 +56,7 @@ Rectangle {
             font.weight: Font.DemiBold
             renderType: Text.QtRendering
             font.hintingPreference: Font.PreferNoHinting
-            color: accent ? Theme.onAccent : "#ffffff"
+            color: accent ? (Theme.m3.surface_container_lowest ?? "#0c0d11") : (activeToggle ? LockPalette.lavender : LockPalette.ink)
         }
 
         Text {
@@ -67,7 +68,7 @@ Rectangle {
             font.variableAxes: ({ "FILL": 1, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
             renderType: Text.CurveRendering
             font.hintingPreference: Font.PreferNoHinting
-            color: accent ? Theme.onAccent : "#ffffff"
+            color: accent ? (Theme.m3.surface_container_lowest ?? "#0c0d11") : (activeToggle ? LockPalette.lavender : LockPalette.ink)
         }
 
         MouseArea {
@@ -81,14 +82,13 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: 12
         spacing: 6
 
-        // Row 1
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 5
+            spacing: 6
             Repeater {
                 model: kbd.row1
                 delegate: KeyCap {
@@ -102,13 +102,12 @@ Rectangle {
             }
         }
 
-        // Row 2
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            spacing: 5
+            spacing: 6
             Repeater {
                 model: kbd.row2
                 delegate: KeyCap {
@@ -122,15 +121,14 @@ Rectangle {
             }
         }
 
-        // Row 3 (Shift + Letters + Backspace)
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 5
+            spacing: 6
 
             KeyCap {
                 Layout.fillWidth: false
-                Layout.preferredWidth: 54
+                Layout.preferredWidth: 58
                 iconGlyph: kbd.showSymbols ? "" : "arrow_upward"
                 label: kbd.showSymbols ? "ABC" : ""
                 activeToggle: kbd.shifted && !kbd.showSymbols
@@ -154,21 +152,20 @@ Rectangle {
 
             KeyCap {
                 Layout.fillWidth: false
-                Layout.preferredWidth: 54
+                Layout.preferredWidth: 58
                 iconGlyph: "backspace"
                 onTriggered: kbd.backspaceClicked()
             }
         }
 
-        // Row 4 (?123 + Space + Unlock + Close)
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 5
+            spacing: 6
 
             KeyCap {
                 Layout.fillWidth: false
-                Layout.preferredWidth: 64
+                Layout.preferredWidth: 68
                 label: kbd.showSymbols ? "ABC" : "?123"
                 onTriggered: kbd.showSymbols = !kbd.showSymbols
             }
@@ -181,7 +178,7 @@ Rectangle {
 
             KeyCap {
                 Layout.fillWidth: false
-                Layout.preferredWidth: 72
+                Layout.preferredWidth: 74
                 accent: true
                 iconGlyph: "arrow_forward"
                 onTriggered: kbd.enterClicked()
@@ -189,7 +186,7 @@ Rectangle {
 
             KeyCap {
                 Layout.fillWidth: false
-                Layout.preferredWidth: 44
+                Layout.preferredWidth: 46
                 iconGlyph: "keyboard_hide"
                 onTriggered: kbd.closeRequested()
             }

@@ -301,6 +301,8 @@ ShellRoot {
                 notificationId: notification.id,
                 summary: summaryText, body: bodyText, appName: appNameText,
                 appIcon: appIconText, desktopId: notification.desktopEntry || "",
+                critical: notification.urgency === NotificationUrgency.Critical,
+                timestamp: Date.now(),
                 notifObj: notification
             };
             for (let i = 0; i < globalNotifModel.count; ++i) {
@@ -311,7 +313,7 @@ ShellRoot {
             }
             globalNotifModel.insert(0, record);
 
-            if (root.isServerReady && !root.dndEnabled) {
+            if (root.isServerReady && !root.dndEnabled && root.activeMode !== "notifications") {
                 const app = root.notificationPreview(appNameText) || "System";
                 root.notificationBanner = {
                     notificationId: record.notificationId, notifObj: notification,
@@ -320,7 +322,8 @@ ShellRoot {
                     body: root.notificationPreview(bodyText),
                     app,
                     icon: appIconText || notification.desktopEntry || "",
-                    critical: notification.urgency === NotificationUrgency.Critical
+                    actions: notification.actions || [],
+                    critical: record.critical
                 };
                 root.isNotifPopupActive = true;
                 if (!root.notificationBannerHovered) notifPopupTimer.restart();
@@ -1637,9 +1640,9 @@ for f, mtime in files_with_mtime:
             anchors.horizontalCenter: notchContainer.horizontalCenter
             width: Math.min(preferredWidth, panel.width - 28)
             y: Math.min(panel.height - height - 8, Math.max(0, notchContainer.y + notchContainer.height) + 8)
-                - (1 - blend) * 32
+                - (1 - blend) * 18
             notification: root.notificationBanner
-            active: root.isNotifPopupActive && !root.notchHidden
+            active: root.isNotifPopupActive && !root.notchHidden && root.activeMode !== "notifications"
             onHoverChanged: hovered => root.setNotificationBannerHovered(hovered)
             onDismissed: root.dismissNotificationBanner()
             onOpened: root.openNotification(notification)
@@ -2663,6 +2666,20 @@ for f, mtime in files_with_mtime:
     IrisLockManager {
         id: irisLock
         recordingActive: root.isScreenRecording
+        notifModel: globalNotifModel
+        dndEnabled: root.dndEnabled
+        onToggleDndRequested: root.dndEnabled = !root.dndEnabled
+        onDismissNotificationRequested: (index, notifObj) => {
+            if (notifObj) notifObj.dismiss();
+            if (index >= 0 && index < globalNotifModel.count) globalNotifModel.remove(index);
+        }
+        onClearNotificationsRequested: {
+            for (let i = 0; i < globalNotifModel.count; ++i) {
+                const item = globalNotifModel.get(i);
+                if (item && item.notifObj) item.notifObj.dismiss();
+            }
+            globalNotifModel.clear();
+        }
     }
 
     IpcHandler {

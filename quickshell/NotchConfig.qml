@@ -155,8 +155,8 @@ QtObject {
 
     // Dynamic Module Heights (Min / Max bounds and per-item multipliers)
     function calculateNotificationsHeight(count) {
-        if (count === 0) return 200;
-        return Math.min(480, Math.max(200, 50 + (count * 76)));
+        if (count === 0) return 220;
+        return Math.min(540, Math.max(220, 82 + (count * 120)));
     }
 
     function calculateClipboardHeight(count) {

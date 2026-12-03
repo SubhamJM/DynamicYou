@@ -1,81 +1,93 @@
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
-import qs
+import "../"
+import "matusnip" as Matus
+import "matusctrl" as MatusCtrl
 
-// Matushell IslandNotificationPopup-style notification toast banner
+// Borderless solid Material 3 notification popup matching the Dynamic You notch surface
 Rectangle {
     id: banner
-    radius: Math.min(height / 2, 42)
-    color: Theme.surfaceHigh
 
     required property var notification
     required property bool active
+
     signal opened()
     signal dismissed()
     signal hoverChanged(bool hovered)
 
-    readonly property string title: notification?.summary ?? ""
-    readonly property string app: (notification?.app && notification.app !== "") ? notification.app : "System"
+    readonly property string rawApp: (notification?.app && notification.app !== "") ? notification.app : "System"
+    readonly property string rawTitle: notification?.summary ?? ""
     readonly property string message: notification?.body ?? ""
     readonly property bool isCritical: Boolean(notification?.critical)
-    readonly property color tint: isCritical ? Theme.error : Theme.accent
-    readonly property color fgPrimary: Theme.colors.text_primary ?? "#f5f5f7"
+    readonly property bool hasDistinctTitle: rawTitle !== "" && rawTitle.toLowerCase() !== rawApp.toLowerCase()
+    readonly property string headline: hasDistinctTitle ? rawTitle : rawApp
     readonly property bool hasBody: message !== ""
     readonly property bool isHovered: bannerHover.hovered
 
-    readonly property real preferredWidth: 380
-    property real blend: active ? 1 : 0
-    property real countdownProgress: 1.0
+    readonly property var actionButtons: {
+        const list = notification?.actions ?? [];
+        const out = [];
+        for (let i = 0; i < list.length; ++i) {
+            const a = list[i];
+            if (a && a.identifier !== "default" && a.text) out.push(a);
+            if (out.length >= 2) break;
+        }
+        return out;
+    }
 
-    implicitHeight: Math.max(70, layout.implicitHeight + 22)
+    readonly property color cardSurface: banner.isHovered
+        ? Matus.Theming.surfaceContainerHigh
+        : Matus.Theming.surfaceContainer
+    readonly property color ink: Matus.Theming.surfaceOn
+    readonly property color inkMuted: Matus.Theming.surfaceVariantOn
+    readonly property color tint: isCritical ? Matus.Theming.error : Matus.Theming.primary
+
+    readonly property real preferredWidth: 400
+    property real blend: active ? 1 : 0
+
+    radius: 20
+    color: cardSurface
+    border.width: 1
+    border.color: Qt.alpha(ink, 0.11)
+
+    implicitHeight: layout.implicitHeight + 28
     height: implicitHeight
-    transformOrigin: Item.Top
-    scale: 0.88 + 0.12 * blend
     opacity: Math.min(1, Math.max(0, blend))
     visible: opacity > 0.01
     enabled: active
 
-    function restartCountdown() {
-        countdownAnim.stop();
-        countdownProgress = 1.0;
-        if (active && !isHovered) {
-            countdownAnim.start();
+    // Keep text and icons on the window surface; only the silhouette needs an effect.
+    Rectangle {
+        anchors.fill: parent
+        z: -1
+        visible: NotchConfig.shadowEnabled
+        radius: banner.radius
+        color: banner.cardSurface
+        layer.enabled: visible
+        layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowColor: NotchConfig.shadowColor
+            shadowOpacity: 0.42
+            shadowBlur: 0.35
+            shadowVerticalOffset: 4
         }
     }
 
-    onActiveChanged: {
-        if (active) restartCountdown();
-        else countdownAnim.stop();
-    }
-
-    onNotificationChanged: {
-        if (active) restartCountdown();
-    }
-
-    onIsHoveredChanged: {
-        if (!active) return;
-        if (isHovered) countdownAnim.pause();
-        else restartCountdown();
-    }
-
-    NumberAnimation {
-        id: countdownAnim
-        target: banner
-        property: "countdownProgress"
-        from: 1.0
-        to: 0.0
-        duration: NotchConfig.timerNotifPopup
-        easing.type: Easing.Linear
+    Behavior on height {
+        NumberAnimation {
+            duration: 210
+            easing.type: Easing.OutCubic
+        }
     }
 
     Behavior on blend {
         NumberAnimation {
-            duration: Theme.ms(banner.active ? 330 : 155)
-            easing.type: banner.active ? Easing.OutBack : Easing.InCubic
-            easing.overshoot: 0.82
+            duration: banner.active ? 240 : 160
+            easing.type: banner.active ? Easing.OutCubic : Easing.InCubic
         }
     }
 
@@ -85,10 +97,12 @@ Rectangle {
         onHoveredChanged: banner.hoverChanged(hovered && banner.active)
     }
 
+    Behavior on color { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
     Controls.AbstractButton {
         anchors.fill: parent
         background: null
-        Accessible.name: [banner.app, banner.title].filter(Boolean).join(" · ")
+        Accessible.name: [banner.rawApp, banner.rawTitle].filter(Boolean).join(" · ")
         Accessible.description: banner.message
         onClicked: banner.opened()
     }
@@ -100,73 +114,31 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         anchors.leftMargin: 14
         anchors.rightMargin: 14
-        spacing: 8
+        spacing: 12
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 10
+            spacing: 12
 
-            ClippingRectangle {
-                id: notifAvatar
-                Layout.preferredWidth: 40
-                Layout.preferredHeight: 40
-                Layout.alignment: Qt.AlignVCenter
-                radius: width / 2
-                color: banner.isCritical ? Qt.alpha(Theme.error, 0.18) : Qt.alpha(Theme.accent, 0.14)
+            // Solid squircle app icon badge
+            Rectangle {
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
+                Layout.alignment: Qt.AlignTop
+                radius: 12
+                border.width: 0
+                color: banner.isCritical ? Matus.Theming.errorContainer : Matus.Theming.primaryContainer
 
-                readonly property string iconSource: {
-                    const icon = banner.notification?.icon ?? "";
-                    if (icon.startsWith("/")) return "file://" + icon;
-                    if (icon.startsWith("file://") || icon.startsWith("image://")) return icon;
-                    if (icon === "" || icon.includes("://")) return "";
-                    const path = Quickshell.iconPath(icon, true);
-                    return path.includes("image-missing") ? "" : path;
-                }
-
-                Image {
-                    id: appImg
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    fillMode: Image.PreserveAspectFit
-                    source: notifAvatar.iconSource
-                    sourceSize: Qt.size(48, 48)
-                    visible: notifAvatar.iconSource !== "" && status === Image.Ready
-                    smooth: true
-                }
-
-                Text {
+                IrisIcon {
                     anchors.centerIn: parent
-                    visible: !appImg.visible
-                    text: banner.isCritical ? "error_outline" : "notifications"
-                    color: banner.tint
-                    font.family: Theme.fontFamilyIcon
-                    font.pixelSize: 18
-                    font.hintingPreference: Font.PreferNoHinting
-                    font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                    renderType: Text.NativeRendering
-                    antialiasing: true
-                    smooth: true
+                    icon: (banner.notification?.icon && banner.notification.icon !== "")
+                        ? banner.notification.icon
+                        : (banner.notification?.desktopId || banner.rawApp.toLowerCase())
+                    iconSize: 20
+                    cornerRadius: 6
+                    color: banner.isCritical ? Matus.Theming.errorContainerOn : Matus.Theming.primaryContainerOn
+                    fallbackSymbol: banner.isCritical ? "error_outline" : "notifications"
                 }
-                Canvas {
-                    anchors.fill: parent
-                    property real progress: banner.countdownProgress
-                    property color ink: banner.tint
-                    onProgressChanged: if (visible) requestPaint()
-                    onInkChanged: requestPaint()
-                    onVisibleChanged: if (visible) requestPaint()
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        ctx.strokeStyle = ink;
-                        ctx.lineWidth = 2;
-                        ctx.lineCap = "round";
-                        ctx.beginPath();
-                        ctx.arc(width / 2, height / 2, width / 2 - 2,
-                                -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * progress);
-                        ctx.stroke();
-                    }
-                }
-
             }
 
             ColumnLayout {
@@ -174,120 +146,108 @@ Rectangle {
                 Layout.minimumWidth: 0
                 spacing: 2
 
-                // Header line: App Name · now + Close button
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 5
-
-                    Text {
-                        text: banner.app
-                        textFormat: Text.PlainText
-                        color: banner.tint
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                        font.variableAxes: ({ "wght": 600, "wdth": 100 })
-                        font.hintingPreference: Font.PreferNoHinting
-                        renderType: Text.QtRendering
-                        antialiasing: true
-                        smooth: true
-                        elide: Text.ElideRight
-                        Layout.maximumWidth: 165
-                    }
-
-                    Text {
-                        text: "·"
-                        color: Qt.alpha(banner.fgPrimary, 0.55)
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 12
-                        font.weight: Font.Bold
-                        font.hintingPreference: Font.PreferNoHinting
-                        renderType: Text.QtRendering
-                    }
-
-                    Text {
-                        text: "now"
-                        color: Qt.alpha(banner.fgPrimary, 0.55)
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 12
-                        font.variableAxes: ({ "wght": 400, "wdth": 100 })
-                        font.hintingPreference: Font.PreferNoHinting
-                        renderType: Text.QtRendering
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-
-                }
-
-                // Title / Summary
                 Text {
                     Layout.fillWidth: true
-                    text: banner.title
+                    visible: banner.hasDistinctTitle || banner.isCritical
+                    text: banner.hasDistinctTitle ? banner.rawApp : qsTr("Urgent")
                     textFormat: Text.PlainText
-                    color: banner.fgPrimary
+                    color: banner.isCritical ? banner.tint : banner.inkMuted
                     font.family: "Google Sans Flex"
-                    font.pixelSize: 13
+                    font.pixelSize: 12
+                    renderType: Text.NativeRendering
+                    font.hintingPreference: Font.PreferVerticalHinting
+                    elide: Text.ElideRight
+                }
+
+                // Primary Headline
+                Text {
+                    Layout.fillWidth: true
+                    text: banner.headline
+                    textFormat: Text.PlainText
+                    color: banner.ink
+                    font.family: "Google Sans Flex"
+                    font.pixelSize: 14
                     font.weight: Font.DemiBold
-                    font.variableAxes: ({ "wght": 600, "wdth": 100 })
-                    font.hintingPreference: Font.PreferNoHinting
-                    renderType: Text.QtRendering
-                    antialiasing: true
-                    smooth: true
+                    renderType: Text.NativeRendering
+                    font.hintingPreference: Font.PreferVerticalHinting
                     elide: Text.ElideRight
                     maximumLineCount: 1
                 }
 
-                // Body preview (expands smoothly on hover like Matushell)
+                // Body Copy
                 Text {
                     Layout.fillWidth: true
                     visible: banner.hasBody
                     text: banner.message
                     textFormat: Text.PlainText
-                    color: Qt.alpha(banner.fgPrimary, 0.72)
+                    color: banner.inkMuted
                     font.family: "Google Sans Flex"
                     font.pixelSize: 12
-                    font.variableAxes: ({ "wght": 400, "wdth": 100 })
-                    font.hintingPreference: Font.PreferNoHinting
-                    renderType: Text.QtRendering
-                    antialiasing: true
-                    smooth: true
+                    font.weight: Font.Normal
+                    renderType: Text.NativeRendering
+                    font.hintingPreference: Font.PreferVerticalHinting
                     wrapMode: Text.WordWrap
-                    maximumLineCount: banner.isHovered ? 4 : 1
+                    maximumLineCount: banner.isHovered ? 4 : 2
                     elide: Text.ElideRight
                 }
             }
 
-            MouseArea {
-                id: closeBtn
-                Layout.preferredWidth: 26
-                Layout.preferredHeight: 26
-                Layout.alignment: Qt.AlignVCenter
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: banner.dismissed()
+            // Solid top-right close button
+            Rectangle {
+                Layout.preferredWidth: 28
+                Layout.preferredHeight: 28
+                Layout.alignment: Qt.AlignTop
+                radius: 9
+                color: closeBtn.containsMouse ? Matus.Theming.surfaceContainerHighest : "transparent"
+                Behavior on color { ColorAnimation { duration: 120 } }
 
-                Rectangle {
+                Text {
+                    anchors.centerIn: parent
+                    text: "close"
+                    color: closeBtn.containsMouse ? banner.ink : banner.inkMuted
+                    font.family: Theme.fontFamilyIcon
+                    font.pixelSize: 15
+                    font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 500 })
+                    renderType: Text.CurveRendering
+                }
+
+                MouseArea {
+                    id: closeBtn
                     anchors.fill: parent
-                    radius: height / 2
-                    color: closeBtn.containsMouse ? Qt.alpha(banner.fgPrimary, 0.14) : Qt.alpha(banner.fgPrimary, 0.06)
-                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "close"
-                        color: closeBtn.containsMouse ? banner.fgPrimary : Qt.alpha(banner.fgPrimary, 0.6)
-                        font.family: Theme.fontFamilyIcon
-                        font.pixelSize: 14
-                        font.hintingPreference: Font.PreferNoHinting
-                        font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                        renderType: Text.NativeRendering
-                        antialiasing: true
-                        smooth: true
-                    }
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: banner.dismissed()
                 }
             }
         }
 
+        // Full-width symmetric Expressive Action Row
+        RowLayout {
+            Layout.fillWidth: true
+            visible: banner.actionButtons.length > 0
+            spacing: 8
+
+            Repeater {
+                model: banner.actionButtons
+                delegate: MatusCtrl.MatusExpressiveButton {
+                    required property int index
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    buttonHeight: 32
+                    fixedRounding: true
+                    fixedRadius: 10
+                    fontSize: 12
+                    fontWeightAxis: 500
+                    active: index === 0
+                    inactiveColor: Matus.Theming.surfaceContainerHighest
+                    text: modelData.text || ""
+                    onClicked: {
+                        if (modelData && typeof modelData.invoke === "function") modelData.invoke();
+                        banner.dismissed();
+                    }
+                }
+            }
+        }
     }
 }

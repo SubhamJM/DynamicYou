@@ -3,19 +3,24 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Io
 
 Scope {
     id: root
 
     property bool recordingActive: false
+    property var notifModel: null
+    property bool dndEnabled: false
     property bool receding: false
-    property int recedeDuration: 280
+    property int recedeDuration: 160
+
+    signal toggleDndRequested()
+    signal dismissNotificationRequested(int index, var notifObj)
+    signal clearNotificationsRequested()
 
     function lock(): void {
         LockConfig.editing = false;
         rehearsal.previewActive = false;
-        LockConfig.refreshEnvironment();
+        if (LockConfig.desktopWallpaper === "") LockConfig.refreshEnvironment();
         lockContext.reset();
         recedeRelease.stop();
         root.receding = false;
@@ -23,12 +28,12 @@ Scope {
     }
 
     function openEditor(): void {
-        LockConfig.refreshEnvironment();
-        LockConfig.editing = true;
+        if (LockConfig.desktopWallpaper === "") LockConfig.refreshEnvironment();
+        rehearsal.previewActive = !rehearsal.previewActive;
     }
 
     function togglePreview(open: bool): void {
-        LockConfig.refreshEnvironment();
+        if (LockConfig.desktopWallpaper === "") LockConfig.refreshEnvironment();
         rehearsal.previewActive = open;
     }
 
@@ -59,7 +64,7 @@ Scope {
 
         WlSessionLockSurface {
             id: lockSurface
-            color: "#0b0b10"
+            color: "#090a0f"
 
             Loader {
                 id: surfaceLoader
@@ -68,10 +73,14 @@ Scope {
                 anchors.fill: parent
                 sourceComponent: IrisLockSurface {
                     context: lockContext
-                    editing: false
                     screenName: lockSurface.screen?.name ?? ""
                     leaving: root.receding
                     recordingActive: root.recordingActive
+                    notifModel: root.notifModel
+                    dndEnabled: root.dndEnabled
+                    onToggleDndRequested: root.toggleDndRequested()
+                    onDismissNotificationRequested: (index, notifObj) => root.dismissNotificationRequested(index, notifObj)
+                    onClearNotificationsRequested: root.clearNotificationsRequested()
                 }
 
                 onLoaded: {
@@ -87,5 +96,10 @@ Scope {
     IrisLockRehearsal {
         id: rehearsal
         recordingActive: root.recordingActive
+        notifModel: root.notifModel
+        dndEnabled: root.dndEnabled
+        onToggleDndRequested: root.toggleDndRequested()
+        onDismissNotificationRequested: (index, notifObj) => root.dismissNotificationRequested(index, notifObj)
+        onClearNotificationsRequested: root.clearNotificationsRequested()
     }
 }
