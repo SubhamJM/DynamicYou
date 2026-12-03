@@ -1525,6 +1525,8 @@ for f, mtime in files_with_mtime:
     // Main Notch Panel
     PanelWindow {
         id: panel
+        // Measure from the straight sides of the bar, inside the rounded shoulders.
+        readonly property int activityBubbleGap: 16
         visible: !(root.notchHidden && !notchContainer.visible && !floatingRightBubbles.visible && !mediaBubble.visible)
         anchors {
             top: true
@@ -2002,8 +2004,7 @@ for f, mtime in files_with_mtime:
         Row {
             id: floatingRightBubbles
             z: 2
-            anchors.left: notchContainer.right
-            anchors.leftMargin: 8
+            x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
             anchors.top: parent.top
             anchors.topMargin: root.notchHidden ? -50 : 4
             spacing: 6
@@ -2446,8 +2447,7 @@ for f, mtime in files_with_mtime:
             }
 
             z: 2
-            anchors.right: notchContainer.left
-            anchors.rightMargin: 8
+            x: notchContainer.x + notch.x - width - panel.activityBubbleGap
             anchors.top: parent.top
             anchors.topMargin: root.notchHidden ? -50 : 4
             width: 32

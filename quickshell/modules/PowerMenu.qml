@@ -1,8 +1,11 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import "../"
 import "matusnip" as Matus
+import "widgets/cards" as Cards
 
 FocusScope {
     id: powerMenu
@@ -65,14 +68,6 @@ FocusScope {
             Quickshell.execDetached(["sh", "-c", actionsList[idx].cmd]);
             root.collapseToIdle();
         }
-    }
-
-    function onColor(color) {
-        function linear(channel) {
-            return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
-        }
-        const luminance = 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
-        return luminance > 0.179 ? "#000000" : "#ffffff";
     }
 
     Keys.onLeftPressed: (event) => {
@@ -155,7 +150,6 @@ FocusScope {
             PLabel {
                 text: "Power menu"
                 font.pixelSize: 16
-                font.weight: Font.DemiBold
             }
 
             Item { Layout.fillWidth: true }
@@ -180,10 +174,8 @@ FocusScope {
                     required property var modelData
 
                     readonly property bool selected: powerMenu.currentIndex === index
-                    readonly property bool safeAction: modelData.role === "safe"
                     readonly property color accent: powerMenu.colorForRole(modelData.role)
-                    readonly property color ink: selected || !safeAction ? accent : Theme.subtext
-                    readonly property color buttonInk: selected ? powerMenu.onColor(accent) : ink
+                    readonly property color buttonInk: selected ? Theme.text : Theme.subtext
                     property real holdProgress: 0
 
                     Layout.fillWidth: true
@@ -198,22 +190,28 @@ FocusScope {
                         anchors.fill: parent
                         spacing: 4
 
-                        Rectangle {
+                        Cards.SekaiPill {
                             id: button
                             Layout.fillWidth: true
                             Layout.preferredHeight: 58
-                            radius: holdMouse.pressed ? 12 : action.selected ? 26 : 15
-                            color: action.selected ? action.accent : Theme.surfaceHigh
-                            clip: true
-
-                            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-                            Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-
-                            Matus.MatusRipple {
-                                id: ripple
-                                anchors.fill: parent
-                                cornerRadius: button.radius
-                                rippleColor: action.buttonInk
+                            cornerRadius: 15
+                            borderWidth: 0
+                            ringWidth: 0
+                            shadowDx: 2
+                            shadowDy: 4
+                            pressed: holdMouse.pressed && holdMouse.containsMouse
+                            fillGradient: Gradient {
+                                GradientStop {
+                                    position: 0
+                                    color: Qt.tint(Theme.surfaceHigh, Qt.alpha(action.accent, action.selected ? 0.25 : 0.09))
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                }
+                                GradientStop {
+                                    position: 1
+                                    color: Qt.tint(Theme.m3.surface_container_low ?? Theme.surfaceHigh,
+                                        Qt.alpha(action.accent, action.selected ? 0.08 : 0.02))
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                }
                             }
 
                             Rectangle {
@@ -227,7 +225,7 @@ FocusScope {
                                 anchors.centerIn: parent
                                 text: action.modelData.icon
                                 font.pixelSize: 27
-                                fill: action.selected ? 1 : 0
+                                fill: 1
                                 color: action.buttonInk
                                 scale: holdMouse.pressed ? 0.9 : 1
                                 Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
@@ -238,24 +236,13 @@ FocusScope {
                         PLabel {
                             Layout.alignment: Qt.AlignHCenter
                             text: action.modelData.label
-                            color: action.selected ? action.ink : Theme.text
-                            font.pixelSize: 12
-                            font.weight: action.selected ? Font.DemiBold : Font.Normal
                         }
 
-                        Rectangle {
+                        PLabel {
                             Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: 18
-                            Layout.preferredHeight: 14
-                            radius: 4
-                            color: Theme.surfaceHigh
-
-                            PLabel {
-                                anchors.centerIn: parent
-                                text: action.modelData.keyHint
-                                color: Theme.subtext
-                                font.pixelSize: 9
-                            }
+                            text: action.modelData.keyHint
+                            color: Theme.subtext
+                            font.pixelSize: 10
                         }
                     }
 
@@ -278,9 +265,8 @@ FocusScope {
                         cursorShape: Qt.PointingHandCursor
 
                         onEntered: powerMenu.currentIndex = action.index
-                        onPressed: mouse => {
+                        onPressed: {
                             powerMenu.currentIndex = action.index;
-                            ripple.triggerRipple(mouse.x, Math.min(mouse.y, button.height));
                             holdAnimation.restart();
                         }
                         onContainsMouseChanged: {
