@@ -255,9 +255,6 @@ FocusScope {
                     iconColor: Theme.alpha(Theme.text, 0.85)
                     hoverIconColor: Theme.text
                     rippleColor: Theme.accent
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Copy " + (notes.activeTab === 0 ? "note" : "tasks")
-                    ToolTip.delay: 450
                     onClicked: notes.runAction("copy-stdin")
                 }
 
@@ -279,9 +276,6 @@ FocusScope {
                     iconColor: notes.exportOpen ? Theme.onAccent : Theme.alpha(Theme.text, 0.85)
                     hoverIconColor: notes.exportOpen ? Theme.onAccent : Theme.text
                     rippleColor: notes.exportOpen ? Theme.onAccent : Theme.accent
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Export (Ctrl+S)"
-                    ToolTip.delay: 450
                     onClicked: notes.exportOpen ? notes.closeExport() : notes.showExport()
                 }
 
@@ -302,9 +296,6 @@ FocusScope {
                     iconColor: Theme.alpha(Theme.text, 0.85)
                     hoverIconColor: Theme.error
                     rippleColor: Theme.error
-                    ToolTip.visible: hovered
-                    ToolTip.text: notes.activeTab === 0 ? "Clear note" : "Clear completed"
-                    ToolTip.delay: 450
                     onClicked: {
                         notes.confirmingClear = true;
                         confirmClearTimer.restart();
@@ -351,9 +342,6 @@ FocusScope {
                     iconColor: notes.isPinned ? Theme.onAccent : Theme.alpha(Theme.text, 0.85)
                     hoverIconColor: notes.isPinned ? Theme.onAccent : Theme.text
                     rippleColor: notes.isPinned ? Theme.onAccent : Theme.accent
-                    ToolTip.visible: hovered
-                    ToolTip.text: notes.isPinned ? "Unpin panel" : "Pin panel open"
-                    ToolTip.delay: 450
                     onClicked: notes.isPinned = !notes.isPinned
                 }
 
@@ -373,9 +361,6 @@ FocusScope {
                     iconColor: notes.isWideMode ? Theme.onAccent : Theme.alpha(Theme.text, 0.85)
                     hoverIconColor: notes.isWideMode ? Theme.onAccent : Theme.text
                     rippleColor: notes.isWideMode ? Theme.onAccent : Theme.accent
-                    ToolTip.visible: hovered
-                    ToolTip.text: notes.isWideMode ? "Standard width" : "Wide view"
-                    ToolTip.delay: 450
                     onClicked: notes.isWideMode = !notes.isWideMode
                 }
             }

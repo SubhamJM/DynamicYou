@@ -276,9 +276,6 @@ Item {
                 iconColor: Theme.subtext
                 hoverIconColor: Theme.accent
                 Accessible.name: "Refresh battery readings"
-                ToolTip.text: "Refresh readings"
-                ToolTip.visible: hovered
-                ToolTip.delay: 400
                 onClicked: batteryModule.pollAll()
             }
         }
@@ -627,9 +624,6 @@ Item {
         hoverEnabled: true
         Accessible.name: title + ", " + value
         Accessible.description: explanation
-        ToolTip.text: explanation
-        ToolTip.visible: enabled && hovered
-        ToolTip.delay: 500
 
         background: Rectangle {
             radius: 8

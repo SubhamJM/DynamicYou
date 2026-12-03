@@ -1189,10 +1189,9 @@ Item {
         anchors.centerIn: parent
         width: implicitWidth
         height: 28
-        readonly property int groupGap: 14
-        readonly property int dividerOffset: 7
-        readonly property int logoClockGap: dash.connectedBtDevice !== null ? 14 : 18
-        implicitWidth: leftGroupRow.implicitWidth + centerItem.width + rightGroupRow.implicitWidth + logoClockGap + groupGap
+        readonly property int groupGap: 10
+        readonly property int dividerOffset: groupGap / 2
+        implicitWidth: leftGroupRow.implicitWidth + centerItem.width + rightGroupRow.implicitWidth + 2 * groupGap
         readonly property color fgPrimary: Theme.colors.text_primary ?? "#f5f5f7"
         property real hoverBlend: root.activeMode === "hover" && !dash.isIslandActive ? 1 : 0
 
@@ -1257,14 +1256,18 @@ Item {
                 }
             }
 
-            // Workspaces Pill Switcher (symmetric 3px inset, concentric 11px inner pill)
             Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: 14
+                color: Qt.alpha(dashRow.fgPrimary, 0.20)
+            }
+
+            Item {
                 id: workspaceRail
                 anchors.verticalCenter: parent.verticalCenter
                 width: wsRow.implicitWidth + 2 * inset
                 height: 28
-                radius: height / 2
-                color: Qt.alpha(dashRow.fgPrimary, 0.07)
 
                 readonly property int inset: 3
                 readonly property int cellWidth: 22
@@ -1351,55 +1354,6 @@ Item {
                     }
                 }
             }
-
-
-
-            // Bluetooth
-            Rectangle {
-                visible: dash.connectedBtDevice !== null
-                width: 26
-                height: 24
-                radius: 8
-                anchors.verticalCenter: parent.verticalCenter
-                color: btTileMouse.pressed
-                    ? Qt.alpha(dashRow.fgPrimary, 0.16)
-                    : (btTileMouse.containsMouse ? Qt.alpha(dashRow.fgPrimary, 0.10) : "transparent")
-                scale: btTileMouse.pressed ? 0.92 : 1.0
-                Accessible.role: Accessible.Button
-                Accessible.name: "Bluetooth"
-
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-
-                Text {
-                    anchors.centerIn: parent
-                    text: dash.btConnected ? "bluetooth_connected"
-                        : Bluetooth.defaultAdapter?.enabled ? "bluetooth" : "bluetooth_disabled"
-                    color: Bluetooth.defaultAdapter?.enabled
-                        ? (btTileMouse.containsMouse ? Theme.accent : dashRow.fgPrimary)
-                        : Qt.alpha(dashRow.fgPrimary, 0.50)
-                    font.family: Theme.fontFamilyIcon
-                    font.pixelSize: 16
-                    font.hintingPreference: Font.PreferNoHinting
-                    font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                    renderType: Text.NativeRendering
-                    antialiasing: true
-                    smooth: true
-
-                    Behavior on color { ColorAnimation { duration: 140 } }
-                }
-
-                MouseArea {
-                    id: btTileMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.switchMode("bluetooth", false)
-                }
-            }
-
-
-
         }
 
         Rectangle {
@@ -1424,7 +1378,7 @@ Item {
         Item {
             id: centerItem
             anchors.left: leftGroupRow.right
-            anchors.leftMargin: dashRow.logoClockGap
+            anchors.leftMargin: dashRow.groupGap
             anchors.verticalCenter: parent.verticalCenter
             width: hoverClockGroup.implicitWidth + 10
             height: 28

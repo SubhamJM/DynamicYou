@@ -345,8 +345,6 @@ FocusScope {
         padding: 0
         hoverEnabled: true
         Accessible.name: text
-        ToolTip.visible: iconOnly && hovered
-        ToolTip.text: text
 
         background: Rectangle {
             radius: 8

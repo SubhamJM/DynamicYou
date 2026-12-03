@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -16,7 +18,7 @@ ColumnLayout {
     readonly property string videoFolder: root.recSaveDirectory.replace(/^~/, Quickshell.env("HOME"))
     readonly property bool isRecording: root.isScreenRecording
     readonly property bool isPaused: root.isScreenRecordingPaused
-    readonly property color panelColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+    readonly property color panelColor: Theme.m3.surface_container_high ?? Theme.colors.card_bg
     readonly property color outlineColor: Theme.alpha(Theme.text, 0.10)
     readonly property color secondaryText: Theme.alpha(Theme.text, 0.72)
     readonly property color liveColor: isPaused ? secondaryText : Theme.error
@@ -25,6 +27,38 @@ ColumnLayout {
     property string freeSpace: ""
     property var lastRecording: null
     property string recentError: ""
+    property var pendingRecording: null
+    readonly property bool busy: actionProcess.running || refreshAfterSave.running
+
+    function captureAction(action) {
+        if (actionProcess.running) return;
+        recentError = "";
+        actionProcess.command = [scriptPath, action];
+        actionProcess.running = true;
+    }
+
+    Process {
+        id: actionProcess
+        property string failure: ""
+        onStarted: failure = ""
+        stderr: StdioCollector { onStreamFinished: actionProcess.failure = text.trim() }
+        onExited: code => {
+            if (code !== 0) recorder.recentError = actionProcess.failure || "The recording could not be updated. Please try again.";
+            refreshAfterSave.stop();
+            recorder.refreshLastRecording();
+            diskChecker.running = true;
+        }
+    }
+    Process {
+        id: pendingProcess
+        command: [recorder.scriptPath, "--pending"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { recorder.pendingRecording = JSON.parse(text.trim()); }
+                catch (error) { recorder.pendingRecording = null; }
+            }
+        }
+    }
 
     Keys.onEscapePressed: event => {
         root.collapseToIdle();
@@ -70,6 +104,7 @@ ColumnLayout {
     }
 
     function refreshLastRecording() {
+        if (!pendingProcess.running) pendingProcess.running = true;
         if (!lastRecProcess.running && !deleteProcess.running)
             lastRecProcess.running = true;
     }
@@ -181,10 +216,10 @@ ColumnLayout {
 
     Rectangle {
         Layout.fillWidth: true
-        Layout.preferredHeight: 56
-        visible: recorder.isRecording
-        radius: 15
-        color: Theme.alpha(recorder.liveColor, 0.10)
+        Layout.preferredHeight: recorder.isRecording ? 40 : 28
+        Layout.maximumHeight: Layout.preferredHeight
+        radius: 12
+        color: recorder.isRecording ? Theme.alpha(recorder.liveColor, 0.08) : "transparent"
 
         RowLayout {
             anchors.fill: parent
@@ -193,14 +228,14 @@ ColumnLayout {
             spacing: 9
 
             MaterialSymbol {
-                text: recorder.isPaused ? "pause_circle" : "radio_button_checked"
+                text: recorder.isRecording ? (recorder.isPaused ? "pause_circle" : "radio_button_checked") : "videocam"
                 iconSize: 19
-                color: recorder.liveColor
+                color: recorder.isRecording ? recorder.liveColor : recorder.secondaryText
             }
 
             Text {
                 Layout.fillWidth: true
-                text: recorder.isPaused ? "Paused" : "Recording"
+                text: recorder.isRecording ? (recorder.isPaused ? "Paused" : "Recording") : recorder.pendingRecording ? "Capture complete" : "Ready to record"
                 color: Theme.text
                 font.family: Theme.fontFamilyBody
                 font.pixelSize: 13
@@ -208,29 +243,39 @@ ColumnLayout {
             }
 
             Text {
+                visible: recorder.isRecording
                 text: recorder.formatTime(root.screenRecordSeconds)
                 color: Theme.text
                 font.family: Theme.fontFamilyBody
-                font.pixelSize: 22
+                font.pixelSize: 18
                 font.weight: Font.DemiBold
                 font.features: ({ "tnum": 1 })
+            }
+            CaptureButton {
+                visible: recorder.isRecording
+                iconOnly: true
+                text: recorder.isPaused ? "Resume" : "Pause"
+                glyph: recorder.isPaused ? "play_arrow" : "pause"
+                enabled: !recorder.busy
+                onClicked: root.togglePauseRecording()
             }
         }
     }
 
     RowLayout {
         Layout.fillWidth: true
+        visible: recorder.pendingRecording === null
         spacing: 8
 
         CaptureButton {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            Layout.preferredHeight: 42
-            text: recorder.isRecording ? (recorder.isPaused ? "Resume" : "Pause") : "Record area"
-            glyph: recorder.isRecording ? (recorder.isPaused ? "play_arrow" : "pause") : "select_all"
-            enabled: !refreshAfterSave.running
+            Layout.preferredHeight: 32
+            text: recorder.isRecording ? "Stop" : "Record area"
+            glyph: recorder.isRecording ? "stop" : "select_all"
+            enabled: !recorder.busy
             onClicked: {
-                if (recorder.isRecording) root.togglePauseRecording();
+                if (recorder.isRecording) recorder.captureAction("--stop-only");
                 else root.startRecording(true);
             }
         }
@@ -238,16 +283,66 @@ ColumnLayout {
         CaptureButton {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            Layout.preferredHeight: 42
+            Layout.preferredHeight: 32
             text: recorder.isRecording ? "Stop & save" : refreshAfterSave.running ? "Saving…" : "Record screen"
             glyph: recorder.isRecording ? "stop" : "videocam"
             filled: true
-            tone: recorder.isRecording ? Theme.error : Theme.accent
-            onTone: recorder.isRecording ? Theme.bg : Theme.fgPrimary
-            enabled: !refreshAfterSave.running
+            tone: Theme.accent
+            onTone: Theme.onAccent
+            enabled: !recorder.busy
             onClicked: {
-                if (recorder.isRecording) root.stopRecording();
+                if (recorder.isRecording) recorder.captureAction("--stop");
                 else root.startRecording(false);
+            }
+        }
+    }
+
+    Rectangle {
+        Layout.fillWidth: true
+        Layout.preferredHeight: draftColumn.implicitHeight + 28
+        visible: recorder.pendingRecording !== null
+        radius: 20
+        color: recorder.panelColor
+        ColumnLayout {
+            id: draftColumn
+            anchors { fill: parent; margins: 14 }
+            spacing: 10
+            Text {
+                text: "Keep this recording?"
+                color: Theme.text
+                font.family: Theme.fontFamilyBody
+                font.pixelSize: 14
+                font.weight: Font.DemiBold
+            }
+            Text {
+                Layout.fillWidth: true
+                text: "Stopped. Save it to Videos or discard it."
+                color: recorder.secondaryText
+                font.family: Theme.fontFamilyBody
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                CaptureButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    text: "Discard"
+                    glyph: "delete"
+                    tone: Theme.error
+                    enabled: !recorder.busy
+                    onClicked: recorder.captureAction("--discard-pending")
+                }
+                CaptureButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    text: "Save recording"
+                    glyph: "save"
+                    filled: true
+                    enabled: !recorder.busy
+                    onClicked: recorder.captureAction("--save-pending")
+                }
             }
         }
     }
@@ -268,6 +363,7 @@ ColumnLayout {
             spacing: 0
 
             OptionRow {
+                enabled: !recorder.isRecording && !recorder.busy
                 label: "Device audio"
                 glyph: root.recSoundEnabled ? "volume_up" : "volume_off"
                 powered: root.recSoundEnabled
@@ -277,6 +373,7 @@ ColumnLayout {
             Separator {}
 
             OptionRow {
+                enabled: !recorder.isRecording && !recorder.busy
                 label: "Microphone"
                 glyph: root.recAudioEnabled ? "mic" : "mic_off"
                 powered: root.recAudioEnabled
@@ -501,10 +598,10 @@ ColumnLayout {
 
         showText: !iconOnly
         Layout.preferredWidth: iconOnly ? 32 : -1
-        Layout.preferredHeight: iconOnly ? 32 : 40
+        Layout.preferredHeight: 32
         implicitWidth: iconOnly ? 32 : Math.max(36, 120)
-        implicitHeight: iconOnly ? 32 : 40
-        buttonHeight: iconOnly ? 32 : 40
+        implicitHeight: 32
+        buttonHeight: 32
         fixedRounding: !iconOnly
         fixedRadius: 14
         pressedRadius: 16
@@ -519,8 +616,5 @@ ColumnLayout {
         onAccentColor: button.onTone
 
         Accessible.name: text
-        Controls.ToolTip.visible: iconOnly && button.isHovered
-        Controls.ToolTip.text: text
-        Controls.ToolTip.delay: 450
     }
 }

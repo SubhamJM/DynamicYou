@@ -146,6 +146,7 @@ var cardDefinitions = [
         icon: "play_circle",
         columnSpan: 3,
         rowSpan: 2,
+        preferredHeight: 288,
         monitorModules: [],
         preserveDefaultSurface: true,
         isM3: true,
@@ -434,7 +435,7 @@ function sizeFor(id, options) {
     }
     return {
         width: widthForSpan(span.columnSpan),
-        height: heightForSpan(span.rowSpan)
+        height: definition.preferredHeight || heightForSpan(span.rowSpan)
     };
 }
 

@@ -48,6 +48,11 @@ Variants {
         property var highlightRect: null
 
         property string menuTileId: ""
+        readonly property int currentWorkspaceId: HyprlandData.activeWorkspace?.id ?? -1
+        onCurrentWorkspaceIdChanged: {
+            win.menuTileId = "";
+            win.desktopMenuOpen = false;
+        }
         property real menuX: 0
         property real menuY: 0
         property bool desktopMenuOpen: false

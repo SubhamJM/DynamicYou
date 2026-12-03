@@ -685,9 +685,6 @@ FocusScope {
                 }
                 readonly property var currentMode: launcher.launcherModes.find(mode => mode.id === launcher.effectiveMode)
                 Accessible.name: currentMode.label + ". Switch view"
-                ToolTip.text: "Switch view"
-                ToolTip.visible: hovered
-                ToolTip.delay: 350
                 onClicked: launcher.cycleMode(1)
             }
 

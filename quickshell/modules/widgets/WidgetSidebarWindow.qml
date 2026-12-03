@@ -341,9 +341,6 @@ PanelWindow {
                                     iconSize: 14
                                     iconName: "close"
                             Accessible.name: "Close gallery"
-                            Controls.ToolTip.text: "Close gallery"
-                            Controls.ToolTip.visible: hovered
-                            Controls.ToolTip.delay: 400
                                     flat: true
                                     iconColor: root.colTextMuted
                                     hoverIconColor: root.colText
@@ -384,9 +381,6 @@ PanelWindow {
                             iconSize: 17
                             iconName: "grid_4x4"
                             Accessible.name: "Snap to grid"
-                            Controls.ToolTip.text: "Snap to grid"
-                            Controls.ToolTip.visible: hovered
-                            Controls.ToolTip.delay: 400
                             restShape: Matus.MaterialShape.Shape.Circle
                             morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                             engage: Matus.MatusIconButton.Engage.Leap
@@ -406,9 +400,6 @@ PanelWindow {
                             iconSize: 17
                             iconName: "layers_clear"
                             Accessible.name: "Return all widgets"
-                            Controls.ToolTip.text: "Return all widgets"
-                            Controls.ToolTip.visible: hovered
-                            Controls.ToolTip.delay: 400
                             restShape: Matus.MaterialShape.Shape.Circle
                             morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                             engage: Matus.MatusIconButton.Engage.Leap

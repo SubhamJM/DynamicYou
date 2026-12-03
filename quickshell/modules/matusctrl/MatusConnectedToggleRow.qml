@@ -263,10 +263,6 @@ Item {
                     }
                 }
 
-                ToolTip.visible: seg.tipStr !== "" && segMouse.containsMouse && !segMouse.containsPress
-                ToolTip.delay: 450
-                ToolTip.text: seg.tipStr
-
                 MouseArea {
                     id: segMouse
                     anchors.fill: parent

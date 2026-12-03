@@ -1,5 +1,9 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Widgets
+import qs.modules.common.widgets as CommonWidgets
 import Quickshell.Services.Mpris
 import "../../../"
 import "../../../services"
@@ -40,8 +44,8 @@ Item {
     readonly property color accent: Theme.m3.primary ?? Theme.accent
     readonly property color onAccent: Theme.m3.on_primary ?? "#101014"
     readonly property color secondary: Theme.m3.secondary ?? "#67e8f9"
-    readonly property color fg: Theme.m3.on_surface ?? Theme.colors.text_primary
-    readonly property color muted: Theme.m3.on_surface_variant ?? Theme.colors.text_secondary
+    readonly property color fg: Theme.m3.on_primary_container ?? Theme.colors.text_primary
+    readonly property color muted: Qt.alpha(root.fg, 0.72)
 
     function formatTime(seconds) {
         const total = Math.max(0, Math.round(Number(seconds) || 0));
@@ -86,45 +90,26 @@ Item {
 
     Component.onCompleted: root.refreshPosition()
 
-    SekaiPill {
+    Rectangle {
         anchors.fill: parent
-        cornerRadius: WidgetStore.s(22)
-        borderWidth: WidgetStore.s(2.5)
-        ringWidth: WidgetStore.s(3)
-        shadowDx: WidgetStore.s(3)
-        shadowDy: WidgetStore.s(4)
-        fillColor: Theme.m3.surface_container ?? Theme.colors.card_bg
-        ringColor: Qt.alpha(root.accent, 0.24)
+        radius: WidgetStore.s(28)
 
-        // Subtle accent circle behind art
-        Rectangle {
-            visible: artFrame.visible
-            width: WidgetStore.s(210)
-            height: width
-            radius: width / 2
-            x: WidgetStore.s(12)
-            anchors.verticalCenter: parent.verticalCenter
-            color: Qt.alpha(root.accent, 0.14)
-        }
+        color: Theme.m3.primary_container ?? Theme.colors.card_bg
 
-        // Framed square album cover with Sekai Pop outline & ON AIR chip
-        SekaiPill {
+        // Rounded artwork; click to cycle available players.
+        ClippingRectangle {
             id: artFrame
             visible: root.hasPlayer && root.showArt
-            width: visible ? WidgetStore.s(208) : 0
-            height: WidgetStore.s(208)
+            width: visible ? Math.max(0, Math.min(root.width * 0.43, root.height - WidgetStore.s(28))) : 0
+            height: width
             anchors {
                 left: parent.left
-                leftMargin: WidgetStore.s(18)
+                leftMargin: WidgetStore.s(14)
                 verticalCenter: parent.verticalCenter
             }
-            cornerRadius: WidgetStore.s(18)
-            borderWidth: WidgetStore.s(2.5)
-            ringWidth: WidgetStore.s(2.5)
-            shadowDx: WidgetStore.s(2)
-            shadowDy: WidgetStore.s(3)
-            fillColor: Theme.m3.surface_container_lowest ?? "#0b0b12"
-            ringColor: root.accent
+            radius: WidgetStore.s(36)
+
+            color: Theme.m3.surface_container_lowest ?? "#0b0b12"
 
             Image {
                 id: artImage
@@ -148,35 +133,6 @@ Item {
                 color: root.muted
             }
 
-            SekaiPill {
-                anchors {
-                    left: parent.left
-                    bottom: parent.bottom
-                    margins: WidgetStore.s(8)
-                }
-                width: artTag.implicitWidth + WidgetStore.s(16)
-                height: WidgetStore.s(22)
-                cornerRadius: WidgetStore.s(7)
-                borderWidth: WidgetStore.s(1.8)
-                ringWidth: WidgetStore.s(1.5)
-                shadowDy: WidgetStore.s(2)
-                rotation: -3
-                fillColor: root.playing ? root.accent : (Theme.m3.surface_container_highest ?? Theme.colors.hover_bg)
-                visible: root.hasPlayer && root.showBadge
-
-                Text {
-                    id: artTag
-                    anchors.centerIn: parent
-                    text: root.playing ? "ON AIR" : "PAUSED"
-                    color: root.playing ? root.onAccent : root.fg
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: WidgetStore.si(9)
-                    font.weight: Font.ExtraBold
-                    font.letterSpacing: 0.8
-                    renderType: Text.NativeRendering
-                }
-            }
-
             MouseArea {
                 anchors.fill: parent
                 enabled: root.interactive && MprisController.players && MprisController.players.length > 1
@@ -185,41 +141,39 @@ Item {
             }
         }
 
-        // Right column: NOW PLAYING pill + Title/Artist + Seek bar + SekaiPill transport buttons
+        // Metadata and transport use the same Material palette as the user card.
         Item {
             id: infoColumn
             anchors {
-                left: root.showArt ? artFrame.right : parent.left
-                leftMargin: WidgetStore.s(18)
+                left: artFrame.visible ? artFrame.right : parent.left
+                leftMargin: WidgetStore.s(14)
                 right: parent.right
-                rightMargin: WidgetStore.s(18)
+                rightMargin: WidgetStore.s(14)
                 top: parent.top
-                topMargin: WidgetStore.s(18)
+                topMargin: artFrame.visible ? (root.height - artFrame.height) / 2 : WidgetStore.s(24)
                 bottom: parent.bottom
-                bottomMargin: WidgetStore.s(16)
+                bottomMargin: artFrame.visible ? (root.height - artFrame.height) / 2 : WidgetStore.s(24)
             }
             visible: root.hasPlayer
 
-            SekaiPill {
+            Rectangle {
                 id: nowPlayingTag
                 width: tagLabel.implicitWidth + WidgetStore.s(18)
-                height: WidgetStore.s(22)
-                cornerRadius: WidgetStore.s(7)
-                borderWidth: WidgetStore.s(1.8)
-                ringWidth: WidgetStore.s(1.5)
-                shadowDy: WidgetStore.s(2)
-                rotation: 1.8
-                fillColor: root.secondary
+                height: root.showBadge ? WidgetStore.s(24) : 0
+                visible: root.showBadge
+                radius: height / 2
+
+                color: Qt.alpha(root.fg, 0.08)
 
                 Text {
                     id: tagLabel
                     anchors.centerIn: parent
-                    text: "MEDIA PLAYER"
-                    color: Theme.m3.on_secondary ?? "#030a16"
+                    text: root.playing ? "Now playing" : "Paused"
+                    color: root.muted
                     font.family: "Google Sans Flex"
-                    font.pixelSize: WidgetStore.si(9)
-                    font.weight: Font.ExtraBold
-                    font.letterSpacing: 0.9
+                    font.pixelSize: WidgetStore.si(11)
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 0
                     renderType: Text.NativeRendering
                 }
             }
@@ -228,7 +182,7 @@ Item {
                 id: titleText
                 anchors {
                     top: nowPlayingTag.bottom
-                    topMargin: WidgetStore.s(10)
+                    topMargin: root.showBadge ? WidgetStore.s(10) : 0
                     left: parent.left
                     right: parent.right
                 }
@@ -236,11 +190,11 @@ Item {
                 color: root.fg
                 font.family: "Google Sans Flex"
                 font.pixelSize: WidgetStore.si(20)
-                font.weight: Font.ExtraBold
+                font.weight: Font.DemiBold
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
-                lineHeight: 0.96
+                lineHeight: 1.08
                 font.hintingPreference: Font.PreferVerticalHinting
                 renderType: Text.NativeRendering
             }
@@ -255,7 +209,7 @@ Item {
                 }
                 text: root.trackArtist || "Unknown artist"
                 color: root.muted
-                font.family: "Noto Sans"
+                font.family: "Google Sans Flex"
                 font.pixelSize: WidgetStore.si(12)
                 font.weight: Font.Medium
                 elide: Text.ElideRight
@@ -276,7 +230,7 @@ Item {
                 Text {
                     text: root.formatTime(root.positionSec)
                     color: root.muted
-                    font.family: "JetBrainsMono Nerd Font"
+                    font.family: "Google Sans Flex"
                     font.pixelSize: WidgetStore.si(10)
                     font.weight: Font.DemiBold
                     renderType: Text.NativeRendering
@@ -288,7 +242,7 @@ Item {
                     id: timeEnd
                     text: root.trackLength > 0 ? root.formatTime(root.trackLength) : "--:--"
                     color: root.muted
-                    font.family: "JetBrainsMono Nerd Font"
+                    font.family: "Google Sans Flex"
                     font.pixelSize: WidgetStore.si(10)
                     font.weight: Font.DemiBold
                     renderType: Text.NativeRendering
@@ -305,24 +259,21 @@ Item {
                 }
                 height: WidgetStore.s(16)
 
-                Rectangle {
+                CommonWidgets.StyledProgressBar {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width
-                    height: WidgetStore.s(8)
-                    radius: height / 2
-                    color: Qt.alpha(root.fg, 0.14)
-                    border.width: WidgetStore.s(1.5)
-                    border.color: Qt.darker(Theme.m3.surface_container_lowest ?? "#030a16", 1.35)
-
-                    Rectangle {
-                        readonly property real frac: root.trackLength > 0
-                            ? Math.max(0, Math.min(1, root.positionSec / root.trackLength))
-                            : 0
-                        width: Math.max(frac > 0 ? height : 0, parent.width * frac)
-                        height: parent.height
-                        radius: height / 2
-                        color: root.accent
-                    }
+                    height: WidgetStore.s(4)
+                    valueBarHeight: height
+                    valueBarGap: WidgetStore.s(6)
+                    highlightColor: root.accent
+                    trackColor: Qt.alpha(root.fg, 0.16)
+                    value: root.trackLength > 0
+                        ? Math.max(0, Math.min(1, root.positionSec / root.trackLength)) : 0
+                    wavy: root.playing
+                    animateWave: root.active && root.visible && root.playing
+                    waveAmplitudeMultiplier: root.playing ? 0.8 : 0
+                    waveFrequency: 7
                 }
 
                 MouseArea {
@@ -342,20 +293,20 @@ Item {
 
             Row {
                 id: controlsRow
-                anchors.left: parent.left
+                anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 spacing: WidgetStore.s(10)
 
                 TransportKey {
                     iconName: "skip_previous"
-                    keySize: WidgetStore.s(42)
+                    keySize: WidgetStore.s(36)
                     keyEnabled: root.hasPlayer && root.player.canGoPrevious
                     onTriggered: if (root.player) root.player.previous()
                 }
 
                 TransportKey {
                     iconName: root.playing ? "pause" : "play_arrow"
-                    keySize: WidgetStore.s(50)
+                    keySize: WidgetStore.s(56)
                     primary: true
                     keyEnabled: root.hasPlayer
                     onTriggered: if (root.player) root.player.togglePlaying()
@@ -363,7 +314,7 @@ Item {
 
                 TransportKey {
                     iconName: "skip_next"
-                    keySize: WidgetStore.s(42)
+                    keySize: WidgetStore.s(36)
                     keyEnabled: root.hasPlayer && root.player.canGoNext
                     onTriggered: if (root.player) root.player.next()
                 }
@@ -379,15 +330,13 @@ Item {
                 anchors.centerIn: parent
                 spacing: WidgetStore.s(10)
 
-                SekaiPill {
+                Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: WidgetStore.s(56)
                     height: WidgetStore.s(56)
-                    cornerRadius: WidgetStore.s(28)
-                    borderWidth: WidgetStore.s(2.5)
-                    ringWidth: WidgetStore.s(2)
-                    shadowDy: WidgetStore.s(3)
-                    fillColor: root.accent
+                    radius: WidgetStore.s(28)
+
+                    color: root.accent
 
                     MaterialSymbol {
                         anchors.centerIn: parent
@@ -400,11 +349,11 @@ Item {
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "Nothing Playing"
+                    text: "Nothing playing"
                     color: root.fg
                     font.family: "Google Sans Flex"
                     font.pixelSize: WidgetStore.si(16)
-                    font.weight: Font.ExtraBold
+                    font.weight: Font.DemiBold
                     renderType: Text.NativeRendering
                 }
 
@@ -412,7 +361,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "Play media in any app"
                     color: root.muted
-                    font.family: "Noto Sans"
+                    font.family: "Google Sans Flex"
                     font.pixelSize: WidgetStore.si(11)
                     renderType: Text.NativeRendering
                 }
@@ -422,7 +371,8 @@ Item {
 
     component TransportKey: Item {
         property string iconName: ""
-        property real keySize: WidgetStore.s(42)
+        property real keySize: WidgetStore.s(36)
+        id: key
         property bool primary: false
         property bool keyEnabled: true
         signal triggered()
@@ -431,26 +381,37 @@ Item {
         height: keySize
         anchors.verticalCenter: parent.verticalCenter
         opacity: keyEnabled ? 1.0 : 0.42
+        Accessible.role: Accessible.Button
+        Accessible.name: iconName === "skip_previous" ? "Previous track"
+            : iconName === "skip_next" ? "Next track"
+            : root.playing ? "Pause" : "Play"
 
-        SekaiPill {
+        Item {
             anchors.fill: parent
-            cornerRadius: width / 2
-            borderWidth: WidgetStore.s(2)
-            ringWidth: WidgetStore.s(2)
-            shadowDy: WidgetStore.s(3)
-            pressed: tMouse.pressed && keyEnabled
-            fillColor: primary
-                ? root.accent
-                : (tMouse.containsMouse
-                    ? (Theme.m3.surface_container_highest ?? Theme.colors.hover_bg)
-                    : (Theme.m3.surface_container_high ?? Theme.colors.card_bg))
+            scale: tMouse.pressed ? 0.92 : (tMouse.containsMouse ? 1.04 : 1)
+            Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
+            ExpressiveShape {
+                anchors.fill: parent
+                visible: key.primary
+                shape: "cookie12"
+                color: root.accent
+                rotation: root.playing ? 15 : 0
+                Behavior on rotation { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+            }
+            Rectangle {
+                anchors.fill: parent
+                visible: !key.primary
+                radius: height / 2
+                color: tMouse.containsMouse ? Qt.alpha(root.fg, 0.18) : Qt.alpha(root.fg, 0.08)
+                Behavior on color { ColorAnimation { duration: 140 } }
+            }
             MaterialSymbol {
                 anchors.centerIn: parent
-                text: iconName
-                iconSize: WidgetStore.si(primary ? 24 : 19)
+                text: key.iconName
+                iconSize: WidgetStore.si(key.primary ? 27 : 19)
                 fill: 1
-                color: primary ? root.onAccent : root.fg
+                color: key.primary ? root.onAccent : root.fg
             }
         }
 

@@ -8,7 +8,7 @@ import "matusctrl" as MatusCtrl
 ColumnLayout {
     id: panel
     required property var hotspot
-    spacing: 10
+    spacing: 8
 
     readonly property color cardBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
     readonly property string networkName: nameField.text.trim()
@@ -18,89 +18,25 @@ ColumnLayout {
     readonly property bool editable: hotspot.ready && !hotspot.busy
 
     function credentials() {
-        return { ssid: networkName, password: passwordField.text };
+        return { ssid: networkName, password: passwordField.text, compatible: compatibility.checked };
     }
 
     Rectangle {
         Layout.fillWidth: true
-        Layout.preferredHeight: 62
-        radius: 18
+        Layout.preferredHeight: settings.implicitHeight + 16
+        radius: 10
         color: panel.cardBg
 
-        RowLayout {
+        GridLayout {
+            columns: 2
+            id: settings
             anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 12
-            spacing: 10
-
-            Rectangle {
-                Layout.preferredWidth: 40
-                Layout.preferredHeight: 40
-                radius: width / 2
-                color: panel.hotspot.active ? Theme.accent : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.08)
-
-                MaterialSymbol {
-                    anchors.centerIn: parent
-                    text: "wifi_tethering"
-                    fill: panel.hotspot.active ? 1 : 0
-                    iconSize: 20
-                    color: panel.hotspot.active ? Theme.onAccent : Theme.subtext
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
-
-                Text {
-                    text: "Personal Hotspot"
-                    color: Theme.text
-                    font.family: Theme.fontFamilyBody
-                    font.pixelSize: 14
-                    font.weight: Font.Normal
-                }
-                Text {
-                    Layout.fillWidth: true
-                    text: {
-                        if (panel.hotspot.busy) return "Updating hotspot…";
-                        if (!panel.hotspot.ready) return panel.hotspot.statusError ? "Unavailable" : "Checking status…";
-                        if (!panel.hotspot.active) return "Off";
-                        const count = panel.hotspot.clients;
-                        return count === null ? "Broadcasting" : count + (count === 1 ? " device connected" : " devices connected");
-                    }
-                    color: Theme.subtext
-                    font.family: Theme.fontFamilyBody
-                    font.pixelSize: 12
-                    elide: Text.ElideRight
-                }
-            }
-
-            ConnectivityToggle {
-                powered: panel.hotspot.active
-                enabled: panel.editable && (panel.hotspot.active || (panel.validCredentials && panel.hotspot.sharingAvailable))
-                Accessible.name: "Personal Hotspot"
-                onClicked: {
-                    if (panel.hotspot.active) panel.hotspot.request("stop");
-                    else panel.hotspot.request("start", panel.credentials());
-                }
-            }
-        }
-    }
-
-    Rectangle {
-        Layout.fillWidth: true
-        Layout.preferredHeight: fields.implicitHeight + 24
-        radius: 18
-        color: panel.cardBg
-
-        ColumnLayout {
-            id: fields
-            anchors.fill: parent
-            anchors.topMargin: 12
-            anchors.bottomMargin: 12
             anchors.leftMargin: 14
             anchors.rightMargin: 14
-            spacing: 6
+            anchors.topMargin: 8
+            anchors.bottomMargin: 8
+            columnSpacing: 16
+            rowSpacing: 4
 
             FieldLabel { text: "Network name" }
             SettingsField {
@@ -110,14 +46,16 @@ ColumnLayout {
                 Accessible.name: "Network name"
             }
 
-            FieldLabel {
-                Layout.topMargin: 4
-                text: "Password"
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.columnSpan: 2
+                implicitHeight: 1
+                color: Qt.alpha(Theme.text, 0.12)
             }
+
+            FieldLabel { text: "Password" }
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
-
                 SettingsField {
                     id: passwordField
                     text: panel.hotspot.password
@@ -126,31 +64,71 @@ ColumnLayout {
                     Accessible.name: "Hotspot password"
                 }
 
-                Matus.MatusIconButton {
+                ToolButton {
                     id: reveal
-                    Layout.preferredWidth: 34
-                    Layout.preferredHeight: 34
-                    buttonSize: 34
-                    iconSize: 16
-                    active: showPw
-                    property bool showPw: false
-                    iconName: showPw ? "visibility_off" : "visibility"
-                    restShape: Matus.MaterialShape.Shape.Circle
-                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                    engage: Matus.MatusIconButton.Engage.Leap
-                    bgColor: Theme.bg
-                    hoverColor: Qt.alpha(Theme.accent, 0.22)
-                    iconColor: Theme.subtext
-                    hoverIconColor: Theme.text
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    checkable: true
                     enabled: panel.editable
-                    Accessible.name: showPw ? "Hide password" : "Show password"
-                    ToolTip.visible: reveal.hovered
-                    ToolTip.text: Accessible.name
-                    onClicked: {
-                        passwordField.echoMode = (passwordField.echoMode === TextInput.Password) ? TextInput.Normal : TextInput.Password;
-                        showPw = !showPw;
+                    Accessible.name: checked ? "Hide password" : "Show password"
+                    background: Rectangle {
+                        radius: 6
+                        color: reveal.hovered ? Qt.alpha(Theme.accent, 0.12) : "transparent"
+                    }
+                    contentItem: MaterialSymbol {
+                        text: reveal.checked ? "visibility_off" : "visibility"
+                        iconSize: 18
+                        color: reveal.checked ? Theme.accent : Theme.subtext
                     }
                 }
+            }
+        }
+    }
+
+    CheckBox {
+        id: compatibility
+        text: "Use 2.4 GHz for older devices"
+        enabled: panel.editable && !panel.hotspot.active
+        font.family: Theme.fontFamilyBody
+        font.pixelSize: 12
+        palette.windowText: Theme.text
+        palette.text: Theme.text
+        palette.highlight: Theme.accent
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+
+        MaterialSymbol {
+            iconSize: 16
+            text: "wifi_tethering"
+            color: panel.hotspot.active ? Theme.accent : Theme.subtext
+        }
+        FieldLabel {
+            Layout.fillWidth: true
+            elide: Text.ElideRight
+            text: {
+                if (panel.hotspot.busy) return "Updating…";
+                if (!panel.hotspot.ready) return panel.hotspot.statusError ? "Unavailable" : "Checking…";
+                if (!panel.hotspot.active) return "Off";
+                const count = panel.hotspot.clients;
+                return count === null ? "Sharing" : count + (count === 1 ? " device connected" : " devices connected");
+            }
+        }
+        ActionButton {
+            visible: panel.edited
+            text: "Save"
+            enabled: panel.editable && panel.validCredentials
+            onClicked: panel.hotspot.request("set-config", panel.credentials())
+        }
+        ActionButton {
+            text: panel.hotspot.active ? "Stop hotspot" : "Start hotspot"
+            active: true
+            enabled: panel.editable && (panel.hotspot.active || (panel.validCredentials && panel.hotspot.sharingAvailable))
+            onClicked: {
+                if (panel.hotspot.active) panel.hotspot.request("stop");
+                else panel.hotspot.request("start", panel.credentials());
             }
         }
     }
@@ -172,19 +150,11 @@ ColumnLayout {
         font.pixelSize: 11
     }
 
-    MatusCtrl.MatusExpressiveButton {
-        id: saveButton
-        Layout.fillWidth: true
-        Layout.preferredHeight: 40
-        buttonHeight: 40
+    component ActionButton: MatusCtrl.MatusExpressiveButton {
+        buttonHeight: 32
         fixedRounding: true
-        fixedRadius: 14
-        fontSize: 13
-        fontWeightAxis: 480
-        text: "Save Settings"
-        active: panel.editable && panel.edited && panel.validCredentials
-        enabled: panel.editable && panel.edited && panel.validCredentials
-        onClicked: panel.hotspot.request("set-config", panel.credentials())
+        fixedRadius: 8
+        fontSize: 12
     }
 
     component FieldLabel: Text {
@@ -199,18 +169,24 @@ ColumnLayout {
         Layout.preferredHeight: 32
         readOnly: !panel.editable
         selectByMouse: true
-        leftPadding: 10
+        leftPadding: 0
         rightPadding: 10
         font.family: Theme.fontFamilyBody
-        font.pixelSize: 12
+        font.pixelSize: 13
         color: Theme.text
         placeholderTextColor: Theme.subtext
         selectionColor: Theme.accent
         selectedTextColor: Theme.fgPrimary
         onTextEdited: panel.hotspot.feedback = ""
         background: Rectangle {
-            radius: 8
-            color: parent.activeFocus ? Theme.surfaceHighest : Theme.bg
+            color: "transparent"
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                visible: parent.parent.activeFocus
+                color: Theme.accent
+            }
         }
     }
 }

@@ -8,6 +8,7 @@ RowLayout {
     required property string title
     required property string status
     required property bool powered
+    property bool showPower: true
     property bool powerAvailable: true
 
     signal backRequested()
@@ -60,6 +61,7 @@ RowLayout {
     }
 
     ConnectivityToggle {
+        visible: header.showPower
         powered: header.powered
         enabled: header.powerAvailable
         Accessible.name: header.title

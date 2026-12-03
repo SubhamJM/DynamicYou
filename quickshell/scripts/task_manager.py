@@ -247,6 +247,9 @@ def get_mem_info():
 
     tot = mem.get('MemTotal', 1)
     avail = mem.get('MemAvailable', mem.get('MemFree', 0) + mem.get('Buffers', 0) + mem.get('Cached', 0))
+    cached = mem.get('Cached', 0) + mem.get('SReclaimable', 0)
+    buffers = mem.get('Buffers', 0)
+    free_raw = mem.get('MemFree', 0)
     used = max(0, tot - avail)
     pct = round((used / tot) * 100.0, 1) if tot > 0 else 0.0
 
@@ -255,49 +258,76 @@ def get_mem_info():
         "mem_used_bytes": used,
         "mem_total_gb": round(tot / (1024**3), 2),
         "mem_used_gb": round(used / (1024**3), 2),
+        "mem_available_gb": round(avail / (1024**3), 2),
+        "mem_cached_gb": round(cached / (1024**3), 2),
+        "mem_buffers_gb": round(buffers / (1024**3), 2),
+        "mem_free_gb": round(free_raw / (1024**3), 2),
         "mem_percent": pct
     }
 
-def get_cpu_info():
-    cpu_pct = 0.0
-    stat_file = '/dev/shm/quickshell_cpu_stat'
+def _read_proc_stat_cores():
+    totals = {}
     try:
         with open('/proc/stat', 'r') as f:
-            line = f.readline()
-        parts = [int(x) for x in line.split()[1:]]
-        idle = parts[3] + (parts[4] if len(parts) > 4 else 0)
-        total = sum(parts)
+            for line in f:
+                if line.startswith('cpu') and (len(line) == 3 or line[3] == ' ' or line[3].isdigit()):
+                    key = line.split()[0]
+                    parts = [int(x) for x in line.split()[1:]]
+                    idle = parts[3] + (parts[4] if len(parts) > 4 else 0)
+                    total = sum(parts)
+                    totals[key] = (idle, total)
+                elif not line.startswith('cpu'):
+                    break
+    except Exception:
+        pass
+    return totals
 
-        prev_idle, prev_total = 0, 0
+def get_cpu_info():
+    cpu_pct = 0.0
+    per_core = []
+    stat_file = '/dev/shm/quickshell_cpu_cores.json'
+    try:
+        curr = _read_proc_stat_cores()
+        prev = {}
         if os.path.exists(stat_file):
             try:
                 with open(stat_file, 'r') as sf:
-                    c = sf.read().strip().split()
-                    if len(c) >= 2:
-                        prev_idle, prev_total = int(c[0]), int(c[1])
+                    prev = json.load(sf)
             except Exception:
-                pass
+                prev = {}
 
-        diff_total = total - prev_total
-        diff_idle = idle - prev_idle
-
-        if diff_total > 0 and prev_total > 0 and diff_idle >= 0:
-            cpu_pct = round((1.0 - (diff_idle / diff_total)) * 100.0, 1)
-            with open(stat_file, 'w') as sf:
-                sf.write(f"{idle} {total}")
-        else:
+        if not prev or 'cpu' not in prev:
             time.sleep(0.04)
-            with open('/proc/stat', 'r') as f2:
-                line2 = f2.readline()
-            parts2 = [int(x) for x in line2.split()[1:]]
-            idle2 = parts2[3] + (parts2[4] if len(parts2) > 4 else 0)
-            total2 = sum(parts2)
+            prev = curr
+            curr = _read_proc_stat_cores()
+
+        try:
             with open(stat_file, 'w') as sf:
-                sf.write(f"{idle2} {total2}")
-            dt = total2 - total
-            di = idle2 - idle
-            if dt > 0:
+                json.dump(curr, sf)
+        except Exception:
+            pass
+
+        if 'cpu' in curr and 'cpu' in prev:
+            ci, ct = curr['cpu']
+            pi, pt = prev['cpu']
+            dt = ct - pt
+            di = ci - pi
+            if dt > 0 and di >= 0:
                 cpu_pct = round((1.0 - (di / dt)) * 100.0, 1)
+
+        core_keys = sorted(
+            [k for k in curr.keys() if k != 'cpu' and k[3:].isdigit()],
+            key=lambda k: int(k[3:])
+        )
+        for k in core_keys:
+            ci, ct = curr[k]
+            pi, pt = prev.get(k, (ci, ct))
+            dt = ct - pt
+            di = ci - pi
+            if dt > 0 and di >= 0:
+                per_core.append(round(max(0.0, min(100.0, (1.0 - (di / dt)) * 100.0)), 1))
+            else:
+                per_core.append(0.0)
     except Exception:
         pass
 
@@ -311,6 +341,7 @@ def get_cpu_info():
     return {
         "cpu_total": max(0.0, min(100.0, cpu_pct)),
         "cpu_count": os.cpu_count() or 1,
+        "cpu_per_core": per_core,
         "load_1": loads[0] if len(loads) > 0 else "0.00",
         "load_5": loads[1] if len(loads) > 1 else "0.00",
         "load_15": loads[2] if len(loads) > 2 else "0.00"
@@ -328,7 +359,7 @@ def get_static_hardware():
         try:
             with open(cache_file, 'r') as f:
                 _STATIC_HW_CACHE = json.load(f)
-                if isinstance(_STATIC_HW_CACHE, dict) and 'distro' in _STATIC_HW_CACHE:
+                if isinstance(_STATIC_HW_CACHE, dict) and 'physical_cores' in _STATIC_HW_CACHE:
                     return _STATIC_HW_CACHE
         except Exception:
             pass
@@ -348,15 +379,30 @@ def get_static_hardware():
     # 2. Kernel
     kernel = os.uname().release
 
-    # 3. CPU Model
+    # 3. CPU Model, Physical Cores & Max MHz
     cpu_model = "Processor"
+    physical_pairs = set()
+    curr_phys = "0"
     try:
         with open('/proc/cpuinfo', 'r') as f:
             for line in f:
-                if 'model name' in line:
+                if 'model name' in line and cpu_model == "Processor":
                     raw = line.split(':', 1)[1].strip()
                     cpu_model = raw.replace('(R)', '').replace('(TM)', '').replace(' CPU', '').split('@')[0].strip()
-                    break
+                elif line.startswith('physical id'):
+                    curr_phys = line.split(':', 1)[1].strip()
+                elif line.startswith('core id'):
+                    physical_pairs.add((curr_phys, line.split(':', 1)[1].strip()))
+    except Exception:
+        pass
+    physical_cores = len(physical_pairs) if physical_pairs else (os.cpu_count() or 1)
+
+    cpu_max_mhz = 0
+    try:
+        max_p = '/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq'
+        if os.path.exists(max_p):
+            with open(max_p, 'r') as f:
+                cpu_max_mhz = round(int(f.read().strip()) / 1000.0)
     except Exception:
         pass
 
@@ -435,6 +481,8 @@ def get_static_hardware():
         "distro": distro,
         "kernel": kernel,
         "cpu_model": cpu_model,
+        "physical_cores": physical_cores,
+        "cpu_max_mhz": cpu_max_mhz,
         "gpu_name": gpu_name,
         "disk_total_gb": disk_total,
         "swap_total_gb": swap_total
@@ -453,6 +501,8 @@ def get_hardware_info():
     distro = st_hw.get("distro", "Linux")
     kernel = st_hw.get("kernel", "")
     cpu_model = st_hw.get("cpu_model", "Processor")
+    physical_cores = st_hw.get("physical_cores", os.cpu_count() or 1)
+    cpu_max_mhz = st_hw.get("cpu_max_mhz", 0)
     gpu_name = st_hw.get("gpu_name", "Graphics")
     disk_total = st_hw.get("disk_total_gb", 0.0)
     swap_total = st_hw.get("swap_total_gb", 0.0)
@@ -517,15 +567,28 @@ def get_hardware_info():
     swap_used = round(max(0.0, swap_total - swap_free), 1)
     swap_pct = round((swap_used / swap_total) * 100, 1) if swap_total > 0 else 0
 
-    # Dynamic GPU Usage & Temp
+    # Dynamic GPU Usage, Temp, VRAM, Clock & Power
     gpu_usage = 0.0
     gpu_temp = -1
+    gpu_vram_used_mb = 0
+    gpu_vram_total_mb = 0
+    gpu_clock_mhz = 0
+    gpu_power_w = -1.0
+    gpu_driver = ""
     # Check AMD DRM busy percent
     for p in glob.glob('/sys/class/drm/card*/device/gpu_busy_percent'):
         try:
             with open(p, 'r') as f:
                 gpu_usage = float(f.read().strip())
-                break
+            dev_dir = os.path.dirname(p)
+            vu = os.path.join(dev_dir, 'mem_info_vram_used')
+            vt = os.path.join(dev_dir, 'mem_info_vram_total')
+            if os.path.exists(vu) and os.path.exists(vt):
+                with open(vu, 'r') as f:
+                    gpu_vram_used_mb = round(int(f.read().strip()) / (1024 * 1024))
+                with open(vt, 'r') as f:
+                    gpu_vram_total_mb = round(int(f.read().strip()) / (1024 * 1024))
+            break
         except Exception:
             pass
     # Check Intel DRM gt frequency activity
@@ -539,6 +602,7 @@ def get_hardware_info():
                     mx = float(f.read().strip())
                 if mx > 0:
                     gpu_usage = round((act / mx) * 100, 1)
+                    gpu_clock_mhz = round(act)
                     break
             except Exception:
                 pass
@@ -547,18 +611,49 @@ def get_hardware_info():
     if shutil.which('nvidia-smi'):
         try:
             nv = subprocess.run(
-                ['nvidia-smi', '--query-gpu=utilization.gpu,temperature.gpu', '--format=csv,noheader,nounits'],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=0.2
+                ['nvidia-smi', '--query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total,clocks.gr,power.draw,driver_version', '--format=csv,noheader,nounits'],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=0.25
             )
             if nv.returncode == 0 and nv.stdout.strip():
-                parts = [x.strip() for x in nv.stdout.strip().split(',')]
+                parts = [x.strip() for x in nv.stdout.strip().splitlines()[0].split(',')]
                 if len(parts) >= 2:
-                    gpu_usage = float(parts[0])
-                    gpu_temp = float(parts[1])
+                    try: gpu_usage = float(parts[0])
+                    except Exception: pass
+                    try: gpu_temp = float(parts[1])
+                    except Exception: pass
+                if len(parts) >= 4:
+                    try: gpu_vram_used_mb = round(float(parts[2]))
+                    except Exception: pass
+                    try: gpu_vram_total_mb = round(float(parts[3]))
+                    except Exception: pass
+                if len(parts) >= 5:
+                    try: gpu_clock_mhz = round(float(parts[4]))
+                    except Exception: pass
+                if len(parts) >= 6:
+                    try: gpu_power_w = round(float(parts[5]), 1)
+                    except Exception: pass
+                if len(parts) >= 7:
+                    gpu_driver = parts[6]
         except Exception:
             pass
 
-    # Dynamic Network Throughput Rate
+    # Active network interface & IPv4
+    net_iface = ""
+    net_ip = ""
+    try:
+        ip_res = subprocess.run(['ip', '-4', 'route', 'get', '1.1.1.1'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=0.2)
+        if ip_res.returncode == 0:
+            tokens = ip_res.stdout.split()
+            if 'dev' in tokens:
+                idx = tokens.index('dev')
+                if idx + 1 < len(tokens): net_iface = tokens[idx + 1]
+            if 'src' in tokens:
+                idx = tokens.index('src')
+                if idx + 1 < len(tokens): net_ip = tokens[idx + 1]
+    except Exception:
+        pass
+
+    # Dynamic Network Throughput Rate & Cumulative Totals
     rx, tx = 0, 0
     if os.path.exists('/proc/net/dev'):
         try:
@@ -566,6 +661,8 @@ def get_hardware_info():
                 for line in f.readlines()[2:]:
                     parts = line.split()
                     if len(parts) >= 10 and not parts[0].startswith(('lo', 'virbr', 'docker', 'veth', 'br-')):
+                        if not net_iface:
+                            net_iface = parts[0].rstrip(':')
                         rx += int(parts[1])
                         tx += int(parts[9])
         except Exception:
@@ -592,6 +689,39 @@ def get_hardware_info():
     except Exception:
         pass
 
+    # Dynamic Disk I/O Rate
+    disk_r_bytes, disk_w_bytes = 0, 0
+    try:
+        with open('/proc/diskstats', 'r') as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 10:
+                    dev = parts[2]
+                    if re.match(r'^(nvme\d+n\d+|sd[a-z]+|vd[a-z]+|hd[a-z]+|mmcblk\d+)$', dev):
+                        disk_r_bytes += int(parts[5]) * 512
+                        disk_w_bytes += int(parts[9]) * 512
+    except Exception:
+        pass
+
+    dstat_file = '/dev/shm/quickshell_disk_stat'
+    prev_dr, prev_dw, prev_dt = disk_r_bytes, disk_w_bytes, now
+    if os.path.exists(dstat_file):
+        try:
+            with open(dstat_file, 'r') as f:
+                dc = f.read().split()
+                if len(dc) >= 3:
+                    prev_dr, prev_dw, prev_dt = int(dc[0]), int(dc[1]), float(dc[2])
+        except Exception:
+            pass
+    ddt = max(0.2, now - prev_dt)
+    disk_r_rate = max(0, (disk_r_bytes - prev_dr) / ddt)
+    disk_w_rate = max(0, (disk_w_bytes - prev_dw) / ddt)
+    try:
+        with open(dstat_file, 'w') as f:
+            f.write(f'{disk_r_bytes} {disk_w_bytes} {now}')
+    except Exception:
+        pass
+
     def fmt_rate(bps):
         if bps >= 1048576:
             return f"{bps / 1048576:.1f} MB/s"
@@ -604,18 +734,33 @@ def get_hardware_info():
         "kernel": kernel,
         "uptime_str": uptime_str,
         "cpu_model": cpu_model,
+        "physical_cores": physical_cores,
+        "cpu_max_mhz": cpu_max_mhz,
         "cpu_mhz": avg_mhz,
         "cpu_temp": cpu_temp,
         "disk_total_gb": disk_total,
         "disk_used_gb": disk_used,
         "disk_free_gb": disk_free,
         "disk_percent": disk_pct,
+        "disk_read_rate": round(disk_r_rate, 0),
+        "disk_write_rate": round(disk_w_rate, 0),
+        "disk_read_str": fmt_rate(disk_r_rate),
+        "disk_write_str": fmt_rate(disk_w_rate),
         "swap_total_gb": swap_total,
         "swap_used_gb": swap_used,
         "swap_percent": swap_pct,
         "gpu_name": gpu_name,
         "gpu_usage": gpu_usage,
         "gpu_temp": gpu_temp,
+        "gpu_vram_used_mb": gpu_vram_used_mb,
+        "gpu_vram_total_mb": gpu_vram_total_mb,
+        "gpu_clock_mhz": gpu_clock_mhz,
+        "gpu_power_w": gpu_power_w,
+        "gpu_driver": gpu_driver,
+        "net_iface": net_iface,
+        "net_ip": net_ip,
+        "net_rx_total_mb": round(rx / (1024 * 1024), 1),
+        "net_tx_total_mb": round(tx / (1024 * 1024), 1),
         "net_rx_rate": round(rx_rate, 0),
         "net_tx_rate": round(tx_rate, 0),
         "net_rx_str": fmt_rate(rx_rate),
@@ -671,7 +816,7 @@ def list_processes():
 
     try:
         out = subprocess.check_output(
-            ['ps', '-eo', 'pid:10,ppid:10,user:20,%cpu:6,%mem:6,rss:12,comm:30,args'],
+            ['ps', '-eo', 'pid,ppid,user,%cpu,%mem,rss,nlwp,stat,etime,comm:30,args'],
             stderr=subprocess.DEVNULL,
             timeout=2.0
         ).decode('utf-8', errors='ignore')
@@ -679,25 +824,41 @@ def list_processes():
     except Exception:
         lines = []
 
+    STATE_LABELS = {
+        'R': 'Running',
+        'S': 'Sleeping',
+        'I': 'Idle',
+        'D': 'Disk wait',
+        'Z': 'Zombie',
+        'T': 'Stopped',
+        't': 'Traced'
+    }
+
     procs = {}
     seen_pids = set()
+    ps_re = re.compile(r'^\s*(\d+)\s+(\d+)\s+(\S+)\s+([\d.]+)\s+([\d.]+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(.*)$')
 
     for line in lines[1:]:
-        if len(line) < 70:
+        m = ps_re.match(line)
+        if not m:
             continue
         try:
-            pid = int(line[0:10].strip())
+            pid = int(m.group(1))
             if pid in seen_pids or pid <= 0:
                 continue
             seen_pids.add(pid)
 
-            ppid = int(line[11:21].strip())
-            user = line[22:42].strip()
-            cpu = float(line[43:49].strip())
-            mem_pct = float(line[50:56].strip())
-            rss_kb = int(line[57:69].strip())
-            comm = line[70:100].strip()
-            args = line[101:].strip()
+            ppid = int(m.group(2))
+            user = m.group(3)
+            cpu = float(m.group(4))
+            mem_pct = float(m.group(5))
+            rss_kb = int(m.group(6))
+            nlwp = int(m.group(7))
+            stat_code = m.group(8)
+            etime = m.group(9)
+            rest = m.group(10)
+            comm = rest[:30].strip() if len(rest) >= 30 else rest.strip()
+            args = rest[31:].strip() if len(rest) > 31 else comm
 
             is_kernel = (ppid == 2 or pid == 2 or comm.startswith('kworker') or comm.startswith('kthread') or (args.startswith('[') and args.endswith(']')))
 
@@ -716,6 +877,11 @@ def list_processes():
                 'mem_kb': pss_kb,
                 'rss_kb': rss_kb,
                 'mem_mb': proc_mem_mb,
+                'pss_mb': round(pss_kb / 1024.0, 1),
+                'threads': max(1, nlwp),
+                'state': STATE_LABELS.get(stat_code[0] if stat_code else 'S', stat_code),
+                'uptime': etime,
+                'cmd': args[:240],
                 'comm': comm,
                 'args': args,
                 'is_kernel': is_kernel
@@ -818,6 +984,12 @@ def list_processes():
                 "pid": c['pid'],
                 "name": c['comm'],
                 "title": c_title,
+                "cmd": c['cmd'],
+                "user": c['user'],
+                "state": c['state'],
+                "threads": c['threads'],
+                "uptime": c['uptime'],
+                "pss_mb": c['pss_mb'],
                 "icon": c_icon,
                 "cpu": c['cpu'],
                 "cpu_raw": c['cpu_raw'],
@@ -825,6 +997,7 @@ def list_processes():
                 "mem_percent": c['mem_pct']
             })
         clean_children.sort(key=lambda x: (x['cpu_raw'], x['mem_mb']), reverse=True)
+        tot_threads = (root_proc['threads'] if root_proc else 1) + sum(c['threads'] for c in children)
 
         apps_list.append({
             "pid": w_pid,
@@ -832,14 +1005,19 @@ def list_processes():
             "name": comm,
             "display_name": disp_name,
             "title": title,
+            "cmd": root_proc['cmd'] if root_proc else title,
             "class": p_class,
             "category": "app",
             "cpu": tot_cpu,
             "cpu_raw": raw_cpu,
             "mem_bytes": tot_mem_kb * 1024,
             "mem_mb": tot_mb,
+            "pss_mb": tot_mb,
             "mem_percent": tot_pct,
             "user": user,
+            "state": root_proc['state'] if root_proc else "Running",
+            "threads": tot_threads,
+            "uptime": root_proc['uptime'] if root_proc else "",
             "status": "running",
             "icon": icon_sym,
             "icon_name": icon_name,
@@ -876,6 +1054,12 @@ def list_processes():
                 "pid": c['pid'],
                 "name": c['comm'],
                 "title": c_title,
+                "cmd": c['cmd'],
+                "user": c['user'],
+                "state": c['state'],
+                "threads": c['threads'],
+                "uptime": c['uptime'],
+                "pss_mb": c['pss_mb'],
                 "icon": c_icon,
                 "cpu": c['cpu'],
                 "cpu_raw": c['cpu_raw'],
@@ -883,6 +1067,7 @@ def list_processes():
                 "mem_percent": c['mem_pct']
             })
         clean_children.sort(key=lambda x: (x['cpu_raw'], x['mem_mb']), reverse=True)
+        tot_threads = s_proc['threads'] + sum(c['threads'] for c in children)
 
         apps_list.append({
             "pid": s_pid,
@@ -890,14 +1075,19 @@ def list_processes():
             "name": comm,
             "display_name": disp_name,
             "title": title,
+            "cmd": s_proc['cmd'],
             "class": "",
             "category": "app",
             "cpu": tot_cpu,
             "cpu_raw": raw_cpu,
             "mem_bytes": tot_mem_kb * 1024,
             "mem_mb": tot_mb,
+            "pss_mb": tot_mb,
             "mem_percent": tot_pct,
             "user": s_proc['user'],
+            "state": s_proc['state'],
+            "threads": tot_threads,
+            "uptime": s_proc['uptime'],
             "status": "running",
             "icon": icon_sym,
             "icon_name": icon_name,
@@ -916,36 +1106,102 @@ def list_processes():
     for a in apps_list:
         app_claimed_pids.update(a['all_pids'])
 
-    # Build BACKGROUND Services List
-    bg_list = []
+    # Build Grouped BACKGROUND Services List (Windows-style process groups)
+    bg_groups = defaultdict(list)
     for pid, p in procs.items():
         if p['is_kernel'] or pid in app_claimed_pids:
             continue
         disp_name, icon_name, icon_sym = resolve_app_info(p['comm'], '')
-        bg_list.append({
-            "pid": pid,
-            "all_pids": [pid],
-            "name": p['comm'],
-            "display_name": disp_name,
-            "title": p['args'].split()[0] if p['args'] else p['comm'],
-            "class": "",
-            "category": "background",
-            "cpu": p['cpu'],
-            "cpu_raw": p['cpu_raw'],
-            "mem_bytes": p['rss_kb'] * 1024,
-            "mem_mb": p['mem_mb'],
-            "mem_percent": p['mem_pct'],
-            "user": p['user'],
-            "status": "running",
-            "icon": icon_sym,
-            "icon_name": icon_name,
-            "is_kernel": False,
-            "has_window": False,
-            "workspace": "",
-            "address": "",
-            "proc_count": 1,
-            "children": []
-        })
+        bg_groups[(disp_name, icon_name, icon_sym)].append(p)
+
+    bg_list = []
+    for (disp_name, icon_name, icon_sym), items in bg_groups.items():
+        items.sort(key=lambda x: (x['cpu_raw'], x['mem_mb']), reverse=True)
+        lead = items[0]
+        if len(items) == 1:
+            bg_list.append({
+                "pid": lead['pid'],
+                "all_pids": [lead['pid']],
+                "name": lead['comm'],
+                "display_name": disp_name,
+                "title": lead['args'].split()[0] if lead['args'] else lead['comm'],
+                "cmd": lead['cmd'],
+                "class": "",
+                "category": "background",
+                "cpu": lead['cpu'],
+                "cpu_raw": lead['cpu_raw'],
+                "mem_bytes": lead['rss_kb'] * 1024,
+                "mem_mb": lead['mem_mb'],
+                "pss_mb": lead['pss_mb'],
+                "mem_percent": lead['mem_pct'],
+                "user": lead['user'],
+                "state": lead['state'],
+                "threads": lead['threads'],
+                "uptime": lead['uptime'],
+                "status": "running",
+                "icon": icon_sym,
+                "icon_name": icon_name,
+                "is_kernel": False,
+                "has_window": False,
+                "workspace": "",
+                "address": "",
+                "proc_count": 1,
+                "children": []
+            })
+        else:
+            raw_cpu = sum(x['cpu_raw'] for x in items)
+            tot_cpu = round(raw_cpu / cpu_count, 1)
+            tot_mem_kb = sum(x['mem_kb'] for x in items)
+            tot_mb = round(tot_mem_kb / 1024.0, 1)
+            tot_pct = round((tot_mem_kb * 1024 / mem_info['mem_total_bytes']) * 100.0, 1) if mem_info['mem_total_bytes'] > 0 else 0.0
+            tot_threads = sum(x['threads'] for x in items)
+            clean_children = []
+            for x in items:
+                clean_children.append({
+                    "pid": x['pid'],
+                    "name": x['comm'],
+                    "title": x['args'].split()[0] if x['args'] else x['comm'],
+                    "cmd": x['cmd'],
+                    "user": x['user'],
+                    "state": x['state'],
+                    "threads": x['threads'],
+                    "uptime": x['uptime'],
+                    "pss_mb": x['pss_mb'],
+                    "icon": icon_sym,
+                    "cpu": x['cpu'],
+                    "cpu_raw": x['cpu_raw'],
+                    "mem_mb": x['mem_mb'],
+                    "mem_percent": x['mem_pct']
+                })
+            bg_list.append({
+                "pid": lead['pid'],
+                "all_pids": [x['pid'] for x in items],
+                "name": lead['comm'],
+                "display_name": disp_name,
+                "title": f"{len(items)} background instances",
+                "cmd": lead['cmd'],
+                "class": "",
+                "category": "background",
+                "cpu": tot_cpu,
+                "cpu_raw": raw_cpu,
+                "mem_bytes": tot_mem_kb * 1024,
+                "mem_mb": tot_mb,
+                "pss_mb": tot_mb,
+                "mem_percent": tot_pct,
+                "user": lead['user'],
+                "state": lead['state'],
+                "threads": tot_threads,
+                "uptime": lead['uptime'],
+                "status": "running",
+                "icon": icon_sym,
+                "icon_name": icon_name,
+                "is_kernel": False,
+                "has_window": False,
+                "workspace": "",
+                "address": "",
+                "proc_count": len(items),
+                "children": clean_children
+            })
     bg_list.sort(key=lambda x: (x['cpu_raw'], x['mem_mb']), reverse=True)
 
     # Build ALL Processes List
@@ -960,14 +1216,19 @@ def list_processes():
             "name": p['comm'],
             "display_name": disp_name,
             "title": win_info.get('title') if win_info.get('title') else (p['args'].split()[0] if p['args'] else p['comm']),
+            "cmd": p['cmd'],
             "class": win_info.get('class', ''),
             "category": "app" if is_client else "background",
             "cpu": p['cpu'],
             "cpu_raw": p['cpu_raw'],
             "mem_bytes": p['rss_kb'] * 1024,
             "mem_mb": p['mem_mb'],
+            "pss_mb": p['pss_mb'],
             "mem_percent": p['mem_pct'],
             "user": p['user'],
+            "state": p['state'],
+            "threads": p['threads'],
+            "uptime": p['uptime'],
             "status": "running",
             "icon": icon_sym,
             "icon_name": icon_name,
@@ -981,13 +1242,18 @@ def list_processes():
     all_list.sort(key=lambda x: (x['cpu_raw'], x['mem_mb']), reverse=True)
 
     hw_info = get_hardware_info()
+    threads_total = sum(p['threads'] for p in procs.values())
 
     result = {
         "cpu_total": cpu_info["cpu_total"],
         "cpu_count": cpu_info["cpu_count"],
+        "cpu_per_core": cpu_info.get("cpu_per_core", []),
+        "physical_cores": hw_info["physical_cores"],
+        "cpu_max_mhz": hw_info["cpu_max_mhz"],
         "cpu_mhz": hw_info["cpu_mhz"],
         "cpu_temp": hw_info["cpu_temp"],
         "cpu_model": hw_info["cpu_model"],
+        "threads_total": threads_total,
         "load_1": cpu_info["load_1"],
         "load_5": cpu_info["load_5"],
         "load_15": cpu_info["load_15"],
@@ -995,6 +1261,10 @@ def list_processes():
         "mem_used_bytes": mem_info["mem_used_bytes"],
         "mem_total_gb": mem_info["mem_total_gb"],
         "mem_used_gb": mem_info["mem_used_gb"],
+        "mem_available_gb": mem_info["mem_available_gb"],
+        "mem_cached_gb": mem_info["mem_cached_gb"],
+        "mem_buffers_gb": mem_info["mem_buffers_gb"],
+        "mem_free_gb": mem_info["mem_free_gb"],
         "mem_percent": mem_info["mem_percent"],
         "swap_total_gb": hw_info["swap_total_gb"],
         "swap_used_gb": hw_info["swap_used_gb"],
@@ -1003,9 +1273,22 @@ def list_processes():
         "disk_used_gb": hw_info["disk_used_gb"],
         "disk_free_gb": hw_info["disk_free_gb"],
         "disk_percent": hw_info["disk_percent"],
+        "disk_read_rate": hw_info["disk_read_rate"],
+        "disk_write_rate": hw_info["disk_write_rate"],
+        "disk_read_str": hw_info["disk_read_str"],
+        "disk_write_str": hw_info["disk_write_str"],
         "gpu_name": hw_info["gpu_name"],
         "gpu_usage": hw_info["gpu_usage"],
         "gpu_temp": hw_info["gpu_temp"],
+        "gpu_vram_used_mb": hw_info["gpu_vram_used_mb"],
+        "gpu_vram_total_mb": hw_info["gpu_vram_total_mb"],
+        "gpu_clock_mhz": hw_info["gpu_clock_mhz"],
+        "gpu_power_w": hw_info["gpu_power_w"],
+        "gpu_driver": hw_info["gpu_driver"],
+        "net_iface": hw_info["net_iface"],
+        "net_ip": hw_info["net_ip"],
+        "net_rx_total_mb": hw_info["net_rx_total_mb"],
+        "net_tx_total_mb": hw_info["net_tx_total_mb"],
         "net_rx_rate": hw_info["net_rx_rate"],
         "net_tx_rate": hw_info["net_tx_rate"],
         "net_rx_str": hw_info["net_rx_str"],
@@ -1071,20 +1354,51 @@ def focus_window(target):
         print(json.dumps({"success": False, "error": "Missing target"}))
         return
 
-    formatted_addr = target if target.startswith("0x") else f"0x{target}"
+    t = target.strip()
+    if t.startswith("pid:"):
+        selector = t
+        try:
+            pid_num = int(t.split(":", 1)[1])
+            p = subprocess.run(['hyprctl', 'clients', '-j'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=0.8)
+            if p.returncode == 0 and p.stdout.strip():
+                clients = json.loads(p.stdout)
+                for c in clients:
+                    if c.get('pid') == pid_num and c.get('address'):
+                        selector = f"address:{c['address']}"
+                        break
+        except Exception:
+            pass
+    elif t.startswith("address:"):
+        addr = t.split(":", 1)[1]
+        selector = f"address:{addr if addr.startswith('0x') else '0x' + addr}"
+    else:
+        selector = f"address:{t if t.startswith('0x') else '0x' + t}"
 
-    # Focus window via standard Hyprland dispatcher
+    # 1. Try hyprlua syntax first (used by this Hyprland setup)
     try:
+        lua_expr = f'hl.dsp.focus({{ window = "{selector}" }})'
         res = subprocess.run(
-            ['hyprctl', 'dispatch', 'focuswindow', f"address:{formatted_addr}"],
+            ['hyprctl', 'dispatch', lua_expr],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=1.0
         )
         if res.returncode == 0 and "ok" in res.stdout.lower():
-            print(json.dumps({"success": True, "target": target, "method": "standard"}))
+            print(json.dumps({"success": True, "target": selector, "method": "hyprlua"}))
             return
+    except Exception:
+        pass
+
+    # 2. Fallback to vanilla Hyprland dispatcher
+    try:
+        res = subprocess.run(
+            ['hyprctl', 'dispatch', 'focuswindow', selector],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=1.0
+        )
+        if res.returncode == 0 and "ok" in res.stdout.lower():
+            print(json.dumps({"success": True, "target": selector, "method": "standard"}))
+            return
+        print(json.dumps({"success": False, "target": selector, "error": res.stderr.strip() or res.stdout.strip()}))
     except Exception as e:
         print(json.dumps({"success": False, "error": str(e)}))
-        return
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:

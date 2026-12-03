@@ -17,6 +17,8 @@ Item {
     property string screenName: ""
     property var notchRoot: null
     signal closed()
+    readonly property int currentWorkspaceId: HyprlandData.activeWorkspace?.id ?? -1
+    onCurrentWorkspaceIdChanged: root.closed()
 
     readonly property var def: root.tileId !== "" ? Catalog.definitionFor(root.tileId) : null
     readonly property string sourceTitle: def && def.source ? Catalog.sourceLabel(def.source) : "Widget"
@@ -25,9 +27,9 @@ Item {
     readonly property string currentSize: String(opts.sizeMode || (sizeModes.length > 0 ? sizeModes[0] : ""))
     readonly property bool pinned: root.tileId !== "" && WidgetStore.isPinned(root.tileId)
 
-    readonly property color colSurface: Theme.colors.bg
-    readonly property color colTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-    readonly property color colTileHover: Matus.Theming.surfaceContainerHighest
+    readonly property color colSurface: Theme.m3.surface_container ?? Theme.colors.card_bg
+    readonly property color colTileBg: Theme.m3.surface_container_high ?? Theme.colors.hover_bg
+    readonly property color colTileHover: Theme.m3.surface_container_highest ?? Theme.colors.hover_bg
     readonly property color colText: Theme.text
     readonly property color colTextMuted: Theme.subtext
     readonly property color colPrimary: Theme.accent
@@ -65,7 +67,7 @@ Item {
         color: root.colText
     }
 
-    implicitWidth: WidgetStore.s(298)
+    implicitWidth: WidgetStore.s(316)
     implicitHeight: Math.min(WidgetStore.s(700), m3Col.implicitHeight + WidgetStore.s(28))
     width: implicitWidth
     height: implicitHeight
@@ -143,7 +145,7 @@ Item {
                         }
                         WLabel {
                             Layout.fillWidth: true
-                            text: root.sourceTitle + " · Options"
+                            text: "Widget settings"
                             color: root.colTextMuted
                             font.pixelSize: WidgetStore.si(11)
                             weightAxis: 420
@@ -151,9 +153,11 @@ Item {
                     }
 
                     Matus.MatusIconButton {
-                        Layout.preferredWidth: WidgetStore.s(30)
-                        Layout.preferredHeight: WidgetStore.s(30)
-                        buttonSize: WidgetStore.s(30)
+                        Layout.preferredWidth: WidgetStore.s(32)
+                        Layout.preferredHeight: WidgetStore.s(32)
+                        buttonSize: WidgetStore.s(32)
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Reset widget settings"
                         iconSize: WidgetStore.si(15)
                         iconName: "restart_alt"
                         restShape: Matus.MaterialShape.Shape.Circle
@@ -165,6 +169,22 @@ Item {
                         hoverIconColor: root.colText
                         rippleColor: root.colPrimary
                         onClicked: WidgetStore.resetCardOptions(root.tileId)
+                    }
+                    Rectangle {
+                        Layout.preferredWidth: WidgetStore.s(32)
+                        Layout.preferredHeight: WidgetStore.s(32)
+                        radius: height / 2
+                        color: closeMouse.containsMouse ? root.colTileHover : "transparent"
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Close widget settings"
+                        WIcon { anchors.centerIn: parent; text: "close" }
+                        MouseArea {
+                            id: closeMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.closed()
+                        }
                     }
                 }
 
@@ -220,7 +240,7 @@ Item {
                     }
                     M3ToggleRow {
                         icon: "radio_button_checked"
-                        label: "On Air Sticker"
+                        label: "Playback label"
                         checked: root.opts.showBadge !== false
                         onToggled: WidgetStore.setCardOption("media", "showBadge", !(root.opts.showBadge !== false))
                     }
@@ -1079,7 +1099,7 @@ Item {
                     M3ActionPill {
                         Layout.fillWidth: true
                         icon: root.pinned ? "dock_to_left" : "pin_drop"
-                        label: root.pinned ? "Unpin" : "Pin"
+                        label: root.pinned ? "Move to sidebar" : "Pin to desktop"
                         onTriggered: {
                             const id = root.tileId;
                             root.closed();
@@ -1131,7 +1151,7 @@ Item {
         Rectangle {
             id: cgTrack
             Layout.fillWidth: true
-            Layout.preferredHeight: WidgetStore.s(30)
+            Layout.preferredHeight: WidgetStore.s(32)
             radius: WidgetStore.s(15)
             color: Qt.alpha(Theme.text, 0.055)
 
@@ -1196,7 +1216,7 @@ Item {
             ? Qt.alpha(root.colDanger, actMouse.containsMouse ? 0.24 : 0.14)
             : (tonal
                 ? Qt.alpha(root.colPrimary, actMouse.containsMouse ? 0.22 : 0.14)
-                : (actMouse.containsMouse ? root.colTileHover : root.colTileBg))
+                : (actMouse.containsMouse ? Qt.lighter(root.colPrimary, 1.08) : root.colPrimary))
         scale: actMouse.pressed ? 0.97 : 1.0
 
         Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
@@ -1217,12 +1237,12 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: icon
                 font.pixelSize: WidgetStore.si(15)
-                color: danger ? root.colDanger : (tonal ? root.colPrimary : root.colText)
+                color: danger ? root.colDanger : (tonal ? root.colPrimary : root.colOnPrimary)
             }
             WLabel {
                 anchors.verticalCenter: parent.verticalCenter
                 text: label
-                color: danger ? root.colDanger : (tonal ? root.colPrimary : root.colText)
+                color: danger ? root.colDanger : (tonal ? root.colPrimary : root.colOnPrimary)
                 font.pixelSize: WidgetStore.si(11.5)
                 weightAxis: 460
             }
@@ -1244,10 +1264,10 @@ Item {
         signal toggled()
 
         Layout.fillWidth: true
-        Layout.preferredHeight: visible ? WidgetStore.s(34) : 0
+        Layout.preferredHeight: visible ? WidgetStore.s(40) : 0
         radius: WidgetStore.s(14)
         clip: true
-        color: rowClick.containsMouse ? root.colTileHover : root.colTileBg
+        color: rowClick.containsMouse ? root.colTileBg : "transparent"
 
         Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 

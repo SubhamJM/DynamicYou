@@ -60,7 +60,7 @@ QtObject {
     // ==========================================
     // 3. AUTO-COLLAPSE & POPUP TIMERS (ms)
     // ==========================================
-    readonly property int timerAutoCollapse: 0      // Instantaneous collapse on mouse leave
+    readonly property int timerAutoCollapse: 115    // Allow a brief pointer excursion across the shoulders
     readonly property int timerNotifPopup: 4000     // How long the notification popup island remains visible
     readonly property int timerStartupGrace: 600    // Grace window on startup to suppress notification replays
     readonly property int timerOsdSettle: 150       // OSD transition settle debounce
@@ -79,8 +79,7 @@ QtObject {
     // ==========================================
     // 4. STATIC NOTCH BASE DIMENSIONS
     // ==========================================
-    readonly property int cornerCurveRadius: 12     // Outer inverse wing curves radius
-    readonly property int baseExclusiveZone: 38     // Wayland layer shell exclusive reservation
+    readonly property int baseExclusiveZone: modeDimensions.idle.height     // Wayland layer shell exclusive reservation
 
     readonly property var modeDimensions: ({
         "idle":          { width: 184, height: 38,  radius: 19 },
@@ -216,9 +215,9 @@ QtObject {
     // ==========================================
     readonly property bool shadowEnabled: true
     readonly property color shadowColor: "#000000"
-    readonly property real shadowOpacity: 0.65
-    readonly property real shadowBlur: 0.48
-    readonly property real shadowVerticalOffset: 2.5
+    readonly property real shadowOpacity: 0.32
+    readonly property real shadowBlur: 0.30
+    readonly property real shadowVerticalOffset: 2
     readonly property real shadowHorizontalOffset: 0
 }
 

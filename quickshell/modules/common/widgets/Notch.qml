@@ -8,6 +8,7 @@ Item {
     property real bodyWidth: 200
     property real bodyHeight: 32
     property real topRadius: 6
+    property real shoulderWidth: topRadius
     property real bottomRadius: 14
     property color fillColor: Appearance.colors.colLayer0
     property bool disableBehaviors: false
@@ -33,53 +34,54 @@ Item {
             readonly property real w: root.width
             readonly property real h: root.height
             readonly property real tr: Math.max(0, Math.min(root.topRadius, w / 2))
-            readonly property real br: Math.max(0, Math.min(root.bottomRadius, (w - 2 * tr) / 2, h))
+            readonly property real shoulder: Math.max(0, Math.min(root.shoulderWidth, w / 2))
+            readonly property real br: Math.max(0, Math.min(root.bottomRadius, (w - 2 * shoulder) / 2, h))
 
             startX: 0
             startY: 0
 
             PathCubic {
-                x: path.tr
+                x: path.shoulder
                 y: path.tr
-                control1X: path.tr * 0.5523
+                control1X: path.shoulder * 0.5523
                 control1Y: 0
-                control2X: path.tr
+                control2X: path.shoulder
                 control2Y: path.tr * 0.4477
             }
             PathLine {
-                x: path.tr
+                x: path.shoulder
                 y: path.h - path.br
             }
             PathCubic {
-                x: path.tr + path.br
+                x: path.shoulder + path.br
                 y: path.h
-                control1X: path.tr
+                control1X: path.shoulder
                 control1Y: path.h - path.br * 0.4477
-                control2X: path.tr + path.br * 0.4477
+                control2X: path.shoulder + path.br * 0.4477
                 control2Y: path.h
             }
             PathLine {
-                x: path.w - path.tr - path.br
+                x: path.w - path.shoulder - path.br
                 y: path.h
             }
             PathCubic {
-                x: path.w - path.tr
+                x: path.w - path.shoulder
                 y: path.h - path.br
-                control1X: path.w - path.tr - path.br * 0.4477
+                control1X: path.w - path.shoulder - path.br * 0.4477
                 control1Y: path.h
-                control2X: path.w - path.tr
+                control2X: path.w - path.shoulder
                 control2Y: path.h - path.br * 0.4477
             }
             PathLine {
-                x: path.w - path.tr
+                x: path.w - path.shoulder
                 y: path.tr
             }
             PathCubic {
                 x: path.w
                 y: 0
-                control1X: path.w - path.tr
+                control1X: path.w - path.shoulder
                 control1Y: path.tr * 0.4477
-                control2X: path.w - path.tr * 0.5523
+                control2X: path.w - path.shoulder * 0.5523
                 control2Y: 0
             }
             PathLine {

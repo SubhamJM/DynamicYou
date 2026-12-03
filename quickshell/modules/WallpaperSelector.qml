@@ -1156,9 +1156,6 @@ for f, mtime in files_with_mtime:
                     hoverIconColor: Theme.text
                     rippleColor: Theme.accent
                     Accessible.name: modelData.label
-                    Controls.ToolTip.text: modelData.label
-                    Controls.ToolTip.visible: hovered
-                    Controls.ToolTip.delay: 400
 
                     onClicked: {
                         const count = displayModel.count;

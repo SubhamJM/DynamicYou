@@ -22,6 +22,7 @@ import Qt5Compat.GraphicalEffects
 import Quickshell.Services.Notifications
 import "./modules"
 import "./modules/widgets"
+import "./modules/common/widgets" as ShellWidgets
 import "./" // Imports NotchConfig singleton
 import qs
 import qs.services
@@ -857,13 +858,15 @@ for f, mtime in files_with_mtime:
         } else if (activeMode === "wallhaven") {
             calculatedHeight = (root.wallhavenMod && root.wallhavenMod.targetHeight > 0) ? root.wallhavenMod.targetHeight : 860;
         } else if (activeMode === "taskmanager") {
-            calculatedHeight = (NotchConfig.modeDimensions["taskmanager"] && NotchConfig.modeDimensions["taskmanager"].height !== undefined)
-                ? NotchConfig.modeDimensions["taskmanager"].height
-                : 620;
+            calculatedHeight = (root.taskMgrMod && root.taskMgrMod.calculatedHeight > 0)
+                ? root.taskMgrMod.calculatedHeight
+                : ((NotchConfig.modeDimensions["taskmanager"] && NotchConfig.modeDimensions["taskmanager"].height !== undefined)
+                    ? NotchConfig.modeDimensions["taskmanager"].height
+                    : 660);
         } else if (activeMode === "idle") {
             calculatedHeight = NotchConfig.modeDimensions["idle"] ? NotchConfig.modeDimensions["idle"].height : 38;
         } else if (activeMode === "hover") {
-            calculatedHeight = 44;
+            calculatedHeight = NotchConfig.modeDimensions.hover.height;
         } else {
             var hDim = NotchConfig.modeDimensions[activeMode];
             calculatedHeight = (hDim && hDim.height !== undefined) ? hDim.height : NotchConfig.modeDimensions["idle"].height;
@@ -882,16 +885,12 @@ for f, mtime in files_with_mtime:
         if (activeMode === "hover") {
             return NotchConfig.modeDimensions["hover"].radius;
         }
-        if (activeMode === "utility") {
-            return 28;
-        }
-        if (activeMode === "music") {
-            return 26;
-        }
         var rDim = NotchConfig.modeDimensions[activeMode];
-        return rDim && rDim.radius !== undefined ? rDim.radius : NotchConfig.modeDimensions["idle"].radius;
+        if (activeMode === "utility") return 28;
+        if (activeMode === "music") return 26;
+        return rDim?.radius ?? NotchConfig.modeDimensions.idle.radius;
     }
-    readonly property int cornerCurveRadius: NotchConfig.cornerCurveRadius
+    readonly property int cornerCurveRadius: Math.max(20, Math.round(notch.bottomLeftRadius * 1.15))
 
     // OSD Engine
     property string osdType: "volume"
@@ -1367,6 +1366,24 @@ for f, mtime in files_with_mtime:
             }
             return "ERROR";
         }
+        function toggleTaskResource(idxStr: string): string {
+            if (root.activeMode !== "taskmanager") root.switchMode("taskmanager", true);
+            var idx = parseInt(idxStr);
+            if (!isNaN(idx) && root.taskMgrMod) {
+                root.taskMgrMod.toggleResourceDetail(idx);
+                return "OK";
+            }
+            return "ERROR";
+        }
+        function toggleTaskDetail(pidStr: string): string {
+            if (root.activeMode !== "taskmanager") root.switchMode("taskmanager", true);
+            var pid = parseInt(pidStr);
+            if (!isNaN(pid) && root.taskMgrMod) {
+                root.taskMgrMod.toggleDetail(pid);
+                return "OK";
+            }
+            return "ERROR";
+        }
         function toggleBtExpand(address: string): string {
             if (root.activeMode !== "bluetooth") root.switchMode("bluetooth", true);
             if (root.btMod) {
@@ -1686,76 +1703,24 @@ for f, mtime in files_with_mtime:
                 }
             }
 
-            // Notch Shadow System (Tight bounds prevent allocating 1920x1200 full-screen FBO textures)
-            Item {
-                id: shadowSilhouette
-                anchors.top: parent.top
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: notch.width + (root.cornerCurveRadius * 2) + 16
-                height: notch.height + 16
-                visible: false
-
-                Canvas {
-                    id: sLeftWing
-                    width: root.cornerCurveRadius; height: root.cornerCurveRadius
-                    anchors.top: parent.top; anchors.right: sNotch.left; anchors.rightMargin: -1
-                    renderTarget: Canvas.Image
-                    onPaint: {
-                        var ctx = getContext("2d");
-                        ctx.reset();
-                        ctx.fillStyle = "" + root.notchSurfaceColor;
-                        ctx.beginPath();
-                        ctx.moveTo(width + 1, 0); ctx.lineTo(width + 1, height);
-                        ctx.arcTo(width, 0, 0, 0, height);
-                        ctx.closePath(); ctx.fill();
-                    }
-                    Connections { target: root; function onCornerCurveRadiusChanged() { sLeftWing.requestPaint(); } }
-                    onAvailableChanged: if (available) requestPaint()
-                    Component.onCompleted: requestPaint()
-                }
-
-                Rectangle {
-                    id: sNotch
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: notch.width
-                    height: notch.height
-                    color: "#000000"
-                    bottomLeftRadius: notch.bottomLeftRadius
-                    bottomRightRadius: notch.bottomRightRadius
-                }
-
-                Canvas {
-                    id: sRightWing
-                    width: root.cornerCurveRadius; height: root.cornerCurveRadius
-                    anchors.top: parent.top; anchors.left: sNotch.right; anchors.leftMargin: -1
-                    renderTarget: Canvas.Image
-                    onPaint: {
-                        var ctx = getContext("2d");
-                        ctx.reset();
-                        ctx.fillStyle = "" + root.notchSurfaceColor;
-                        ctx.beginPath();
-                        ctx.moveTo(-1, 0); ctx.lineTo(-1, height);
-                        ctx.arcTo(0, 0, width, 0, height);
-                        ctx.closePath(); ctx.fill();
-                    }
-                    Connections { target: root; function onCornerCurveRadiusChanged() { sRightWing.requestPaint(); } }
-                    onAvailableChanged: if (available) requestPaint()
-                    Component.onCompleted: requestPaint()
-                }
-            }
-
-            MultiEffect {
-                id: notchShadow
-                source: shadowSilhouette
-                anchors.fill: shadowSilhouette
+            // Extend the fill past the screen boundary so the join stays solid at fractional scales.
+            ShellWidgets.Notch {
+                anchors.fill: parent
                 z: -2
-                shadowEnabled: NotchConfig.shadowEnabled
-                shadowColor: NotchConfig.shadowColor
-                shadowOpacity: NotchConfig.shadowOpacity
-                shadowBlur: NotchConfig.shadowBlur
-                shadowVerticalOffset: NotchConfig.shadowVerticalOffset
-                shadowHorizontalOffset: NotchConfig.shadowHorizontalOffset
+                anchors.topMargin: -2
+                shoulderWidth: root.cornerCurveRadius
+                topRadius: 12
+                bottomRadius: notch.bottomLeftRadius
+                fillColor: root.notchSurfaceColor
+                disableBehaviors: true
+                layer.enabled: NotchConfig.shadowEnabled
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: NotchConfig.shadowColor
+                    shadowOpacity: NotchConfig.shadowOpacity
+                    shadowBlur: NotchConfig.shadowBlur
+                    shadowVerticalOffset: NotchConfig.shadowVerticalOffset
+                }
             }
 
             MouseArea {
@@ -1775,62 +1740,8 @@ for f, mtime in files_with_mtime:
                         fullscreenHideTimer.restart();
                     }
                     if (root.activeMode === "hover" && !root.openedViaShortcut && !notchHoverHandler.hovered) {
-                        root.collapseToIdle();
+                        autoCollapseTimer.restart();
                     }
-                }
-            }
-
-            // Left Wing
-            Canvas {
-                id: leftWing
-                width: root.cornerCurveRadius; height: root.cornerCurveRadius
-                anchors.top: parent.top; anchors.right: notch.left; anchors.rightMargin: -1 
-                renderTarget: Canvas.Image
-
-                Connections { target: Theme; function onThemeReloaded() { leftWing.requestPaint(); } }
-                Connections { target: Theme; function onColorsChanged() { leftWing.requestPaint(); } }
-                Connections { target: root; function onNotchSurfaceColorChanged() { leftWing.requestPaint(); } }
-                Connections { target: root; function onActiveModeChanged() { leftWing.requestPaint(); } }
-                onAvailableChanged: if (available) requestPaint()
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-                Component.onCompleted: requestPaint()
-
-                onPaint: {
-                    var ctx = getContext("2d");
-                    ctx.reset();
-                    ctx.fillStyle = "" + root.notchSurfaceColor;
-                    ctx.beginPath();
-                    ctx.moveTo(width + 1, 0); ctx.lineTo(width + 1, height);
-                    ctx.arcTo(width, 0, 0, 0, height);
-                    ctx.closePath(); ctx.fill();
-                }
-            }
-
-            // Right Wing
-            Canvas {
-                id: rightWing
-                width: root.cornerCurveRadius; height: root.cornerCurveRadius
-                anchors.top: parent.top; anchors.left: notch.right; anchors.leftMargin: -1 
-                renderTarget: Canvas.Image
-
-                Connections { target: Theme; function onThemeReloaded() { rightWing.requestPaint(); } }
-                Connections { target: Theme; function onColorsChanged() { rightWing.requestPaint(); } }
-                Connections { target: root; function onNotchSurfaceColorChanged() { rightWing.requestPaint(); } }
-                Connections { target: root; function onActiveModeChanged() { rightWing.requestPaint(); } }
-                onAvailableChanged: if (available) requestPaint()
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-                Component.onCompleted: rightWing.requestPaint()
-
-                onPaint: {
-                    var ctx = getContext("2d");
-                    ctx.reset();
-                    ctx.fillStyle = "" + root.notchSurfaceColor;
-                    ctx.beginPath();
-                    ctx.moveTo(-1, 0); ctx.lineTo(-1, height);
-                    ctx.arcTo(0, 0, width, 0, height);
-                    ctx.closePath(); ctx.fill();
                 }
             }
 
@@ -1841,7 +1752,7 @@ for f, mtime in files_with_mtime:
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: root.targetWidth
                 height: root.targetHeight
-                color: root.notchSurfaceColor
+                color: "transparent"
                 border.width: 0
                 border.color: "transparent"
                 antialiasing: true
@@ -1991,7 +1902,7 @@ for f, mtime in files_with_mtime:
                         id: moduleLoader
                         anchors.fill: parent
                         transform: Translate {
-                            y: 7 * (1 - modulesContainer.pageBlend)
+                            y: 4 * (1 - modulesContainer.pageBlend)
                         }
                         asynchronous: false
                         source: root.getModuleSource(root.loadedExpandedMode)
@@ -2079,7 +1990,7 @@ for f, mtime in files_with_mtime:
                                 fullscreenHideTimer.restart();
                             }
                             if (root.activeMode === "hover" && !root.openedViaShortcut && !notchHoverArea.containsMouse) {
-                                root.collapseToIdle();
+                                autoCollapseTimer.restart();
                             }
                         }
                     }

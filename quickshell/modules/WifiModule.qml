@@ -60,6 +60,7 @@ FocusScope {
         title: Lucid.I18n.tr("Internet")
         status: !Networking.wifiHardwareEnabled ? Lucid.I18n.tr("Wi-Fi hardware disabled")
             : !Networking.wifiEnabled ? Lucid.I18n.tr("Wi-Fi off") : panel.statusText
+        showPower: wifi.activeTab === "wifi"
         powered: Networking.wifiEnabled
         powerAvailable: Networking.wifiHardwareEnabled
         onBackRequested: wifi.navigate("switchMode", ["utility"])
@@ -72,12 +73,12 @@ FocusScope {
         anchors.topMargin: 10
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 40
-        buttonHeight: 40
-        spacing: 8
-        bounceExpand: 8
+        height: 32
+        buttonHeight: 32
+        spacing: 4
+        bounceExpand: 0
         fixedRounding: true
-        fixedRadius: 14
+        fixedRadius: 8
         model: [
             {
                 id: "wifi",

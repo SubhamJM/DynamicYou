@@ -58,7 +58,9 @@ def active_interface(uuid):
 
 def wifi_interface():
     output = nmcli("-t", "-f", "DEVICE,TYPE,STATE", "device", "status").stdout
-    for line in output.splitlines():
+    # Prefer an idle radio so a separate Wi-Fi uplink stays connected.
+    devices = sorted(output.splitlines(), key=lambda line: not line.endswith(":disconnected"))
+    for line in devices:
         device, _, rest = line.partition(":")
         kind, _, state = rest.partition(":")
         if kind == "wifi" and state not in ("unavailable", "unmanaged"):
@@ -132,7 +134,32 @@ def update_credentials(uuid, ssid, password):
           "802-11-wireless.ssid", ssid, "802-11-wireless-security.psk", password)
 
 
-def start(uuid, ssid, password):
+def activate_radio(uuid, device, compatible):
+    band5 = nmcli("-g", "WIFI-PROPERTIES.5GHZ", "device", "show", device, check=False)
+    width_setting = "802-11-wireless.channel-width"
+    supports_width = nmcli("-g", width_setting, "connection", "show", "uuid", uuid, check=False).returncode == 0
+    modes = []
+    if not compatible and band5.stdout.strip() == "yes":
+        if supports_width:
+            modes.append(("a", "36", "80mhz"))
+        modes.append(("a", "", "auto"))
+    modes.append(("bg", "", "auto"))
+
+    for band, channel, width in modes:
+        settings = ["wifi.band", band, "wifi.channel", channel]
+        if supports_width:
+            settings.extend([width_setting, width])
+        result = nmcli("connection", "modify", "uuid", uuid, *settings, check=False)
+        if result.returncode == 0:
+            result = nmcli("--wait", "15", "connection", "up", "uuid", uuid, check=False, timeout=20)
+        if result.returncode == 0:
+            return
+        if "not authorized" in result.stderr.lower():
+            break
+    raise RuntimeError(result.stderr.strip() or "Could not activate the hotspot.")
+
+
+def start(uuid, ssid, password, compatible=False):
     if not shutil.which("dnsmasq"):
         raise RuntimeError("Install dnsmasq to share a connection through the hotspot.")
     nmcli("radio", "wifi", "on")
@@ -151,7 +178,6 @@ def start(uuid, ssid, password):
         "connection.interface-name", device,
         "802-11-wireless.ssid", ssid,
         "802-11-wireless.mode", "ap",
-        "802-11-wireless.band", "bg",
         "802-11-wireless-security.key-mgmt", "wpa-psk",
         "802-11-wireless-security.proto", "rsn",
         "802-11-wireless-security.pairwise", "ccmp",
@@ -161,12 +187,12 @@ def start(uuid, ssid, password):
         "ipv4.method", "shared",
         "ipv6.method", "ignore",
     )
-    nmcli("--wait", "12", "connection", "up", "uuid", uuid, timeout=15)
+    activate_radio(uuid, device, compatible)
     save_config(ssid, password)
     return uuid
 
 
-def run(action, provided):
+def run(action, provided, compatible=False):
     uuid = profile_uuid()
     interface = active_interface(uuid)
     ssid, password = validate(*provided) if provided is not None else load_config(uuid)
@@ -177,7 +203,7 @@ def run(action, provided):
             update_credentials(uuid, ssid, password)
         save_config(ssid, password)
     elif action == "start":
-        uuid = start(uuid, ssid, password)
+        uuid = start(uuid, ssid, password, compatible)
         interface = active_interface(uuid)
     elif action == "stop" and interface:
         nmcli("connection", "down", "uuid", uuid)
@@ -193,12 +219,14 @@ def main():
     args = sys.argv[1:]
     action = args.pop(0) if args else "status"
     provided = None
+    compatible = False
     try:
         if action not in ("status", "get", "config", "set-config", "start", "stop", "toggle"):
             raise ValueError("Unknown hotspot command.")
         if args == ["--stdin"]:
             credentials = json.loads(sys.stdin.readline())
             provided = (credentials["ssid"], credentials["password"])
+            compatible = credentials.get("compatible") is True
         elif len(args) == 2:
             provided = tuple(args)
         elif args or action == "set-config":
@@ -206,7 +234,7 @@ def main():
         STATE.mkdir(parents=True, exist_ok=True)
         with (STATE / ".hotspot.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            result = run(action, provided)
+            result = run(action, provided, compatible)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired, TypeError, KeyError) as error:
         message = str(error)
         if isinstance(error, subprocess.TimeoutExpired):

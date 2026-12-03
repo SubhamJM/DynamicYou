@@ -144,11 +144,14 @@ Item {
         rowSpacing: WidgetStore.s(10)
 
         Repeater {
-            model: root.cardItems
+            // Telemetry replaces cardItems on every sample. Keep delegate identity
+            // stable so fill animations continue from the previous reading.
+            model: root.showBattery ? 5 : 4
 
             delegate: Item {
                 id: card
-                required property var modelData
+                required property int index
+                readonly property var modelData: root.cardItems[index] ?? ({})
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -311,7 +314,7 @@ Item {
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     clip: true
-                    height: Math.round(card.height * card.fillLevel)
+                    height: card.height * card.fillLevel
 
                     Item {
                         y: liquidClip.height - card.height

@@ -933,9 +933,6 @@ Item {
         signal contextRequested()
 
         Accessible.name: label
-        ToolTip.visible: (contextHint !== "" || label !== "") && tileMouse.containsMouse
-        ToolTip.text: contextHint !== "" ? (label + " • " + contextHint) : label
-        ToolTip.delay: 500
 
         Layout.fillWidth: true
         Layout.preferredWidth: 1
@@ -1591,9 +1588,6 @@ Item {
         Layout.preferredWidth: 28
         Layout.preferredHeight: 28
         Accessible.name: hint
-        ToolTip.visible: hint !== "" && hbtn.hovered
-        ToolTip.delay: 500
-        ToolTip.text: hint
     }
 
     component AudioDeviceGroup: ColumnLayout {
@@ -2326,9 +2320,6 @@ Item {
                                 weightAxis: 580
                                 color: utilModule.colText
                             }
-                            ToolTip.visible: timeChipMouse.containsMouse
-                            ToolTip.delay: 450
-                            ToolTip.text: "Scroll to adjust in 15m steps"
                             MouseArea {
                                 id: timeChipMouse
                                 anchors.fill: parent
@@ -2539,10 +2530,6 @@ Item {
                                     weightAxis: presetBtn.selected ? 600 : 480
                                     color: presetBtn.selected ? Theme.onAccent : utilModule.colSubtext
                                 }
-
-                                ToolTip.visible: presetMouse.containsMouse
-                                ToolTip.delay: 350
-                                ToolTip.text: presetBtn.modelData.temp + "K"
 
                                 MouseArea {
                                     id: presetMouse
