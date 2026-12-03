@@ -13,10 +13,28 @@ FocusScope {
 
     readonly property int targetWidth: previewOpen ? 720 : 480
     readonly property int calculatedCount: results.count
-    readonly property int calculatedHeight: previewOpen ? 500 : Math.min(496, Math.max(256,
-        168 + Math.min(results.count, 6) * 54 + (failure !== "" ? 22 : 0)))
     readonly property string scriptPath: Quickshell.shellPath("scripts/clipboard_manager.py")
     readonly property color errorColor: (Theme.colors && Theme.colors.error) ? Theme.colors.error : "#f38ba8"
+    readonly property color cardSurface: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+    readonly property color darkWell: Matus.Theming.surfaceContainer
+    readonly property color stageSurface: Matus.Theming.surfaceContainerLowest
+
+    readonly property int listContentTargetHeight: {
+        const count = results.count;
+        if (count === 0) return 124;
+        var total = 0;
+        const limit = Math.min(count, 10);
+        for (var i = 0; i < limit; i++) {
+            const item = results.get(i);
+            total += delegateHeight(item);
+            if (i < limit - 1) total += 8;
+            if (total >= 412) break;
+        }
+        return Math.min(412, Math.max(124, total));
+    }
+
+    readonly property int calculatedHeight: previewOpen ? 500 : Math.min(600, Math.max(292,
+        164 + listContentTargetHeight + (failure !== "" ? 24 : 0)))
 
     property alias searchInput: search
     property var clips: []
@@ -47,35 +65,69 @@ FocusScope {
         return 0;
     }
 
-    component MIcon: Text {
-        property bool filled: false
-        property int weightAxis: 500
-        font.family: Theme.fontFamilyIcon
-        font.pixelSize: 16
-        font.variableAxes: ({
-            "FILL": filled ? 1 : 0,
-            "GRAD": Theme.fontIconGrad,
-            "opsz": 20,
-            "wght": weightAxis
-        })
-        renderType: Text.CurveRendering
-        font.hintingPreference: Font.PreferNoHinting
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        color: Theme.text
-    }
-
     component MLabel: Text {
         property int weightAxis: 430
         property bool tabular: false
         font.family: "Google Sans Flex"
         font.pixelSize: 13
         font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
-        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
+        font.variableAxes: ({ "wght": Math.min(600, weightAxis) })
         font.features: tabular ? ({ "tnum": 1 }) : ({})
         renderType: Text.QtRendering
         font.hintingPreference: Font.PreferNoHinting
         color: Theme.text
+    }
+
+    component ActionGlyphButton: Rectangle {
+        id: btn
+        property string iconName: ""
+        property bool filled: false
+        property color iconColor: Theme.subtext
+        property color hoverIconColor: Theme.text
+        property color hoverBg: Qt.alpha(Theme.text, 0.12)
+        property color restBg: "transparent"
+        property bool btnEnabled: true
+        signal triggered()
+
+        width: 28
+        height: 28
+        radius: 14
+        color: btnMouse.containsMouse && btnEnabled ? hoverBg : restBg
+        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+        Matus.MatusIcon {
+            anchors.fill: parent
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            text: btn.iconName
+            font.pixelSize: 15
+            fill: btn.filled ? 1 : 0
+            color: btnMouse.containsMouse && btnEnabled ? btn.hoverIconColor : btn.iconColor
+        }
+
+        MouseArea {
+            id: btnMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            enabled: btn.btnEnabled
+            cursorShape: Qt.PointingHandCursor
+            onClicked: btn.triggered()
+        }
+    }
+
+    function imageStageHeight(w, h) {
+        const stageW = 428; // 480 - 28 outer margins - 12 card margins - 8 image margins
+        if (w > 0 && h > 0) {
+            const scaled = Math.round(stageW * (h / w)) + 8;
+            return Math.max(92, Math.min(204, scaled));
+        }
+        return 148;
+    }
+
+    function delegateHeight(item) {
+        if (!item) return 52;
+        if (item.isImage) return imageStageHeight(item.imgWidth ?? 0, item.imgHeight ?? 0) + 44;
+        return 52;
     }
 
     function closePreview() {
@@ -203,6 +255,8 @@ FocusScope {
                 clipboard.copiedId = "";
                 clipboard.confirmClear = false;
                 confirmTimer.stop();
+                search.text = "";
+                if (clipboard.filter !== "all") clipboard.filter = "all";
                 return;
             }
             clipboard.failure = "";
@@ -303,7 +357,7 @@ FocusScope {
         anchors.margins: 14
         spacing: 10
 
-        // Header Row (borderless, Control Center rhythm)
+        // Header Row
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 34
@@ -318,7 +372,7 @@ FocusScope {
                 restShape: Matus.MaterialShape.Shape.Circle
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Leap
-                bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                bgColor: clipboard.cardSurface
                 hoverColor: Qt.alpha(Theme.accent, 0.22)
                 iconColor: Theme.alpha(Theme.text, 0.85)
                 hoverIconColor: Theme.text
@@ -329,7 +383,7 @@ FocusScope {
             MLabel {
                 text: "Clipboard"
                 font.pixelSize: 15
-                weightAxis: 480
+                weightAxis: 520
             }
 
             Rectangle {
@@ -337,13 +391,13 @@ FocusScope {
                 Layout.preferredHeight: 22
                 Layout.preferredWidth: countTxt.implicitWidth + 14
                 radius: 11
-                color: Qt.alpha(Theme.text, 0.08)
+                color: clipboard.darkWell
 
                 MLabel {
                     id: countTxt
                     anchors.centerIn: parent
                     font.pixelSize: 11
-                    weightAxis: 440
+                    weightAxis: 480
                     tabular: true
                     color: Theme.subtext
                     text: String(results.count)
@@ -361,13 +415,14 @@ FocusScope {
                 fixedRadius: 16
                 horizontalPadding: 12
                 fontSize: 12
-                fontWeightAxis: 430
+                fontWeightAxis: 460
                 iconSize: 15
                 iconName: clipboard.confirmClear ? "warning" : "delete_sweep"
                 text: clipboard.confirmClear ? "Confirm clear" : "Clear"
                 active: clipboard.confirmClear
                 accentColor: clipboard.errorColor
                 onAccentColor: "#101014"
+                inactiveColor: clipboard.darkWell
                 enabled: canClear
                 onClicked: {
                     if (clipboard.confirmClear) {
@@ -382,14 +437,16 @@ FocusScope {
             }
         }
 
-        // Borderless Matushell Search Pill
+        // Solid Search Pill
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            radius: 18
-            color: search.activeFocus ? Qt.alpha(Theme.text, 0.085) : Qt.alpha(Theme.text, 0.055)
+            Layout.preferredHeight: 38
+            radius: 19
+            color: search.activeFocus
+                ? Matus.Theming.mix(clipboard.darkWell, Theme.accent, 0.93)
+                : clipboard.darkWell
 
-            Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
             RowLayout {
                 anchors.fill: parent
@@ -397,7 +454,8 @@ FocusScope {
                 anchors.rightMargin: 10
                 spacing: 8
 
-                MIcon {
+                Matus.MatusIcon {
+                    Layout.alignment: Qt.AlignVCenter
                     text: "search"
                     font.pixelSize: 17
                     color: search.activeFocus ? Theme.accent : Theme.subtext
@@ -412,8 +470,8 @@ FocusScope {
                         anchors.left: parent.left
                         visible: search.text === ""
                         font.pixelSize: 13
-                        weightAxis: 480
-                        color: Qt.alpha(Theme.text, 0.42)
+                        weightAxis: 460
+                        color: Qt.alpha(Theme.text, 0.44)
                         text: "Search clipboard…"
                     }
 
@@ -436,40 +494,27 @@ FocusScope {
                     }
                 }
 
-                Rectangle {
+                ActionGlyphButton {
                     visible: search.text !== ""
-                    Layout.preferredWidth: 22
-                    Layout.preferredHeight: 22
-                    radius: 11
-                    color: clrM.containsMouse ? Qt.alpha(Theme.text, 0.12) : "transparent"
-
-                    MIcon {
-                        anchors.centerIn: parent
-                        text: "close"
-                        font.pixelSize: 15
-                        color: Theme.subtext
-                    }
-                    MouseArea {
-                        id: clrM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            search.text = "";
-                            search.forceActiveFocus();
-                        }
+                    width: 24
+                    height: 24
+                    radius: 12
+                    iconName: "close"
+                    onTriggered: {
+                        search.text = "";
+                        search.forceActiveFocus();
                     }
                 }
             }
         }
 
-        // Borderless Segmented Filter Bar
+        // Solid Segmented Filter Track
         Rectangle {
             id: filterTrack
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
-            radius: 16
-            color: Qt.alpha(Theme.text, 0.055)
+            Layout.preferredHeight: 34
+            radius: 17
+            color: clipboard.darkWell
 
             readonly property real segW: (width - 6) / Math.max(1, clipboard.filterTabs.length)
 
@@ -478,7 +523,7 @@ FocusScope {
                 y: 3
                 width: filterTrack.segW
                 height: parent.height - 6
-                radius: 13
+                radius: 14
                 color: Theme.accent
 
                 Behavior on x {
@@ -503,22 +548,22 @@ FocusScope {
                             anchors.centerIn: parent
                             spacing: 5
 
-                            MIcon {
+                            Matus.MatusIcon {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modelData.icon
                                 font.pixelSize: 14
-                                filled: active
+                                fill: active ? 1 : 0
                                 color: active ? Theme.onAccent : (fMouse.containsMouse ? Theme.text : Theme.subtext)
-                                Behavior on color { ColorAnimation { duration: 110 } }
+                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                             }
 
                             MLabel {
                                 anchors.verticalCenter: parent.verticalCenter
                                 font.pixelSize: 12
-                                weightAxis: active ? 480 : 420
+                                weightAxis: active ? 520 : 440
                                 color: active ? Theme.onAccent : (fMouse.containsMouse ? Theme.text : Theme.subtext)
                                 text: modelData.label
-                                Behavior on color { ColorAnimation { duration: 110 } }
+                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                             }
                         }
 
@@ -537,7 +582,7 @@ FocusScope {
             }
         }
 
-        // Clips List (borderless tonal cards matching UtilityModule tiles)
+        // Clips List (whole-image showcase cards + crisp text/code rows)
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -546,17 +591,21 @@ FocusScope {
                 id: rows
                 anchors.fill: parent
                 clip: true
-                spacing: 6
-                cacheBuffer: 0
+                spacing: 8
+                cacheBuffer: 240
                 boundsBehavior: Flickable.StopAtBounds
                 model: results
 
                 Controls.ScrollBar.vertical: Controls.ScrollBar {
-                    width: 4
-                    policy: results.count > 6 ? Controls.ScrollBar.AsNeeded : Controls.ScrollBar.AlwaysOff
+                    id: vScroll
+                    width: 3
+                    policy: results.count > 4 ? Controls.ScrollBar.AsNeeded : Controls.ScrollBar.AlwaysOff
+                    opacity: (rows.moving || hovered || pressed) ? 0.65 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: 180 } }
+                    background: null
                     contentItem: Rectangle {
                         radius: 2
-                        color: Qt.alpha(Theme.text, 0.25)
+                        color: Qt.alpha(Theme.text, 0.45)
                     }
                 }
 
@@ -567,6 +616,9 @@ FocusScope {
                     required property string type
                     required property string icon
                     required property string imgPath
+                    required property int imgWidth
+                    required property int imgHeight
+                    required property int imageCount
                     required property string title
                     required property string subtitle
                     required property string description
@@ -578,14 +630,18 @@ FocusScope {
                     readonly property bool hot: selected || pointer.hovered
                     readonly property bool copied: clipboard.copiedId === clipId
 
-                    width: rows.width - (rows.contentHeight > rows.height ? 8 : 0)
-                    height: 48
-                    radius: 15
-                    color: selected
-                        ? Qt.alpha(Theme.accent, 0.14)
-                        : (pointer.hovered ? Qt.alpha(Theme.text, 0.085) : Qt.alpha(Theme.text, 0.05))
+                    width: rows.width
+                    height: clipboard.delegateHeight({
+                        isImage: row.isImage,
+                        imgWidth: row.imgWidth,
+                        imgHeight: row.imgHeight
+                    })
+                    radius: row.isImage ? 14 : 13
+                    color: row.selected
+                        ? Matus.Theming.mix(clipboard.cardSurface, Theme.accent, 0.86)
+                        : (pointer.hovered ? Matus.Theming.surfaceContainerHighest : clipboard.cardSurface)
 
-                    Behavior on color { ColorAnimation { duration: 110 } }
+                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
                     HoverHandler { id: pointer }
 
@@ -598,56 +654,192 @@ FocusScope {
                         }
                     }
 
-                    RowLayout {
+                    // IMAGE CLIP: Full-width whole-image card
+                    ColumnLayout {
+                        visible: row.isImage
                         anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        spacing: 10
+                        anchors.margins: 6
+                        spacing: 4
 
-                        // Leading Circular Icon Badge (or rounded image thumbnail)
                         Rectangle {
-                            Layout.preferredWidth: 32
-                            Layout.preferredHeight: 32
-                            radius: (thumbnail.status === Image.Ready) ? 9 : 16
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: 8
+                            color: clipboard.stageSurface
                             clip: true
-                            color: row.type === "color"
-                                ? row.title
-                                : (row.selected ? Theme.accent : Qt.alpha(Theme.text, 0.08))
 
-                            Behavior on color { ColorAnimation { duration: 110 } }
-
-                            MIcon {
+                            Matus.MatusIcon {
                                 anchors.centerIn: parent
-                                visible: row.type !== "color" && thumbnail.status !== Image.Ready
-                                text: row.icon
-                                font.pixelSize: 16
-                                filled: row.selected
-                                color: row.selected ? Theme.onAccent : Theme.subtext
+                                visible: thumbImg.status !== Image.Ready
+                                text: "image"
+                                font.pixelSize: 22
+                                color: Qt.alpha(Theme.text, 0.30)
                             }
 
                             Image {
-                                id: thumbnail
+                                id: thumbImg
                                 anchors.fill: parent
-                                fillMode: Image.PreserveAspectCrop
+                                anchors.margins: 4
+                                fillMode: Image.PreserveAspectFit
                                 asynchronous: true
                                 cache: false
-                                sourceSize: Qt.size(64, 64)
+                                smooth: true
+                                mipmap: true
+                                sourceSize: Qt.size(960, 560)
                                 source: row.isImage && !row.binary && row.imgPath ? "file://" + row.imgPath : ""
                             }
 
                             Process {
                                 command: ["python3", clipboard.scriptPath, "thumbnail", row.clipId, row.description]
-                                running: row.binary
+                                running: row.isImage && row.binary
                                 stdout: StdioCollector {
                                     onStreamFinished: {
                                         const path = text.trim();
-                                        if (path) thumbnail.source = "file://" + path;
+                                        if (path) thumbImg.source = "file://" + path;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                visible: row.imageCount > 1
+                                anchors.top: parent.top
+                                anchors.right: parent.right
+                                anchors.margins: 6
+                                width: multiTxt.implicitWidth + 12
+                                height: 20
+                                radius: 10
+                                color: Qt.alpha(clipboard.stageSurface, 0.88)
+
+                                MLabel {
+                                    id: multiTxt
+                                    anchors.centerIn: parent
+                                    font.pixelSize: 10
+                                    weightAxis: 580
+                                    tabular: true
+                                    text: "+" + (row.imageCount - 1)
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: row.copied
+                                color: Qt.alpha(clipboard.stageSurface, 0.78)
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 6
+
+                                    Matus.MatusIcon {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "check_circle"
+                                        fill: 1
+                                        font.pixelSize: 18
+                                        color: Theme.accent
+                                    }
+
+                                    MLabel {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        font.pixelSize: 13
+                                        weightAxis: 580
+                                        color: Theme.text
+                                        text: "Copied"
                                     }
                                 }
                             }
                         }
 
-                        // Entry Title + Subtitle
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 30
+                            Layout.leftMargin: 4
+                            Layout.rightMargin: 2
+                            spacing: 6
+
+                            Matus.MatusIcon {
+                                Layout.alignment: Qt.AlignVCenter
+                                text: row.isPinned ? "push_pin" : "image"
+                                fill: (row.selected || row.isPinned) ? 1 : 0
+                                font.pixelSize: 15
+                                color: (row.selected || row.isPinned) ? Theme.accent : Theme.subtext
+                            }
+
+                            MLabel {
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignVCenter
+                                text: row.imgPath ? (row.title + (row.subtitle !== "" ? " · " + row.subtitle : "")) : (row.subtitle || row.title)
+                                font.pixelSize: 11
+                                weightAxis: 480
+                                tabular: true
+                                color: row.selected ? Theme.text : Theme.subtext
+                                elide: Text.ElideRight
+                            }
+
+                            Row {
+                                Layout.alignment: Qt.AlignVCenter
+                                spacing: 2
+
+                                ActionGlyphButton {
+                                    visible: row.hot && /^\d+$/.test(row.clipId)
+                                    iconName: "open_in_full"
+                                    onTriggered: {
+                                        rows.currentIndex = row.index;
+                                        clipboard.openPreview();
+                                    }
+                                }
+
+                                ActionGlyphButton {
+                                    visible: row.hot || row.isPinned
+                                    iconName: "push_pin"
+                                    filled: row.isPinned
+                                    iconColor: row.isPinned ? Theme.accent : Theme.subtext
+                                    hoverIconColor: row.isPinned ? Theme.accent : Theme.text
+                                    btnEnabled: !mutation.running
+                                    onTriggered: clipboard.changeHistory("pin", row.clipId, row.description)
+                                }
+
+                                ActionGlyphButton {
+                                    visible: row.hot
+                                    iconName: "delete"
+                                    hoverIconColor: clipboard.errorColor
+                                    hoverBg: Qt.alpha(clipboard.errorColor, 0.16)
+                                    btnEnabled: !mutation.running
+                                    onTriggered: clipboard.changeHistory("delete", row.clipId)
+                                }
+                            }
+                        }
+                    }
+
+                    // TEXT / CODE / URL / FILE / COLOR CLIP: Compact crisp row
+                    RowLayout {
+                        visible: !row.isImage
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 8
+                        spacing: 10
+
+                        Rectangle {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
+                            radius: row.type === "color" ? 10 : 16
+                            color: row.type === "color"
+                                ? row.title
+                                : (row.selected ? Theme.accent : clipboard.darkWell)
+
+                            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+                            Matus.MatusIcon {
+                                anchors.fill: parent
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                visible: row.type !== "color"
+                                text: row.icon
+                                font.pixelSize: 16
+                                fill: row.selected ? 1 : 0
+                                color: row.selected ? Theme.onAccent : Theme.subtext
+                            }
+                        }
+
                         ColumnLayout {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
@@ -680,112 +872,53 @@ FocusScope {
                             }
                         }
 
-                        // Uncluttered Trailing Action Icons (no nested grey circles)
                         Row {
                             Layout.alignment: Qt.AlignVCenter
                             spacing: 2
 
-                            // Preview
-                            Rectangle {
-                                visible: row.hot && /^\d+$/.test(row.clipId)
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 26
-                                height: 26
-                                radius: 13
-                                color: prevM.containsMouse ? Qt.alpha(Theme.text, 0.10) : "transparent"
-
-                                MIcon {
-                                    anchors.centerIn: parent
-                                    text: "visibility"
-                                    font.pixelSize: 15
-                                    color: prevM.containsMouse ? Theme.text : Theme.subtext
-                                }
-                                MouseArea {
-                                    id: prevM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        rows.currentIndex = row.index;
-                                        clipboard.openPreview();
-                                    }
+                            ActionGlyphButton {
+                                visible: row.hot && /^\d+$/.test(row.clipId) && !row.copied
+                                iconName: "visibility"
+                                onTriggered: {
+                                    rows.currentIndex = row.index;
+                                    clipboard.openPreview();
                                 }
                             }
 
-                            // Pin
-                            Rectangle {
-                                visible: row.hot || row.isPinned
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 26
-                                height: 26
-                                radius: 13
-                                color: pinM.containsMouse ? Qt.alpha(Theme.text, 0.10) : "transparent"
-
-                                MIcon {
-                                    anchors.centerIn: parent
-                                    text: "push_pin"
-                                    font.pixelSize: 15
-                                    filled: row.isPinned
-                                    color: row.isPinned ? Theme.accent : (pinM.containsMouse ? Theme.text : Theme.subtext)
-                                }
-                                MouseArea {
-                                    id: pinM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    enabled: !mutation.running
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: clipboard.changeHistory("pin", row.clipId, row.description)
-                                }
+                            ActionGlyphButton {
+                                visible: (row.hot || row.isPinned) && !row.copied
+                                iconName: "push_pin"
+                                filled: row.isPinned
+                                iconColor: row.isPinned ? Theme.accent : Theme.subtext
+                                hoverIconColor: row.isPinned ? Theme.accent : Theme.text
+                                btnEnabled: !mutation.running
+                                onTriggered: clipboard.changeHistory("pin", row.clipId, row.description)
                             }
 
-                            // Delete
-                            Rectangle {
-                                visible: row.hot
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 26
-                                height: 26
-                                radius: 13
-                                color: delRowM.containsMouse ? Qt.alpha(clipboard.errorColor, 0.16) : "transparent"
-
-                                MIcon {
-                                    anchors.centerIn: parent
-                                    text: "delete"
-                                    font.pixelSize: 15
-                                    color: delRowM.containsMouse ? clipboard.errorColor : Theme.subtext
-                                }
-                                MouseArea {
-                                    id: delRowM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    enabled: !mutation.running
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: clipboard.changeHistory("delete", row.clipId)
-                                }
+                            ActionGlyphButton {
+                                visible: row.hot && !row.copied
+                                iconName: "delete"
+                                hoverIconColor: clipboard.errorColor
+                                hoverBg: Qt.alpha(clipboard.errorColor, 0.16)
+                                btnEnabled: !mutation.running
+                                onTriggered: clipboard.changeHistory("delete", row.clipId)
                             }
 
-                            // Compact Copy Pill on active/copied row
                             Rectangle {
-                                visible: row.selected || row.copied
+                                visible: row.copied
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: copyLbl.implicitWidth + 18
-                                height: 26
-                                radius: 13
-                                color: copyM.pressed ? Qt.alpha(Theme.accent, 0.82) : Theme.accent
+                                width: copiedBadgeTxt.implicitWidth + 16
+                                height: 24
+                                radius: 12
+                                color: Theme.accent
 
                                 MLabel {
-                                    id: copyLbl
+                                    id: copiedBadgeTxt
                                     anchors.centerIn: parent
                                     font.pixelSize: 11
-                                    weightAxis: 480
+                                    weightAxis: 540
                                     color: Theme.onAccent
-                                    text: row.copied ? "Copied" : "Copy"
-                                }
-                                MouseArea {
-                                    id: copyM
-                                    anchors.fill: parent
-                                    enabled: row.selected && !copier.running
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: clipboard.copyClip(row.clipId)
+                                    text: "Copied"
                                 }
                             }
                         }
@@ -804,10 +937,12 @@ FocusScope {
                     width: 44
                     height: 44
                     radius: 22
-                    color: Qt.alpha(clipboard.failure ? clipboard.errorColor : Theme.accent, 0.12)
+                    color: Qt.alpha(clipboard.failure ? clipboard.errorColor : Theme.accent, 0.14)
 
-                    MIcon {
-                        anchors.centerIn: parent
+                    Matus.MatusIcon {
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         text: clipboard.failure ? "error" : (clipboard.filter === "image" ? "image" : (clipboard.filter === "code" ? "code" : "content_paste_off"))
                         font.pixelSize: 22
                         color: clipboard.failure ? clipboard.errorColor : Theme.accent
@@ -817,7 +952,7 @@ FocusScope {
                 MLabel {
                     anchors.horizontalCenter: parent.horizontalCenter
                     font.pixelSize: 13
-                    weightAxis: 440
+                    weightAxis: 460
                     color: Theme.subtext
                     text: !clipboard.loaded && !clipboard.failure ? "Loading clipboard…"
                         : clipboard.failure ? "Clipboard unavailable"
@@ -836,7 +971,7 @@ FocusScope {
         }
     }
 
-    // Expanded Preview View (720 x 500, completely borderless)
+    // Expanded Preview View (720 x 500, solid surface)
     ColumnLayout {
         visible: clipboard.previewOpen
         anchors.fill: parent
@@ -857,7 +992,7 @@ FocusScope {
                 restShape: Matus.MaterialShape.Shape.Circle
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Leap
-                bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                bgColor: clipboard.cardSurface
                 hoverColor: Qt.alpha(Theme.accent, 0.22)
                 iconColor: Theme.alpha(Theme.text, 0.85)
                 hoverIconColor: Theme.text
@@ -869,28 +1004,21 @@ FocusScope {
                 Layout.fillWidth: true
                 text: clipboard.previewItem?.isImage || clipboard.previewImages.length ? "Image preview" : "Text preview"
                 font.pixelSize: 15
-                weightAxis: 500
+                weightAxis: 520
             }
 
             Row {
                 visible: clipboard.previewImages.length > 1
                 spacing: 6
 
-                Rectangle {
-                    width: 28
-                    height: 28
-                    radius: 14
-                    opacity: clipboard.previewImageIndex > 0 ? 1.0 : 0.35
-                    color: Qt.alpha(Theme.text, 0.06)
-                    MIcon { anchors.centerIn: parent; text: "chevron_left"; font.pixelSize: 16 }
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: clipboard.previewImageIndex > 0
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            clipboard.previewImageIndex--;
-                            clipboard.previewImage = clipboard.previewImages[clipboard.previewImageIndex];
-                        }
+                ActionGlyphButton {
+                    iconName: "chevron_left"
+                    restBg: clipboard.darkWell
+                    btnEnabled: clipboard.previewImageIndex > 0
+                    opacity: btnEnabled ? 1.0 : 0.35
+                    onTriggered: {
+                        clipboard.previewImageIndex--;
+                        clipboard.previewImage = clipboard.previewImages[clipboard.previewImageIndex];
                     }
                 }
 
@@ -903,21 +1031,14 @@ FocusScope {
                     text: (clipboard.previewImageIndex + 1) + " / " + clipboard.previewImages.length
                 }
 
-                Rectangle {
-                    width: 28
-                    height: 28
-                    radius: 14
-                    opacity: clipboard.previewImageIndex < clipboard.previewImages.length - 1 ? 1.0 : 0.35
-                    color: Qt.alpha(Theme.text, 0.06)
-                    MIcon { anchors.centerIn: parent; text: "chevron_right"; font.pixelSize: 16 }
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: clipboard.previewImageIndex < clipboard.previewImages.length - 1
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            clipboard.previewImageIndex++;
-                            clipboard.previewImage = clipboard.previewImages[clipboard.previewImageIndex];
-                        }
+                ActionGlyphButton {
+                    iconName: "chevron_right"
+                    restBg: clipboard.darkWell
+                    btnEnabled: clipboard.previewImageIndex < clipboard.previewImages.length - 1
+                    opacity: btnEnabled ? 1.0 : 0.35
+                    onTriggered: {
+                        clipboard.previewImageIndex++;
+                        clipboard.previewImage = clipboard.previewImages[clipboard.previewImageIndex];
                     }
                 }
             }
@@ -929,7 +1050,7 @@ FocusScope {
                 fixedRadius: 16
                 horizontalPadding: 14
                 fontSize: 12
-                fontWeightAxis: 430
+                fontWeightAxis: 480
                 iconSize: 15
                 iconName: "content_copy"
                 text: "Copy"
@@ -942,7 +1063,7 @@ FocusScope {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 16
-            color: Qt.alpha(Theme.text, 0.05)
+            color: (clipboard.previewImage !== "") ? clipboard.stageSurface : clipboard.cardSurface
             clip: true
 
             Image {
@@ -953,6 +1074,7 @@ FocusScope {
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
                 cache: false
+                smooth: true
             }
 
             Controls.ScrollView {

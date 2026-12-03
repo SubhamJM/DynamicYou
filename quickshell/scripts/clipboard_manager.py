@@ -40,7 +40,7 @@ def save_pinned_items(pins_set):
 def cmd_thumbnail(clip_id, descriptor):
     if not clip_id.isascii() or not clip_id.isdecimal():
         return
-    key = hashlib.sha256(f"{clip_id}:{descriptor}".encode()).hexdigest()[:20]
+    key = hashlib.sha256(f"v2:{clip_id}:{descriptor}".encode()).hexdigest()[:20]
     target = os.path.join(THUMB_DIR, f"{key}.png")
     if os.path.isfile(target):
         os.utime(target, None)
@@ -50,14 +50,15 @@ def cmd_thumbnail(clip_id, descriptor):
     try:
         with tempfile.TemporaryFile(dir=THUMB_DIR) as raw:
             subprocess.run(["cliphist", "decode", clip_id], stdout=raw,
-                           stderr=subprocess.DEVNULL, check=True, timeout=2)
+                           stderr=subprocess.DEVNULL, check=True, timeout=4)
             raw.seek(0)
             with tempfile.NamedTemporaryFile(dir=THUMB_DIR, delete=False) as output:
                 try:
                     try:
                         from PIL import Image
+                        resample = getattr(Image, "Resampling", Image).LANCZOS
                         with Image.open(raw) as image:
-                            image.thumbnail((104, 104))
+                            image.thumbnail((960, 560), resample)
                             image.convert("RGBA").save(output, format="PNG")
                     except ImportError:
                         # QML still decodes to the display size when Pillow is unavailable.
@@ -127,6 +128,9 @@ def cmd_scan():
                 continue
 
         img_path = ""
+        img_width = 0
+        img_height = 0
+        image_count = 0
         title = ""
         subtitle = ""
         clip_type = "text"
@@ -135,31 +139,53 @@ def cmd_scan():
         if is_binary_image:
             clip_type = "image"
             icon_name = "image"
-            m = re.search(r"binary data\s+([^\s]+(?:\s+[KMGTPE]?i?B)?)\s+(\w+)\s+(\d+x\d+)", c_desc)
-            title = "Image Clip"
-            subtitle = f"{m.group(3)} • {m.group(1)}" if m else "Image Preview"
+            image_count = 1
+            m = re.search(r"binary data\s+([^\s]+(?:\s+[KMGTPE]?i?B)?)\s+(\w+)\s+(\d+)x(\d+)", c_desc)
+            if m:
+                img_width = int(m.group(3))
+                img_height = int(m.group(4))
+                title = f"{m.group(2).upper()} image"
+                subtitle = f"{img_width}×{img_height} · {m.group(1)}"
+            else:
+                title = "Image"
+                subtitle = "Clipboard image"
         else:
-            # Check for file:// URI or local paths
-            is_file_uri = c_desc.startswith("file://")
-            clean_path = c_desc
-            if is_file_uri:
-                clean_path = urllib.parse.unquote(clean_path[7:])
+            raw_lines = [ln.strip() for ln in c_desc.splitlines() if ln.strip()]
+            parsed_paths = []
+            for ln in raw_lines:
+                if ln.startswith("file://"):
+                    parsed_paths.append(urllib.parse.unquote(ln[7:]))
+                elif ln.startswith("/"):
+                    parsed_paths.append(ln)
 
-            ext = os.path.splitext(clean_path)[1].lower() if clean_path else ""
+            all_file_candidates = bool(raw_lines) and len(parsed_paths) == len(raw_lines)
+            first_path = parsed_paths[0] if all_file_candidates else c_desc
+            ext = os.path.splitext(first_path)[1].lower() if first_path else ""
 
-            if is_file_uri or (clean_path.startswith("/") and not "\n" in clean_path and (os.path.exists(clean_path) or "/" in clean_path)):
-                bname = os.path.basename(clean_path)
-                dname = os.path.dirname(clean_path).replace(os.path.expanduser("~"), "~")
-                if ext in IMAGE_EXTENSIONS and os.path.exists(clean_path):
+            if all_file_candidates and (os.path.exists(first_path) or "/" in first_path):
+                all_images = all(
+                    os.path.splitext(p)[1].lower() in IMAGE_EXTENSIONS and os.path.exists(p)
+                    for p in parsed_paths
+                )
+                bname = os.path.basename(first_path)
+                dname = os.path.dirname(first_path).replace(os.path.expanduser("~"), "~")
+                if all_images:
                     clip_type = "image"
                     icon_name = "image"
-                    title = bname
-                    subtitle = dname
-                    img_path = clean_path
+                    image_count = len(parsed_paths)
+                    img_path = first_path
+                    title = bname if image_count == 1 else f"{bname} (+{image_count - 1})"
+                    try:
+                        from PIL import Image
+                        with Image.open(first_path) as im:
+                            img_width, img_height = im.size
+                    except Exception:
+                        pass
+                    subtitle = f"{img_width}×{img_height} · {dname}" if img_width > 0 and img_height > 0 else dname
                 else:
                     clip_type = "file"
-                    icon_name = "folder_open" if os.path.isdir(clean_path) else "description"
-                    title = bname if bname else clean_path
+                    icon_name = "folder_open" if os.path.isdir(first_path) else "description"
+                    title = (bname if bname else first_path) + (f" (+{len(parsed_paths) - 1})" if len(parsed_paths) > 1 else "")
                     subtitle = dname
             elif re.match(r"^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", norm):
                 clip_type = "color"
@@ -202,6 +228,9 @@ def cmd_scan():
             "icon": icon_name,
             "isImage": (clip_type == "image"),
             "imgPath": img_path,
+            "imgWidth": img_width,
+            "imgHeight": img_height,
+            "imageCount": image_count,
             "title": title,
             "subtitle": subtitle,
             "description": c_desc,

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 
 Item {
     id: root
@@ -9,22 +10,20 @@ Item {
     property real value: 0.0
     property bool seekable: true
     property color fillColor: "#a8c7fa"
-    property color trackColor: Qt.rgba(255, 255, 255, 0.14)
+    property color trackColor: Qt.rgba(255, 255, 255, 0.16)
     signal seekRequested(real value)
     signal moved(real value)
     property bool knob: false
     property real stepSize: 0.05
     activeFocusOnTab: root.seekable
 
-    // Material 3 / Lucid Expressive Waveform Progress properties
+    // Material 3 / end-4 Expressive Wavy Slider configuration
     property bool wavy: false
     property bool isPlaying: false
-    property real wavelength: 26
+    property real wavelength: 38
     readonly property real trackThickness: 4
-    readonly property real handleWidth: 4
-    readonly property real trackGap: 6
-    readonly property real stopIndicator: 4
-    readonly property real trackInset: 8
+    readonly property real trackInset: 6
+    readonly property real handleGap: 6
 
     property real dragValue: -1
     readonly property bool engaged: root.seekable && (pointer.containsMouse || pointer.pressed || root.activeFocus)
@@ -32,7 +31,7 @@ Item {
     readonly property bool isDragging: pointer.pressed && root.dragValue >= 0
 
     implicitWidth: 200
-    implicitHeight: 24
+    implicitHeight: 26
     Layout.preferredWidth: implicitWidth
     Layout.preferredHeight: implicitHeight
     height: implicitHeight
@@ -53,7 +52,7 @@ Item {
     }
 
     // ----------------------------------------------------
-    // FLAT TRACK (Used when wavy === false, e.g. stream volume sliders)
+    // FLAT TRACK (Used when wavy === false, e.g. volume sliders)
     // ----------------------------------------------------
     Item {
         id: flatTrack
@@ -85,138 +84,147 @@ Item {
         Rectangle {
             id: flatKnob
             visible: root.knob
-            width: root.engaged ? 14 : 10
+            width: root.engaged ? 13 : 9
             height: width
             radius: width / 2
             anchors.verticalCenter: parent.verticalCenter
             x: Math.max(0, Math.min(flatTrack.width - width, flatTrack.width * root.shownValue - width / 2))
             color: "#ffffff"
-            Behavior on width { NumberAnimation { duration: 100 } }
+            Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
         }
     }
 
     // ----------------------------------------------------
-    // LUCID WAVE CANVAS (Used when wavy === true)
+    // END-4 STYLE M3 WAVY TRACK (Used when wavy === true)
     // ----------------------------------------------------
-    Canvas {
-        id: waveCanvas
+    Item {
+        id: end4Track
         anchors.fill: parent
         visible: root.wavy
-        antialiasing: true
 
-        property real animatedProgress: root.shownValue
-        property real handleHeight: root.engaged ? 18 : 14
-        property real amplitude: (!root.wavy || !root.isPlaying) ? 0.0 : (root.engaged ? 6.0 : 5.0)
+        readonly property real usableWidth: Math.max(1, width - root.trackInset * 2)
+        readonly property real handleX: root.trackInset + usableWidth * root.shownValue
+        // end-4 circle at rest -> crisp vertical pill while hovered or pressed
+        readonly property real handleW: root.engaged ? 3.5 : 11
+        readonly property real handleH: pointer.pressed ? 22 : (root.engaged ? 19 : 11)
+        readonly property real activeStartX: root.trackInset
+        readonly property real activeEndX: Math.max(activeStartX, handleX - handleW / 2 - root.handleGap)
+        readonly property real inactiveStartX: Math.min(width - root.trackInset, handleX + handleW / 2 + root.handleGap)
+        readonly property real inactiveEndX: width - root.trackInset
 
-        Behavior on handleHeight {
-            NumberAnimation { duration: 150; easing.type: Easing.OutBack }
+        property real ampMult: (root.wavy && root.isPlaying) ? (root.engaged ? 0.62 : 0.56) : 0.0
+        Behavior on ampMult {
+            NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
         }
 
-        Behavior on amplitude {
-            NumberAnimation { duration: 250; easing.type: Easing.OutQuad }
+        property real wavePhase: 0.0
+        Timer {
+            interval: 48
+            repeat: true
+            running: root.wavy && root.visible && end4Track.ampMult > 0.01
+            onTriggered: {
+                end4Track.wavePhase += 0.14;
+                if (end4Track.wavePhase > 6.2831853) end4Track.wavePhase -= 6.2831853;
+            }
         }
-
-        onAnimatedProgressChanged: requestPaint()
-        onHandleHeightChanged: requestPaint()
-        onAmplitudeChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-
         Connections {
             target: root
-            function onShownValueChanged() { waveCanvas.requestPaint(); }
-            function onFillColorChanged() { waveCanvas.requestPaint(); }
-            function onTrackColorChanged() { waveCanvas.requestPaint(); }
-            function onEngagedChanged() { waveCanvas.requestPaint(); }
-            function onIsPlayingChanged() { waveCanvas.requestPaint(); }
+            function onIsPlayingChanged(): void {
+                if (!root.isPlaying) end4Track.wavePhase = 0;
+            }
         }
 
-        // Smooth 60 FPS animation ticker while music is playing or amplitude is returning to rest
-        FrameAnimation {
-            running: root.wavy && root.visible && (root.isPlaying || waveCanvas.amplitude > 0.02)
-            onTriggered: waveCanvas.requestPaint()
-        }
+        // 1. Active Wavy Segment (Shape GeometryRenderer matching end-4 WavyLine)
+        Item {
+            id: waveClip
+            x: end4Track.activeStartX
+            y: 0
+            width: Math.max(0, end4Track.activeEndX - end4Track.activeStartX)
+            height: end4Track.height
+            clip: true
+            visible: width > 1
 
-        function smoothstep(t) {
-            t = Math.max(0, Math.min(1, t));
-            return t * t * (3 - 2 * t);
-        }
-
-        function envelope(x, inset, rampLen, endX) {
-            const fromStart = smoothstep((x - inset) / rampLen);
-            const fromEnd = smoothstep((endX - x) / (rampLen * 0.35));
-            const progress = Math.max(0, Math.min(1, (x - inset) / Math.max(1, endX - inset)));
-            const height = 0.38 + 0.62 * smoothstep(progress);
-            // Mix slow, incommensurate cycles to vary consecutive peaks smoothly.
-            const variation = 0.72 + 0.17 * Math.sin(x * 0.047 + 1.2)
-                + 0.11 * Math.sin(x * 0.091 + 2.8);
-            return Math.min(fromStart, fromEnd) * height * variation;
-        }
-
-        function roundedBar(ctx, x, y, w, h, color) {
-            ctx.fillStyle = color;
-            ctx.beginPath();
-            ctx.roundedRect(x, y, w, h, w / 2, w / 2);
-            ctx.fill();
-        }
-
-        onPaint: {
-            const ctx = getContext("2d");
-            ctx.clearRect(0, 0, width, height);
-
-            const midY = height / 2;
-            const inset = root.trackInset;
-            const usableWidth = width - inset * 2;
-            const handleX = inset + Math.max(0, Math.min(usableWidth, usableWidth * animatedProgress));
-            const activeEnd = handleX - root.trackGap - root.handleWidth / 2;
-            const inactiveStart = handleX + root.trackGap + root.handleWidth / 2;
-            const rampLen = root.wavelength * 1.4;
-
-            // Half a wavelength per second; seamless loop
-            const shift = (Date.now() % 600000) / 1000 * root.wavelength * 0.5;
-
-            ctx.lineCap = "round";
-            ctx.lineJoin = "round";
-
-            // 1. Draw Active Wave Track
-            if (activeEnd - inset > root.trackThickness) {
-                ctx.strokeStyle = root.fillColor;
-                ctx.lineWidth = root.trackThickness;
-                ctx.beginPath();
-                if (amplitude > 0.05) {
-                    for (let x = inset; x <= activeEnd; x++) {
-                        const y = midY + Math.sin(((x - shift) / root.wavelength) * Math.PI * 2) * amplitude * envelope(x, inset, rampLen, activeEnd);
-                        if (x === inset) ctx.moveTo(x, y);
-                        else ctx.lineTo(x, y);
-                    }
-                } else {
-                    ctx.moveTo(inset, midY);
-                    ctx.lineTo(activeEnd, midY);
+            readonly property var pts: {
+                const w = waveClip.width;
+                const h = waveClip.height;
+                const out = [];
+                if (w <= 1 || h <= 0) return out;
+                const midY = h / 2;
+                const amp = root.trackThickness * end4Track.ampMult;
+                if (amp <= 0.02) {
+                    out.push(Qt.point(2, midY));
+                    out.push(Qt.point(Math.max(2, w - 2), midY));
+                    return out;
                 }
-                ctx.stroke();
+                const k = (2 * Math.PI) / Math.max(16, root.wavelength);
+                const ph = end4Track.wavePhase;
+                const startX = 2;
+                const endX = Math.max(2, w - 2);
+                const step = 2.0;
+                for (let px = startX; px < endX; px += step) {
+                    out.push(Qt.point(px, midY + amp * Math.sin(k * px - ph)));
+                }
+                out.push(Qt.point(endX, midY + amp * Math.sin(k * endX - ph)));
+                return out;
             }
 
-            // 2. Draw Inactive Remaining Track
-            const trackEnd = width - inset - root.stopIndicator * 2;
-            if (trackEnd - inactiveStart > root.trackThickness) {
-                ctx.strokeStyle = root.trackColor;
-                ctx.lineWidth = root.trackThickness;
-                ctx.beginPath();
-                ctx.moveTo(inactiveStart, midY);
-                ctx.lineTo(trackEnd, midY);
-                ctx.stroke();
+            Shape {
+                anchors.fill: parent
+                preferredRendererType: Shape.GeometryRenderer
+                asynchronous: false
+                antialiasing: true
+                layer.enabled: true
+                layer.samples: 8
+                layer.smooth: true
+
+                ShapePath {
+                    strokeWidth: root.trackThickness
+                    strokeColor: root.fillColor
+                    fillColor: "transparent"
+                    capStyle: ShapePath.RoundCap
+                    joinStyle: ShapePath.RoundJoin
+
+                    PathPolyline {
+                        path: waveClip.pts
+                    }
+                }
             }
+        }
 
-            // 3. Stop indicator at end of inactive track
-            ctx.fillStyle = root.fillColor;
-            ctx.globalAlpha = animatedProgress > 0.97 ? 0 : 0.45;
-            ctx.beginPath();
-            ctx.arc(width - inset - root.stopIndicator / 2, midY, root.stopIndicator / 2, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.globalAlpha = 1.0;
+        // 2. Inactive Straight Remaining Segment (after gap)
+        Rectangle {
+            visible: end4Track.inactiveEndX - end4Track.inactiveStartX > 2
+            x: end4Track.inactiveStartX
+            width: Math.max(0, end4Track.inactiveEndX - end4Track.inactiveStartX)
+            height: root.trackThickness
+            radius: height / 2
+            anchors.verticalCenter: parent.verticalCenter
+            color: root.trackColor
+        }
 
-            // 4. Rounded Vertical Pill Handle
-            roundedBar(ctx, handleX - root.handleWidth / 2, midY - handleHeight / 2, root.handleWidth, handleHeight, root.fillColor);
+        // 3. End-of-Track Stop Dot (end-4 TrackDot)
+        Rectangle {
+            visible: root.shownValue < 0.96
+            width: 3.5
+            height: 3.5
+            radius: 1.75
+            anchors.verticalCenter: parent.verticalCenter
+            x: end4Track.inactiveEndX - width
+            color: Qt.alpha(root.fillColor, 0.72)
+        }
+
+        // 4. End-4 Morphing Handle (Circle at rest -> Vertical pill on hover/press)
+        Rectangle {
+            id: end4Handle
+            width: end4Track.handleW
+            height: end4Track.handleH
+            radius: Math.min(width, height) / 2
+            anchors.verticalCenter: parent.verticalCenter
+            x: Math.max(0, Math.min(parent.width - width, end4Track.handleX - width / 2))
+            color: root.fillColor
+
+            Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+            Behavior on height { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
         }
     }
 
