@@ -273,10 +273,20 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    property bool holdTriggered: false
                     onPressed: (mouse) => {
+                        holdTriggered = false;
                         if (mouse.button === Qt.LeftButton) {
                             row.pressedIndex = seg.index;
                             ripple.triggerRipple(mouse.x, mouse.y);
+                        }
+                    }
+                    onPressAndHold: (mouse) => {
+                        if (mouse.button === Qt.LeftButton) {
+                            holdTriggered = true;
+                            if (row.pressedIndex === seg.index)
+                                row.pressedIndex = -1;
+                            root.contextRequested(seg.index);
                         }
                     }
                     onReleased: {
@@ -288,6 +298,10 @@ Item {
                             row.pressedIndex = -1;
                     }
                     onClicked: (mouse) => {
+                        if (holdTriggered) {
+                            holdTriggered = false;
+                            return;
+                        }
                         if (mouse.button === Qt.RightButton)
                             root.contextRequested(seg.index);
                         else

@@ -26,10 +26,11 @@ Item {
     // ========================================================
     // STATE PROPERTIES & CONTROLS
     // ========================================================
-    property string activeSection: "" // "" (main), "audio", "vpn"
+    property string activeSection: "" // "" (main), "audio", "vpn", "nightlight"
     onActiveSectionChanged: {
         const page = activeSection === "audio" ? audioSubviewContainer
-            : activeSection === "vpn" ? vpnSubviewContainer : mainViewContainer;
+            : activeSection === "vpn" ? vpnSubviewContainer
+            : activeSection === "nightlight" ? nightLightSubviewContainer : mainViewContainer;
         if (page && visible) {
             sectionReveal.stop();
             sectionReveal.target = page;
@@ -39,6 +40,9 @@ Item {
             fetchAudioDevices.running = true;
         } else if (activeSection === "vpn") {
             fetchVpnStatus.running = true;
+        } else if (activeSection === "nightlight") {
+            checkNightLight.running = true;
+            fetchBrightnessProcess.running = true;
         }
     }
 
@@ -58,6 +62,20 @@ Item {
         checkCaffeineState.running = true;
     }
     property bool nightLightActive: false
+    readonly property int savedNightLightTemp: Math.max(1200, Math.min(6500, Number((Config.options && Config.options.light && Config.options.light.night) ? Config.options.light.night.colorTemperature : 4500)))
+    property int pendingNightLightTemp: -1
+    readonly property int nightLightTemp: utilModule.pendingNightLightTemp >= 0 ? utilModule.pendingNightLightTemp : utilModule.savedNightLightTemp
+    readonly property bool nightLightAuto: Boolean(Config.options && Config.options.light && Config.options.light.night && Config.options.light.night.automatic)
+    readonly property string nightLightFrom: (Config.options && Config.options.light && Config.options.light.night && Config.options.light.night.from) ? String(Config.options.light.night.from) : "19:00"
+    readonly property string nightLightTo: (Config.options && Config.options.light && Config.options.light.night && Config.options.light.night.to) ? String(Config.options.light.night.to) : "06:30"
+    property int nightLightGamma: 100
+    property int pendingNightLightGamma: -1
+    readonly property int effectiveNightLightGamma: utilModule.pendingNightLightGamma >= 0 ? utilModule.pendingNightLightGamma : utilModule.nightLightGamma
+    property bool isDraggingNightTemp: false
+    property bool isDraggingNightGamma: false
+    property var nightLightManualOverride: undefined
+    property real nightLightManualAt: 0
+    readonly property int nightLightPanelHeight: Math.ceil(nightLightSubviewContainer.implicitHeight) + 74
     property bool caffeineActive: false
     property bool audioMuted: false
     property real audioVolume: 0.5
@@ -147,33 +165,235 @@ Item {
         }
     }
 
-    // 3. Night Light (hyprsunset / wlsunset)
+    // 3. Night Light, Warmth, Schedule & Gamma (hyprsunset / wlsunset)
     Process {
         id: checkNightLight
         running: false
-        command: ["sh", "-c", "(pgrep -x hyprsunset >/dev/null || pgrep -x wlsunset >/dev/null) && echo 'active' || echo 'inactive'"]
+        command: ["sh", "-c",
+            "if pgrep -x hyprsunset >/dev/null; then " +
+            "t=$(hyprctl hyprsunset temperature 2>/dev/null | head -n1 | tr -dc '0-9'); " +
+            "g=$(hyprctl hyprsunset gamma 2>/dev/null | head -n1 | tr -dc '0-9'); " +
+            "echo \"hyprsunset|${t:-0}|${g:-100}\"; " +
+            "elif pgrep -x wlsunset >/dev/null; then " +
+            "echo \"wlsunset|0|100\"; " +
+            "else echo \"off|0|100\"; fi"
+        ]
         stdout: StdioCollector {
             onStreamFinished: {
-                utilModule.nightLightActive = (this.text.trim() === "active");
+                const raw = this.text.trim();
+                if (!raw) return;
+                const parts = raw.split("|");
+                const mode = parts[0] || "off";
+                const temp = parseInt(parts[1], 10);
+                const gamma = parseInt(parts[2], 10);
+                if (!utilModule.isDraggingNightTemp) {
+                    if (mode === "hyprsunset") {
+                        utilModule.nightLightActive = (!isNaN(temp) && temp > 0 && temp < 6500);
+                    } else {
+                        utilModule.nightLightActive = (mode === "wlsunset");
+                    }
+                }
+                if (!utilModule.isDraggingNightGamma && !isNaN(gamma)) {
+                    utilModule.nightLightGamma = Math.max(25, Math.min(100, gamma));
+                }
             }
         }
     }
 
     Timer {
         id: nightLightCheckTimer
-        interval: 200
+        interval: 220
         repeat: false
         onTriggered: checkNightLight.running = true
     }
 
-    function toggleNightLight() {
-        var targetState = !utilModule.nightLightActive;
-        utilModule.nightLightActive = targetState;
-        if (targetState) {
-            Quickshell.execDetached(["sh", "-c", "pkill -9 -x hyprsunset 2>/dev/null; pkill -9 -x wlsunset 2>/dev/null; (hyprsunset -t 4500 2>/dev/null || wlsunset -t 4500 2>/dev/null) & notify-send -a 'Night Light' -i night-light 'Night Light On' 'Warm color temperature applied (4500K)'"]);
-        } else {
-            Quickshell.execDetached(["sh", "-c", "pkill -9 -x hyprsunset 2>/dev/null; pkill -9 -x wlsunset 2>/dev/null; notify-send -a 'Night Light' -i night-light 'Night Light Off' 'Color temperature reset to normal'"]);
+    Timer {
+        id: nightTempApplyTimer
+        interval: 36
+        repeat: false
+        onTriggered: utilModule.applyHyprsunsetState(false)
+    }
+
+    Timer {
+        id: nightTempCommitTimer
+        interval: 350
+        repeat: false
+        onTriggered: {
+            if (!utilModule.isDraggingNightTemp)
+                utilModule.commitNightLightTemp();
         }
+    }
+
+    function kelvinColor(kelvin) {
+        const k = Math.max(1200, Math.min(6500, kelvin)) / 100.0;
+        let r, g, b;
+        if (k <= 66) {
+            r = 255;
+            g = Math.max(0, Math.min(255, 99.4708025861 * Math.log(k) - 161.1195681661));
+            b = k <= 19 ? 0 : Math.max(0, Math.min(255, 138.5177312231 * Math.log(k - 10) - 305.0447927307));
+        } else {
+            r = Math.max(0, Math.min(255, 329.698727446 * Math.pow(k - 60, -0.1332047592)));
+            g = Math.max(0, Math.min(255, 288.1221695283 * Math.pow(k - 60, -0.0755148492)));
+            b = 255;
+        }
+        return Qt.rgba(r / 255.0, g / 255.0, b / 255.0, 1.0);
+    }
+
+    function tempWarmthLabel(kelvin) {
+        if (kelvin >= 6000) return "Neutral";
+        if (kelvin >= 5000) return "Gentle";
+        if (kelvin >= 4000) return "Evening";
+        if (kelvin >= 3000) return "Warm";
+        return "Candlelight";
+    }
+
+    function applyHyprsunsetState(notifyToggle = false) {
+        const on = utilModule.nightLightActive ? 1 : 0;
+        const temp = Math.max(1200, Math.min(6500, Math.round(utilModule.nightLightTemp)));
+        const gamma = Math.max(25, Math.min(100, Math.round(utilModule.effectiveNightLightGamma)));
+        const notifyCmd = notifyToggle
+            ? (on
+                ? `; notify-send -a 'Night Light' -i night-light 'Night Light On' 'Warm color temperature applied (${temp}K)'`
+                : "; notify-send -a 'Night Light' -i night-light 'Night Light Off' 'Color temperature reset to normal'")
+            : "";
+        const script =
+            `if [ "${on}" = "1" ]; then ` +
+                `if pgrep -x hyprsunset >/dev/null; then ` +
+                    `hyprctl hyprsunset temperature ${temp} >/dev/null 2>&1; ` +
+                    `hyprctl hyprsunset gamma ${gamma} >/dev/null 2>&1; ` +
+                `else ` +
+                    `pkill -9 -x wlsunset 2>/dev/null; ` +
+                    `(hyprsunset -t ${temp} -g ${gamma} >/dev/null 2>&1 || wlsunset -t ${temp} >/dev/null 2>&1) & ` +
+                `fi; ` +
+            `else ` +
+                `if [ "${gamma}" -lt 100 ]; then ` +
+                    `if pgrep -x hyprsunset >/dev/null; then ` +
+                        `hyprctl hyprsunset identity >/dev/null 2>&1; ` +
+                        `hyprctl hyprsunset gamma ${gamma} >/dev/null 2>&1; ` +
+                    `else ` +
+                        `pkill -9 -x wlsunset 2>/dev/null; ` +
+                        `(hyprsunset -i -g ${gamma} >/dev/null 2>&1) & ` +
+                    `fi; ` +
+                `else ` +
+                    `pkill -9 -x hyprsunset 2>/dev/null; pkill -9 -x wlsunset 2>/dev/null; ` +
+                `fi; ` +
+            `fi${notifyCmd}`;
+        Quickshell.execDetached(["sh", "-c", script]);
+    }
+
+    function setNightLightTemp(temp, commitNow = false) {
+        const clamped = Math.max(1200, Math.min(6500, Math.round(temp / 50) * 50));
+        utilModule.pendingNightLightTemp = clamped;
+        if (utilModule.nightLightActive) {
+            nightTempApplyTimer.restart();
+        }
+        if (commitNow) {
+            nightTempCommitTimer.stop();
+            utilModule.commitNightLightTemp();
+        } else {
+            nightTempCommitTimer.restart();
+        }
+    }
+
+    function commitNightLightTemp() {
+        if (utilModule.pendingNightLightTemp < 0) return;
+        const val = utilModule.pendingNightLightTemp;
+        if (val !== utilModule.savedNightLightTemp && typeof Config !== "undefined") {
+            Config.setNestedValue("light.night.colorTemperature", val);
+        }
+        utilModule.pendingNightLightTemp = -1;
+        if (utilModule.nightLightActive) {
+            utilModule.applyHyprsunsetState(false);
+            nightLightCheckTimer.restart();
+        }
+    }
+
+    function setNightLightGamma(gamma, commitNow = false) {
+        const clamped = Math.max(25, Math.min(100, Math.round(gamma)));
+        utilModule.pendingNightLightGamma = clamped;
+        utilModule.nightLightGamma = clamped;
+        if (commitNow) {
+            utilModule.pendingNightLightGamma = -1;
+            utilModule.applyHyprsunsetState(false);
+            nightLightCheckTimer.restart();
+        } else {
+            nightTempApplyTimer.restart();
+        }
+    }
+
+    function parseMinutes(hhmm) {
+        const parts = String(hhmm || "00:00").split(":");
+        const h = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10);
+        return (isNaN(h) ? 0 : h) * 60 + (isNaN(m) ? 0 : m);
+    }
+
+    function timeInRange(nowMins, fromMins, toMins) {
+        if (fromMins < toMins) return nowMins >= fromMins && nowMins <= toMins;
+        if (fromMins > toMins) return nowMins >= fromMins || nowMins <= toMins;
+        return false;
+    }
+
+    function crossedBoundary(startMins, nowMins, boundaryMins) {
+        if (startMins === nowMins) return false;
+        return boundaryMins !== startMins && utilModule.timeInRange(boundaryMins, startMins, nowMins);
+    }
+
+    function stepScheduleTime(field, deltaMinutes) {
+        const current = field === "from" ? utilModule.nightLightFrom : utilModule.nightLightTo;
+        const total = ((utilModule.parseMinutes(current) + deltaMinutes) % 1440 + 1440) % 1440;
+        const hh = String(Math.floor(total / 60)).padStart(2, "0");
+        const mm = String(total % 60).padStart(2, "0");
+        if (typeof Config !== "undefined") {
+            Config.setNestedValue(field === "from" ? "light.night.from" : "light.night.to", `${hh}:${mm}`);
+        }
+    }
+
+    function setNightLightAuto(enabled) {
+        utilModule.nightLightManualOverride = undefined;
+        utilModule.nightLightManualAt = 0;
+        if (typeof Config !== "undefined") {
+            Config.setNestedValue("light.night.automatic", Boolean(enabled));
+        }
+    }
+
+    function evaluateNightLightSchedule() {
+        if (!utilModule.nightLightAuto) return;
+        const nowDate = clock.date || new Date();
+        const nowMins = nowDate.getHours() * 60 + nowDate.getMinutes();
+        const fromMins = utilModule.parseMinutes(utilModule.nightLightFrom);
+        const toMins = utilModule.parseMinutes(utilModule.nightLightTo);
+
+        if (utilModule.nightLightManualOverride !== undefined && utilModule.nightLightManualAt > 0) {
+            const elapsed = Date.now() - utilModule.nightLightManualAt;
+            const dStart = new Date(utilModule.nightLightManualAt);
+            const startMins = dStart.getHours() * 60 + dStart.getMinutes();
+            if (elapsed >= 86400000 || utilModule.crossedBoundary(startMins, nowMins, fromMins) || utilModule.crossedBoundary(startMins, nowMins, toMins)) {
+                utilModule.nightLightManualOverride = undefined;
+                utilModule.nightLightManualAt = 0;
+            }
+        }
+        if (utilModule.nightLightManualOverride !== undefined) return;
+        const shouldBeOn = utilModule.timeInRange(nowMins, fromMins, toMins);
+        if (shouldBeOn !== utilModule.nightLightActive) {
+            utilModule.nightLightActive = shouldBeOn;
+            utilModule.applyHyprsunsetState(false);
+            nightLightCheckTimer.restart();
+        }
+    }
+
+    onNightLightAutoChanged: utilModule.evaluateNightLightSchedule()
+    onNightLightFromChanged: utilModule.evaluateNightLightSchedule()
+    onNightLightToChanged: utilModule.evaluateNightLightSchedule()
+
+    function toggleNightLight(explicitState) {
+        const targetState = (explicitState !== undefined) ? Boolean(explicitState) : !utilModule.nightLightActive;
+        if (utilModule.nightLightAuto) {
+            utilModule.nightLightManualOverride = targetState;
+            utilModule.nightLightManualAt = Date.now();
+        }
+        utilModule.nightLightActive = targetState;
+        utilModule.applyHyprsunsetState(true);
         nightLightCheckTimer.restart();
     }
 
@@ -1494,7 +1714,9 @@ Item {
 
                 CrispText {
                     Layout.fillWidth: true
-                    text: utilModule.activeSection === "audio" ? "Sound Devices" : (utilModule.activeSection === "vpn" ? "VPN & Privacy" : "Control Center")
+                    text: utilModule.activeSection === "audio" ? "Sound Devices"
+                        : (utilModule.activeSection === "vpn" ? "VPN & Privacy"
+                        : (utilModule.activeSection === "nightlight" ? "Night Light" : "Control Center"))
                     font.pixelSize: 14
                     weightAxis: 470
                     color: utilModule.colText
@@ -1503,7 +1725,15 @@ Item {
 
                 CrispText {
                     Layout.fillWidth: true
-                    text: utilModule.activeSection === "audio" ? "Choose an output or microphone" : (utilModule.activeSection === "vpn" ? "Select network provider or quick-connect" : Qt.formatDate(clock.date, "dddd, MMM d"))
+                    text: utilModule.activeSection === "audio" ? "Choose an output or microphone"
+                        : (utilModule.activeSection === "vpn" ? "Select network provider or quick-connect"
+                        : (utilModule.activeSection === "nightlight"
+                            ? (utilModule.nightLightActive
+                                ? (utilModule.nightLightTemp + "K · " + utilModule.tempWarmthLabel(utilModule.nightLightTemp))
+                                : (utilModule.nightLightAuto
+                                    ? ("Auto · " + utilModule.nightLightFrom + " – " + utilModule.nightLightTo)
+                                    : "Warmth, gamma & schedule"))
+                            : Qt.formatDate(clock.date, "dddd, MMM d")))
                     font.pixelSize: 11
                     weightAxis: 430
                     color: utilModule.colSubtext
@@ -1740,10 +1970,12 @@ Item {
                     {
                         id: "nightlight",
                         text: "Night Light",
-                        icon: "bedtime",
+                        icon: utilModule.nightLightAuto ? "night_sight_auto" : "bedtime",
                         active: utilModule.nightLightActive,
                         iconOnly: false,
-                        tooltip: "Night Light (4500K)",
+                        tooltip: utilModule.nightLightActive
+                            ? ("Night Light (" + utilModule.nightLightTemp + "K) · Right-click to adjust")
+                            : "Night Light · Right-click to adjust",
                         tint: utilModule.colAccent,
                         onTint: Theme.onAccent
                     },
@@ -1778,6 +2010,8 @@ Item {
                     if (idx === 0) {
                         root.switchMode("wifi", true);
                         if (root.wifiMod) root.wifiMod.activeTab = "hotspot";
+                    } else if (idx === 1) {
+                        utilModule.activeSection = "nightlight";
                     }
                 }
             }
@@ -1992,10 +2226,515 @@ Item {
             }
         }
 
+        // ── 4. NIGHT LIGHT & EYE PROTECTION SUBVIEW (INIR-INSPIRED) ────────────
+        ColumnLayout {
+            id: nightLightSubviewContainer
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            visible: utilModule.activeSection === "nightlight"
+            spacing: 8
+
+            component NightLightSwitchPill: Rectangle {
+                id: nlSwitch
+                property bool checked: false
+                implicitWidth: 42
+                implicitHeight: 24
+                radius: 12
+                color: nlSwitch.checked ? utilModule.colAccent : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.35)
+                Behavior on color { ColorAnimation { duration: 140 } }
+
+                Rectangle {
+                    id: thumb
+                    width: nlSwitch.checked ? 18 : 14
+                    height: nlSwitch.checked ? 18 : 14
+                    radius: width / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: nlSwitch.checked ? (parent.width - width - 3) : 5
+                    color: nlSwitch.checked ? Theme.onAccent : utilModule.colSubtext
+                    Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    Behavior on height { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: 140 } }
+                }
+            }
+
+            component NightTimeStepperRow: Rectangle {
+                id: timeRow
+                property string glyph: "schedule"
+                property string label: ""
+                property string field: "from"
+                property string timeText: "19:00"
+
+                Layout.fillWidth: true
+                Layout.preferredHeight: 34
+                radius: 11
+                color: Qt.rgba(255, 255, 255, 0.045)
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 8
+                    spacing: 8
+
+                    CrispIcon {
+                        text: timeRow.glyph
+                        iconSize: 16
+                        fill: 1
+                        color: utilModule.colAccent
+                    }
+
+                    CrispText {
+                        Layout.fillWidth: true
+                        text: timeRow.label
+                        font.pixelSize: 12
+                        weightAxis: 500
+                        color: utilModule.colText
+                        elide: Text.ElideRight
+                    }
+
+                    RowLayout {
+                        spacing: 4
+
+                        Rectangle {
+                            width: 26; height: 24; radius: 8
+                            color: minusMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.07)
+                            Behavior on color { ColorAnimation { duration: 110 } }
+                            CrispIcon {
+                                anchors.centerIn: parent
+                                text: "remove"
+                                iconSize: 14
+                                color: utilModule.colText
+                            }
+                            MouseArea {
+                                id: minusMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: utilModule.stepScheduleTime(timeRow.field, -30)
+                            }
+                        }
+
+                        Rectangle {
+                            width: 58; height: 24; radius: 8
+                            color: timeChipMouse.containsMouse ? Qt.alpha(utilModule.colAccent, 0.16) : Qt.rgba(255, 255, 255, 0.06)
+                            Behavior on color { ColorAnimation { duration: 110 } }
+                            CrispText {
+                                anchors.centerIn: parent
+                                text: timeRow.timeText
+                                font.pixelSize: 12
+                                font.features: ({ "tnum": 1 })
+                                weightAxis: 580
+                                color: utilModule.colText
+                            }
+                            ToolTip.visible: timeChipMouse.containsMouse
+                            ToolTip.delay: 450
+                            ToolTip.text: "Scroll to adjust in 15m steps"
+                            MouseArea {
+                                id: timeChipMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.NoButton
+                                onWheel: (wheel) => {
+                                    utilModule.stepScheduleTime(timeRow.field, wheel.angleDelta.y > 0 ? 15 : -15);
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 26; height: 24; radius: 8
+                            color: plusMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.07)
+                            Behavior on color { ColorAnimation { duration: 110 } }
+                            CrispIcon {
+                                anchors.centerIn: parent
+                                text: "add"
+                                iconSize: 14
+                                color: utilModule.colText
+                            }
+                            MouseArea {
+                                id: plusMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: utilModule.stepScheduleTime(timeRow.field, 30)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1. Eye Protection Master Toggle Card
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 54
+                radius: 16
+                color: utilModule.nightLightActive
+                    ? Qt.alpha(utilModule.colAccent, masterCardMouse.containsMouse ? 0.22 : 0.16)
+                    : (masterCardMouse.containsMouse ? utilModule.colCardHover : utilModule.colCard)
+                scale: masterCardMouse.pressed ? utilModule.pressScale : 1.0
+                Behavior on scale { NumberAnimation { duration: utilModule.feedbackDuration; easing.type: Easing.OutCubic } }
+                Behavior on color { ColorAnimation { duration: 140 } }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    spacing: 12
+
+                    Rectangle {
+                        width: 34; height: 34; radius: 17
+                        color: utilModule.nightLightActive ? utilModule.colAccent : Qt.rgba(255, 255, 255, 0.08)
+                        Behavior on color { ColorAnimation { duration: 140 } }
+
+                        CrispIcon {
+                            anchors.centerIn: parent
+                            text: utilModule.nightLightAuto ? "night_sight_auto" : "bedtime"
+                            fill: utilModule.nightLightActive ? 1 : 0
+                            iconSize: 18
+                            color: utilModule.nightLightActive ? Theme.onAccent : utilModule.colSubtext
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+
+                        CrispText {
+                            text: "Eye protection"
+                            font.pixelSize: 13
+                            weightAxis: 580
+                            color: utilModule.nightLightActive ? utilModule.colAccent : utilModule.colText
+                        }
+
+                        CrispText {
+                            text: utilModule.nightLightActive
+                                ? ("Active · Filtering blue light at " + utilModule.nightLightTemp + "K")
+                                : "Off · Click to warm display"
+                            font.pixelSize: 11
+                            weightAxis: 430
+                            color: utilModule.colSubtext
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    NightLightSwitchPill {
+                        checked: utilModule.nightLightActive
+                    }
+                }
+
+                MouseArea {
+                    id: masterCardMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: utilModule.toggleNightLight()
+                }
+            }
+
+            // 2. Color Temperature / Warmth Card + Quick Presets
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: warmthCardCol.implicitHeight + 24
+                radius: 16
+                color: utilModule.colCard
+
+                ColumnLayout {
+                    id: warmthCardCol
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    anchors.topMargin: 12
+                    anchors.bottomMargin: 12
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        CrispText {
+                            Layout.fillWidth: true
+                            text: "Color warmth"
+                            font.pixelSize: 12
+                            weightAxis: 580
+                            color: utilModule.colText
+                        }
+
+                        Rectangle {
+                            width: kelvinReadoutRow.implicitWidth + 14
+                            height: 22
+                            radius: 11
+                            color: Qt.rgba(255, 255, 255, 0.07)
+
+                            RowLayout {
+                                id: kelvinReadoutRow
+                                anchors.centerIn: parent
+                                spacing: 6
+
+                                Rectangle {
+                                    width: 8; height: 8; radius: 4
+                                    color: utilModule.kelvinColor(utilModule.nightLightTemp)
+                                }
+
+                                CrispText {
+                                    text: utilModule.nightLightTemp + "K · " + utilModule.tempWarmthLabel(utilModule.nightLightTemp)
+                                    font.pixelSize: 11
+                                    font.features: ({ "tnum": 1 })
+                                    weightAxis: 560
+                                    color: utilModule.colText
+                                }
+                            }
+                        }
+                    }
+
+                    MatusCtrl.MatusSlider {
+                        id: nightTempSlider
+                        animateValueChanges: false
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 40
+                        trackHeight: 34
+                        handleHeight: 40
+                        cornerRadius: 14
+                        showEndDot: false
+                        value: Math.max(0.0, Math.min(1.0, (6500 - utilModule.nightLightTemp) / 5300))
+                        valueReady: true
+                        active: true
+                        icon: "thermostat"
+                        percentText: utilModule.nightLightTemp + "K"
+                        onMoved: (val, d) => {
+                            utilModule.isDraggingNightTemp = d >= 0;
+                            const nextTemp = 6500 - val * 5300;
+                            utilModule.setNightLightTemp(nextTemp, d < 0);
+                        }
+                        onIconClicked: utilModule.setNightLightTemp(4500, true)
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Repeater {
+                            model: [
+                                { label: "Gentle", temp: 5500 },
+                                { label: "Evening", temp: 4500 },
+                                { label: "Warm", temp: 3500 },
+                                { label: "Candle", temp: 2500 }
+                            ]
+                            delegate: Rectangle {
+                                id: presetBtn
+                                required property var modelData
+                                readonly property bool selected: Math.abs(utilModule.nightLightTemp - modelData.temp) <= 150
+
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.preferredHeight: 32
+                                radius: 10
+                                color: selected
+                                    ? utilModule.colAccent
+                                    : (presetMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.11) : Qt.rgba(255, 255, 255, 0.055))
+                                Behavior on color { ColorAnimation { duration: 120 } }
+
+                                CrispText {
+                                    anchors.centerIn: parent
+                                    text: presetBtn.modelData.label
+                                    font.pixelSize: 11
+                                    weightAxis: presetBtn.selected ? 600 : 480
+                                    color: presetBtn.selected ? Theme.onAccent : utilModule.colSubtext
+                                }
+
+                                ToolTip.visible: presetMouse.containsMouse
+                                ToolTip.delay: 350
+                                ToolTip.text: presetBtn.modelData.temp + "K"
+
+                                MouseArea {
+                                    id: presetMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: utilModule.setNightLightTemp(presetBtn.modelData.temp, true)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Display Levels Card (Gamma + Brightness, matching inir)
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: levelsCardCol.implicitHeight + 24
+                radius: 16
+                color: utilModule.colCard
+
+                ColumnLayout {
+                    id: levelsCardCol
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    anchors.topMargin: 12
+                    anchors.bottomMargin: 12
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        CrispText {
+                            Layout.fillWidth: true
+                            text: "Display levels"
+                            font.pixelSize: 12
+                            weightAxis: 580
+                            color: utilModule.colText
+                        }
+
+                        CrispText {
+                            text: "Gamma " + utilModule.effectiveNightLightGamma + "% · Brightness " + Math.round(utilModule.displayBrightness * 100) + "%"
+                            font.pixelSize: 11
+                            font.features: ({ "tnum": 1 })
+                            weightAxis: 450
+                            color: utilModule.colSubtext
+                        }
+                    }
+
+                    MatusCtrl.MatusSlider {
+                        animateValueChanges: false
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 38
+                        trackHeight: 32
+                        handleHeight: 38
+                        cornerRadius: 14
+                        showEndDot: false
+                        value: Math.max(0.0, Math.min(1.0, (utilModule.effectiveNightLightGamma - 25) / 75))
+                        valueReady: true
+                        icon: "tonality"
+                        percentText: utilModule.effectiveNightLightGamma + "%"
+                        onMoved: (val, d) => {
+                            utilModule.isDraggingNightGamma = d >= 0;
+                            const nextGamma = 25 + val * 75;
+                            utilModule.setNightLightGamma(nextGamma, d < 0);
+                        }
+                        onIconClicked: utilModule.setNightLightGamma(100, true)
+                    }
+
+                    MatusCtrl.MatusSlider {
+                        animateValueChanges: false
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 38
+                        trackHeight: 32
+                        handleHeight: 38
+                        cornerRadius: 14
+                        showEndDot: false
+                        value: utilModule.displayBrightness
+                        valueReady: utilModule.brightnessReady
+                        icon: "light_mode"
+                        percentText: Math.round(utilModule.displayBrightness * 100) + "%"
+                        onMoved: (val, d) => {
+                            utilModule.isDraggingBrightness = d >= 0;
+                            utilModule.setBrightness(val);
+                        }
+                        onIconClicked: utilModule.setBrightness(utilModule.displayBrightness > 0.5 ? 0.2 : 0.8)
+                    }
+                }
+            }
+
+            // 4. Automatic Schedule Card
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: scheduleCardCol.implicitHeight + 24
+                radius: 16
+                color: utilModule.colCard
+
+                ColumnLayout {
+                    id: scheduleCardCol
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    anchors.topMargin: 12
+                    anchors.bottomMargin: 12
+                    spacing: 8
+
+                    Item {
+                        Layout.fillWidth: true
+                        implicitHeight: 34
+
+                        RowLayout {
+                            anchors.fill: parent
+                            spacing: 10
+
+                            Rectangle {
+                                width: 32; height: 32; radius: 16
+                                color: utilModule.nightLightAuto ? utilModule.colAccent : Qt.rgba(255, 255, 255, 0.08)
+                                Behavior on color { ColorAnimation { duration: 140 } }
+
+                                CrispIcon {
+                                    anchors.centerIn: parent
+                                    text: "night_sight_auto"
+                                    fill: utilModule.nightLightAuto ? 1 : 0
+                                    iconSize: 17
+                                    color: utilModule.nightLightAuto ? Theme.onAccent : utilModule.colSubtext
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+
+                                CrispText {
+                                    text: "Automatic schedule"
+                                    font.pixelSize: 13
+                                    weightAxis: 560
+                                    color: utilModule.colText
+                                }
+
+                                CrispText {
+                                    text: utilModule.nightLightAuto
+                                        ? ("Daily from " + utilModule.nightLightFrom + " to " + utilModule.nightLightTo)
+                                        : "Enable on a daily schedule"
+                                    font.pixelSize: 11
+                                    weightAxis: 430
+                                    color: utilModule.colSubtext
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            NightLightSwitchPill {
+                                checked: utilModule.nightLightAuto
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: utilModule.setNightLightAuto(!utilModule.nightLightAuto)
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: utilModule.nightLightAuto
+                        spacing: 6
+
+                        NightTimeStepperRow {
+                            glyph: "wb_twilight"
+                            label: "Turn on at"
+                            field: "from"
+                            timeText: utilModule.nightLightFrom
+                        }
+
+                        NightTimeStepperRow {
+                            glyph: "wb_sunny"
+                            label: "Turn off at"
+                            field: "to"
+                            timeText: utilModule.nightLightTo
+                        }
+                    }
+                }
+            }
+        }
+
     }
 
     SystemClock {
         id: clock
         precision: SystemClock.Minutes
+        onDateChanged: utilModule.evaluateNightLightSchedule()
     }
 }

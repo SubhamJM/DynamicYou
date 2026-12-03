@@ -1190,7 +1190,8 @@ Item {
         width: implicitWidth
         height: 28
         readonly property int groupGap: 14
-        readonly property int logoClockGap: 14
+        readonly property int dividerOffset: 7
+        readonly property int logoClockGap: dash.connectedBtDevice !== null ? 14 : 18
         implicitWidth: leftGroupRow.implicitWidth + centerItem.width + rightGroupRow.implicitWidth + logoClockGap + groupGap
         readonly property color fgPrimary: Theme.colors.text_primary ?? "#f5f5f7"
         property real hoverBlend: root.activeMode === "hover" && !dash.isIslandActive ? 1 : 0
@@ -1205,12 +1206,12 @@ Item {
             }
         }
 
-        // ── 1. LEFT GROUP: LAUNCHER ─────────────────
+        // ── 1. LEFT GROUP: LAUNCHER & WORKSPACES ─────────────────
         Row {
             id: leftGroupRow
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
-            spacing: 6
+            spacing: 7
 
             // Distro Logo Launcher Button (crisp vector CurveRendering)
             Item {
@@ -1253,6 +1254,101 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.switchMode("launcher", false)
+                }
+            }
+
+            // Workspaces Pill Switcher (symmetric 3px inset, concentric 11px inner pill)
+            Rectangle {
+                id: workspaceRail
+                anchors.verticalCenter: parent.verticalCenter
+                width: wsRow.implicitWidth + 2 * inset
+                height: 28
+                radius: height / 2
+                color: Qt.alpha(dashRow.fgPrimary, 0.07)
+
+                readonly property int inset: 3
+                readonly property int cellWidth: 22
+                readonly property int activeIndex: dash.activeWsId - dash.workspaceGroupStart
+
+                Rectangle {
+                    id: workspaceMarker
+                    x: workspaceRail.inset + workspaceRail.activeIndex * (workspaceRail.cellWidth + wsRow.spacing)
+                    y: workspaceRail.inset
+                    width: workspaceRail.cellWidth
+                    height: workspaceRail.height - 2 * workspaceRail.inset
+                    radius: height / 2
+                    visible: workspaceRail.activeIndex >= 0 && workspaceRail.activeIndex < dash.workspaceIds.length
+                    color: Theme.accent
+
+                    Behavior on x {
+                        enabled: root.activeMode === "hover"
+                        NumberAnimation {
+                            duration: Theme.ms(220)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                Row {
+                    id: wsRow
+                    anchors.centerIn: parent
+                    spacing: 2
+
+                    Repeater {
+                        model: dash.workspaceIds
+
+                        delegate: Rectangle {
+                            id: wsCell
+                            required property int modelData
+                            readonly property int wsId: modelData
+                            readonly property bool isFocused: wsCell.wsId === dash.activeWsId
+                            readonly property int winCount: dash.getWorkspaceWindowCount(wsCell.wsId)
+                            readonly property bool hasWindows: wsCell.winCount > 0
+
+                            width: workspaceRail.cellWidth
+                            height: workspaceRail.height - 2 * workspaceRail.inset
+                            radius: height / 2
+                            Accessible.role: Accessible.Button
+                            Accessible.name: "Workspace " + wsCell.wsId
+                            Accessible.selected: wsCell.isFocused
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            color: wsCellMouse.containsMouse && !wsCell.isFocused
+                                ? Qt.alpha(dashRow.fgPrimary, 0.12) : "transparent"
+                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: String(wsCell.wsId)
+                                color: wsCell.isFocused
+                                    ? Theme.onAccent
+                                    : (wsCellMouse.containsMouse || wsCell.hasWindows
+                                        ? dashRow.fgPrimary
+                                        : Qt.alpha(dashRow.fgPrimary, 0.48))
+                                font.family: "Google Sans Flex"
+                                font.pixelSize: 12
+                                font.weight: wsCell.isFocused ? Font.Bold : Font.DemiBold
+                                font.variableAxes: ({ "wght": wsCell.isFocused ? 650 : 500, "wdth": 100 })
+                                font.features: ({ "tnum": 1 })
+                                font.hintingPreference: Font.PreferNoHinting
+                                renderType: Text.QtRendering
+                                antialiasing: true
+                                smooth: true
+                            }
+
+                            MouseArea {
+                                id: wsCellMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: dash.switchToWorkspace(wsCell.wsId)
+                                onWheel: (wheel) => {
+                                    wheel.accepted = true;
+                                    dash.handleWorkspaceScroll(wheel.angleDelta.y);
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1308,7 +1404,7 @@ Item {
 
         Rectangle {
             anchors.horizontalCenter: centerItem.right
-            anchors.horizontalCenterOffset: dashRow.groupGap / 2
+            anchors.horizontalCenterOffset: dashRow.dividerOffset
             anchors.verticalCenter: parent.verticalCenter
             width: 1
             height: 14
@@ -1317,7 +1413,7 @@ Item {
 
         Rectangle {
             anchors.horizontalCenter: centerItem.left
-            anchors.horizontalCenterOffset: -dashRow.logoClockGap / 2
+            anchors.horizontalCenterOffset: -dashRow.dividerOffset
             anchors.verticalCenter: parent.verticalCenter
             width: 1
             height: 14

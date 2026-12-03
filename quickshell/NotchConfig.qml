@@ -144,6 +144,7 @@ QtObject {
     function calculateUtilityHeight(activeSection) {
         if (activeSection === "audio") return 400;
         if (activeSection === "vpn") return 300;
+        if (activeSection === "nightlight") return 448;
         return 360;
     }
 

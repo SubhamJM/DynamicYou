@@ -849,7 +849,8 @@ for f, mtime in files_with_mtime:
         } else if (activeMode === "utility") {
             calculatedHeight = root.utilMod
                 ? (root.utilMod.activeSection === "audio" ? root.utilMod.audioPanelHeight
-                    : NotchConfig.calculateUtilityHeight(root.utilMod.activeSection))
+                    : (root.utilMod.activeSection === "nightlight" ? root.utilMod.nightLightPanelHeight
+                        : NotchConfig.calculateUtilityHeight(root.utilMod.activeSection)))
                 : 400;
         } else if (activeMode === "music") {
             calculatedHeight = (root.musicMod && root.musicMod.calculatedHeight) ? root.musicMod.calculatedHeight : 265;
