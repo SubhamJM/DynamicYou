@@ -1,11 +1,11 @@
 -- Match scrolling-dots: switch workspaces vertically and pan columns sideways.
 hl.config({
     gestures = {
-        workspace_swipe_distance = 700,
-        workspace_swipe_cancel_ratio = 0.20,
-        workspace_swipe_min_speed_to_force = 10,
+        workspace_swipe_distance = 360,
+        workspace_swipe_cancel_ratio = 0.27,
+        workspace_swipe_min_speed_to_force = 18,
         workspace_swipe_direction_lock = true,
-        workspace_swipe_direction_lock_threshold = 10,
+        workspace_swipe_direction_lock_threshold = 12,
         workspace_swipe_create_new = true,
         scrolling = {
             move_snap_to_grid = true,
@@ -15,7 +15,7 @@ hl.config({
 })
 
 hl.gesture({ fingers = 3, direction = "vertical", action = "workspace" })
-hl.gesture({ fingers = 3, direction = "horizontal", action = "scroll_move" })
+hl.gesture({ fingers = 3, direction = "horizontal", scale = 1.1, action = "scroll_move" })
 
 -- Keep the first six workspaces available for swiping at startup.
 for i = 1, 6 do

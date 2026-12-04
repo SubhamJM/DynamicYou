@@ -7,7 +7,7 @@ unset LD_PRELOAD
 STATE_DIR="$HOME/.local/state/quickshell"
 STATE_FILE="$STATE_DIR/recorder-state.json"
 CACHE_DIR="$HOME/.cache/quickshell/recorder_thumbs"
-VIDEOS_DIR="$HOME/Videos"
+VIDEOS_DIR="${REC_VIDEOS_DIR:-$HOME/Videos}"
 DRAFT_DIR="$STATE_DIR/recording-drafts"
 
 mkdir -p "$STATE_DIR" "$CACHE_DIR" "$VIDEOS_DIR" "$DRAFT_DIR"
@@ -15,7 +15,7 @@ chmod 700 "$DRAFT_DIR"
 
 # Initialize state file if missing
 if [[ ! -f "$STATE_FILE" ]]; then
-    echo '{"active":false,"paused":false,"seconds":0,"file":"","last":null}' > "$STATE_FILE"
+    echo '{"active":false,"paused":false,"seconds":0,"file":"","last":null,"mixModules":[]}' > "$STATE_FILE"
 fi
 
 get_state() {
@@ -94,20 +94,35 @@ generate_last_metadata() {
 
     if [[ ! -s "$thumb" ]]; then
         ffmpeg -y -v error -ss 00:00:01 -i "$newest" -vframes 1 -vf "scale=320:-1" -q:v 3 "$thumb" &>/dev/null || rm -f "$thumb"
+        if [[ ! -s "$thumb" ]]; then
+            ffmpeg -y -v error -i "$newest" -vframes 1 -vf "scale=320:-1" -q:v 3 "$thumb" &>/dev/null || rm -f "$thumb"
+        fi
     fi
 
-    local dur
-    dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$newest" 2>/dev/null | cut -d'.' -f1)
+    local dur thumb_out=""
+    [[ -s "$thumb" ]] && thumb_out="$thumb"
+    dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$newest" 2>/dev/null | awk '{if ($1+0 > 0) printf "%d", $1 + 0.5; else print 0}')
     dur=${dur:-0}
 
     jq -n \
         --arg path "$newest" \
         --arg name "$fname" \
-        --arg thumb "$thumb" \
+        --arg thumb "$thumb_out" \
         --argjson duration "$dur" \
         --argjson size "$size" \
         --argjson mtime "$mtime" \
         '{path: $path, name: $name, thumb: $thumb, duration: $duration, size: $size, mtime: $mtime}'
+}
+
+cleanup_mix_modules() {
+    local ids
+    ids=$(jq -r '.mixModules[]? // empty' "$STATE_FILE" 2>/dev/null)
+    if [[ -n "$ids" ]]; then
+        while IFS= read -r mid; do
+            [[ "$mid" =~ ^[0-9]+$ ]] && pactl unload-module "$mid" &>/dev/null || true
+        done <<< "$ids"
+        set_state '.mixModules = []'
+    fi
 }
 
 pending_path() {
@@ -117,14 +132,13 @@ pending_path() {
 }
 
 save_pending() {
-    local path dest meta
+    local path dest
     path=$(pending_path) || return 1
     dest="$VIDEOS_DIR/$(basename "$path")"
     [[ ! -e "$dest" ]] || dest="$VIDEOS_DIR/recording_$(date +%Y%m%d_%H%M%S_%N).mp4"
     mv -- "$path" "$dest" || return 1
-    meta=$(generate_last_metadata "$dest")
-    set_state ".pending = null | .last = $meta"
-    notify-send "Recording Saved" "$(basename "$dest")" -a 'Screen Recorder' -i video-x-generic
+    set_state '.active = false | .paused = false | .seconds = 0 | .file = "" | .pending = null'
+    notify-send "Recording Saved" "$(basename "$dest")" -a 'Screen Recorder' -i video-x-generic &
 }
 
 # ── Action Dispatcher ────────────────────────────────────────────────────────
@@ -179,9 +193,9 @@ case "$1" in
         if pgrep -x wf-recorder > /dev/null; then
             pkill -CONT -x wf-recorder 2>/dev/null
             pkill -INT -x wf-recorder 2>/dev/null
-            for ((attempt = 0; attempt < 80; attempt++)); do
+            for ((attempt = 0; attempt < 150; attempt++)); do
                 pgrep -x wf-recorder > /dev/null || break
-                sleep 0.1
+                sleep 0.04
             done
             if pgrep -x wf-recorder > /dev/null; then
                 echo "Recorder is still finalizing; try again shortly." >&2
@@ -189,6 +203,7 @@ case "$1" in
             fi
         fi
         path=$(get_state '.file // empty')
+        cleanup_mix_modules
         if [[ -n "$path" && -f "$path" ]]; then
             # Also support a capture started by the older version of this script.
             if [[ "$path" != "$DRAFT_DIR/"* ]]; then
@@ -255,9 +270,59 @@ done
 
 OUT_FILE="$DRAFT_DIR/recording_$(date +%Y%m%d_%H%M%S_%N).mp4"
 AUDIO_FLAGS=()
+MIX_MODULES=()
+
+resolve_sink_monitor() {
+    local sink mon
+    sink=$(pactl get-default-sink 2>/dev/null || true)
+    [[ -n "$sink" ]] || return 1
+    mon="${sink}.monitor"
+    pactl list short sources 2>/dev/null | awk '{print $2}' | grep -qxF "$mon" || return 1
+    printf '%s' "$mon"
+}
+
+resolve_mic_source() {
+    local src
+    src=$(pactl get-default-source 2>/dev/null || true)
+    if [[ -z "$src" || "$src" == *.monitor ]]; then
+        src=$(pactl list short sources 2>/dev/null | awk '$2 !~ /\.monitor$/ {print $2; exit}')
+    fi
+    [[ -n "$src" ]] || return 1
+    printf '%s' "$src"
+}
+
+setup_audio_capture() {
+    local mon="" mic="" m_sink="" m_lb1="" m_lb2=""
+    [[ "$SOUND_SYS" == "true" ]] && mon=$(resolve_sink_monitor || true)
+    [[ "$SOUND_MIC" == "true" ]] && mic=$(resolve_mic_source || true)
+
+    if [[ -n "$mon" && -n "$mic" ]]; then
+        m_sink=$(pactl load-module module-null-sink sink_name=qs_rec_mix sink_properties=device.description=Quickshell_Record_Mix 2>/dev/null || true)
+        if [[ "$m_sink" =~ ^[0-9]+$ ]]; then
+            m_lb1=$(pactl load-module module-loopback source="$mon" sink=qs_rec_mix latency_msec=20 2>/dev/null || true)
+            m_lb2=$(pactl load-module module-loopback source="$mic" sink=qs_rec_mix latency_msec=20 2>/dev/null || true)
+            MIX_MODULES=("$m_sink")
+            [[ "$m_lb1" =~ ^[0-9]+$ ]] && MIX_MODULES+=("$m_lb1")
+            [[ "$m_lb2" =~ ^[0-9]+$ ]] && MIX_MODULES+=("$m_lb2")
+            AUDIO_FLAGS+=("-aqs_rec_mix.monitor")
+            return
+        fi
+    fi
+
+    if [[ -n "$mon" ]]; then
+        AUDIO_FLAGS+=("-a${mon}")
+    elif [[ -n "$mic" ]]; then
+        AUDIO_FLAGS+=("-a${mic}")
+    fi
+}
 
 if [[ "$SOUND_SYS" == "true" || "$SOUND_MIC" == "true" ]]; then
-    AUDIO_FLAGS+=("--audio-backend=pipewire" "-a")
+    setup_audio_capture
+fi
+
+MIX_JSON="[]"
+if ((${#MIX_MODULES[@]} > 0)); then
+    MIX_JSON=$(printf '%s\n' "${MIX_MODULES[@]}" | jq -R . | jq -s .)
 fi
 
 ENCODER_FLAGS=($(get_encoder_opts))
@@ -266,14 +331,17 @@ if [[ "$REGION_MODE" == "true" ]]; then
     GEOM=$(slurp 2>/dev/null)
     if [[ -z "$GEOM" ]]; then
         # User pressed Escape or cancelled slurp
+        for mid in "${MIX_MODULES[@]}"; do
+            [[ "$mid" =~ ^[0-9]+$ ]] && pactl unload-module "$mid" &>/dev/null || true
+        done
         exit 0
     fi
-    set_state ".active = true | .paused = false | .seconds = 0 | .file = \"$OUT_FILE\""
+    set_state ".active = true | .paused = false | .seconds = 0 | .file = \"$OUT_FILE\" | .mixModules = $MIX_JSON"
     wf-recorder "${AUDIO_FLAGS[@]}" "${ENCODER_FLAGS[@]}" -g "$GEOM" -f "$OUT_FILE" </dev/null &>/tmp/wf-recorder.log &
     disown
 else
     MONITOR=$(get_active_monitor)
-    set_state ".active = true | .paused = false | .seconds = 0 | .file = \"$OUT_FILE\""
+    set_state ".active = true | .paused = false | .seconds = 0 | .file = \"$OUT_FILE\" | .mixModules = $MIX_JSON"
     wf-recorder "${AUDIO_FLAGS[@]}" "${ENCODER_FLAGS[@]}" -o "$MONITOR" -f "$OUT_FILE" </dev/null &>/tmp/wf-recorder.log &
     disown
 fi

@@ -218,17 +218,47 @@ ShellRoot {
         return (m < 10 ? "0" : "") + m + ":" + (remSec < 10 ? "0" : "") + remSec;
     }
 
+    Process {
+        id: startRecordRunner
+        running: false
+        onExited: code => {
+            if (code !== 0) {
+                root.isScreenRecording = false;
+                root.isScreenRecordingPaused = false;
+                root.screenRecordSeconds = 0;
+            }
+            if (!globalRecordChecker.running) globalRecordChecker.running = true;
+        }
+    }
+
+    Timer {
+        id: startRecordDelay
+        interval: 300
+        property var pendingArgs: []
+        onTriggered: {
+            if (!startRecordRunner.running) {
+                startRecordRunner.command = pendingArgs;
+                startRecordRunner.running = true;
+            }
+        }
+    }
+
     function startRecording(regionMode = false) {
         var script = Quickshell.shellPath("scripts/record.sh");
         var args = [script];
         if (regionMode) args.push("--region");
         if (root.recSoundEnabled) args.push("--sound");
         if (root.recAudioEnabled) args.push("--mic");
-        Quickshell.execDetached(args);
-        root.isScreenRecording = true;
-        root.isScreenRecordingPaused = false;
-        root.screenRecordSeconds = 0;
         root.collapseToIdle();
+        if (regionMode) {
+            if (!startRecordRunner.running) {
+                startRecordRunner.command = args;
+                startRecordRunner.running = true;
+            }
+        } else {
+            startRecordDelay.pendingArgs = args;
+            startRecordDelay.restart();
+        }
     }
 
     function stopRecording() {
@@ -1934,7 +1964,7 @@ for f, mtime in files_with_mtime:
                 Item {
                     id: modulesContainer
                     property size layoutSize: Qt.size(0, 0)
-                    readonly property bool fullBleed: ["music", "launcher", "theme", "wallpaper", "utility", "powermenu", "calendar", "clipboard", "translate", "imageText"].includes(root.loadedExpandedMode)
+                    readonly property bool fullBleed: ["music", "launcher", "theme", "wallpaper", "utility", "powermenu", "calendar", "clipboard", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
                     readonly property int inset: fullBleed ? 0 : 12
                     readonly property real revealProgress: NotchConfig.popupReveal(root.loadedExpandedMode,
                         layoutSize.width, layoutSize.height, inset, notch.width, notch.height)

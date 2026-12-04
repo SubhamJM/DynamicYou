@@ -4,7 +4,7 @@ hl.env("XDG_SESSION_DESKTOP", "Hyprland")
 hl.env("AQ_NO_HARDWARE_CURSORS", "1")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
-hl.env("GDK_DPI_SCALE", "1.1")
+hl.env("GDK_DPI_SCALE", "1")
 hl.env("QT_IMAGEIO_MAXALLOC", "2048")
 
 -- extra things for better stability...

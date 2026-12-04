@@ -13,7 +13,7 @@ hl.config({
         gaps_in = 6,
         gaps_out = 10,
 
-        border_size = 0,
+        border_size = 1,
 
         col = {
             active_border = colors.active_border or "rgba(0DB7D455)",
@@ -31,9 +31,7 @@ hl.config({
         -- }
     },
     decoration = {
-        -- 2 = circle, higher = squircle, 4 = very obvious squircle
-        -- Fuck clearly visible squircles. 100% Apple brainrot.
-        rounding_power = 2.5,
+        rounding_power = 2.0,
         rounding = 12,
 
 		active_opacity = 1.0,

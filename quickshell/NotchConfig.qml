@@ -94,7 +94,7 @@ QtObject {
         "osd":           { width: 340, height: 40,  radius: 20 },
         "wifi":          { width: 476, height: 460, radius: 28 },
         "bluetooth":     { width: 476, height: 360, radius: 28 },
-        "recorder":      { width: 408, height: 350, radius: 24 },
+        "recorder":      { width: 408, height: 280, radius: 28 },
         "battery":       { width: 440, height: 460, radius: 22 },
         "powermenu":     { width: 536, height: 164, radius: 24 },
         "calendar":      { width: 740, height: 504, radius: 26 },
