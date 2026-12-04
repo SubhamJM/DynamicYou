@@ -41,10 +41,11 @@ Item {
 
     property real positionSec: 0
 
-    readonly property color accent: Theme.m3.primary ?? Theme.accent
-    readonly property color onAccent: Theme.m3.on_primary ?? "#101014"
+    readonly property var tone: Theme.toneFor("media")
+    readonly property color accent: tone.accent
+    readonly property color onAccent: tone.onAccent
     readonly property color secondary: Theme.m3.secondary ?? "#67e8f9"
-    readonly property color fg: Theme.m3.on_primary_container ?? Theme.colors.text_primary
+    readonly property color fg: root.tone.onContainer
     readonly property color muted: Qt.alpha(root.fg, 0.72)
 
     function formatTime(seconds) {
@@ -94,7 +95,7 @@ Item {
         anchors.fill: parent
         radius: WidgetStore.s(28)
 
-        color: Theme.m3.primary_container ?? Theme.colors.card_bg
+        color: root.tone.container
 
         // Rounded artwork; click to cycle available players.
         ClippingRectangle {

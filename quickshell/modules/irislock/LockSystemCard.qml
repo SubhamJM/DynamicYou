@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import qs
-import "../calendar" as CalParts
 
 LockCardFrame {
     id: card
@@ -57,7 +56,7 @@ LockCardFrame {
                 Layout.preferredHeight: 22
                 Layout.preferredWidth: netSpeedRow.implicitWidth + 12
                 radius: 11
-                color: Theme.m3.surface_container_high ?? "#21242d"
+                color: LockPalette.raised
 
                 RowLayout {
                     id: netSpeedRow
@@ -86,7 +85,7 @@ LockCardFrame {
                 Layout.preferredHeight: 22
                 Layout.preferredWidth: upRow.implicitWidth + 14
                 radius: 11
-                color: Theme.m3.surface_container_high ?? "#21242d"
+                color: LockPalette.raised
 
                 RowLayout {
                     id: upRow
@@ -112,161 +111,52 @@ LockCardFrame {
             }
         }
 
-        // Three Caelestia Multi-Color Resource Rings
-        RowLayout {
+        ColumnLayout {
             Layout.fillWidth: true
-            spacing: 8
-
-            // CPU Ring (Sky)
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 102
-                radius: 18
-                color: Theme.m3.surface_container_high ?? "#21242d"
-
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 5
-
-                    Item {
-                        Layout.alignment: Qt.AlignHCenter
-                        width: 54
-                        height: 54
-
-                        CalParts.CalRing {
-                            anchors.fill: parent
-                            thickness: 5.5
-                            value: Sys.cpu
-                            progressColor: LockPalette.sky
-                            trackColor: Qt.alpha(LockPalette.sky, 0.16)
-                            Behavior on value { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: card.cpuPct + "%"
-                            font.family: "Google Sans Flex"
-                            font.pixelSize: 13
-                            font.weight: Font.Bold
-                            font.features: ({ "tnum": 1 })
-                            color: LockPalette.ink
-                            renderType: Text.QtRendering
-                        }
-                    }
-
+            spacing: 7
+            Repeater {
+                model: 3
+                delegate: RowLayout {
+                    required property int index
+                    readonly property real usage: Math.max(0, Math.min(1, [Sys.cpu, Sys.ram, card.hasGpu ? Sys.gpu : Sys.disk][index]))
+                    readonly property color accent: [LockPalette.sky, LockPalette.mint, LockPalette.lavender][index]
+                    Layout.fillWidth: true
+                    spacing: 8
                     Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: Sys.temp > 0 ? ("CPU · " + Math.round(Sys.temp) + "°") : (Sys.cpuMhz > 0 ? ((Sys.cpuMhz / 1000).toFixed(1) + " GHz") : "CPU")
+                        Layout.preferredWidth: 54
+                        text: ["CPU", "Memory", card.hasGpu ? "GPU" : "Disk"][parent.index]
+                        color: LockPalette.ink
                         font.family: "Google Sans Flex"
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        font.features: ({ "tnum": 1 })
-                        color: LockPalette.inkMuted
-                        renderType: Text.QtRendering
+                        font.pixelSize: 13
                     }
-                }
-            }
-
-            // Memory Ring (Lavender)
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 102
-                radius: 18
-                color: Theme.m3.surface_container_high ?? "#21242d"
-
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 5
-
-                    Item {
-                        Layout.alignment: Qt.AlignHCenter
-                        width: 54
-                        height: 54
-
-                        CalParts.CalRing {
-                            anchors.fill: parent
-                            thickness: 5.5
-                            value: Sys.ram
-                            progressColor: LockPalette.lavender
-                            trackColor: Qt.alpha(LockPalette.lavender, 0.16)
-                            Behavior on value { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: card.ramPct + "%"
-                            font.family: "Google Sans Flex"
-                            font.pixelSize: 13
-                            font.weight: Font.Bold
-                            font.features: ({ "tnum": 1 })
-                            color: LockPalette.ink
-                            renderType: Text.QtRendering
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 5
+                        radius: 2
+                        color: Qt.alpha(parent.accent, 0.15)
+                        Rectangle {
+                            width: parent.width * parent.parent.usage
+                            height: parent.height
+                            radius: parent.radius
+                            color: parent.parent.accent
+                            Behavior on width { NumberAnimation { duration: 220 } }
                         }
                     }
-
                     Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: Sys.ramTotalGb > 0 ? (Sys.ramUsedGb.toFixed(1) + "/" + Math.round(Sys.ramTotalGb) + "G") : "Memory"
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        font.features: ({ "tnum": 1 })
-                        color: LockPalette.inkMuted
-                        renderType: Text.QtRendering
+                        Layout.preferredWidth: 32
+                        horizontalAlignment: Text.AlignRight
+                        text: Math.round(parent.usage * 100) + "%"
+                        color: parent.accent
+                        font.pixelSize: 12
                     }
-                }
-            }
-
-            // GPU / Disk Ring (Coral / Amber)
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 102
-                radius: 18
-                color: Theme.m3.surface_container_high ?? "#21242d"
-
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 5
-
-                    Item {
-                        Layout.alignment: Qt.AlignHCenter
-                        width: 54
-                        height: 54
-
-                        CalParts.CalRing {
-                            anchors.fill: parent
-                            thickness: 5.5
-                            value: card.hasGpu ? Sys.gpu : Sys.disk
-                            progressColor: card.hasGpu ? LockPalette.coral : LockPalette.amber
-                            trackColor: Qt.alpha(card.hasGpu ? LockPalette.coral : LockPalette.amber, 0.16)
-                            Behavior on value { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: card.hasGpu
-                                ? (Math.round(Math.max(0, Math.min(1, Sys.gpu)) * 100) + "%")
-                                : (card.diskPct + "%")
-                            font.family: "Google Sans Flex"
-                            font.pixelSize: 13
-                            font.weight: Font.Bold
-                            font.features: ({ "tnum": 1 })
-                            color: LockPalette.ink
-                            renderType: Text.QtRendering
-                        }
-                    }
-
                     Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: card.hasGpu
-                            ? (Sys.gpuTemp > 0 ? ("GPU · " + Math.round(Sys.gpuTemp) + "°") : "GPU")
-                            : (Sys.diskFreeGb > 0 ? (Math.round(Sys.diskFreeGb) + "G free") : "Disk")
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 11
-                        font.weight: Font.Medium
-                        font.features: ({ "tnum": 1 })
+                        Layout.preferredWidth: 77
+                        horizontalAlignment: Text.AlignRight
+                        text: [Sys.temp > 0 ? Math.round(Sys.temp) + "°" : (Sys.cpuMhz / 1000).toFixed(1) + " GHz",
+                            Sys.ramUsedGb.toFixed(1) + "/" + Math.round(Sys.ramTotalGb) + " GB",
+                            card.hasGpu ? (Sys.gpuTemp > 0 ? Math.round(Sys.gpuTemp) + "°" : "") : Math.round(Sys.diskFreeGb) + " GB free"][parent.index]
                         color: LockPalette.inkMuted
-                        renderType: Text.QtRendering
+                        font.pixelSize: 11
                     }
                 }
             }
@@ -292,7 +182,7 @@ LockCardFrame {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 30
                     radius: 12
-                    color: Theme.m3.surface_container_high ?? "#21242d"
+                    color: LockPalette.raised
 
                     RowLayout {
                         anchors.fill: parent

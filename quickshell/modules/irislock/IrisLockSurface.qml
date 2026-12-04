@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Effects
+import QtQuick.Window
 import Quickshell
 import qs
 
@@ -90,21 +90,22 @@ Item {
     // Immediate guaranteed-opaque deep base (zero desktop bleed-through)
     Rectangle {
         anchors.fill: parent
-        color: Theme.m3.surface_container_lowest ?? "#090a0f"
+        color: LockPalette.base
     }
 
     // Downscaled async wallpaper decode (prevents multi-second stalls on huge PNGs)
     Item {
         id: scenery
         anchors.fill: parent
-        visible: false
+        opacity: root.wallpaperReady ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 240 } }
 
         Image {
             id: wallpaper
             anchors.fill: parent
             visible: !root.playsVideo && !root.playsGif
             source: root.hasWallpaper && !root.playsVideo && !root.playsGif ? root.wallpaperSource : ""
-            sourceSize: Qt.size(480, 300)
+            sourceSize.width: Math.min(2560, Math.ceil(root.width * Screen.devicePixelRatio))
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: true
@@ -136,27 +137,14 @@ Item {
         }
     }
 
-    MultiEffect {
-        anchors.fill: parent
-        visible: root.hasWallpaper
-        opacity: root.wallpaperReady ? root.presence : 0
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        autoPaddingEnabled: false
-        source: scenery
-        blurEnabled: true
-        blur: 1.0
-        blurMax: 24
-        saturation: 0.12
-    }
-
     // Fast lightweight scrim + soft depth gradient
     Rectangle {
         anchors.fill: parent
         opacity: root.presence
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.alpha(Theme.m3.surface_container_lowest ?? "#090a0f", 0.56) }
-            GradientStop { position: 0.5; color: Qt.alpha(Theme.m3.surface_dim ?? "#0b0d13", 0.42) }
-            GradientStop { position: 1.0; color: Qt.alpha(Theme.m3.surface_container_lowest ?? "#090a0f", 0.68) }
+            GradientStop { position: 0.0; color: Qt.alpha(LockPalette.base, 0.22) }
+            GradientStop { position: 0.5; color: Qt.alpha(LockPalette.surface, 0.36) }
+            GradientStop { position: 1.0; color: Qt.alpha(LockPalette.base, 0.62) }
         }
     }
 
@@ -171,12 +159,7 @@ Item {
         id: stage
         anchors.fill: parent
         opacity: root.arrival
-        transform: Scale {
-            origin.x: stage.width / 2
-            origin.y: stage.height / 2
-            xScale: 0.97 + 0.03 * root.arrival
-            yScale: xScale
-        }
+        transform: Translate { y: Math.round(8 * (1 - root.arrival)) }
         context: root.context
         previewMode: root.previewMode
         recordingActive: root.recordingActive

@@ -19,9 +19,11 @@ FocusScope {
     readonly property color cOnAccent: Dynamic.Theme.onAccent
     readonly property color cText: Dynamic.Theme.text
     readonly property color cSubtext: Dynamic.Theme.subtext
-    readonly property color cCardBg: Matus.Theming.surfaceContainer
-    readonly property color cSelected: Matus.Theming.primaryContainer
-    readonly property color cOnSelected: Matus.Theming.primaryContainerOn
+    readonly property color cCardBg: Dynamic.Theme.m3.surface_container_low
+    readonly property color cRaised: Dynamic.Theme.m3.surface_container
+    readonly property color cPressed: Dynamic.Theme.m3.surface_container_high
+    readonly property color cSelected: Dynamic.Theme.m3.primary_container
+    readonly property color cOnSelected: Dynamic.Theme.m3.on_primary_container
 
     // ========================================================
     // PUBLIC INTERFACES & SHELL COMPATIBILITY CONTRACT
@@ -50,10 +52,10 @@ FocusScope {
     readonly property int panelMargin: 14
     readonly property int sectionGap: 8
     readonly property int searchHeight: 44
-    readonly property int modeHeight: 36
+    readonly property int modeHeight: 38
     readonly property int resultsInset: 4
     readonly property int hintsHeight: 22
-    readonly property int resultHeight: 50
+    readonly property int resultHeight: 48
     readonly property int calculationHeight: 64
     readonly property real targetHeight: 2 * panelMargin + hintsHeight + searchHeight + modeHeight
         + 3 * sectionGap + calculatedListHeight + 2 * resultsInset
@@ -639,15 +641,28 @@ FocusScope {
         anchors.fill: parent
         anchors.margins: launcher.panelMargin
 
-        Row {
+        Item {
             id: shortcuts
             anchors.bottom: parent.bottom
-            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.left: parent.left
+            anchors.right: parent.right
             height: launcher.hintsHeight
-            spacing: 14
 
-            KeyHint { shortcut: "↑↓"; label: "Navigate" }
+            Row {
+                anchors.left: parent.left
+                anchors.leftMargin: launcher.resultsInset + 1
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 14
+
+                KeyHint { shortcut: "↑↓"; label: "Navigate" }
+                KeyHint { shortcut: "Tab"; label: "Switch view" }
+            }
+
             KeyHint {
+                anchors.right: parent.right
+                anchors.rightMargin: launcher.resultsInset + 1
+                anchors.verticalCenter: parent.verticalCenter
+                visible: launcher.selectedIndex >= 0 && launcher.selectedIndex < resultsModel.count
                 shortcut: "Enter"
                 label: {
                     const i = launcher.selectedIndex;
@@ -655,7 +670,6 @@ FocusScope {
                     return resultsModel.get(i).actionText || "Open";
                 }
             }
-            KeyHint { shortcut: "Tab"; label: "Switch view" }
         }
 
         Rectangle {
@@ -665,7 +679,10 @@ FocusScope {
             anchors.right: parent.right
             height: launcher.searchHeight
             radius: 14
-            color: Matus.Theming.surfaceContainerHigh
+            color: launcher.cRaised
+            border.width: 1
+            border.color: searchInputField.activeFocus ? Qt.alpha(launcher.cAccent, 0.28)
+                : Qt.alpha(launcher.cText, 0.07)
 
             Matus.MatusIconButton {
                 id: modeIcon
@@ -777,7 +794,7 @@ FocusScope {
                         background: Rectangle {
                             radius: 9
                             color: modeButton.selected ? launcher.cSelected
-                                : modeButton.hovered ? Matus.Theming.surfaceContainerHigh : "transparent"
+                                : modeButton.hovered ? launcher.cRaised : "transparent"
                             Behavior on color { ColorAnimation { duration: 130 } }
                         }
 
@@ -816,22 +833,20 @@ FocusScope {
             easing.type: Easing.OutCubic
         }
 
-        Rectangle {
-            id: resultsSurface
+        Item {
+            id: resultsArea
             anchors.top: modes.bottom
             anchors.topMargin: launcher.sectionGap
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: shortcuts.top
             anchors.bottomMargin: launcher.sectionGap
-            radius: 14
-            color: launcher.cCardBg
         }
 
         ListView {
             id: resultsList
             property point lastPointerPosition: Qt.point(-1, -1)
-            anchors.fill: resultsSurface
+            anchors.fill: resultsArea
             anchors.margins: launcher.resultsInset
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -868,9 +883,7 @@ FocusScope {
                         if (rowDelegate.isSelected)
                             return rowMouse.pressed ? Qt.tint(launcher.cSelected, Qt.alpha(launcher.cOnSelected, 0.12)) : launcher.cSelected;
                         if (rowMouse.pressed)
-                            return Matus.Theming.surfaceContainerHighest;
-                        if (rowMouse.containsMouse)
-                            return Matus.Theming.surfaceContainerHigh;
+                            return launcher.cPressed;
                         return "transparent";
                     }
                     Behavior on color {
@@ -883,16 +896,17 @@ FocusScope {
                         width: 32
                         height: 32
                         radius: 9
-                        color: rowDelegate.isSelected ? Qt.tint(launcher.cSelected, Qt.alpha(launcher.cOnSelected, 0.09))
-                            : Matus.Theming.surfaceContainerHigh
+                        color: appIconImg.visible ? "transparent"
+                            : rowDelegate.isSelected ? Qt.tint(launcher.cSelected, Qt.alpha(launcher.cOnSelected, 0.09))
+                            : launcher.cRaised
                         anchors.verticalCenter: parent.verticalCenter
                         z: 2
 
                         IconImage {
                             id: appIconImg
                             anchors.centerIn: parent
-                            width: 23
-                            height: 23
+                            width: 27
+                            height: 27
                             visible: model.iconName !== "" && status === Image.Ready
                             source: model.iconName !== "" ? Quickshell.iconPath(model.iconName, true) : ""
                         }
@@ -940,6 +954,18 @@ FocusScope {
                         }
                     }
 
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 55
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.bottom: parent.bottom
+                    height: 1
+                    color: Qt.alpha(launcher.cText, 0.055)
+                    visible: index + 1 < resultsModel.count && !rowDelegate.isSelected
+                        && resultsList.currentIndex !== index + 1
                 }
 
                 MouseArea {

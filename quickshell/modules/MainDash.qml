@@ -735,7 +735,7 @@ Item {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: btPopupRow.isAudioDevice ? "headphones" : "bluetooth"
-                color: Theme.accent
+                color: Theme.toneFor("connectivity").accent
                 font.family: Theme.fontFamilyIcon
                 font.pixelSize: 20
                 font.hintingPreference: Font.PreferNoHinting
@@ -765,7 +765,7 @@ Item {
                 width: btBatRow.implicitWidth + 12
                 height: 20
                 radius: height / 2
-                color: Qt.alpha(Theme.accent, 0.16)
+                color: Qt.alpha(Theme.toneFor("connectivity").accent, 0.16)
 
                 Row {
                     id: btBatRow
@@ -775,7 +775,7 @@ Item {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "battery_android_full"
-                        color: Theme.accent
+                        color: Theme.toneFor("connectivity").accent
                         font.family: Theme.fontFamilyIcon
                         font.pixelSize: 13
                         font.hintingPreference: Font.PreferNoHinting
@@ -788,7 +788,7 @@ Item {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: dash.btIslandBattery
-                        color: Theme.accent
+                        color: Theme.toneFor("connectivity").accent
                         font.family: "Google Sans Flex"
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
@@ -816,7 +816,7 @@ Item {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "battery_charging_full"
-                color: Theme.accent
+                color: Theme.toneFor("battery").accent
                 font.family: Theme.fontFamilyIcon
                 font.pixelSize: 20
                 font.hintingPreference: Font.PreferNoHinting
@@ -842,7 +842,7 @@ Item {
                     bottomLeftRadius: 4
                     topRightRadius: 2
                     bottomRightRadius: 2
-                    color: Theme.accent
+                    color: Theme.toneFor("battery").accent
                 }
 
                 Rectangle {
@@ -863,7 +863,7 @@ Item {
                     width: 4
                     height: 15
                     radius: 2
-                    color: Theme.accent
+                    color: Theme.toneFor("battery").accent
                 }
             }
 
@@ -944,7 +944,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 3
                     radius: width / 2
-                    color: Theme.accent
+                    color: Theme.toneFor("media").accent
                     height: {
                         if (!wave.running) return 3;
                         if (cavaViz.audioSignalActive && cavaViz.points.length > index) {

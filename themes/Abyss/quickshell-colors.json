@@ -1,12 +1,14 @@
 {
-  "bg": "#0b0f11",
-  "card_bg": "#141a1e",
-  "hover_bg": "#1a2124",
-  "border": "#41494e",
-  "border_hover": "#a3cce3",
-  "text_primary": "#dee7ed",
-  "text_secondary": "#a4acb2",
-  "accent": "#a3cce3",
-  "secondary_accent": "#b4cad6",
-  "tertiary_accent": "#b8c5f2"
+  "bg": "#0c1019",
+  "card_bg": "#151c2a",
+  "hover_bg": "#1d2637",
+  "border": "#414e64",
+  "border_hover": "#7699e2",
+  "text_primary": "#e3eaf7",
+  "text_secondary": "#a9b6cc",
+  "accent": "#7699e2",
+  "secondary_accent": "#8ba7c9",
+  "tertiary_accent": "#a2a0ca",
+  "warning": "#d9b87d",
+  "role_accents": true
 }

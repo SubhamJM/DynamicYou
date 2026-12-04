@@ -21,6 +21,7 @@ import QtQuick.Shapes
 import Qt5Compat.GraphicalEffects
 import Quickshell.Services.Notifications
 import "./modules"
+import "./modules/matusnip" as Matus
 import "./modules/widgets"
 import "./modules/common/widgets" as ShellWidgets
 import "./" // Imports NotchConfig singleton
@@ -34,6 +35,79 @@ ShellRoot {
 
     LiveWallpaperController { id: liveWallpaperController }
     ScreenSnip { id: screenSnip }
+
+    Binding {
+        target: ShellTranslator
+        property: "panelOpen"
+        value: root.activeMode === "translate" || root.activeMode === "imageText" || ImageText.regionActive
+    }
+    Binding { target: ShellTranslator; property: "locked"; value: LockConfig.locked }
+    Binding { target: ImageText; property: "locked"; value: LockConfig.locked }
+
+    QtObject {
+        id: imageTextPicker
+        readonly property bool isOpen: ImageText.phase === "selecting" && !LockConfig.locked
+        readonly property bool closing: false
+        property int currentMode: 0
+    }
+
+    Variants {
+        model: imageTextPicker.isOpen ? Quickshell.screens : []
+        Matus.AreaPickerOverlay {
+            id: ocrOverlay
+            required property var modelData
+            screen: modelData
+            host: imageTextPicker
+            regionOnly: true
+            windowNamespace: "dynamic-you-image-text-picker"
+            onCancelled: ImageText.cancelPicker()
+            onConfirmed: (_screen, _monitor, _cropX, _cropY, width, height, x, y) => {
+                const scale = ocrOverlay.monitorScale || 1;
+                ImageText.captureRegion(x, y, Math.round(width / scale), Math.round(height / scale));
+            }
+        }
+    }
+
+    function openExtractedTranslation(text: string) {
+        ShellTranslator.manual.clear();
+        ShellTranslator.draft = text;
+        if (root.activeMode !== "translate")
+            root.switchMode("translate", true);
+    }
+
+    ImageTextCard {
+        id: imageTextCard
+        screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? null
+        visible: ImageText.showCard && !ImageText.busy && !LockConfig.locked
+            && root.activeMode !== "imageText" && root.activeMode !== "translate"
+        onSelectRequested: if (!root.isDashMode) root.collapseToIdle()
+        onTranslateRequested: text => root.openExtractedTranslation(text)
+    }
+
+    HighlightTranslationCard {
+        screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? null
+        margins.bottom: imageTextCard.visible ? 28 + imageTextCard.implicitHeight : 18
+        onOpenRequested: root.switchMode("translate", true)
+    }
+
+    IpcHandler {
+        target: "translate"
+        function open(): void {
+            if (!ShellTranslator.locked && root.activeMode !== "translate")
+                root.switchMode("translate", true);
+        }
+        function toggleHighlights(): bool {
+            if (ShellTranslator.watching) {
+                ShellTranslator.stopWatching();
+                return false;
+            }
+            const started = ShellTranslator.startWatching();
+            if (started && root.activeMode === "translate")
+                root.collapseToIdle();
+            return started;
+        }
+        function stop(): void { ShellTranslator.stopWatching(); }
+    }
 
     readonly property alias hotspot: hotspotController
     readonly property alias notepadStore: notesData
@@ -336,7 +410,7 @@ ShellRoot {
     readonly property bool isExpanding: !isDashMode && activeMode !== "osd"
     readonly property bool expandedContentReady: isExpanding && modulesContainer.contentBlend >= 0.98
         && modulesContainer.revealProgress >= 0.98 && modulesContainer.pageBlend >= 0.98
-    readonly property color notchSurfaceColor: Theme.colors.bg ?? "#000000"
+    readonly property color notchSurfaceColor: Theme.m3.bar_surface ?? Theme.bg
     readonly property bool isPopupMode: activeMode !== "idle" && activeMode !== "osd"
 
     function collapseToIdle() {
@@ -649,6 +723,8 @@ for f, mtime in files_with_mtime:
             case "notes":         return Qt.resolvedUrl("modules/NotesModule.qml");
             case "cheatsheet":    return Qt.resolvedUrl("modules/KeybindsModule.qml");
             case "wallhaven":     return Qt.resolvedUrl("modules/WallhavenModule.qml");
+            case "translate":     return Qt.resolvedUrl("modules/TranslateModule.qml");
+            case "imageText":     return Qt.resolvedUrl("modules/ImageTextModule.qml");
             case "taskmanager":   return Qt.resolvedUrl("modules/TaskManagerModule.qml");
             default:              return "";
         }
@@ -712,6 +788,7 @@ for f, mtime in files_with_mtime:
 
 	function regainFocus() {
         if (activeMode === "launcher" && root.launcherMod) root.launcherMod.searchInput.forceActiveFocus();
+        else if (activeMode === "translate") moduleLoader.item?.focusEditor();
 		else if (activeMode === "switcher" && root.switcherMod) root.switcherMod.forceActiveFocus();
         else if (activeMode === "theme" && root.themeMod) root.themeMod.forceThemeFocus();
         else if (activeMode === "wallpaper" && root.wallMod) {
@@ -1719,7 +1796,8 @@ for f, mtime in files_with_mtime:
                 shoulderWidth: root.cornerCurveRadius
                 topRadius: 12
                 bottomRadius: notch.bottomLeftRadius
-                fillColor: root.notchSurfaceColor
+                fillColor: ["launcher", "translate", "imageText"].includes(root.activeMode)
+                    ? (Theme.m3.surface ?? Theme.bg) : root.notchSurfaceColor
                 disableBehaviors: true
                 layer.enabled: NotchConfig.shadowEnabled
                 layer.effect: MultiEffect {
@@ -1856,7 +1934,7 @@ for f, mtime in files_with_mtime:
                 Item {
                     id: modulesContainer
                     property size layoutSize: Qt.size(0, 0)
-                    readonly property bool fullBleed: ["music", "launcher", "wallpaper", "utility", "powermenu", "calendar", "clipboard"].includes(root.loadedExpandedMode)
+                    readonly property bool fullBleed: ["music", "launcher", "theme", "wallpaper", "utility", "powermenu", "calendar", "clipboard", "translate", "imageText"].includes(root.loadedExpandedMode)
                     readonly property int inset: fullBleed ? 0 : 12
                     readonly property real revealProgress: NotchConfig.popupReveal(root.loadedExpandedMode,
                         layoutSize.width, layoutSize.height, inset, notch.width, notch.height)
@@ -1925,6 +2003,13 @@ for f, mtime in files_with_mtime:
                                 }
                             } else if (root.loadedExpandedMode === "theme") {
                                 item.notch = root;
+                            } else if (root.loadedExpandedMode === "translate") {
+                                item.closeRequested.connect(() => root.switchMode("utility", true));
+                                item.selectRequested.connect(() => root.collapseToIdle());
+                            } else if (root.loadedExpandedMode === "imageText") {
+                                item.backRequested.connect(() => root.switchMode("utility", true));
+                                item.selectRequested.connect(() => root.collapseToIdle());
+                                item.translateRequested.connect(text => root.openExtractedTranslation(text));
                             } else if (root.loadedExpandedMode === "wifi" || root.loadedExpandedMode === "bluetooth") {
                                 if (typeof item.refreshStatus === "function") item.refreshStatus();
                             } else if (root.loadedExpandedMode === "utility") {

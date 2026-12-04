@@ -32,7 +32,7 @@ FocusScope {
             label: "Sleep",
             keyHint: "S",
             cmd: "systemctl suspend",
-            role: "safe"
+            role: "rest"
         },
         {
             icon: "logout",
@@ -57,7 +57,8 @@ FocusScope {
         }
     ]
 
-    function colorForRole(role) {
+    function colorForRole(role: string): color {
+        if (role === "rest") return Theme.toneFor("time").accent;
         if (role === "danger") {
             return (Theme.colors && Theme.colors.error) ? Theme.colors.error : "#f38ba8";
         }

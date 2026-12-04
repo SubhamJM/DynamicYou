@@ -17,7 +17,8 @@ Item {
 
     readonly property bool isMuted: root.osdType !== "brightness" && root.osdValue <= 0
     readonly property real progressFrac: isMuted ? 0 : Math.max(0, Math.min(1, animatedValue / 100.0))
-    readonly property color activeColor: isMuted ? (Theme.colors.error ?? "#ffb4ab") : Theme.accent
+    readonly property color activeColor: isMuted ? Theme.error
+        : root.osdType === "brightness" ? Theme.toneFor("display").accent : Theme.accent
     readonly property color fgPrimary: Theme.colors.text_primary ?? "#f5f5f7"
 
     readonly property string feedbackIcon: {

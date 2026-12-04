@@ -64,7 +64,7 @@ Scope {
 
         WlSessionLockSurface {
             id: lockSurface
-            color: "#090a0f"
+            color: LockPalette.base
 
             Loader {
                 id: surfaceLoader

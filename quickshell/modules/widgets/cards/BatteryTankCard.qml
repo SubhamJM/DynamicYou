@@ -21,12 +21,13 @@ Item {
     readonly property bool powerConnected: present && (typeof UPower !== "undefined") && !UPower.onBattery
     readonly property bool lowBattery: present && chargePercent <= 15 && !powerConnected
 
-    readonly property color containerColor: Theme.m3.secondary_container ?? Theme.colors.card_bg
+    readonly property var batteryTone: Theme.toneFor("battery")
+    readonly property color containerColor: Theme.useRoleAccents ? batteryTone.container : (Theme.m3.secondary_container ?? Theme.colors.card_bg)
     readonly property color levelColor: lowBattery
         ? (Theme.m3.error ?? "#ffb4ab")
-        : (Theme.m3.secondary ?? Theme.accent)
-    readonly property color fgContainer: Theme.m3.on_secondary_container ?? Theme.colors.text_primary
-    readonly property color fgLevel: Theme.m3.on_secondary ?? "#030a16"
+        : Theme.useRoleAccents ? batteryTone.accent : (Theme.m3.secondary ?? Theme.accent)
+    readonly property color fgContainer: Theme.useRoleAccents ? batteryTone.onContainer : (Theme.m3.on_secondary_container ?? Theme.colors.text_primary)
+    readonly property color fgLevel: Theme.useRoleAccents ? batteryTone.onAccent : (Theme.m3.on_secondary ?? "#030a16")
     readonly property real bodyRadius: Math.min(WidgetStore.s(24), batteryBody.width * 0.16)
     readonly property real iconCenterY: WidgetStore.s(16 + 18)
     readonly property bool iconCovered: animatedLevel >= 1 - iconCenterY / Math.max(1, batteryBody.height)

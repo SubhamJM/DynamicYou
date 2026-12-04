@@ -1,6 +1,6 @@
 local colors = {
-    active_border = "rgba(05df72ee)",
-    inactive_border = "rgba(234936aa)"
+    active_border = "rgba(88b196ee)",
+    inactive_border = "rgba(42574baa)"
 }
 
 return colors

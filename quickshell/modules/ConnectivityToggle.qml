@@ -7,6 +7,7 @@ import "matusnip" as Matus
 Controls.AbstractButton {
     id: toggle
     required property bool powered
+    property var tone: Theme.toneFor("connectivity")
 
     property real _progress: powered ? 1 : 0
     onPoweredChanged: _progress = powered ? 1 : 0
@@ -33,7 +34,7 @@ Controls.AbstractButton {
         clip: true
         border.width: 0
         color: toggle.powered
-            ? Theme.accent
+            ? toggle.tone.accent
             : (toggle.hovered
                 ? Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.24)
                 : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.16))
@@ -65,14 +66,14 @@ Controls.AbstractButton {
             radius: height / 2
             anchors.verticalCenter: parent.verticalCenter
             x: minX + (maxX - minX) * toggle._progress
-            color: toggle.powered ? Theme.onAccent : Theme.alpha(Theme.text, 0.68)
+            color: toggle.powered ? toggle.tone.onAccent : Theme.alpha(Theme.text, 0.68)
 
             Matus.MatusIcon {
                 anchors.centerIn: parent
                 text: (toggle.powered && thumb.clampedProgress >= 0.85) ? "check" : (thumb.clampedProgress > 0.15 && thumb.clampedProgress < 0.85 ? "remove" : "")
                 font.pixelSize: Math.round(thumb.currentSize * 0.68)
                 fill: 1
-                color: Theme.accent
+                color: toggle.tone.accent
                 opacity: Math.min(1, Math.max(0, (thumb.clampedProgress - 0.3) / 0.7))
             }
 

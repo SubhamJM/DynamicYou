@@ -9,6 +9,7 @@ import "matusctrl" as MatusCtrl
 
 FocusScope {
     id: wifi
+    readonly property var tone: Theme.toneFor("primary")
 
     property string activeTab: "wifi"
     readonly property bool resizingRows: panel.resizingRows > 0
@@ -52,6 +53,7 @@ FocusScope {
 
     ConnectivityHeader {
         id: header
+        tone: wifi.tone
 
         anchors.top: parent.top
         anchors.left: parent.left
@@ -86,8 +88,8 @@ FocusScope {
                 icon: "wifi",
                 active: wifi.activeTab === "wifi",
                 iconOnly: false,
-                tint: Theme.accent,
-                onTint: Theme.onAccent
+                tint: wifi.tone.accent,
+                onTint: wifi.tone.onAccent
             },
             {
                 id: "hotspot",
@@ -95,8 +97,8 @@ FocusScope {
                 icon: "wifi_tethering",
                 active: wifi.activeTab === "hotspot",
                 iconOnly: false,
-                tint: Theme.accent,
-                onTint: Theme.onAccent
+                tint: wifi.tone.accent,
+                onTint: wifi.tone.onAccent
             }
         ]
         onToggled: (idx) => {

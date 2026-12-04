@@ -9,6 +9,7 @@ import "matusctrl" as MatusCtrl
 
 FocusScope {
     id: clipboard
+    readonly property var tone: Theme.toneFor("clipboard")
     focus: true
 
     readonly property int targetWidth: previewOpen ? 720 : 480
@@ -373,10 +374,10 @@ FocusScope {
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Leap
                 bgColor: clipboard.cardSurface
-                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                hoverColor: Qt.alpha(clipboard.tone.accent, 0.22)
                 iconColor: Theme.alpha(Theme.text, 0.85)
                 hoverIconColor: Theme.text
-                rippleColor: Theme.accent
+                rippleColor: clipboard.tone.accent
                 onClicked: root.switchMode("utility", true)
             }
 
@@ -443,7 +444,7 @@ FocusScope {
             Layout.preferredHeight: 38
             radius: 19
             color: search.activeFocus
-                ? Matus.Theming.mix(clipboard.darkWell, Theme.accent, 0.93)
+                ? Matus.Theming.mix(clipboard.darkWell, clipboard.tone.accent, 0.93)
                 : clipboard.darkWell
 
             Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
@@ -458,7 +459,7 @@ FocusScope {
                     Layout.alignment: Qt.AlignVCenter
                     text: "search"
                     font.pixelSize: 17
-                    color: search.activeFocus ? Theme.accent : Theme.subtext
+                    color: search.activeFocus ? clipboard.tone.accent : Theme.subtext
                 }
 
                 Item {
@@ -486,8 +487,8 @@ FocusScope {
                         font.weight: Font.Normal
                         renderType: Text.QtRendering
                         color: Theme.text
-                        selectionColor: Theme.accent
-                        selectedTextColor: Theme.onAccent
+                        selectionColor: clipboard.tone.accent
+                        selectedTextColor: clipboard.tone.onAccent
                         clip: true
                         Keys.forwardTo: [clipboard]
                         onTextChanged: clipboard.rebuild()
@@ -524,7 +525,7 @@ FocusScope {
                 width: filterTrack.segW
                 height: parent.height - 6
                 radius: 14
-                color: Theme.accent
+                color: clipboard.tone.accent
 
                 Behavior on x {
                     NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
@@ -553,7 +554,7 @@ FocusScope {
                                 text: modelData.icon
                                 font.pixelSize: 14
                                 fill: active ? 1 : 0
-                                color: active ? Theme.onAccent : (fMouse.containsMouse ? Theme.text : Theme.subtext)
+                                color: active ? clipboard.tone.onAccent : (fMouse.containsMouse ? Theme.text : Theme.subtext)
                                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                             }
 
@@ -561,7 +562,7 @@ FocusScope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 font.pixelSize: 12
                                 weightAxis: active ? 520 : 440
-                                color: active ? Theme.onAccent : (fMouse.containsMouse ? Theme.text : Theme.subtext)
+                                color: active ? clipboard.tone.onAccent : (fMouse.containsMouse ? Theme.text : Theme.subtext)
                                 text: modelData.label
                                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                             }
@@ -638,7 +639,7 @@ FocusScope {
                     })
                     radius: row.isImage ? 14 : 13
                     color: row.selected
-                        ? Matus.Theming.mix(clipboard.cardSurface, Theme.accent, 0.86)
+                        ? Matus.Theming.mix(clipboard.cardSurface, clipboard.tone.accent, 0.86)
                         : (pointer.hovered ? Matus.Theming.surfaceContainerHighest : clipboard.cardSurface)
 
                     Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
@@ -734,7 +735,7 @@ FocusScope {
                                         text: "check_circle"
                                         fill: 1
                                         font.pixelSize: 18
-                                        color: Theme.accent
+                                        color: clipboard.tone.accent
                                     }
 
                                     MLabel {
@@ -760,7 +761,7 @@ FocusScope {
                                 text: row.isPinned ? "push_pin" : "image"
                                 fill: (row.selected || row.isPinned) ? 1 : 0
                                 font.pixelSize: 15
-                                color: (row.selected || row.isPinned) ? Theme.accent : Theme.subtext
+                                color: (row.selected || row.isPinned) ? clipboard.tone.accent : Theme.subtext
                             }
 
                             MLabel {
@@ -791,8 +792,8 @@ FocusScope {
                                     visible: row.hot || row.isPinned
                                     iconName: "push_pin"
                                     filled: row.isPinned
-                                    iconColor: row.isPinned ? Theme.accent : Theme.subtext
-                                    hoverIconColor: row.isPinned ? Theme.accent : Theme.text
+                                    iconColor: row.isPinned ? clipboard.tone.accent : Theme.subtext
+                                    hoverIconColor: row.isPinned ? clipboard.tone.accent : Theme.text
                                     btnEnabled: !mutation.running
                                     onTriggered: clipboard.changeHistory("pin", row.clipId, row.description)
                                 }
@@ -824,7 +825,7 @@ FocusScope {
                             radius: row.type === "color" ? 10 : 16
                             color: row.type === "color"
                                 ? row.title
-                                : (row.selected ? Theme.accent : clipboard.darkWell)
+                                : (row.selected ? clipboard.tone.accent : clipboard.darkWell)
 
                             Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
@@ -836,7 +837,7 @@ FocusScope {
                                 text: row.icon
                                 font.pixelSize: 16
                                 fill: row.selected ? 1 : 0
-                                color: row.selected ? Theme.onAccent : Theme.subtext
+                                color: row.selected ? clipboard.tone.onAccent : Theme.subtext
                             }
                         }
 
@@ -889,8 +890,8 @@ FocusScope {
                                 visible: (row.hot || row.isPinned) && !row.copied
                                 iconName: "push_pin"
                                 filled: row.isPinned
-                                iconColor: row.isPinned ? Theme.accent : Theme.subtext
-                                hoverIconColor: row.isPinned ? Theme.accent : Theme.text
+                                iconColor: row.isPinned ? clipboard.tone.accent : Theme.subtext
+                                hoverIconColor: row.isPinned ? clipboard.tone.accent : Theme.text
                                 btnEnabled: !mutation.running
                                 onTriggered: clipboard.changeHistory("pin", row.clipId, row.description)
                             }
@@ -910,14 +911,14 @@ FocusScope {
                                 width: copiedBadgeTxt.implicitWidth + 16
                                 height: 24
                                 radius: 12
-                                color: Theme.accent
+                                color: clipboard.tone.accent
 
                                 MLabel {
                                     id: copiedBadgeTxt
                                     anchors.centerIn: parent
                                     font.pixelSize: 11
                                     weightAxis: 540
-                                    color: Theme.onAccent
+                                    color: clipboard.tone.onAccent
                                     text: "Copied"
                                 }
                             }
@@ -937,7 +938,7 @@ FocusScope {
                     width: 44
                     height: 44
                     radius: 22
-                    color: Qt.alpha(clipboard.failure ? clipboard.errorColor : Theme.accent, 0.14)
+                    color: Qt.alpha(clipboard.failure ? clipboard.errorColor : clipboard.tone.accent, 0.14)
 
                     Matus.MatusIcon {
                         anchors.fill: parent
@@ -945,7 +946,7 @@ FocusScope {
                         verticalAlignment: Text.AlignVCenter
                         text: clipboard.failure ? "error" : (clipboard.filter === "image" ? "image" : (clipboard.filter === "code" ? "code" : "content_paste_off"))
                         font.pixelSize: 22
-                        color: clipboard.failure ? clipboard.errorColor : Theme.accent
+                        color: clipboard.failure ? clipboard.errorColor : clipboard.tone.accent
                     }
                 }
 
@@ -993,10 +994,10 @@ FocusScope {
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Leap
                 bgColor: clipboard.cardSurface
-                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                hoverColor: Qt.alpha(clipboard.tone.accent, 0.22)
                 iconColor: Theme.alpha(Theme.text, 0.85)
                 hoverIconColor: Theme.text
-                rippleColor: Theme.accent
+                rippleColor: clipboard.tone.accent
                 onClicked: clipboard.closePreview()
             }
 

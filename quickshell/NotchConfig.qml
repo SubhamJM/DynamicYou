@@ -86,8 +86,8 @@ QtObject {
 		"hover":         { width: 440, height: 44,  radius: 22 },
 		"switcher":      { width: 800, height: 420, radius: 22 },
         "launcher":      { width: 620, height: 208, radius: 24 },
-        "theme":         { width: 620, height: 204, radius: 24 },
-        "wallpaper":     { width: 880, height: 400, radius: 24 },
+        "theme":         { width: 620, height: 214, radius: 24 },
+        "wallpaper":     { width: 880, height: 336, radius: 24 },
         "wallsort":      { width: 540, height: 362, radius: 22 },
         "lockscreen":    { width: 880, height: 360, radius: 24 },
         "transition":    { width: 440, height: 320, radius: 22 },
@@ -99,6 +99,8 @@ QtObject {
         "powermenu":     { width: 536, height: 164, radius: 24 },
         "calendar":      { width: 740, height: 504, radius: 26 },
         "clipboard":     { width: 480, height: 500, radius: 24 },
+        "translate":     { width: 680, height: 395, radius: 24 },
+        "imageText":     { width: 480, height: 335, radius: 24 },
         "utility":       { width: 408, height: 442, radius: 28 },
         "music":         { width: 400, height: 285, radius: 22 },
         "notes":         { width: 680, height: 480, radius: 22 },
@@ -145,7 +147,7 @@ QtObject {
         if (activeSection === "audio") return 400;
         if (activeSection === "vpn") return 300;
         if (activeSection === "nightlight") return 448;
-        return 360;
+        return 422;
     }
 
     // ==========================================

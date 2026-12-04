@@ -8,6 +8,7 @@ import "../matusctrl" as MatusCtrl
 
 Item {
     id: page
+    readonly property var tone: Theme.toneFor("time")
 
     property var host: null
     property var selected: {
@@ -179,7 +180,7 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             height: digit.typing ? 2 : 1
-            color: digit.typing ? Theme.accent : Qt.alpha(Theme.text, 0.20)
+            color: digit.typing ? page.tone.accent : Qt.alpha(Theme.text, 0.20)
         }
 
         TextInput {
@@ -193,7 +194,7 @@ Item {
             Accessible.name: digit.label
             selectByMouse: true
             color: Theme.text
-            selectionColor: Qt.alpha(Theme.accent, 0.35)
+            selectionColor: Qt.alpha(page.tone.accent, 0.35)
             selectedTextColor: Theme.text
             font.family: "Google Sans Flex"
             font.pixelSize: 18
@@ -243,7 +244,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 12
             weightAxis: choice.selected ? 580 : 430
-            color: choice.selected ? (choice.segmented ? Theme.onAccent : Theme.accent)
+            color: choice.selected ? (choice.segmented ? page.tone.onAccent : page.tone.accent)
                 : (choice.hovered ? Theme.text : Theme.subtext)
             text: choice.text
             elide: Text.ElideRight
@@ -256,7 +257,7 @@ Item {
                 visible: choice.segmented && choice.visualFocus
                 color: "transparent"
                 border.width: 1
-                border.color: choice.selected ? Theme.onAccent : Theme.accent
+                border.color: choice.selected ? page.tone.onAccent : page.tone.accent
             }
 
             Rectangle {
@@ -266,7 +267,7 @@ Item {
                 height: 2
                 radius: 1
                 visible: !choice.segmented && (choice.selected || choice.visualFocus)
-                color: choice.visualFocus ? Theme.text : Theme.accent
+                color: choice.visualFocus ? Theme.text : page.tone.accent
             }
         }
     }
@@ -326,7 +327,7 @@ Item {
                         Layout.preferredWidth: 38
                         Layout.preferredHeight: 38
                         radius: 10
-                        color: Theme.primaryContainer
+                        color: page.tone.container
 
                         CalText {
                             anchors.centerIn: parent
@@ -334,7 +335,7 @@ Item {
                             font.pixelSize: 19
                             weightAxis: 620
                             tabular: true
-                            color: Theme.fgPrimaryContainer
+                            color: page.tone.onContainer
                         }
                     }
 
@@ -373,9 +374,9 @@ Item {
                         background: Rectangle {
                             radius: 9
                             color: page.composerOpen ? Qt.alpha(Theme.text, composerToggle.hovered ? 0.07 : 0)
-                                : composerToggle.hovered ? Qt.tint(Theme.accent, Qt.alpha(Theme.onAccent, 0.10)) : Theme.accent
+                                : composerToggle.hovered ? Qt.tint(page.tone.accent, Qt.alpha(page.tone.onAccent, 0.10)) : page.tone.accent
                             border.width: composerToggle.visualFocus ? 1 : 0
-                            border.color: page.composerOpen ? Theme.accent : Theme.onAccent
+                            border.color: page.composerOpen ? page.tone.accent : page.tone.onAccent
                         }
 
                         contentItem: Item {
@@ -388,14 +389,14 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: page.composerOpen ? "close" : "add"
                                     font.pixelSize: 15
-                                    color: page.composerOpen ? Theme.text : Theme.onAccent
+                                    color: page.composerOpen ? Theme.text : page.tone.onAccent
                                 }
 
                                 CalText {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: composerToggle.text
                                     font.pixelSize: 12
-                                    color: page.composerOpen ? Theme.text : Theme.onAccent
+                                    color: page.composerOpen ? Theme.text : page.tone.onAccent
                                 }
                             }
                         }
@@ -448,14 +449,14 @@ Item {
                                         Layout.preferredWidth: 30
                                         Layout.preferredHeight: 30
                                         radius: 8
-                                        color: Qt.alpha(Theme.accent, 0.14)
+                                        color: Qt.alpha(page.tone.accent, 0.14)
 
                                         CalIcon {
                                             anchors.centerIn: parent
                                             text: modelData.repeat ? "repeat" : "notifications"
                                             font.pixelSize: 15
                                             filled: true
-                                            color: Theme.accent
+                                            color: page.tone.accent
                                         }
                                     }
 
@@ -512,7 +513,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "event_available"
                         font.pixelSize: 16
-                        color: Theme.accent
+                        color: page.tone.accent
                     }
 
                     CalText {
@@ -546,7 +547,7 @@ Item {
                         radius: 8
                         color: Qt.alpha(Theme.text, nameInput.activeFocus ? 0.075 : 0.05)
                         border.width: 1
-                        border.color: nameInput.activeFocus ? Qt.alpha(Theme.accent, 0.75) : Qt.alpha(Theme.text, 0.07)
+                        border.color: nameInput.activeFocus ? Qt.alpha(page.tone.accent, 0.75) : Qt.alpha(Theme.text, 0.07)
 
                         CalText {
                             anchors.left: parent.left
@@ -568,8 +569,8 @@ Item {
                             font.pixelSize: 13
                             renderType: Text.QtRendering
                             color: Theme.text
-                            selectionColor: Theme.accent
-                            selectedTextColor: Theme.onAccent
+                            selectionColor: page.tone.accent
+                            selectedTextColor: page.tone.onAccent
                             clip: true
                             activeFocusOnTab: true
                             Accessible.name: I18n.tr("Reminder name")
@@ -605,7 +606,7 @@ Item {
                             width: repeatTrack.segmentWidth
                             height: repeatTrack.height - 6
                             radius: 6
-                            color: Theme.accent
+                            color: page.tone.accent
                             Behavior on x { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                         }
 
@@ -716,7 +717,7 @@ Item {
                         text: I18n.tr("Add reminder")
                         active: enabledBtn
                         enabled: enabledBtn
-                        onAccentColor: Theme.onAccent
+                        onAccentColor: page.tone.onAccent
                         onClicked: page.submit()
                     }
                 }

@@ -71,17 +71,6 @@ LockCardFrame {
 
     implicitHeight: body.implicitHeight + 34
 
-    // Subtle soft mauve-rose editorial wash behind album card
-    Rectangle {
-        anchors.fill: parent
-        radius: parent.radius
-        visible: card.hasPlayer
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.alpha(LockPalette.lavender, card.isPlaying ? 0.14 : 0.07) }
-            GradientStop { position: 0.7; color: "transparent" }
-        }
-    }
-
     ColumnLayout {
         id: body
         anchors.left: parent.left
@@ -90,7 +79,7 @@ LockCardFrame {
         anchors.margins: 17
         spacing: 12
 
-        // Cover art + metadata + live eq
+        // Cover art + metadata
         RowLayout {
             Layout.fillWidth: true
             spacing: 12
@@ -98,7 +87,7 @@ LockCardFrame {
             ClippingRectangle {
                 Layout.preferredWidth: 62
                 Layout.preferredHeight: 62
-                radius: 16
+                radius: 9
                 color: LockPalette.lavenderBg
 
                 Image {
@@ -147,7 +136,7 @@ LockCardFrame {
                         Layout.preferredHeight: 22
                         Layout.preferredWidth: swRow.implicitWidth + 12
                         radius: 11
-                        color: Theme.m3.surface_container_high ?? "#232630"
+                        color: LockPalette.raised
 
                         RowLayout {
                             id: swRow
@@ -196,53 +185,18 @@ LockCardFrame {
                     maximumLineCount: 1
                 }
 
-                RowLayout {
+                Text {
                     Layout.fillWidth: true
                     visible: card.hasPlayer
-                    spacing: 6
-
-                    Row {
-                        spacing: 3
-                        Layout.alignment: Qt.AlignVCenter
-
-                        Repeater {
-                            model: 4
-                            delegate: Rectangle {
-                                required property int index
-                                width: 3
-                                radius: 1.5
-                                anchors.bottom: parent.bottom
-                                height: card.isPlaying ? (5 + ((barTick.phase + index * 2) % 4) * 3) : 4
-                                color: card.isPlaying ? LockPalette.coral : Qt.alpha(LockPalette.inkMuted, 0.35)
-                                Behavior on height { NumberAnimation { duration: 150 } }
-                            }
-                        }
-
-                        Timer {
-                            id: barTick
-                            property int phase: 0
-                            interval: 180
-                            repeat: true
-                            running: card.visible && card.isPlaying
-                            onTriggered: phase = (phase + 1) % 8
-                        }
-                    }
-
-                    Text {
-                        text: card.isPlaying ? ("Playing · " + card.sourceLabel) : ("Paused · " + card.sourceLabel)
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 10
-                        font.weight: Font.Medium
-                        color: card.isPlaying ? LockPalette.lavender : LockPalette.inkSubtle
-                        renderType: Text.QtRendering
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                    }
+                    text: (card.isPlaying ? "Playing · " : "Paused · ") + card.sourceLabel
+                    font.family: "Google Sans Flex"
+                    font.pixelSize: 11
+                    color: LockPalette.inkMuted
+                    elide: Text.ElideRight
                 }
             }
         }
 
-        // Material 3 Expressive Wavy Timeline in Soft Lavender/Rose
         ColumnLayout {
             Layout.fillWidth: true
             visible: card.hasTimeline
@@ -252,9 +206,6 @@ LockCardFrame {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 22
                 implicitHeight: 22
-                wavy: true
-                isPlaying: card.isPlaying
-                wavelength: 22
                 seekable: card.player?.canSeek ?? false
                 value: card.lenSec > 0 ? Math.max(0, Math.min(1, card.posSec / card.lenSec)) : 0
                 fillColor: LockPalette.lavender
@@ -295,11 +246,11 @@ LockCardFrame {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                radius: 18
+                Layout.preferredHeight: 32
+                radius: 8
                 color: shfMa.containsMouse
-                    ? (Theme.m3.surface_container_highest ?? "#2d303c")
-                    : (Theme.m3.surface_container_high ?? "#21242d")
+                    ? (LockPalette.hover)
+                    : "transparent"
                 Behavior on color { ColorAnimation { duration: 110 } }
 
                 Text {
@@ -327,12 +278,12 @@ LockCardFrame {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                radius: 18
+                Layout.preferredHeight: 32
+                radius: 8
                 opacity: (card.player?.canGoPrevious ?? true) ? 1.0 : 0.4
                 color: prevMa.containsMouse
-                    ? (Theme.m3.surface_container_highest ?? "#2d303c")
-                    : (Theme.m3.surface_container_high ?? "#21242d")
+                    ? (LockPalette.hover)
+                    : "transparent"
                 Behavior on color { ColorAnimation { duration: 110 } }
 
                 Text {
@@ -358,8 +309,8 @@ LockCardFrame {
             // Soft Lavender / Pearl Play Pill (no loud green)
             Rectangle {
                 Layout.preferredWidth: 56
-                Layout.preferredHeight: 38
-                radius: card.isPlaying ? 13 : 19
+                Layout.preferredHeight: 32
+                radius: card.isPlaying ? 8 : 16
                 Behavior on radius { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
                 color: playMa.containsMouse ? LockPalette.ink : LockPalette.lavender
                 scale: playMa.pressed ? 0.94 : 1.0
@@ -373,7 +324,7 @@ LockCardFrame {
                     font.pixelSize: 22
                     font.variableAxes: ({ "FILL": 1, "GRAD": Theme.fontIconGrad, "opsz": 24, "wght": 600 })
                     renderType: Text.CurveRendering
-                    color: Theme.m3.surface_container_lowest ?? "#0c0d11"
+                    color: LockPalette.surface
                 }
 
                 MouseArea {
@@ -388,12 +339,12 @@ LockCardFrame {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                radius: 18
+                Layout.preferredHeight: 32
+                radius: 8
                 opacity: (card.player?.canGoNext ?? true) ? 1.0 : 0.4
                 color: nextMa.containsMouse
-                    ? (Theme.m3.surface_container_highest ?? "#2d303c")
-                    : (Theme.m3.surface_container_high ?? "#21242d")
+                    ? (LockPalette.hover)
+                    : "transparent"
                 Behavior on color { ColorAnimation { duration: 110 } }
 
                 Text {
@@ -418,11 +369,11 @@ LockCardFrame {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                radius: 18
+                Layout.preferredHeight: 32
+                radius: 8
                 color: repMa.containsMouse
-                    ? (Theme.m3.surface_container_highest ?? "#2d303c")
-                    : (Theme.m3.surface_container_high ?? "#21242d")
+                    ? (LockPalette.hover)
+                    : "transparent"
                 Behavior on color { ColorAnimation { duration: 110 } }
 
                 Text {

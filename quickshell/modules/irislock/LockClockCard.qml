@@ -12,9 +12,7 @@ LockCardFrame {
 
     readonly property int hour24: now.getHours()
     readonly property int hour12: hour24 % 12 || 12
-    readonly property string hourStr: String(hour12).padStart(2, "0")
     readonly property string minStr: String(now.getMinutes()).padStart(2, "0")
-    readonly property string secStr: String(now.getSeconds()).padStart(2, "0")
     readonly property string meridiem: hour24 >= 12 ? "PM" : "AM"
     readonly property string greeting: {
         if (hour24 < 5) return "Good night";
@@ -40,17 +38,6 @@ LockCardFrame {
 
     implicitHeight: col.implicitHeight + 44
 
-    // Subtle multi-hue ambient wash
-    Rectangle {
-        anchors.fill: parent
-        radius: parent.radius
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.alpha(LockPalette.lavender, 0.09) }
-            GradientStop { position: 0.55; color: "transparent" }
-            GradientStop { position: 1.0; color: Qt.alpha(LockPalette.sky, 0.06) }
-        }
-    }
-
     ColumnLayout {
         id: col
         anchors.left: parent.left
@@ -70,7 +57,7 @@ LockCardFrame {
                 Layout.preferredWidth: greetRow.implicitWidth + 20
                 Layout.maximumWidth: 190
                 radius: 14
-                color: Theme.m3.surface_container_high ?? "#21242d"
+                color: LockPalette.raised
 
                 RowLayout {
                     id: greetRow
@@ -133,8 +120,8 @@ LockCardFrame {
                 Layout.preferredWidth: profRow.implicitWidth + 18
                 radius: 14
                 color: profMa.containsMouse
-                    ? (Theme.m3.surface_container_highest ?? "#2d303c")
-                    : (Theme.m3.surface_container_high ?? "#21242d")
+                    ? (LockPalette.hover)
+                    : (LockPalette.raised)
                 Behavior on color { ColorAnimation { duration: 120 } }
 
                 RowLayout {
@@ -172,72 +159,25 @@ LockCardFrame {
             }
         }
 
-        // Monumental Caelestia Stacked Two-Tone Clock
-        Item {
-            Layout.fillWidth: true
-            implicitHeight: clockColumn.implicitHeight
-
-            Column {
-                id: clockColumn
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: -8
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: card.hourStr
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 94
-                    font.weight: Font.Bold
-                    font.variableAxes: ({ "wght": 760 })
-                    font.features: ({ "tnum": 1 })
-                    font.letterSpacing: -3
-                    lineHeight: 0.90
-                    renderType: Text.QtRendering
-                    font.hintingPreference: Font.PreferNoHinting
-                    color: LockPalette.ink
-                }
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: card.minStr
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 94
-                    font.weight: Font.Light
-                    font.variableAxes: ({ "wght": 340 })
-                    font.features: ({ "tnum": 1 })
-                    font.letterSpacing: -3
-                    lineHeight: 0.90
-                    renderType: Text.QtRendering
-                    font.hintingPreference: Font.PreferNoHinting
-                    color: Qt.tint(Qt.alpha(LockPalette.ink, 0.78), Qt.alpha(LockPalette.lavender, 0.35))
-                }
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 8
+            Text {
+                text: card.hour12 + ":" + card.minStr
+                color: LockPalette.sky
+                font.family: "Google Sans Flex"
+                font.pixelSize: 80
+                font.weight: Font.Medium
+                font.letterSpacing: -3
+                font.features: ({ "tnum": 1 })
             }
-
-            Column {
-                anchors.left: clockColumn.right
-                anchors.leftMargin: 12
-                anchors.bottom: clockColumn.bottom
-                anchors.bottomMargin: 16
-                spacing: 2
-
-                Text {
-                    text: card.meridiem
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                    color: LockPalette.amber
-                    renderType: Text.QtRendering
-                }
-
-                Text {
-                    text: card.secStr
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                    font.features: ({ "tnum": 1 })
-                    color: LockPalette.inkSubtle
-                    renderType: Text.QtRendering
-                }
+            Text {
+                Layout.alignment: Qt.AlignBaseline
+                text: card.meridiem + "  ·  " + Qt.formatTime(card.now, "ss")
+                color: LockPalette.inkMuted
+                font.family: "Google Sans Flex"
+                font.pixelSize: 15
+                font.weight: Font.Medium
             }
         }
 
@@ -264,7 +204,7 @@ LockCardFrame {
                 Layout.preferredWidth: detailRow.implicitWidth + 20
                 Layout.maximumWidth: 356
                 radius: 14
-                color: card.nextEvent !== null ? LockPalette.lavenderBg : (Theme.m3.surface_container_high ?? "#21242d")
+                color: card.nextEvent !== null ? LockPalette.lavenderBg : (LockPalette.raised)
 
                 RowLayout {
                     id: detailRow

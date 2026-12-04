@@ -11,6 +11,7 @@ import "matusctrl" as MatusCtrl
 // Borderless solid Material 3 notification popup matching the Dynamic You notch surface
 Rectangle {
     id: banner
+    readonly property var notificationTone: Theme.toneFor("notifications")
 
     required property var notification
     required property bool active
@@ -44,7 +45,7 @@ Rectangle {
         : Matus.Theming.surfaceContainer
     readonly property color ink: Matus.Theming.surfaceOn
     readonly property color inkMuted: Matus.Theming.surfaceVariantOn
-    readonly property color tint: isCritical ? Matus.Theming.error : Matus.Theming.primary
+    readonly property color tint: isCritical ? Matus.Theming.error : banner.notificationTone.accent
 
     readonly property real preferredWidth: 400
     property real blend: active ? 1 : 0
@@ -126,17 +127,19 @@ Rectangle {
                 Layout.preferredHeight: 36
                 Layout.alignment: Qt.AlignTop
                 radius: 12
+                clip: true
                 border.width: 0
-                color: banner.isCritical ? Matus.Theming.errorContainer : Matus.Theming.primaryContainer
+                color: banner.isCritical ? Matus.Theming.errorContainer : banner.notificationTone.container
 
                 IrisIcon {
                     anchors.centerIn: parent
+                    symbolOverride: banner.rawApp.trim().toLowerCase() === "caffeine" ? "coffee" : ""
                     icon: (banner.notification?.icon && banner.notification.icon !== "")
                         ? banner.notification.icon
                         : (banner.notification?.desktopId || banner.rawApp.toLowerCase())
                     iconSize: 20
                     cornerRadius: 6
-                    color: banner.isCritical ? Matus.Theming.errorContainerOn : Matus.Theming.primaryContainerOn
+                    color: banner.isCritical ? Matus.Theming.errorContainerOn : banner.notificationTone.onContainer
                     fallbackSymbol: banner.isCritical ? "error_outline" : "notifications"
                 }
             }

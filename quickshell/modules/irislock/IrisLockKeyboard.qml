@@ -41,8 +41,8 @@ LockCardFrame {
             : (activeToggle
                 ? LockPalette.lavenderBg
                 : (km.pressed
-                    ? Theme.m3.surface_bright
-                    : (km.containsMouse ? Theme.m3.surface_container_highest : Theme.m3.surface_container_high)))
+                    ? LockPalette.hover
+                    : (km.containsMouse ? LockPalette.hover : LockPalette.raised)))
         scale: km.pressed ? 0.94 : 1.0
         Behavior on scale { NumberAnimation { duration: 70 } }
         Behavior on color { ColorAnimation { duration: 90 } }
@@ -56,7 +56,7 @@ LockCardFrame {
             font.weight: Font.DemiBold
             renderType: Text.QtRendering
             font.hintingPreference: Font.PreferNoHinting
-            color: accent ? (Theme.m3.surface_container_lowest ?? "#0c0d11") : (activeToggle ? LockPalette.lavender : LockPalette.ink)
+            color: accent ? (LockPalette.surface) : (activeToggle ? LockPalette.lavender : LockPalette.ink)
         }
 
         Text {
@@ -68,7 +68,7 @@ LockCardFrame {
             font.variableAxes: ({ "FILL": 1, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
             renderType: Text.CurveRendering
             font.hintingPreference: Font.PreferNoHinting
-            color: accent ? (Theme.m3.surface_container_lowest ?? "#0c0d11") : (activeToggle ? LockPalette.lavender : LockPalette.ink)
+            color: accent ? (LockPalette.surface) : (activeToggle ? LockPalette.lavender : LockPalette.ink)
         }
 
         MouseArea {

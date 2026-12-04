@@ -270,8 +270,9 @@ Item {
         }
     }
 
-    readonly property color artTint: (typeof Theme !== "undefined" && Theme.accent) ? Theme.accent : "#a8c7fa"
-    readonly property color onArtTint: (artTint.r * 0.2126 + artTint.g * 0.7152 + artTint.b * 0.0722) > 0.52 ? "#101014" : "#ffffff"
+    readonly property var mediaTone: Theme.toneFor("media")
+    readonly property color artTint: mediaTone.accent
+    readonly property color onArtTint: mediaTone.onAccent
     readonly property color tileSurface: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
 
     // ========================================================

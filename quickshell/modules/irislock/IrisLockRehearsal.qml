@@ -55,7 +55,7 @@ Scope {
             required property ShellScreen modelData
             screen: modelData
             visible: root.previewActive
-            color: "#090a0f"
+            color: LockPalette.base
             exclusionMode: ExclusionMode.Ignore
             exclusiveZone: 0
             WlrLayershell.namespace: "quickshell:iris-lock-rehearsal"

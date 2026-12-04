@@ -22,6 +22,28 @@ QtObject {
     }
 
     property var rawThemeColors: ({})
+    readonly property bool useRoleAccents: rawThemeColors.role_accents === true || rawThemeColors.control_role_accents === true
+    readonly property var moduleRoles: ({
+        connectivity: "secondary",
+        microphone: "secondary",
+        notifications: "secondary",
+        capture: "secondary",
+        display: "tertiary",
+        media: "tertiary",
+        time: "tertiary",
+        wallpapers: "tertiary",
+        clipboard: "tertiary"
+    })
+
+    function toneFor(module: string): var {
+        const role = useRoleAccents ? (moduleRoles[module] ?? "primary") : "primary";
+        return {
+            accent: m3[role] ?? theme.accent,
+            onAccent: m3["on_" + role] ?? theme.onAccent,
+            container: m3[role + "_container"] ?? theme.bgTile,
+            onContainer: m3["on_" + role + "_container"] ?? theme.text
+        };
+    }
     function _rebuildColors() {
         var activeAcc = theme.accent;
         var raw = theme.rawThemeColors || {};
@@ -297,13 +319,14 @@ QtObject {
     readonly property color fgPrimary: theme.onAccent
     readonly property color primaryContainer: theme.m3.primary_container || theme.colors.card_bg
     readonly property color fgPrimaryContainer: theme.m3.on_primary_container || theme.colors.text_primary
-    readonly property color secondary: theme.colors.accent
-    readonly property color fgSecondary: theme.onAccent
+    readonly property color secondary: theme.m3.secondary ?? theme.accent
+    readonly property color fgSecondary: theme.m3.on_secondary ?? theme.onAccent
     readonly property color secondaryContainer: theme.m3.secondary_container || theme.colors.card_bg
     readonly property color fgSecondaryContainer: theme.m3.on_secondary_container || theme.colors.text_primary
-    readonly property color tertiary: theme.colors.accent
-    readonly property color tertiaryContainer: theme.colors.hover_bg
-    readonly property color fgTertiaryContainer: theme.colors.text_primary
+    readonly property color tertiary: theme.m3.tertiary ?? theme.accent
+    readonly property color fgTertiary: theme.m3.on_tertiary ?? theme.onAccent
+    readonly property color tertiaryContainer: theme.m3.tertiary_container ?? theme.colors.hover_bg
+    readonly property color fgTertiaryContainer: theme.m3.on_tertiary_container ?? theme.colors.text_primary
     readonly property color surfaceHigh: theme.colors.card_bg
     readonly property color surfaceHighest: theme.colors.hover_bg
     readonly property color outline: theme.rawThemeColors.border || (Qt.rgba(255, 255, 255, 0.12))

@@ -31,7 +31,7 @@ Item {
     }
 
     Timer {
-        interval: 500
+        interval: 1000
         repeat: true
         running: stage.visible
         triggeredOnStart: true
@@ -65,7 +65,7 @@ Item {
         height: 32
         radius: 16
         z: 20
-        color: Qt.alpha(Theme.m3.surface_container_high ?? "#21242d", 0.92)
+        color: Qt.alpha(LockPalette.raised, 0.92)
         border.width: 0
 
         RowLayout {
@@ -84,7 +84,7 @@ Item {
                 font.family: "Google Sans Flex"
                 font.pixelSize: 12
                 font.weight: Font.Medium
-                color: Theme.m3.on_surface ?? "#ffffff"
+                color: LockPalette.ink
                 renderType: Text.QtRendering
             }
         }
@@ -96,25 +96,20 @@ Item {
         }
     }
 
-    // Responsive Caelestia 3-Column Bento Grid
     readonly property real naturalWidth: 1148
-    readonly property real naturalHeight: rightCol.implicitHeight
-    readonly property real fitScale: Math.min(1.0, (stage.width - 72) / naturalWidth, (stage.height - 72) / Math.max(1, naturalHeight))
+    readonly property real naturalHeight: Math.max(centerCol.implicitHeight,
+        leftCol.implicitHeight, rightCol.implicitHeight)
+    readonly property real keyboardInset: keyboardOpen ? oskLoader.height + 32 : 0
 
     RowLayout {
         id: board
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: stage.keyboardOpen ? -104 : 0
-        Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        anchors.verticalCenterOffset: -stage.keyboardInset / 2
         width: stage.naturalWidth
-        height: Math.max(leftCol.implicitHeight, centerCol.implicitHeight, rightCol.implicitHeight)
+        height: stage.naturalHeight
         spacing: 14
-        transform: Scale {
-            origin.x: board.width / 2
-            origin.y: board.height / 2
-            xScale: Math.max(0.55, stage.fitScale)
-            yScale: xScale
-        }
+        scale: Math.max(0, Math.min(1, (stage.width - 28) / width,
+            (stage.height - stage.keyboardInset - (stage.previewMode ? 110 : 36)) / Math.max(1, height)))
 
         // LEFT COLUMN: Notifications Card + Now Playing Media Card
         ColumnLayout {
@@ -167,6 +162,7 @@ Item {
                     stage.focusPassword();
                 }
             }
+
         }
 
         // RIGHT COLUMN: Weather Card + System Fetch/Resources Card + Connectivity & Power Card

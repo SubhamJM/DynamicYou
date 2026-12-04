@@ -20,6 +20,7 @@ def scan_themes():
         accent = "#89b4fa"
         text = "#cdd6f4"
         palette = ["#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5"]
+        shell_palette = []
 
         # 1. Parse JSON color configs
         json_candidates = [
@@ -38,6 +39,10 @@ def scan_themes():
                         bg = d.get("card_bg") or d.get("bg") or d.get("background") or bg
                         accent = d.get("accent") or d.get("primary") or d.get("color4") or accent
                         text = d.get("text_primary") or d.get("text") or d.get("foreground") or text
+                        if d.get("role_accents") is True or d.get("control_role_accents") is True:
+                            roles = [accent, d.get("secondary_accent"), d.get("tertiary_accent"),
+                                     text, d.get("hover_bg"), bg, d.get("bg")]
+                            shell_palette = list(dict.fromkeys(color for color in roles if isinstance(color, str) and color))
                         found_json = True
                         break
                 except Exception:
@@ -85,7 +90,8 @@ def scan_themes():
             "cardBg": bg,
             "accentColor": accent,
             "textColor": text,
-            "palette": palette
+            "palette": palette,
+            "shellPalette": shell_palette
         })
 
     print(json.dumps(result))

@@ -259,7 +259,8 @@ def install_deps(selected, browser):
             "awww imagemagick wl-clipboard cliphist grim slurp swappy ffmpeg qt6-multimedia qt6-multimedia-ffmpeg wf-recorder "
             "kitty yazi playerctl brightnessctl pamixer cava upower networkmanager iw bluez bluez-utils "
             "pipewire pipewire-pulse wireplumber power-profiles-daemon gnome-keyring libsecret dnsmasq iptables "
-            "dbus jq socat libnotify python python-dbus python-gobject python-pillow qrencode "
+            "curl dbus jq socat libnotify python python-dbus python-gobject python-pillow qrencode translate-shell "
+            "tesseract tesseract-data-eng "
             "papirus-icon-theme noto-fonts noto-fonts-emoji ttf-jetbrains-mono-nerd inter-font fastfetch fish").split()
     if runtime_version("qs") < (0, 3, 2):
         core.append("quickshell")

@@ -17,6 +17,7 @@ PanelWindow {
     // --- Public API ---
     property var host: null
     property bool freezeFrame: false
+    property bool regionOnly: false
     property string windowNamespace: "matushell:snip"
     property int activeTool: root.freezeFrame ? 0 : 1
     property int pickerMode: 0 // 0 = Area (Auto Window/Region), 1 = Fullscreen
@@ -86,7 +87,7 @@ PanelWindow {
     }
 
     function refreshClients() {
-        if (!root.monitor) {
+        if (root.regionOnly || !root.monitor) {
             root.clients = []
             return
         }
@@ -215,7 +216,9 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: root.windowNamespace
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.visible && !(root.host !== null && root.host.closing) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !root.visible || root.host?.closing ? WlrKeyboardFocus.None
+        : root.regionOnly && root.monitor === Hyprland.focusedMonitor ? WlrKeyboardFocus.Exclusive
+        : WlrKeyboardFocus.OnDemand
     mask: root.host !== null && root.host.closing ? emptyRegion : null
 
     anchors {
@@ -260,7 +263,7 @@ PanelWindow {
 
     Connections {
         function onRawEvent(event) {
-            if (!root.visible || root.pickerMode !== 0)
+            if (!root.visible || root.regionOnly || root.pickerMode !== 0)
                 return
             if (event.name === "openwindow" || event.name === "closewindow" || event.name === "movewindowv2" || event.name === "fullscreen" || event.name === "activewindowv2" || event.name === "workspace" || event.name === "workspacev2" || event.name === "activespecial" || event.name === "activespecialv2") {
                 Hyprland.refreshToplevels()
@@ -360,7 +363,7 @@ PanelWindow {
                 event.accepted = true
                 return
             }
-            if (event.key === Qt.Key_F) {
+            if (!root.regionOnly && event.key === Qt.Key_F) {
                 root.setMode(1)
                 event.accepted = true
                 return
@@ -555,7 +558,7 @@ PanelWindow {
                         root.targetH = Math.abs(mouse.y - root.startY)
                     }
                 } else {
-                    if (root.clients.length === 0)
+                    if (!root.regionOnly && root.clients.length === 0)
                         root.refreshClients()
                     root.checkClientRects(mouse.x, mouse.y)
                 }
@@ -600,6 +603,7 @@ PanelWindow {
         Item {
             id: bottomControls
 
+            visible: !root.regionOnly
             z: 100
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
@@ -721,6 +725,26 @@ PanelWindow {
                         MatusOverlays.requestToolSwitch(index)
                     }
                 }
+            }
+        }
+
+        Rectangle {
+            visible: root.regionOnly
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 28
+            width: instructions.implicitWidth + 28
+            height: 36
+            radius: 18
+            color: Theming.surfaceContainer
+
+            Text {
+                id: instructions
+                anchors.centerIn: parent
+                text: "Drag around text  ·  Esc to cancel"
+                font.family: "Google Sans Flex"
+                font.pixelSize: 14
+                color: Theming.surfaceOn
             }
         }
     }

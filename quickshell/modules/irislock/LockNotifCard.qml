@@ -41,7 +41,7 @@ LockCardFrame {
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
                 radius: 12
-                color: card.dndEnabled ? LockPalette.coralBg : LockPalette.lavenderBg
+                color: "transparent"
 
                 Text {
                     anchors.centerIn: parent
@@ -57,7 +57,7 @@ LockCardFrame {
             Text {
                 text: "Notifications"
                 font.family: "Google Sans Flex"
-                font.pixelSize: 15
+                font.pixelSize: 17
                 font.weight: Font.DemiBold
                 color: LockPalette.ink
                 renderType: Text.QtRendering
@@ -93,8 +93,8 @@ LockCardFrame {
                 color: card.dndEnabled
                     ? LockPalette.coralBg
                     : (dndMa.containsMouse
-                        ? (Theme.m3.surface_container_highest ?? "#2d303c")
-                        : (Theme.m3.surface_container_high ?? "#21242d"))
+                        ? (LockPalette.hover)
+                        : (LockPalette.raised))
                 Behavior on color { ColorAnimation { duration: 120 } }
 
                 Text {
@@ -124,7 +124,7 @@ LockCardFrame {
                 radius: 12
                 color: clrMa.containsMouse
                     ? LockPalette.coralBg
-                    : (Theme.m3.surface_container_high ?? "#21242d")
+                    : (LockPalette.raised)
                 Behavior on color { ColorAnimation { duration: 120 } }
 
                 Text {
@@ -182,10 +182,10 @@ LockCardFrame {
 
                     width: notifList.width
                     implicitHeight: itemRow.implicitHeight + 22
-                    radius: 16
+                    radius: 9
                     color: itemMa.containsMouse
-                        ? (Theme.m3.surface_container_highest ?? "#2d303c")
-                        : (Theme.m3.surface_container_high ?? "#21242d")
+                        ? (LockPalette.hover)
+                        : (LockPalette.raised)
                     Behavior on color { ColorAnimation { duration: 120 } }
 
                     RowLayout {
@@ -264,7 +264,7 @@ LockCardFrame {
                             Layout.preferredHeight: 24
                             Layout.alignment: Qt.AlignTop
                             radius: 12
-                            color: clsMa.containsMouse ? LockPalette.coralBg : (Theme.m3.surface_container ?? "#181a21")
+                            color: clsMa.containsMouse ? LockPalette.coralBg : (LockPalette.surface)
 
                             Text {
                                 anchors.centerIn: parent
@@ -305,7 +305,7 @@ LockCardFrame {
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredWidth: 48
                     Layout.preferredHeight: 48
-                    radius: 16
+                    radius: 24
                     color: card.dndEnabled ? LockPalette.coralBg : LockPalette.lavenderBg
 
                     Text {

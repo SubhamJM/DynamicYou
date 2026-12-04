@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Bluetooth
 import qs.modules.common
+import qs.services
 import "../"
 import "matusnip" as Matus
 import "matusctrl" as MatusCtrl
@@ -97,6 +98,10 @@ Item {
     readonly property color colCardHover: (Theme.colors && Theme.colors.hover_bg) ? Theme.colors.hover_bg : "#312823"
     readonly property color colCardActive: Qt.alpha(Theme.accent, 0.24)
     readonly property color colAccent: Theme.accent
+    readonly property var connectivityTone: Theme.toneFor("connectivity")
+    readonly property var microphoneTone: Theme.toneFor("microphone")
+    readonly property var displayTone: Theme.toneFor("display")
+    readonly property var notificationTone: Theme.toneFor("notifications")
     readonly property int feedbackDuration: 120
     readonly property real pressScale: 0.975
     readonly property color colText: (Theme.colors && Theme.colors.text_primary) ? Theme.colors.text_primary : "#f0dfd7"
@@ -429,10 +434,10 @@ Item {
         utilModule.caffeineActive = targetState;
         if (targetState) {
             caffeineInhibitor.running = true;
-            Quickshell.execDetached(["sh", "-c", "touch /tmp/quickshell_keep_awake; pkill -9 -x hypridle 2>/dev/null; notify-send -a 'Caffeine' -i coffee 'Caffeine Active' 'Sleep and idle lock disabled'"]);
+            Quickshell.execDetached(["sh", "-c", "touch /tmp/quickshell_keep_awake; pkill -9 -x hypridle 2>/dev/null; notify-send -a 'Caffeine' -i coffee 'Keep awake enabled' 'Automatic sleep and idle lock are paused.'"]);
         } else {
             caffeineInhibitor.running = false;
-            Quickshell.execDetached(["sh", "-c", "rm -f /tmp/quickshell_keep_awake; pgrep -x hypridle >/dev/null || (hypridle &); notify-send -a 'Caffeine' -i coffee 'Caffeine Inactive' 'Screen sleep re-enabled'"]);
+            Quickshell.execDetached(["sh", "-c", "rm -f /tmp/quickshell_keep_awake; pgrep -x hypridle >/dev/null || (hypridle &); notify-send -a 'Caffeine' -i coffee 'Keep awake disabled' 'Automatic sleep and idle lock are back on.'"]);
         }
         caffeineCheckTimer.restart();
     }
@@ -1595,6 +1600,7 @@ Item {
     component QuickSettingSwitch: Switch {
         id: setting
         required property string glyph
+        property var tone: Theme.toneFor("primary")
 
         Layout.fillWidth: true
         Layout.preferredHeight: 36
@@ -1614,7 +1620,7 @@ Item {
             MaterialSymbol {
                 text: setting.glyph
                 iconSize: 16
-                color: setting.checked ? utilModule.colAccent : utilModule.colSubtext
+                color: setting.checked ? setting.tone.accent : utilModule.colSubtext
             }
 
             CrispText {
@@ -1632,7 +1638,7 @@ Item {
             width: 36
             height: 20
             radius: 10
-            color: setting.checked ? utilModule.colAccent : Matus.Theming.surfaceContainerHighest
+            color: setting.checked ? setting.tone.accent : Matus.Theming.surfaceContainerHighest
             Behavior on color { ColorAnimation { duration: 130 } }
 
             Rectangle {
@@ -1641,7 +1647,7 @@ Item {
                 width: 14
                 height: 14
                 radius: 7
-                color: setting.checked ? Theme.onAccent : utilModule.colSubtext
+                color: setting.checked ? setting.tone.onAccent : utilModule.colSubtext
                 Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
             }
         }
@@ -1931,6 +1937,8 @@ Item {
                     cornerRadius: 15
                     showEndDot: false
                     value: utilModule.displayBrightness
+                    accentColor: utilModule.displayTone.accent
+                    onAccentColor: utilModule.displayTone.onAccent
                     valueReady: utilModule.brightnessReady
                     icon: "light_mode"
                     percentText: Math.round(utilModule.displayBrightness * 100) + "%"
@@ -1952,6 +1960,8 @@ Item {
                     cornerRadius: 15
                     showEndDot: false
                     value: utilModule.audioMicVolume
+                    accentColor: utilModule.microphoneTone.accent
+                    onAccentColor: utilModule.microphoneTone.onAccent
                     valueReady: utilModule.microphoneReady
                     icon: utilModule.audioMicMuted ? "mic_off" : "mic"
                     percentText: utilModule.audioMicMuted ? "Muted" : (Math.round(utilModule.audioMicVolume * 100) + "%")
@@ -1976,6 +1986,8 @@ Item {
                     Layout.preferredHeight: 56
                     icon: (utilModule.activeNetType === "eth") ? "lan" : (utilModule.wifiEnabled ? "wifi" : "wifi_off")
                     title: (utilModule.activeNetType === "eth") ? "Ethernet" : "Wi-Fi"
+                    accentColor: utilModule.connectivityTone.accent
+                    onAccentColor: utilModule.connectivityTone.onAccent
                     subtitle: {
                         if (utilModule.activeNetType === "eth") return "Connected";
                         if (!utilModule.wifiEnabled) return "Off";
@@ -1996,6 +2008,8 @@ Item {
                     Layout.preferredHeight: 56
                     icon: utilModule.btEnabled ? "bluetooth" : "bluetooth_disabled"
                     title: "Bluetooth"
+                    accentColor: utilModule.connectivityTone.accent
+                    onAccentColor: utilModule.connectivityTone.onAccent
                     subtitle: {
                         if (!utilModule.btEnabled) return "Off";
                         if (utilModule.activeBtName !== "") {
@@ -2035,8 +2049,8 @@ Item {
                         tooltip: utilModule.nightLightActive
                             ? ("Night Light (" + utilModule.nightLightTemp + "K) · Right-click to adjust")
                             : "Night Light · Right-click to adjust",
-                        tint: utilModule.colAccent,
-                        onTint: Theme.onAccent
+                        tint: utilModule.displayTone.accent,
+                        onTint: utilModule.displayTone.onAccent
                     },
                     {
                         id: "dnd",
@@ -2045,8 +2059,8 @@ Item {
                         active: typeof root !== "undefined" && root.dndEnabled,
                         iconOnly: true,
                         tooltip: (typeof root !== "undefined" && root.dndEnabled) ? "Do Not Disturb: On" : "Do Not Disturb: Off",
-                        tint: utilModule.colAccent,
-                        onTint: Theme.onAccent
+                        tint: utilModule.notificationTone.accent,
+                        onTint: utilModule.notificationTone.onAccent
                     },
                     {
                         id: "caffeine",
@@ -2075,7 +2089,37 @@ Item {
                 }
             }
 
-            // ROW 5: Audio Output & Screen Record Split Tiles
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 54
+                spacing: 8
+
+                MatusCtrl.MatusQuickTile {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 54
+                    icon: "translate"
+                    title: "Translate"
+                    subtitle: ShellTranslator.watching ? "Watching highlights" : "Text & highlights"
+                    chipLit: ShellTranslator.watching
+                    splitAction: false
+                    onClicked: root.switchMode("translate", false)
+                }
+
+                MatusCtrl.MatusQuickTile {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 54
+                    icon: "document_scanner"
+                    title: "Extract Text"
+                    subtitle: ImageText.busy ? "Reading text…" : "Screen & clipboard"
+                    chipLit: ImageText.busy
+                    splitAction: false
+                    onClicked: root.switchMode("imageText", false)
+                }
+            }
+
+            // Audio Output & Screen Record split tiles
             RowLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 54
@@ -2138,6 +2182,7 @@ Item {
                 QuickSettingSwitch {
                     glyph: "notifications_off"
                     text: "Do not disturb"
+                    tone: utilModule.notificationTone
                     checked: root.dndEnabled
                     onToggled: root.dndEnabled = checked
                 }
@@ -2145,6 +2190,7 @@ Item {
                 QuickSettingSwitch {
                     glyph: "lyrics"
                     text: "Bar lyrics"
+                    tone: Theme.toneFor("media")
                     checked: Config.options.bar.showMediaLyrics
                     onToggled: Config.options.bar.showMediaLyrics = checked
                 }
@@ -2152,6 +2198,7 @@ Item {
                 QuickSettingSwitch {
                     glyph: "schedule"
                     text: "24-hour calendar time"
+                    tone: Theme.toneFor("time")
                     checked: Prefs.clock24h
                     onToggled: Prefs.clock24h = checked
                 }
@@ -2337,7 +2384,7 @@ Item {
                 implicitWidth: 42
                 implicitHeight: 24
                 radius: 12
-                color: nlSwitch.checked ? utilModule.colAccent : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.35)
+                color: nlSwitch.checked ? utilModule.displayTone.accent : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.35)
                 Behavior on color { ColorAnimation { duration: 140 } }
 
                 Rectangle {
@@ -2347,7 +2394,7 @@ Item {
                     radius: width / 2
                     anchors.verticalCenter: parent.verticalCenter
                     x: nlSwitch.checked ? (parent.width - width - 3) : 5
-                    color: nlSwitch.checked ? Theme.onAccent : utilModule.colSubtext
+                    color: nlSwitch.checked ? utilModule.displayTone.onAccent : utilModule.colSubtext
                     Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     Behavior on width { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
                     Behavior on height { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
@@ -2377,7 +2424,7 @@ Item {
                         text: timeRow.glyph
                         iconSize: 16
                         fill: 1
-                        color: utilModule.colAccent
+                        color: utilModule.displayTone.accent
                     }
 
                     CrispText {
@@ -2413,7 +2460,7 @@ Item {
 
                         Rectangle {
                             width: 58; height: 24; radius: 8
-                            color: timeChipMouse.containsMouse ? Qt.alpha(utilModule.colAccent, 0.16) : Qt.rgba(255, 255, 255, 0.06)
+                            color: timeChipMouse.containsMouse ? Qt.alpha(utilModule.displayTone.accent, 0.16) : Qt.rgba(255, 255, 255, 0.06)
                             Behavior on color { ColorAnimation { duration: 110 } }
                             CrispText {
                                 anchors.centerIn: parent
@@ -2462,7 +2509,7 @@ Item {
                 Layout.preferredHeight: 54
                 radius: 16
                 color: utilModule.nightLightActive
-                    ? Qt.alpha(utilModule.colAccent, masterCardMouse.containsMouse ? 0.22 : 0.16)
+                    ? Qt.alpha(utilModule.displayTone.accent, masterCardMouse.containsMouse ? 0.22 : 0.16)
                     : (masterCardMouse.containsMouse ? utilModule.colCardHover : utilModule.colCard)
                 scale: masterCardMouse.pressed ? utilModule.pressScale : 1.0
                 Behavior on scale { NumberAnimation { duration: utilModule.feedbackDuration; easing.type: Easing.OutCubic } }
@@ -2476,7 +2523,7 @@ Item {
 
                     Rectangle {
                         width: 34; height: 34; radius: 17
-                        color: utilModule.nightLightActive ? utilModule.colAccent : Qt.rgba(255, 255, 255, 0.08)
+                        color: utilModule.nightLightActive ? utilModule.displayTone.accent : Qt.rgba(255, 255, 255, 0.08)
                         Behavior on color { ColorAnimation { duration: 140 } }
 
                         CrispIcon {
@@ -2484,7 +2531,7 @@ Item {
                             text: utilModule.nightLightAuto ? "night_sight_auto" : "bedtime"
                             fill: utilModule.nightLightActive ? 1 : 0
                             iconSize: 18
-                            color: utilModule.nightLightActive ? Theme.onAccent : utilModule.colSubtext
+                            color: utilModule.nightLightActive ? utilModule.displayTone.onAccent : utilModule.colSubtext
                         }
                     }
 
@@ -2496,7 +2543,7 @@ Item {
                             text: "Eye protection"
                             font.pixelSize: 13
                             weightAxis: 580
-                            color: utilModule.nightLightActive ? utilModule.colAccent : utilModule.colText
+                            color: utilModule.nightLightActive ? utilModule.displayTone.accent : utilModule.colText
                         }
 
                         CrispText {
@@ -2622,7 +2669,7 @@ Item {
                                 Layout.preferredHeight: 32
                                 radius: 10
                                 color: selected
-                                    ? utilModule.colAccent
+                                    ? utilModule.displayTone.accent
                                     : (presetMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.11) : Qt.rgba(255, 255, 255, 0.055))
                                 Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -2631,7 +2678,7 @@ Item {
                                     text: presetBtn.modelData.label
                                     font.pixelSize: 11
                                     weightAxis: presetBtn.selected ? 600 : 480
-                                    color: presetBtn.selected ? Theme.onAccent : utilModule.colSubtext
+                                    color: presetBtn.selected ? utilModule.displayTone.onAccent : utilModule.colSubtext
                                 }
 
                                 MouseArea {
@@ -2749,7 +2796,7 @@ Item {
 
                             Rectangle {
                                 width: 32; height: 32; radius: 16
-                                color: utilModule.nightLightAuto ? utilModule.colAccent : Qt.rgba(255, 255, 255, 0.08)
+                                color: utilModule.nightLightAuto ? utilModule.displayTone.accent : Qt.rgba(255, 255, 255, 0.08)
                                 Behavior on color { ColorAnimation { duration: 140 } }
 
                                 CrispIcon {
@@ -2757,7 +2804,7 @@ Item {
                                     text: "night_sight_auto"
                                     fill: utilModule.nightLightAuto ? 1 : 0
                                     iconSize: 17
-                                    color: utilModule.nightLightAuto ? Theme.onAccent : utilModule.colSubtext
+                                    color: utilModule.nightLightAuto ? utilModule.displayTone.onAccent : utilModule.colSubtext
                                 }
                             }
 

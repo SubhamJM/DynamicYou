@@ -9,6 +9,7 @@ import "../matusctrl" as MatusCtrl
 
 Item {
     id: page
+    readonly property var tone: Theme.toneFor("time")
 
     property var host: null
     property date now: Loc.now()
@@ -124,7 +125,7 @@ Item {
                         font.pixelSize: 64
                         weightAxis: 630
                         tabular: true
-                        color: Theme.accent
+                        color: page.tone.accent
                         text: String(page.now.getMinutes()).padStart(2, "0")
                     }
                 }
@@ -141,14 +142,14 @@ Item {
                         width: ampmText.implicitWidth + 14
                         height: 22
                         radius: 6
-                        color: Theme.accent
+                        color: page.tone.accent
 
                         CalText {
                             id: ampmText
                             anchors.centerIn: parent
                             font.pixelSize: 10
                             weightAxis: 480
-                            color: Theme.onAccent
+                            color: page.tone.onAccent
                             text: page.now.getHours() < 12 ? I18n.tr("AM") : I18n.tr("PM")
                         }
                     }
@@ -210,7 +211,7 @@ Item {
                             shape: weatherHover.hovered
                                 ? Matus.MaterialShape.Shape.Cookie4Sided
                                 : (page.night ? Matus.MaterialShape.Shape.Square : Matus.MaterialShape.Shape.Sunny)
-                            color: Qt.alpha(Theme.accent, 0.20)
+                            color: Qt.alpha(page.tone.accent, 0.20)
 
                             HoverHandler { id: weatherHover }
 
@@ -218,7 +219,7 @@ Item {
                                 anchors.centerIn: parent
                                 size: 36
                                 kind: page.wx ? WeatherSource.kindFor(page.wx.code, page.night) : "clear"
-                                tint: Theme.accent
+                                tint: page.tone.accent
                                 cloudColor: Theme.text
                             }
                         }
@@ -257,7 +258,7 @@ Item {
                                             text: "location_on"
                                             font.pixelSize: 13
                                             filled: true
-                                            color: Theme.accent
+                                            color: page.tone.accent
                                         }
 
                                         CalText {
@@ -318,7 +319,7 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: modelData[0]
                                         font.pixelSize: 14
-                                        color: Theme.accent
+                                        color: page.tone.accent
                                     }
 
                                     CalText {
@@ -361,7 +362,7 @@ Item {
                                     width: parent.width / Math.max(1, page.hours.length)
                                     height: parent.height
                                     radius: 7
-                                    color: Qt.alpha(Theme.accent, index === 0 ? 0.16 : hourHover.hovered ? 0.10 : 0)
+                                    color: Qt.alpha(page.tone.accent, index === 0 ? 0.16 : hourHover.hovered ? 0.10 : 0)
                                     Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
                                     HoverHandler { id: hourHover }
@@ -374,7 +375,7 @@ Item {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             font.pixelSize: 10
                                             weightAxis: index === 0 ? 480 : 430
-                                            color: index === 0 ? Theme.accent : Theme.subtext
+                                            color: index === 0 ? page.tone.accent : Theme.subtext
                                             tabular: true
                                             text: index === 0
                                                 ? I18n.tr("Now")
@@ -386,7 +387,7 @@ Item {
                                             size: 22
                                             animate: false
                                             kind: WeatherSource.kindFor(modelData.code, !modelData.day)
-                                            tint: Theme.accent
+                                            tint: page.tone.accent
                                             cloudColor: Theme.subtext
                                         }
 
@@ -409,7 +410,7 @@ Item {
                                                 height: 3 + 9 * (modelData.tempC - page.hourlyLow)
                                                     / Math.max(1, page.hourlyHigh - page.hourlyLow)
                                                 radius: 2
-                                                color: Qt.alpha(Theme.accent, hourHover.hovered || index === 0 ? 0.88 : 0.38)
+                                                color: Qt.alpha(page.tone.accent, hourHover.hovered || index === 0 ? 0.88 : 0.38)
                                                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                                             }
                                         }
@@ -466,7 +467,7 @@ Item {
                                         size: 20
                                         animate: false
                                         kind: WeatherSource.kindFor(modelData.code, false)
-                                        tint: Theme.accent
+                                        tint: page.tone.accent
                                         cloudColor: Theme.subtext
                                     }
                                 }
@@ -494,14 +495,14 @@ Item {
                     Layout.preferredWidth: 36
                     Layout.preferredHeight: 36
                     radius: 10
-                    color: Agenda.next ? Qt.alpha(Theme.accent, 0.16) : Qt.alpha(Theme.text, 0.07)
+                    color: Agenda.next ? Qt.alpha(page.tone.accent, 0.16) : Qt.alpha(Theme.text, 0.07)
 
                     CalIcon {
                         anchors.centerIn: parent
                         text: Agenda.next ? "notifications_active" : "event_available"
                         font.pixelSize: 18
                         filled: true
-                        color: Agenda.next ? Theme.accent : Theme.subtext
+                        color: Agenda.next ? page.tone.accent : Theme.subtext
                     }
                 }
 
@@ -544,7 +545,7 @@ Item {
                     iconName: "add"
                     text: I18n.tr("Reminder")
                     active: true
-                    onAccentColor: Theme.onAccent
+                    onAccentColor: page.tone.onAccent
                     onClicked: page.addRequested()
                 }
             }

@@ -12,6 +12,7 @@ import "calendar" as ClockParts
 
 Item {
     id: batteryModule
+    readonly property var tone: Theme.toneFor("battery")
     anchors.fill: parent
     focus: true
 
@@ -24,7 +25,7 @@ Item {
 
     readonly property color textSecondary: Theme.subtext
     readonly property color levelColor: hasBatteryLevel && batteryLevel <= 15 && !isCharging && !isOnAC
-        ? Theme.error : Theme.accent
+        ? Theme.error : batteryModule.tone.accent
 
     // UPower Service Integration
     readonly property var upowerDev: typeof UPower !== "undefined" ? UPower.displayDevice : null
@@ -255,8 +256,8 @@ Item {
                 iconSize: 17
                 bgColor: Theme.surfaceHigh
                 iconColor: Theme.text
-                hoverColor: Qt.alpha(Theme.accent, 0.18)
-                rippleColor: Theme.accent
+                hoverColor: Qt.alpha(batteryModule.tone.accent, 0.18)
+                rippleColor: batteryModule.tone.accent
                 Accessible.name: "Back to Control Center"
                 onClicked: root.switchMode("utility", true)
             }
@@ -274,7 +275,7 @@ Item {
                 iconSize: 17
                 flat: true
                 iconColor: Theme.subtext
-                hoverIconColor: Theme.accent
+                hoverIconColor: batteryModule.tone.accent
                 Accessible.name: "Refresh battery readings"
                 onClicked: batteryModule.pollAll()
             }
@@ -445,7 +446,7 @@ Item {
                             id: profile
                             required property var modelData
                             readonly property bool selected: batteryModule.activeProfile === modelData.key
-                            readonly property color ink: selected ? Theme.onAccent : Theme.text
+                            readonly property color ink: selected ? batteryModule.tone.onAccent : Theme.text
 
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
@@ -458,7 +459,7 @@ Item {
 
                             background: Rectangle {
                                 radius: profile.down ? 6 : 8
-                                color: profile.selected ? Theme.accent
+                                color: profile.selected ? batteryModule.tone.accent
                                     : profile.hovered || profile.activeFocus ? Theme.surfaceHighest : "transparent"
                                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                             }
@@ -627,7 +628,7 @@ Item {
 
         background: Rectangle {
             radius: 8
-            color: control.down ? Qt.alpha(Theme.accent, 0.12)
+            color: control.down ? Qt.alpha(batteryModule.tone.accent, 0.12)
                 : control.enabled && (control.hovered || control.activeFocus) ? Theme.surfaceHighest : "transparent"
             Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
         }
@@ -638,7 +639,7 @@ Item {
             Matus.MatusIcon {
                 text: control.glyph
                 font.pixelSize: 16
-                color: control.active ? Theme.accent : Theme.subtext
+                color: control.active ? batteryModule.tone.accent : Theme.subtext
             }
 
             BatteryText {
@@ -652,7 +653,7 @@ Item {
                 Layout.preferredWidth: 82
                 Layout.preferredHeight: 22
                 radius: 6
-                color: control.active ? Qt.alpha(Theme.accent, 0.12)
+                color: control.active ? Qt.alpha(batteryModule.tone.accent, 0.12)
                     : Qt.alpha(Theme.text, 0.06)
 
                 BatteryText {
@@ -660,7 +661,7 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     text: control.value
-                    color: control.active ? Theme.accent : Theme.subtext
+                    color: control.active ? batteryModule.tone.accent : Theme.subtext
                     font.pixelSize: 11
                     font.features: ({ "tnum": 1 })
                     elide: Text.ElideRight

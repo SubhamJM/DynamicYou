@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs as Dynamic
 pragma Singleton
 
 Singleton {
@@ -117,10 +118,11 @@ Singleton {
     // the scheme the colours come from; the installer points it at its own light or dark one
     property string palettePath: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/active-theme/material.json"
     readonly property bool _seeded: root.seed.a > 0
-    readonly property color cPrimary: root._seeded ? root.atTone(root.seed, root.isLight ? 40 : 80) : m.primary
-    readonly property color cOnPrimary: root._seeded ? root.atTone(root.seed, root.isLight ? 100 : 20) : m.on_primary
-    readonly property color cPrimaryContainer: root._seeded ? root.atTone(root.seed, root.isLight ? 90 : 30) : m.primary_container
-    readonly property color cOnPrimaryContainer: root._seeded ? root.atTone(root.seed, root.isLight ? 10 : 90) : m.on_primary_container
+    readonly property var connectivityTone: Dynamic.Theme.useRoleAccents ? Dynamic.Theme.toneFor("connectivity") : null
+    readonly property color cPrimary: root._seeded ? root.atTone(root.seed, root.isLight ? 40 : 80) : (root.connectivityTone?.accent ?? m.primary)
+    readonly property color cOnPrimary: root._seeded ? root.atTone(root.seed, root.isLight ? 100 : 20) : (root.connectivityTone?.onAccent ?? m.on_primary)
+    readonly property color cPrimaryContainer: root._seeded ? root.atTone(root.seed, root.isLight ? 90 : 30) : (root.connectivityTone?.container ?? m.primary_container)
+    readonly property color cOnPrimaryContainer: root._seeded ? root.atTone(root.seed, root.isLight ? 10 : 90) : (root.connectivityTone?.onContainer ?? m.on_primary_container)
     readonly property color cSecondary: m.secondary
     readonly property color cSecondaryContainer: m.secondary_container
     readonly property color cTertiary: m.tertiary

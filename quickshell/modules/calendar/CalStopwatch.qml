@@ -7,6 +7,7 @@ import "../matusctrl" as MatusCtrl
 
 Item {
     id: page
+    readonly property var tone: Theme.toneFor("time")
 
     property var host: null
     property real frameNow: Date.now()
@@ -62,7 +63,7 @@ Item {
                     thickness: 7
                     dialMarks: true
                     value: Chrono.swActive ? (page.elapsed % 60000) / 60000 : 0
-                    progressColor: Theme.accent
+                    progressColor: page.tone.accent
                     trackColor: Qt.alpha(Theme.text, 0.09)
                 }
 
@@ -83,7 +84,7 @@ Item {
                         font.pixelSize: 18
                         weightAxis: 620
                         tabular: true
-                        color: Theme.accent
+                        color: page.tone.accent
                         text: "." + String(Math.floor((page.elapsed % 1000) / 10)).padStart(2, "0")
                     }
                 }
@@ -115,8 +116,8 @@ Item {
                     horizontalPadding: 8
                     squareRadius: 10
                     active: true
-                    accentColor: Theme.accent
-                    onAccentColor: Theme.onAccent
+                    accentColor: page.tone.accent
+                    onAccentColor: page.tone.onAccent
                     iconName: Chrono.swRunning ? "pause" : "play_arrow"
                     text: Chrono.swRunning ? I18n.tr("Pause")
                         : Chrono.swActive ? I18n.tr("Resume") : I18n.tr("Start")
@@ -165,13 +166,13 @@ Item {
                     width: 48
                     height: 48
                     shape: Matus.MaterialShape.Shape.Cookie4Sided
-                    color: Qt.alpha(Theme.accent, 0.15)
+                    color: Qt.alpha(page.tone.accent, 0.15)
 
                     CalIcon {
                         anchors.centerIn: parent
                         text: "flag"
                         font.pixelSize: 22
-                        color: Theme.accent
+                        color: page.tone.accent
                     }
                 }
 

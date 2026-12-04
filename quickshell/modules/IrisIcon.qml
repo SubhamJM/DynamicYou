@@ -21,6 +21,7 @@ Item {
     property color color: (typeof Theme !== "undefined" && Theme.colors && Theme.colors.text_primary) ? Theme.colors.text_primary : "#ffffff"
     property real cornerRadius: 0
     property string fallbackSymbol: ""
+    property string symbolOverride: ""
 
     property bool spinning: false
     property int spinDuration: 900
@@ -59,6 +60,7 @@ Item {
 
     // 3. Resolve Image URL
     readonly property string resolvedImageUrl: {
+        if (root.symbolOverride !== "") return "";
         if (!rawIcon || isNerd) return "";
         if (isDirectFile) {
             return rawIcon.startsWith("/") ? ("file://" + rawIcon) : rawIcon;
@@ -82,6 +84,7 @@ Item {
 
     // 4. Resolve fallback glyph text when not an image
     readonly property string resolvedGlyphText: {
+        if (root.symbolOverride !== "") return root.symbolOverride;
         // A. Nerd font glyphs are returned directly
         if (isNerd) return rawIcon;
 

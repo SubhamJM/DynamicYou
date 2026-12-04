@@ -63,7 +63,7 @@ LockCardFrame {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 34
                 radius: 14
-                color: Theme.m3.surface_container_high ?? "#21242d"
+                color: "transparent"
 
                 RowLayout {
                     anchors.fill: parent
@@ -98,7 +98,7 @@ LockCardFrame {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 34
                 radius: 14
-                color: Theme.m3.surface_container_high ?? "#21242d"
+                color: "transparent"
 
                 RowLayout {
                     anchors.fill: parent
@@ -135,7 +135,7 @@ LockCardFrame {
                 Layout.preferredHeight: 34
                 Layout.preferredWidth: battRow.implicitWidth + 18
                 radius: 14
-                color: card.battLow ? LockPalette.coralBg : (Theme.m3.surface_container_high ?? "#21242d")
+                color: card.battLow ? LockPalette.coralBg : (LockPalette.raised)
 
                 RowLayout {
                     id: battRow
@@ -149,6 +149,7 @@ LockCardFrame {
                         renderType: Text.CurveRendering
                         color: card.battLow
                             ? LockPalette.coral
+                            : Theme.useRoleAccents ? Theme.toneFor("battery").accent
                             : (card.battCharging ? LockPalette.mint : LockPalette.amber)
                     }
 
@@ -165,6 +166,11 @@ LockCardFrame {
             }
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: Qt.alpha(LockPalette.ink, 0.12)
+        }
         // Power Actions Row (2-click confirm safety with distinct Lavender · Amber · Coral accents)
         RowLayout {
             Layout.fillWidth: true
@@ -182,14 +188,14 @@ LockCardFrame {
                     readonly property bool confirming: card.pendingAction === modelData.id
 
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 38
-                    radius: confirming ? 12 : 19
+                    Layout.preferredHeight: 32
+                    radius: confirming ? 8 : 10
                     Behavior on radius { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                     color: confirming
                         ? modelData.tintBg
                         : (pMa.containsMouse
-                            ? (Theme.m3.surface_container_highest ?? "#2d303c")
-                            : (Theme.m3.surface_container_high ?? "#21242d"))
+                            ? (LockPalette.hover)
+                            : (LockPalette.raised))
                     scale: pMa.pressed ? 0.96 : 1.0
                     Behavior on scale { NumberAnimation { duration: 80 } }
                     Behavior on color { ColorAnimation { duration: 120 } }

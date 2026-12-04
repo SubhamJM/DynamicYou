@@ -44,10 +44,10 @@ FocusScope {
 
     readonly property color colText: Theme.text
     readonly property color colSubtext: Theme.subtext
-    readonly property color colCpuMetric: themeHarmonize("#7cb7ff")   // Blue
-    readonly property color colMemory: themeHarmonize("#ff7d85")      // Red
-    readonly property color colGraphics: themeHarmonize("#f6c768")    // Yellow
-    readonly property color colNetwork: themeHarmonize("#73df9d")     // Green
+    readonly property color colCpuMetric: Theme.useRoleAccents ? Theme.accent : themeHarmonize("#7cb7ff")
+    readonly property color colMemory: Theme.useRoleAccents ? Theme.tertiary : themeHarmonize("#ff7d85")
+    readonly property color colGraphics: Theme.useRoleAccents ? Theme.colors.warning : themeHarmonize("#f6c768")
+    readonly property color colNetwork: Theme.useRoleAccents ? Theme.secondary : themeHarmonize("#73df9d")
     readonly property color colUpload: Qt.alpha(Theme.text, 0.55)
     readonly property int tableInset: 14
     readonly property int tableGap: 10

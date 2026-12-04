@@ -10,6 +10,7 @@ import "../"
 // Shared cleanly between resting Dynamic Island glances and expanded hover bar.
 Item {
     id: root
+    readonly property var tone: Theme.toneFor("battery")
 
     property bool batteryPresent: (typeof Battery !== "undefined" && Battery.available)
         || Boolean(upowerDev && (upowerDev.isLaptopBattery || upowerDev.isPresent))
@@ -27,8 +28,8 @@ Item {
     readonly property var upowerDev: (typeof UPower !== "undefined") ? UPower.displayDevice : null
     readonly property color fgPrimary: Theme.colors.text_primary ?? "#f5f5f7"
     readonly property bool isLowBattery: !root.batteryCharging && root.batteryPct < 20
-    readonly property color fillColor: root.isLowBattery ? (Theme.colors.error ?? "#ffb4ab") : Theme.accent
-    readonly property color onFillColor: root.isLowBattery ? "#101014" : Theme.onAccent
+    readonly property color fillColor: root.isLowBattery ? (Theme.colors.error ?? "#ffb4ab") : root.tone.accent
+    readonly property color onFillColor: root.isLowBattery ? "#101014" : root.tone.onAccent
 
     readonly property int bodyWidth: 28
     readonly property int bodyHeight: 14
@@ -91,9 +92,9 @@ Item {
         ShapePath {
             joinStyle: ShapePath.RoundJoin
             capStyle: ShapePath.RoundCap
-            strokeColor: Theme.accent
+            strokeColor: root.tone.accent
             strokeWidth: 1
-            fillColor: Theme.accent
+            fillColor: root.tone.accent
 
             startX: chargingBolt.width * 0.65
             startY: 0
@@ -160,7 +161,7 @@ Item {
         visible: !root.batteryPresent
         anchors.centerIn: parent
         text: "cable"
-        color: Theme.accent
+        color: root.tone.accent
         font.family: Theme.fontFamilyIcon
         font.pixelSize: 16
         font.hintingPreference: Font.PreferNoHinting

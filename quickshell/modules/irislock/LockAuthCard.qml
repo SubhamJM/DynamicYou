@@ -119,7 +119,7 @@ LockCardFrame {
                     Layout.fillWidth: true
                     text: card.displayUser
                     font.family: "Google Sans Flex"
-                    font.pixelSize: 16
+                    font.pixelSize: 20
                     font.weight: Font.DemiBold
                     color: LockPalette.ink
                     renderType: Text.QtRendering
@@ -171,7 +171,7 @@ LockCardFrame {
                 Layout.preferredHeight: 26
                 Layout.preferredWidth: kmLabel.implicitWidth + 16
                 radius: 13
-                color: Theme.m3.surface_container_high ?? "#21242d"
+                color: LockPalette.raised
 
                 Text {
                     id: kmLabel
@@ -190,16 +190,16 @@ LockCardFrame {
         Rectangle {
             id: capsule
             Layout.fillWidth: true
-            Layout.preferredHeight: 52
-            radius: 26
+            Layout.preferredHeight: 48
+            radius: 12
             transform: Translate { x: card.shakeX }
             color: card.hasFailure
                 ? LockPalette.coralBg
-                : (Theme.m3.surface_container_highest ?? "#2d303c")
+                : (LockPalette.hover)
             border.width: card.hasFailure ? 1.5 : (pwdInput.activeFocus ? 1.5 : 1)
             border.color: card.hasFailure
                 ? LockPalette.coral
-                : (pwdInput.activeFocus ? Qt.alpha(LockPalette.ink, 0.34) : Qt.alpha(LockPalette.ink, 0.10))
+                : (pwdInput.activeFocus ? Qt.alpha(LockPalette.sky, 0.65) : Qt.alpha(LockPalette.ink, 0.10))
             Behavior on color { ColorAnimation { duration: 150 } }
             Behavior on border.color { ColorAnimation { duration: 150 } }
 
@@ -255,7 +255,7 @@ LockCardFrame {
                         font.letterSpacing: card.revealPassword ? 0 : 2
                         color: LockPalette.ink
                         selectionColor: LockPalette.lavender
-                        selectedTextColor: Theme.m3.surface_container_lowest ?? "#090a0d"
+                        selectedTextColor: LockPalette.surface
                         cursorVisible: activeFocus
                         clip: true
 
@@ -349,7 +349,7 @@ LockCardFrame {
                         font.variableAxes: ({ "FILL": 1, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 600 })
                         renderType: Text.CurveRendering
                         color: (pwdInput.text.length > 0 && !card.authenticating)
-                            ? (Theme.m3.surface_container_lowest ?? "#0c0d11")
+                            ? (LockPalette.surface)
                             : Qt.alpha(LockPalette.ink, 0.45)
                     }
 

@@ -73,16 +73,6 @@ LockCardFrame {
 
     implicitHeight: mainCol.implicitHeight + 34
 
-    // Soft atmospheric weather sheen
-    Rectangle {
-        anchors.fill: parent
-        radius: parent.radius
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.alpha(card.heroColor, 0.11) }
-            GradientStop { position: 0.7; color: "transparent" }
-        }
-    }
-
     ColumnLayout {
         id: mainCol
         anchors.left: parent.left
@@ -99,7 +89,7 @@ LockCardFrame {
             Rectangle {
                 Layout.preferredWidth: 50
                 Layout.preferredHeight: 50
-                radius: 16
+                radius: 25
                 color: card.heroBg
 
                 Text {
@@ -172,8 +162,8 @@ LockCardFrame {
                     required property var modelData
                     Layout.fillWidth: true
                     Layout.preferredHeight: 28
-                    radius: 12
-                    color: Theme.m3.surface_container_high ?? "#21242d"
+                    radius: 0
+                    color: "transparent"
 
                     RowLayout {
                         anchors.centerIn: parent
@@ -215,8 +205,8 @@ LockCardFrame {
 
                     Layout.fillWidth: true
                     Layout.preferredHeight: 62
-                    radius: 14
-                    color: Theme.m3.surface_container_high ?? "#21242d"
+                    radius: 8
+                    color: Qt.alpha(card.heroColor, 0.07)
 
                     ColumnLayout {
                         anchors.centerIn: parent
@@ -263,7 +253,7 @@ LockCardFrame {
             Layout.fillWidth: true
             Layout.preferredHeight: 28
             radius: 12
-            color: Theme.m3.surface_container_high ?? "#21242d"
+            color: LockPalette.raised
 
             RowLayout {
                 anchors.fill: parent

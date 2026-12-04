@@ -84,7 +84,7 @@ Singleton {
         property color m3secondaryContainer: Theme.secondaryContainer
         property color m3onSecondaryContainer: Theme.fgSecondaryContainer
         property color m3tertiary: Theme.tertiary
-        property color m3onTertiary: Theme.fgPrimary
+        property color m3onTertiary: Theme.fgTertiary
         property color m3tertiaryContainer: Theme.tertiaryContainer
         property color m3onTertiaryContainer: Theme.fgTertiaryContainer
         property color m3error: Theme.error
@@ -101,7 +101,7 @@ Singleton {
         property color m3onSecondaryFixedVariant: Theme.fgSecondaryContainer
         property color m3tertiaryFixed: Theme.tertiary
         property color m3tertiaryFixedDim: Theme.tertiary
-        property color m3onTertiaryFixed: Theme.fgPrimary
+        property color m3onTertiaryFixed: Theme.fgTertiary
         property color m3onTertiaryFixedVariant: Theme.fgTertiaryContainer
         property color m3success: Theme.success
         property color m3onSuccess: Theme.fgInverseSurface

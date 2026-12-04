@@ -7,6 +7,7 @@ import "../matusctrl" as MatusCtrl
 
 Item {
     id: page
+    readonly property var tone: Theme.toneFor("time")
 
     property var host: null
     property string focusId: ""
@@ -175,7 +176,7 @@ Item {
                     Behavior on opacity { Matus.MatusAnim { type: Matus.MatusAnim.FastEffects } }
                     dialMarks: true
                     value: page.totalMs > 0 ? page.remainMs / page.totalMs : 0
-                    progressColor: (page.focused && page.remainMs <= 0) ? (Theme.colors.error || "#f38ba8") : Theme.accent
+                    progressColor: (page.focused && page.remainMs <= 0) ? (Theme.colors.error || "#f38ba8") : page.tone.accent
                     trackColor: Qt.alpha(Theme.text, 0.10)
                     Behavior on value {
                         enabled: page.shown
@@ -248,7 +249,7 @@ Item {
                         fontWeightAxis: isSel ? 480 : 430
                         text: modelData >= 3600 ? I18n.tr("1h") : I18n.tr("%1m", Math.round(modelData / 60))
                         active: isSel
-                        onAccentColor: Theme.onAccent
+                        onAccentColor: page.tone.onAccent
                         onClicked: page.setup = modelData
                     }
                 }
@@ -269,10 +270,10 @@ Item {
                     morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                     engage: Matus.MatusIconButton.Engage.Leap
                     bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                    hoverColor: Qt.alpha(Theme.accent, 0.22)
+                    hoverColor: Qt.alpha(page.tone.accent, 0.22)
                     iconColor: Theme.text
                     hoverIconColor: Theme.text
-                    rippleColor: Theme.accent
+                    rippleColor: page.tone.accent
                     onClicked: page.focused ? Chrono.reset(page.focused.id) : page.nudgeSetup(-60)
                 }
 
@@ -281,8 +282,8 @@ Item {
                     buttonHeight: 32
                     squareRadius: 10
                     active: true
-                    accentColor: Theme.accent
-                    onAccentColor: Theme.onAccent
+                    accentColor: page.tone.accent
+                    onAccentColor: page.tone.onAccent
                     iconName: page.focused?.running ? "pause" : "play_arrow"
                     text: page.focused?.running ? I18n.tr("Pause")
                         : page.focused && page.remainMs > 0 ? I18n.tr("Resume")
@@ -298,10 +299,10 @@ Item {
                     morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                     engage: Matus.MatusIconButton.Engage.Leap
                     bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                    hoverColor: Qt.alpha(Theme.accent, 0.22)
+                    hoverColor: Qt.alpha(page.tone.accent, 0.22)
                     iconColor: Theme.text
                     hoverIconColor: Theme.text
-                    rippleColor: Theme.accent
+                    rippleColor: page.tone.accent
                     onClicked: page.focused ? Chrono.extend(page.focused.id, 60) : page.nudgeSetup(60)
                 }
             }
@@ -338,7 +339,7 @@ Item {
                             text: Chrono.pomoPhase === "focus" ? "psychiatry" : (Chrono.pomoActive ? "coffee" : "timer")
                             font.pixelSize: 18
                             filled: true
-                            color: Chrono.pomoActive ? Theme.accent : Theme.subtext
+                            color: Chrono.pomoActive ? page.tone.accent : Theme.subtext
                         }
 
                         CalText {
@@ -361,7 +362,7 @@ Item {
                         visible: Prefs.pomodoroGoal > 0 || Chrono.pomoToday > 0
                         font.pixelSize: 11
                         weightAxis: Chrono.pomoGoalMet ? 480 : 430
-                        color: Chrono.pomoGoalMet ? Theme.accent : Theme.subtext
+                        color: Chrono.pomoGoalMet ? page.tone.accent : Theme.subtext
                         tabular: true
                         text: {
                             const n = Chrono.pomoToday;
@@ -383,11 +384,11 @@ Item {
                     restShape: Matus.MaterialShape.Shape.Circle
                     morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                     engage: Matus.MatusIconButton.Engage.Morph
-                    bgColor: pomo.tuning ? Theme.accent : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                    hoverColor: pomo.tuning ? Theme.accent : Qt.alpha(Theme.accent, 0.22)
-                    iconColor: pomo.tuning ? Theme.onAccent : Theme.subtext
-                    hoverIconColor: pomo.tuning ? Theme.onAccent : Theme.text
-                    rippleColor: pomo.tuning ? Theme.onAccent : Theme.accent
+                    bgColor: pomo.tuning ? page.tone.accent : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                    hoverColor: pomo.tuning ? page.tone.accent : Qt.alpha(page.tone.accent, 0.22)
+                    iconColor: pomo.tuning ? page.tone.onAccent : Theme.subtext
+                    hoverIconColor: pomo.tuning ? page.tone.onAccent : Theme.text
+                    rippleColor: pomo.tuning ? page.tone.onAccent : page.tone.accent
                     onClicked: pomo.tuning = !pomo.tuning
                 }
 
@@ -418,14 +419,14 @@ Item {
                                     width: ppTxt.implicitWidth + 18
                                     height: 32
                                     radius: 9
-                                    color: sel ? Theme.accent : Qt.alpha(Theme.text, 0.06)
+                                    color: sel ? page.tone.accent : Qt.alpha(Theme.text, 0.06)
 
                                     CalText {
                                         id: ppTxt
                                         anchors.centerIn: parent
                                         font.pixelSize: 11
                                         weightAxis: sel ? 640 : 520
-                                        color: sel ? Theme.onAccent : Theme.subtext
+                                        color: sel ? page.tone.onAccent : Theme.subtext
                                         text: modelData.label
                                     }
                                     MouseArea {
@@ -469,14 +470,14 @@ Item {
                                     width: optTxt.implicitWidth + 18
                                     height: 32
                                     radius: 9
-                                    color: modelData.active ? Theme.primaryContainer : Theme.surfaceHighest
+                                    color: modelData.active ? page.tone.container : Theme.surfaceHighest
 
                                     CalText {
                                         id: optTxt
                                         anchors.centerIn: parent
                                         font.pixelSize: 11
                                         weightAxis: modelData.active ? 620 : 500
-                                        color: modelData.active ? Theme.accent : Theme.subtext
+                                        color: modelData.active ? page.tone.accent : Theme.subtext
                                         text: modelData.label
                                     }
                                     MouseArea {
@@ -518,7 +519,7 @@ Item {
                             width: current ? 24 : 12
                             height: 4
                             radius: 2
-                            color: done || current ? Theme.accent : Qt.alpha(Theme.text, 0.18)
+                            color: done || current ? page.tone.accent : Qt.alpha(Theme.text, 0.18)
                             Behavior on width { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                         }
                     }
@@ -548,10 +549,10 @@ Item {
                             morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                             engage: Matus.MatusIconButton.Engage.Morph
                             bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                            hoverColor: Qt.alpha(Theme.accent, 0.22)
+                            hoverColor: Qt.alpha(page.tone.accent, 0.22)
                             iconColor: Theme.text
                             hoverIconColor: Theme.text
-                            rippleColor: Theme.accent
+                            rippleColor: page.tone.accent
                             onClicked: modelData.fn()
                         }
                     }
@@ -566,7 +567,7 @@ Item {
                         topRightRadius: targetRad
                         bottomLeftRadius: targetRad
                         bottomRightRadius: targetRad
-                        color: Theme.accent
+                        color: page.tone.accent
                         scale: pomoPlayMouse.pressed ? 0.985 : (pomoPlayMouse.containsMouse ? 1.015 : 1.0)
                         Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                         Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
@@ -581,7 +582,7 @@ Item {
                             topRightRadius: pomoPlayPill.topRightRadius
                             bottomLeftRadius: pomoPlayPill.bottomLeftRadius
                             bottomRightRadius: pomoPlayPill.bottomRightRadius
-                            rippleColor: Theme.onAccent
+                            rippleColor: page.tone.onAccent
                         }
 
                         CalIcon {
@@ -589,7 +590,7 @@ Item {
                             text: Chrono.pomoRunning ? "pause" : "play_arrow"
                             font.pixelSize: 20
                             filled: true
-                            color: Theme.onAccent
+                            color: page.tone.onAccent
                             z: 2
                         }
                         MouseArea {
@@ -676,7 +677,7 @@ Item {
                                 height: 50
                                 radius: 14
                                 color: isFocus || timerMouse.containsMouse
-                                    ? Matus.Theming.withAlpha(Theme.accent, isFocus ? 0.15 : 0.08)
+                                    ? Matus.Theming.withAlpha(page.tone.accent, isFocus ? 0.15 : 0.08)
                                     : Theme.surfaceHighest
                                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
@@ -699,7 +700,7 @@ Item {
                                         Layout.preferredHeight: 30
                                         thickness: 4
                                         value: modelData.total > 0 ? rem / modelData.total : 0
-                                        progressColor: rem <= 0 ? (Theme.colors.error || "#f38ba8") : Theme.accent
+                                        progressColor: rem <= 0 ? (Theme.colors.error || "#f38ba8") : page.tone.accent
                                     }
 
                                     Column {
@@ -729,10 +730,10 @@ Item {
                                         iconName: rem <= 0 ? "replay" : (modelData.running ? "pause" : "play_arrow")
                                         iconFill: 1
                                         bgColor: Qt.alpha(Theme.text, 0.08)
-                                        hoverColor: Qt.alpha(Theme.accent, 0.22)
+                                        hoverColor: Qt.alpha(page.tone.accent, 0.22)
                                         iconColor: Theme.text
                                         hoverIconColor: Theme.text
-                                        rippleColor: Theme.accent
+                                        rippleColor: page.tone.accent
                                         onClicked: Chrono.toggle(modelData.id)
                                     }
 

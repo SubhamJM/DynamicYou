@@ -11,6 +11,7 @@ import "matusctrl" as MatusCtrl
 
 ColumnLayout {
     id: recorder
+    readonly property var tone: Theme.toneFor("capture")
     spacing: 10
     focus: true
 
@@ -287,8 +288,8 @@ ColumnLayout {
             text: recorder.isRecording ? "Stop & save" : refreshAfterSave.running ? "Saving…" : "Record screen"
             glyph: recorder.isRecording ? "stop" : "videocam"
             filled: true
-            tone: Theme.accent
-            onTone: Theme.onAccent
+            tone: recorder.tone.accent
+            onTone: recorder.tone.onAccent
             enabled: !recorder.busy
             onClicked: {
                 if (recorder.isRecording) recorder.captureAction("--stop");
@@ -569,7 +570,7 @@ ColumnLayout {
         MaterialSymbol {
             text: option.glyph
             iconSize: 17
-            color: option.powered ? Theme.accent : recorder.secondaryText
+            color: option.powered ? recorder.tone.accent : recorder.secondaryText
         }
 
         Text {
@@ -593,8 +594,8 @@ ColumnLayout {
         required property string glyph
         property bool filled: false
         property bool iconOnly: false
-        property color tone: Theme.accent
-        property color onTone: Theme.onAccent
+        property color tone: recorder.tone.accent
+        property color onTone: recorder.tone.onAccent
 
         showText: !iconOnly
         Layout.preferredWidth: iconOnly ? 32 : -1

@@ -8,6 +8,7 @@ import "matusctrl" as MatusCtrl
 
 ColumnLayout {
     id: notifModule
+    readonly property var notificationTone: Theme.toneFor("notifications")
 
     spacing: 12
     Layout.fillWidth: true
@@ -82,7 +83,7 @@ ColumnLayout {
             Layout.preferredWidth: Math.max(22, countText.implicitWidth + 14)
             radius: 11
             border.width: 0
-            color: Matus.Theming.primaryContainer
+            color: notifModule.notificationTone.container
 
             Text {
                 id: countText
@@ -92,7 +93,7 @@ ColumnLayout {
                 font.pixelSize: 11
                 font.weight: Font.Bold
                 font.features: ({ "tnum": 1 })
-                color: Matus.Theming.primaryContainerOn
+                color: notifModule.notificationTone.onContainer
                 renderType: Text.QtRendering
             }
         }
@@ -214,7 +215,7 @@ ColumnLayout {
                         font.pixelSize: 22
                         font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 24, "wght": 400 })
                         renderType: Text.CurveRendering
-                        color: root.dndEnabled ? Matus.Theming.primary : notifModule.inkMuted
+                        color: root.dndEnabled ? notifModule.notificationTone.accent : notifModule.inkMuted
                     }
                 }
 
@@ -245,7 +246,7 @@ ColumnLayout {
             readonly property int cardIndex: index
             readonly property var entry: globalNotifModel.get(cardIndex)
             readonly property bool isCritical: Boolean(entry?.critical)
-            readonly property color badgeTint: isCritical ? Matus.Theming.error : Matus.Theming.primary
+            readonly property color badgeTint: isCritical ? Matus.Theming.error : notifModule.notificationTone.accent
             readonly property string rawApp: appName ? appName : "System"
             readonly property bool hasDistinctTitle: summary !== "" && summary.toLowerCase() !== rawApp.toLowerCase()
             readonly property string headline: hasDistinctTitle ? summary : rawApp
@@ -294,14 +295,16 @@ ColumnLayout {
                         Layout.preferredHeight: 36
                         Layout.alignment: Qt.AlignTop
                         radius: 12
+                        clip: true
                         border.width: 0
-                        color: notifCard.isCritical ? Matus.Theming.errorContainer : Matus.Theming.primaryContainer
+                        color: notifCard.isCritical ? Matus.Theming.errorContainer : notifModule.notificationTone.container
 
                         IrisIcon {
                             anchors.centerIn: parent
+                            symbolOverride: notifCard.rawApp.trim().toLowerCase() === "caffeine" ? "coffee" : ""
                             icon: (appIcon && appIcon !== "") ? appIcon : ((desktopId && desktopId !== "") ? desktopId : notifCard.rawApp.toLowerCase())
                             iconSize: 18
-                            color: notifCard.isCritical ? Matus.Theming.errorContainerOn : Matus.Theming.primaryContainerOn
+                            color: notifCard.isCritical ? Matus.Theming.errorContainerOn : notifModule.notificationTone.onContainer
                             fallbackSymbol: IconResolver.resolve(appName).fallbackSymbol || "notifications"
                             cornerRadius: 5
                         }

@@ -5,6 +5,7 @@ import "../matusnip" as Matus
 
 Item {
     id: month
+    readonly property var tone: Theme.toneFor("time")
 
     property int year: Loc.now().getFullYear()
     property int monthIndex: Loc.now().getMonth()
@@ -124,7 +125,7 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 radius: 6
-                color: Qt.alpha(Theme.accent, titleMouse.containsMouse ? 0.10 : 0)
+                color: Qt.alpha(month.tone.accent, titleMouse.containsMouse ? 0.10 : 0)
                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
             }
 
@@ -176,10 +177,10 @@ Item {
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Morph
                 bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                hoverColor: Qt.alpha(Theme.accent, 0.22)
-                iconColor: Theme.accent
-                hoverIconColor: Theme.accent
-                rippleColor: Theme.accent
+                hoverColor: Qt.alpha(month.tone.accent, 0.22)
+                iconColor: month.tone.accent
+                hoverIconColor: month.tone.accent
+                rippleColor: month.tone.accent
                 onClicked: month.todayRequested()
             }
 
@@ -192,10 +193,10 @@ Item {
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Morph
                 bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                hoverColor: Qt.alpha(month.tone.accent, 0.22)
                 iconColor: Theme.alpha(Theme.text, 0.85)
                 hoverIconColor: Theme.text
-                rippleColor: Theme.accent
+                rippleColor: month.tone.accent
                 onClicked: month.page(-1)
             }
 
@@ -208,10 +209,10 @@ Item {
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Morph
                 bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                hoverColor: Qt.alpha(month.tone.accent, 0.22)
                 iconColor: Theme.alpha(Theme.text, 0.85)
                 hoverIconColor: Theme.text
-                rippleColor: Theme.accent
+                rippleColor: month.tone.accent
                 onClicked: month.page(1)
             }
         }
@@ -287,10 +288,10 @@ Item {
                             height: width
                             radius: dayMouse.pressed ? 9 : width / 2
                             color: dayCell.isSelected
-                                ? (dayCell.modelData.today ? "transparent" : Theme.accent)
-                                : Qt.alpha(Theme.accent, dayMouse.containsMouse ? 0.14 : 0)
+                                ? (dayCell.modelData.today ? "transparent" : month.tone.accent)
+                                : Qt.alpha(month.tone.accent, dayMouse.containsMouse ? 0.14 : 0)
                             border.width: dayCell.modelData.today && !dayCell.isSelected ? 1 : 0
-                            border.color: Theme.accent
+                            border.color: month.tone.accent
                             scale: dayMouse.pressed ? 0.94 : 1.0
 
                             Behavior on color { ColorAnimation { duration: 110 } }
@@ -308,7 +309,7 @@ Item {
 
                             sourceComponent: Matus.MaterialShape {
                                 shape: dayMouse.pressed ? Matus.MaterialShape.Shape.Circle : Matus.MaterialShape.Shape.Cookie9Sided
-                                color: Theme.accent
+                                color: month.tone.accent
                             }
                         }
 
@@ -318,8 +319,8 @@ Item {
                             font.pixelSize: 15
                             weightAxis: dayCell.modelData.today ? 700 : (dayCell.isSelected ? 640 : 520)
                             tabular: true
-                            color: dayCell.isSelected ? Theme.onAccent
-                                : dayCell.modelData.today ? Theme.accent
+                            color: dayCell.isSelected ? month.tone.onAccent
+                                : dayCell.modelData.today ? month.tone.accent
                                 : dayCell.modelData.other ? Qt.alpha(Theme.text, 0.38) : Theme.text
                             text: String(dayCell.modelData.day)
                         }
@@ -334,8 +335,8 @@ Item {
                             height: 4
                             radius: 2
                             color: dayCell.isSelected
-                                ? Theme.onAccent
-                                : (dayCell.modelData.other ? Qt.alpha(Theme.accent, 0.45) : Theme.accent)
+                                ? month.tone.onAccent
+                                : (dayCell.modelData.other ? Qt.alpha(month.tone.accent, 0.45) : month.tone.accent)
                         }
 
                         MouseArea {

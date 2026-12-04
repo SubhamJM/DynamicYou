@@ -5,6 +5,7 @@ import "matusnip" as Matus
 
 RowLayout {
     id: header
+    property var tone: Theme.toneFor("connectivity")
     required property string title
     required property string status
     required property bool powered
@@ -25,10 +26,10 @@ RowLayout {
         morphShape: Matus.MaterialShape.Shape.Cookie9Sided
         engage: Matus.MatusIconButton.Engage.Leap
         bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-        hoverColor: Qt.alpha(Theme.accent, 0.22)
+        hoverColor: Qt.alpha(header.tone.accent, 0.22)
         iconColor: Theme.alpha(Theme.text, 0.88)
         hoverIconColor: Theme.text
-        rippleColor: Theme.accent
+        rippleColor: header.tone.accent
         nudgeOnHover: true
         Accessible.role: Accessible.Button
         Accessible.name: "Back to Control Center"
@@ -61,6 +62,7 @@ RowLayout {
     }
 
     ConnectivityToggle {
+        tone: header.tone
         visible: header.showPower
         powered: header.powered
         enabled: header.powerAvailable

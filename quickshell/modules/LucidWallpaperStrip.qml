@@ -1,43 +1,46 @@
 import QtQuick
 import QtQuick.Window
-import qs.luciddocks
 import Quickshell.Widgets
-import qs
-import qs.lucidui
+import "../"
+import "matusnip" as Matus
 
 Item {
     id: strip
 
     property var model: null
-    property int heroW: Theme.dp(340)
-    property int heroH: Theme.dp(211)
-    property int midW: Theme.dp(238)
-    property int midH: Theme.dp(148)
-    property int smallW: Theme.dp(150)
-    property int smallH: Theme.dp(93)
-    property int tinyW: Theme.dp(100)
-    property int tinyH: Theme.dp(62)
-    property int itemGap: Theme.dp(10)
+    property int heroW: 376
+    property int heroH: 212
+    property int midW: 192
+    property int midH: 118
+    property int smallW: 132
+    property int smallH: 82
+    property int tinyW: 90
+    property int tinyH: 56
+    property int itemGap: 14
     property int hoveredIndex: -1
-    readonly property int hoverGrow: Theme.dp(6)
+    readonly property int hoverGrow: 6
     property int currentIndex: -1
-    // the wallpaper actually in use
     property string appliedPath: ""
-    // the Live tab: the same picker over the videos
     property bool live: false
+    property bool showCaption: false
+    property color edgeFadeColor: Matus.Theming.surface
     property real stableHeight: height
-    readonly property real rowHeight: strip.heroH + Theme.dp(62)
-    // the hero card at the screen's own density: every tier is drawn from it
-    readonly property size decodeSize: Qt.size(Math.ceil(strip.heroW * Math.max(1, Screen.devicePixelRatio)), Math.ceil(strip.heroH * Math.max(1, Screen.devicePixelRatio)))
-    // Settings -> Theme -> Strip: neighbours shown on each side
-    readonly property int sides: Prefs.wallpaperStripSides === 3 ? 3 : 2
+    readonly property real rowHeight: strip.heroH + 16
+    readonly property size decodeSize: Qt.size(
+        Math.ceil(strip.heroW * Math.max(1, Screen.devicePixelRatio)),
+        Math.ceil(strip.heroH * Math.max(1, Screen.devicePixelRatio))
+    )
+    readonly property int sides: 2
+
+    readonly property int displayIndex: strip.hoveredIndex >= 0 ? strip.hoveredIndex : strip.currentIndex
+    readonly property var activeEntry: (strip.model && strip.displayIndex >= 0 && strip.displayIndex < strip.model.count)
+        ? strip.model.get(strip.displayIndex)
+        : null
 
     property int previewInterval: 300
     property string pendingPreviewPath: ""
     property bool syncing: false
 
-    // where the card the user picked sits, as fractions of the window (-1 when
-    // it is not known); the "from the chosen card" transition grows from there
     property real originX: -1
     property real originY: -1
 
@@ -56,7 +59,6 @@ Item {
         strip.originY = p.y / strip.Window.height;
     }
 
-    // arrow keys: one card along, and (for the styles laid out in rows) one row over
     function step(d) {
         strip.interacted();
         if (view.count > 0) {
@@ -91,6 +93,9 @@ Item {
         strip.pendingPreviewPath = "";
         view.cancelFlick();
         strip.currentIndex = index;
+        if (index >= 0 && index < view.count) {
+            view.positionViewAtIndex(index, ListView.Center);
+        }
         view.forceLayout();
         view.centerOnSelection(false);
         strip.syncing = false;
@@ -112,8 +117,6 @@ Item {
         return values[lower] + (values[upper] - values[lower]) * (tier - lower);
     }
 
-    // Resting card centers, measured from the hero. Interpolating between
-    // adjacent layouts keeps every gap steady while both cards change size.
     function restingOffset(delta: int): real {
         if (delta === 0) return 0;
         const distance = Math.abs(delta);
@@ -127,14 +130,13 @@ Item {
 
     readonly property var cardWidths: [heroW, midW, smallW, tinyW]
     readonly property var cardHeights: [heroH, midH, smallH, tinyH]
-    readonly property var cardRadii: [Theme.shapeXl, Theme.shapeLg, Theme.shapeMd, Theme.shapeSm]
-    readonly property var cardOpacities: [1, 0.64, 0.36, 0.22]
+    readonly property var cardRadii: [14, 12, 10, 8]
+    readonly property var cardOpacities: [1, 0.78, 0.0, 0.0]
 
     function emitPreview() {
         if (strip.pendingPreviewPath === "")
             return;
 
-        // the transition can grow from the card being previewed
         strip.noteOrigin(view.itemAtIndex(strip.currentIndex)?.visualCard);
         strip.previewed(strip.pendingPreviewPath);
         strip.pendingPreviewPath = "";
@@ -142,7 +144,6 @@ Item {
 
     Timer {
         id: previewThrottle
-
         interval: strip.previewInterval
         onTriggered: strip.emitPreview()
     }
@@ -150,22 +151,22 @@ Item {
     ListView {
         id: view
 
-
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.topMargin: Math.max(0, (strip.stableHeight - strip.rowHeight) / 2)
-        height: strip.heroH + Theme.dp(24)
+        anchors.verticalCenter: parent.verticalCenter
+        height: strip.heroH + 16
         orientation: ListView.Horizontal
         spacing: strip.itemGap
         clip: true
         interactive: true
+        keyNavigationEnabled: false
         boundsBehavior: Flickable.StopAtBounds
         model: strip.model
         currentIndex: -1
+
         readonly property real pitch: strip.midW + spacing
         readonly property real sideInset: Math.max(0, (width - strip.midW) / 2)
-        readonly property real centerIndex: Math.max(0, Math.min(count - 1,
+        readonly property real centerIndex: Math.max(0, Math.min(Math.max(0, count - 1),
             (contentX - originX + sideInset) / pitch))
         readonly property int leftIndex: Math.floor(centerIndex)
         readonly property real progress: centerIndex - leftIndex
@@ -174,14 +175,14 @@ Item {
         rightMargin: sideInset
         flickDeceleration: 3000
         visible: count > 0
-        cacheBuffer: strip.heroW * 6
+        cacheBuffer: strip.heroW * 3
 
         function centerOnSelection(animated: bool): void {
             if (strip.currentIndex < 0 || strip.currentIndex >= count) {
                 scrollAnimation.stop();
                 return;
             }
-            const destination = originX + strip.currentIndex * pitch - sideInset;
+            const destination = Math.round(originX + strip.currentIndex * pitch - sideInset);
             if (animated && scrollAnimation.running && scrollAnimation.to === destination)
                 return;
             scrollAnimation.stop();
@@ -206,9 +207,8 @@ Item {
             id: scrollAnimation
             target: view
             property: "contentX"
-            duration: Theme.ms(230)
-            easing.type: Easing.Bezier
-            easing.bezierCurve: Theme.easeEmphasizedDecel
+            duration: 210
+            easing.type: Easing.OutCubic
         }
 
         delegate: Item {
@@ -223,6 +223,7 @@ Item {
 
             readonly property bool isCurrent: strip.currentIndex === slot.index
             readonly property bool isApplied: strip.appliedPath !== "" && strip.appliedPath === slot.path
+            readonly property bool isVideo: /\.(mp4|webm|mkv|mov|m4v)$/i.test(slot.path)
             readonly property bool hovered: cardHover.hovered && stripHover.hovered
             readonly property bool pressed: cardTap.pressed && slot.hovered
 
@@ -231,15 +232,14 @@ Item {
                     strip.hoveredIndex = slot.index;
                 else if (strip.hoveredIndex === slot.index)
                     strip.hoveredIndex = -1;
-
             }
+
             readonly property real distance: Math.abs(slot.index - view.centerIndex)
             readonly property real leftOffset: strip.restingOffset(slot.index - view.leftIndex)
             readonly property real rightOffset: strip.restingOffset(slot.index - view.leftIndex - 1)
             readonly property real cardCenter: view.width / 2
                 + slot.leftOffset + (slot.rightOffset - slot.leftOffset) * view.progress
 
-            // Keep ListView's layout fixed. Only the card inside each slot moves.
             width: strip.midW
             height: view.height
             z: -slot.distance
@@ -249,8 +249,8 @@ Item {
 
                 x: view.contentX + slot.cardCenter - slot.x - width / 2
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: slot.hovered ? -Theme.dp(4) : 0
-                scale: slot.pressed ? 1 - 4 / width : (slot.hovered ? 1 + strip.hoverGrow / width : 1)
+                anchors.verticalCenterOffset: slot.hovered ? -3 : 0
+                scale: slot.pressed ? 1 - 4 / Math.max(1, width) : (slot.hovered ? 1 + strip.hoverGrow / Math.max(1, width) : 1)
                 width: strip.tierValue(strip.cardWidths, slot.distance)
                 height: strip.tierValue(strip.cardHeights, slot.distance)
 
@@ -261,7 +261,6 @@ Item {
 
                 TapHandler {
                     id: cardTap
-
                     onTapped: {
                         strip.interacted();
                         if (slot.isCurrent) {
@@ -275,291 +274,227 @@ Item {
 
                 Behavior on anchors.verticalCenterOffset {
                     enabled: !strip.syncing
-                    NumberAnimation {
-                        duration: Theme.durShort
-                        easing.type: Easing.OutCubic
-                    }
+                    NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
                 }
 
                 Behavior on scale {
                     enabled: !strip.syncing
-                    NumberAnimation {
-                        duration: Theme.durShort
-                        easing.type: Easing.OutCubic
-                    }
+                    NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
                 }
 
                 ClippingRectangle {
                     id: card
-
                     anchors.fill: parent
                     radius: strip.tierValue(strip.cardRadii, slot.distance)
-                    color: Theme.bgTile
+                    color: Matus.Theming.surfaceContainerLowest
                     opacity: slot.hovered ? 1 : strip.tierValue(strip.cardOpacities, slot.distance)
 
-                    // the small copy decodes in a millisecond, so it is read in step and
-                    // is up on the card's first frame; an original still waiting for
-                    // one stays off the gui thread
+                    Matus.MatusIcon {
+                        anchors.centerIn: parent
+                        visible: img.status !== Image.Ready
+                        text: slot.isVideo ? "movie" : "wallpaper"
+                        font.pixelSize: Math.round(card.height * 0.22)
+                        color: Qt.alpha(Theme.text, 0.22)
+                    }
+
                     Image {
+                        id: img
                         anchors.fill: parent
-                        // a video has no picture of its own until its thumbnail is cut; asked of
-                        // the file, since the model can change tab a moment before strip.live does
-                        source: slot.thumb !== "" ? "file://" + slot.thumb : /\.(mp4|webm|mkv|mov|m4v)$/i.test(slot.path) ? "" : "file://" + slot.path
+                        source: slot.thumb !== ""
+                            ? "file://" + slot.thumb
+                            : (slot.isVideo ? "" : "file://" + slot.path)
                         fillMode: Image.PreserveAspectCrop
-                        asynchronous: slot.thumb === ""
+                        asynchronous: true
                         cache: true
+                        smooth: true
                         sourceSize: strip.decodeSize
                     }
 
                     Rectangle {
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
-                        anchors.margins: Theme.dp(8)
-                        width: Theme.dp(50)
-                        height: Theme.dp(22)
-                        radius: height / 2
-                        color: Theme.accent
-                        visible: /\.(mp4|webm|mkv|mov|m4v)$/i.test(slot.path)
+                        anchors.margins: 8
+                        width: liveLbl.implicitWidth + 12
+                        height: 20
+                        radius: 10
+                        color: Matus.Theming.primaryContainer
+                        visible: slot.isVideo
 
                         Text {
+                            id: liveLbl
                             anchors.centerIn: parent
                             text: "LIVE"
-                            color: Theme.onAccent
+                            color: Matus.Theming.primaryContainerOn
                             font.family: "Google Sans Flex"
                             font.pixelSize: 10
                             font.weight: Font.Medium
-                            font.variableAxes: ({ "wght": 480, "wdth": 100 })
+                            font.variableAxes: ({ "wght": 520, "wdth": 100 })
                         }
                     }
 
                     Rectangle {
                         anchors.fill: parent
                         color: Theme.text
-                        opacity: slot.pressed ? Theme.statePressed : (slot.hovered ? Theme.stateHover : 0)
-
-                        Behavior on opacity {
-                            NumberAnimation {
-                                duration: Theme.durShort
-                            }
-
-                        }
-
+                        opacity: slot.pressed ? 0.12 : (slot.hovered ? 0.06 : 0)
+                        Behavior on opacity { NumberAnimation { duration: 110 } }
                     }
-
                 }
 
-                // Subtle accent outline locked 1:1 to cardFrame geometry, offset, and hover scale
+                // Subtle specular frame on hero card, accent ring when currently applied
                 Rectangle {
                     anchors.fill: parent
                     radius: card.radius
                     color: "transparent"
-                    border.width: 1.5
-                    border.color: slot.isApplied ? Theme.accent : Qt.alpha(Theme.text, 0.22)
+                    border.width: slot.isApplied ? 2 : 1
+                    border.color: slot.isApplied ? Theme.accent : Qt.alpha(Theme.text, 0.14)
                     opacity: Math.max(0, 1 - slot.distance)
-                    visible: opacity > 0
+                    visible: opacity > 0.01
                 }
 
                 Rectangle {
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.margins: Theme.dp(10)
-                    width: Theme.dp(26)
-                    height: Theme.dp(26)
-                    radius: width / 2
+                    anchors.margins: 10
+                    width: 26
+                    height: 26
+                    radius: 13
                     color: Theme.accent
                     scale: slot.isApplied ? 1 : 0.4
-
-                    Behavior on scale {
-                        enabled: !strip.syncing
-                        NumberAnimation {
-                            duration: Theme.durFastSpatial
-                            easing.type: Easing.Bezier
-                            easing.bezierCurve: Theme.curveDefaultSpatial
-                        }
-                    }
                     opacity: slot.isApplied ? 1 : 0
                     visible: opacity > 0.01
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: "check"
-                        color: Theme.onAccent
-                        font.family: Theme.fontFamilyIcon
-                        font.pixelSize: 15
-                        font.hintingPreference: Font.PreferNoHinting
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                        renderType: Text.CurveRendering
-                        antialiasing: true
-                        smooth: true
+                    Behavior on scale {
+                        enabled: !strip.syncing
+                        Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
                     }
-
                     Behavior on opacity {
                         enabled: !strip.syncing
-                        NumberAnimation {
-                            duration: Theme.durShort
-                        }
+                        NumberAnimation { duration: 130 }
+                    }
+
+                    Matus.MatusIcon {
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: "check"
+                        font.pixelSize: 15
+                        color: Theme.onAccent
                     }
                 }
 
-                // set from outside the folder, from lumen say: in the strip only while
-                // it is the wallpaper, and this says so
                 Rectangle {
                     anchors.left: parent.left
                     anchors.top: parent.top
-                    anchors.margins: Theme.dp(10)
-                    width: Theme.dp(26)
-                    height: Theme.dp(26)
-                    radius: width / 2
-                    color: Theme.secondaryContainer
+                    anchors.margins: 10
+                    width: 26
+                    height: 26
+                    radius: 13
+                    color: Matus.Theming.primaryContainer
                     visible: slot.temp
 
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "hourglass_top"
-                        size: Theme.dp(16)
+                    Matus.MatusIcon {
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: "hourglass_top"
                         fill: 1
-                        color: Theme.fgSecondaryContainer
+                        font.pixelSize: 15
+                        color: Matus.Theming.primaryContainerOn
                     }
-
                 }
             }
-
-
         }
-
     }
 
     HoverHandler {
         id: stripHover
     }
 
-    Item {
-        id: caption
-
-        anchors.top: view.bottom
-        anchors.topMargin: Theme.dp(12)
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: Theme.dp(26)
-        visible: view.visible
-
-        Row {
-            id: capRow
-
-            readonly property int at: strip.hoveredIndex >= 0 ? strip.hoveredIndex : strip.currentIndex
-            readonly property var entry: strip.model && capRow.at >= 0 && capRow.at < strip.model.count ? strip.model.get(capRow.at) : null
-
-            anchors.centerIn: parent
-            spacing: Theme.dp(10)
-
-            Text {
-                id: capName
-
-                anchors.verticalCenter: parent.verticalCenter
-                text: capRow.entry ? capRow.entry.name : ""
-                color: Theme.text
-                font.family: "Google Sans Flex"
-                font.pixelSize: 13
-                font.weight: Font.Medium
-                font.variableAxes: ({ "wght": 460, "wdth": 100 })
-                font.hintingPreference: Font.PreferNoHinting
-                renderType: Text.QtRendering
-                antialiasing: true
-                smooth: true
-                elide: Text.ElideRight
-                width: Math.min(capMetrics.width + Theme.dp(4), Math.max(0, strip.width - Theme.dp(220)))
-
-                TextMetrics {
-                    id: capMetrics
-
-                    font: capName.font
-                    text: capName.text
-                }
+    WheelHandler {
+        property real accum: 0
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: event => {
+            const delta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
+                ? event.angleDelta.x
+                : event.angleDelta.y;
+            accum += delta;
+            if (Math.abs(accum) >= 60) {
+                strip.step(accum < 0 ? 1 : -1);
+                accum = 0;
             }
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: appliedLabel.implicitWidth + Theme.dp(16)
-                height: Theme.dp(22)
-                radius: Theme.shapeFull
-                color: Theme.accent
-                visible: capRow.entry !== null && strip.appliedPath !== "" && strip.appliedPath === capRow.entry.path
-
-                Text {
-                    id: appliedLabel
-
-                    anchors.centerIn: parent
-                    text: I18n.tr("On the desktop")
-                    color: Theme.onAccent
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 11
-                    font.weight: Font.Medium
-                    font.variableAxes: ({ "wght": 460, "wdth": 100 })
-                    font.hintingPreference: Font.PreferNoHinting
-                    renderType: Text.QtRendering
-                    antialiasing: true
-                    smooth: true
-                }
-            }
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: strip.model && strip.model.count > 0 ? (capRow.at + 1) + " / " + strip.model.count : ""
-                color: Theme.subtextDim
-                font.family: "Google Sans Flex"
-                font.pixelSize: 12
-                font.weight: Font.Medium
-                font.variableAxes: ({ "wght": 500, "wdth": 100 })
-                font.features: ({ "tnum": 1 })
-                font.hintingPreference: Font.PreferNoHinting
-                renderType: Text.QtRendering
-                antialiasing: true
-                smooth: true
-            }
-
+            event.accepted = true;
         }
+    }
 
+    // Subtle edge gradient fade matching the canvas background
+    Rectangle {
+        anchors.left: parent.left
+        anchors.top: view.top
+        anchors.bottom: view.bottom
+        width: 28
+        visible: view.visible
+        z: 10
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: strip.edgeFadeColor }
+            GradientStop { position: 1.0; color: "transparent" }
+        }
+    }
+
+    Rectangle {
+        anchors.right: parent.right
+        anchors.top: view.top
+        anchors.bottom: view.bottom
+        width: 28
+        visible: view.visible
+        z: 10
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: "transparent" }
+            GradientStop { position: 1.0; color: strip.edgeFadeColor }
+        }
     }
 
     Column {
         id: emptyState
-
-        anchors.top: parent.top
-        anchors.topMargin: Math.max(0, (strip.stableHeight - emptyState.implicitHeight) / 2)
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: Theme.dp(12)
+        anchors.centerIn: parent
+        spacing: 10
         visible: !strip.model || strip.model.count === 0
 
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Theme.dp(58)
-            height: Theme.dp(58)
-            radius: Theme.shapeXl
-            color: Theme.withBlur(Theme.surfaceHigh)
+            width: 48
+            height: 48
+            radius: 24
+            color: Matus.Theming.surfaceContainerHigh
 
-            Icon {
-                anchors.centerIn: parent
-                name: strip.live ? "movie" : "wallpaper"
-                size: Theme.dp(28)
-                color: Theme.primary
+            Matus.MatusIcon {
+                anchors.fill: parent
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: strip.live ? "movie" : "wallpaper"
+                font.pixelSize: 22
+                color: Theme.accent
             }
-
         }
 
-        LText {
+        Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            role: "titleMedium"
-            text: strip.live ? I18n.tr("No videos in this folder") : I18n.tr("No wallpapers in this folder")
+            text: strip.live ? "No live wallpapers found" : "No wallpapers match"
+            font.family: "Google Sans Flex"
+            font.pixelSize: 14
+            font.weight: Font.Medium
             color: Theme.text
         }
 
-        LText {
+        Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            role: "bodyMedium"
-            text: strip.live ? I18n.tr("Drop mp4, webm or mkv files into the theme's wallpaper folder and they show up here.") : I18n.tr("Drop images into the theme's wallpaper folder and they show up here.")
-            color: Theme.subtextDim
+            text: strip.live
+                ? "Try switching to All or adding mp4 / webm files"
+                : "Try a different search or folder"
+            font.family: "Google Sans Flex"
+            font.pixelSize: 12
+            color: Matus.Theming.surfaceVariantOn
         }
-
     }
-
 }

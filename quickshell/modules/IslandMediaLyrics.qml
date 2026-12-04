@@ -16,6 +16,8 @@ RowLayout {
     readonly property real maxLyricWidth: 540
     readonly property color accent: Theme.m3.primary ?? Theme.accent
     readonly property color foreground: Theme.colors.text_primary ?? "#f5f5f7"
+    readonly property color lyricHighlight: Qt.tint(root.accent, Qt.alpha("#f7f9ff", 0.80))
+    readonly property color lyricWaiting: Qt.tint(Theme.bg, Qt.alpha(root.foreground, 0.56))
     readonly property bool lyricReady: active && lyricsEnabled
         && LyricsService.hasSyncedLines && LyricsService.currentIndex >= 0
     property string displayText: ""
@@ -95,7 +97,7 @@ RowLayout {
         slide.stop();
         sweep.stop();
         outgoing.text = active && displayText !== "" ? displayText : "";
-        outgoing.color = showingLyric ? accent : foreground;
+        outgoing.color = showingLyric ? lyricHighlight : foreground;
         displayText = value;
         showingLyric = lyric;
         shift = outgoing.text !== "" ? 1 : 0;
@@ -241,7 +243,7 @@ RowLayout {
             Text {
                 id: baseText
                 text: root.displayText
-                color: root.showingLyric ? Qt.alpha(root.accent, 0.35) : root.foreground
+                color: root.showingLyric ? root.lyricWaiting : root.foreground
                 font.family: "Google Sans Flex"
                 font.pixelSize: 13
                 font.weight: Font.Medium
@@ -266,7 +268,7 @@ RowLayout {
                     font: baseText.font
                     width: baseText.width
                     elide: baseText.elide
-                    color: root.accent
+                    color: root.lyricHighlight
                     renderType: Text.QtRendering
                     height: 24
                     verticalAlignment: Text.AlignVCenter

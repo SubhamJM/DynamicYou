@@ -7,6 +7,7 @@ import "../matusnip" as Matus
 
 Item {
     id: page
+    readonly property var tone: Theme.toneFor("time")
 
     property var host: null
     property date now: Loc.now()
@@ -72,7 +73,7 @@ Item {
             contentItem: Rectangle {
                 implicitWidth: 3
                 radius: 2
-                color: Theme.accent
+                color: page.tone.accent
                 opacity: cards.scrollable ? 1 : 0
             }
             background: Item {}
@@ -109,7 +110,7 @@ Item {
                         text: card.night ? "dark_mode" : "light_mode"
                         font.pixelSize: 14
                         filled: true
-                        color: card.night ? Theme.subtext : Theme.accent
+                        color: card.night ? Theme.subtext : page.tone.accent
                     }
 
                     // Analog view follows the same local time as the digital readout.
@@ -122,7 +123,7 @@ Item {
                         width: 48
                         height: 48
                         radius: 12
-                        color: Qt.alpha(card.night ? Theme.text : Theme.accent, 0.12)
+                        color: Qt.alpha(card.night ? Theme.text : page.tone.accent, 0.12)
 
                         Repeater {
                             model: 4
@@ -159,7 +160,7 @@ Item {
                             width: 2
                             height: 15
                             radius: 1
-                            color: Theme.accent
+                            color: page.tone.accent
                             transformOrigin: Item.Bottom
                             rotation: card.there.getMinutes() * 6
                         }
@@ -254,13 +255,13 @@ Item {
             width: 50
             height: 50
             radius: 25
-            color: Qt.alpha(Theme.accent, 0.12)
+            color: Qt.alpha(page.tone.accent, 0.12)
 
             CalIcon {
                 anchors.centerIn: parent
                 text: "public"
                 font.pixelSize: 24
-                color: Theme.accent
+                color: page.tone.accent
             }
         }
 
@@ -301,7 +302,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "schedule"
                 font.pixelSize: 17
-                color: Theme.accent
+                color: page.tone.accent
             }
 
             CalText {
@@ -340,7 +341,7 @@ Item {
             CalIcon {
                 text: "travel_explore"
                 font.pixelSize: 18
-                color: addInput.activeFocus ? Theme.accent : Theme.subtext
+                color: addInput.activeFocus ? page.tone.accent : Theme.subtext
             }
 
             Item {
@@ -366,8 +367,8 @@ Item {
                     font.weight: Font.Normal
                     renderType: Text.QtRendering
                     color: Theme.text
-                    selectionColor: Theme.accent
-                    selectedTextColor: Theme.onAccent
+                    selectionColor: page.tone.accent
+                    selectedTextColor: page.tone.onAccent
                     clip: true
                     onAccepted: {
                         if (page.results.length > 0) {
@@ -421,7 +422,7 @@ Item {
                     width: suggCol.width
                     height: 36
                     radius: 10
-                    color: sMouse.containsMouse ? Qt.alpha(Theme.accent, 0.14) : "transparent"
+                    color: sMouse.containsMouse ? Qt.alpha(page.tone.accent, 0.14) : "transparent"
                     Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
                     RowLayout {
@@ -434,7 +435,7 @@ Item {
                             text: "location_on"
                             font.pixelSize: 16
                             filled: true
-                            color: Theme.accent
+                            color: page.tone.accent
                         }
 
                         CalText {

@@ -7,6 +7,7 @@ import "matusnip" as Matus
 
 FocusScope {
     id: calRoot
+    readonly property var tone: Theme.toneFor("time")
     Layout.fillWidth: true
     Layout.fillHeight: true
     focus: true
@@ -76,10 +77,10 @@ FocusScope {
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Leap
                 bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                hoverColor: Qt.alpha(Theme.accent, 0.22)
+                hoverColor: Qt.alpha(calRoot.tone.accent, 0.22)
                 iconColor: Theme.alpha(Theme.text, 0.85)
                 hoverIconColor: Theme.text
-                rippleColor: Theme.accent
+                rippleColor: calRoot.tone.accent
                 onClicked: {
                     if (typeof root !== "undefined") root.collapseToIdle();
                 }
@@ -101,7 +102,7 @@ FocusScope {
                     width: tabBar.segW
                     height: parent.height - 6
                     radius: 10
-                    color: Theme.accent
+                    color: calRoot.tone.accent
 
                     Behavior on x {
                         Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
@@ -128,7 +129,7 @@ FocusScope {
                                 anchors.fill: parent
                                 anchors.margins: 2
                                 radius: 8
-                                color: Qt.alpha(Theme.accent, !active && tabM.containsMouse ? 0.12 : 0)
+                                color: Qt.alpha(calRoot.tone.accent, !active && tabM.containsMouse ? 0.12 : 0)
                                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                             }
 
@@ -136,7 +137,7 @@ FocusScope {
                                 id: tabRipple
                                 anchors.fill: parent
                                 cornerRadius: 10
-                                rippleColor: active ? Theme.onAccent : Theme.accent
+                                rippleColor: active ? calRoot.tone.onAccent : calRoot.tone.accent
                             }
 
                             Row {
@@ -148,7 +149,7 @@ FocusScope {
                                     text: modelData.icon
                                     font.pixelSize: 16
                                     filled: active
-                                    color: active ? Theme.onAccent : (tabM.containsMouse ? Theme.text : Theme.subtext)
+                                    color: active ? calRoot.tone.onAccent : (tabM.containsMouse ? Theme.text : Theme.subtext)
                                     Behavior on color { ColorAnimation { duration: 110 } }
                                 }
 
@@ -156,7 +157,7 @@ FocusScope {
                                     anchors.verticalCenter: parent.verticalCenter
                                     font.pixelSize: 12
                                     weightAxis: active ? 480 : 420
-                                    color: active ? Theme.onAccent : (tabM.containsMouse ? Theme.text : Theme.subtext)
+                                    color: active ? calRoot.tone.onAccent : (tabM.containsMouse ? Theme.text : Theme.subtext)
                                     text: modelData.label
                                     Behavior on color { ColorAnimation { duration: 110 } }
                                 }

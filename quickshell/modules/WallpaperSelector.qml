@@ -3,41 +3,69 @@ import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Io
-import Quickshell.Widgets
 import qs
 import qs.modules.common
-import qs.lucidui
-import qs.luciddocks
-import qs.lucidprefs as LP
 import "../"
 import "matusnip" as Matus
-import "matusctrl" as MatusCtrl
 
 FocusScope {
     id: wallModule
     anchors.fill: parent
     focus: true
-    Keys.forwardTo: (searchInput) ? [searchInput] : []
 
-    property alias searchInput: searchInput
-    property string lastAppliedWallpaper: ""
-    property string searchText: ""
-    property bool userInteracted: false
     property alias wallpaperGrid: wallStrip
+    property string lastAppliedWallpaper: ""
+    property bool userInteracted: false
 
-    // Master Wallpaper Model (all discovered wallpapers)
+    // Master & Filtered Models
     ListModel { id: fullWallpaperModel }
-
-    // Display Model (filtered by search input)
     ListModel { id: displayModel }
 
-    property string sortMode: "recent" // "recent" (default) | "oldest" | "name_asc" | "name_desc" | "shuffle"
-    property bool liveOnly: false
-    property bool optionsOpen: false
+    property string sortMode: "recent" // "recent" | "oldest" | "name_asc" | "name_desc" | "shuffle"
+    property bool sortOpen: false
     property bool sourcesOpen: false
     property int filterGeneration: 0
     property string customPathDraft: ""
+    property string activeScanDir: (Quickshell.env("HOME") || "") + "/Pictures/Wallpapers"
+    property double _lastScanMs: 0
     readonly property string customBrowsePath: String(Config.options.wallpaperSelector.activePath ?? "")
+
+    readonly property color cAccent: Theme.accent
+    readonly property color cOnAccent: Theme.onAccent
+    readonly property color cText: Theme.text
+    readonly property color cSubtext: Matus.Theming.surfaceVariantOn
+    readonly property color cCardBg: Matus.Theming.surfaceContainer
+    readonly property color cCardRaised: Matus.Theming.surfaceContainerHigh
+    readonly property color cSelected: Matus.Theming.primaryContainer
+    readonly property color cOnSelected: Matus.Theming.primaryContainerOn
+
+    readonly property var sortOptions: [
+        { mode: "recent", label: "Most Recent", shortLabel: "Recent", icon: "schedule" },
+        { mode: "oldest", label: "Oldest First", shortLabel: "Oldest", icon: "history" },
+        { mode: "name_asc", label: "Name (A to Z)", shortLabel: "A–Z", icon: "sort_by_alpha" },
+        { mode: "name_desc", label: "Name (Z to A)", shortLabel: "Z–A", icon: "sort_by_alpha" },
+        { mode: "shuffle", label: "Random / Shuffle", shortLabel: "Shuffle", icon: "shuffle" }
+    ]
+
+    readonly property var currentSortOption: {
+        for (var i = 0; i < sortOptions.length; i++) {
+            if (sortOptions[i].mode === sortMode) return sortOptions[i];
+        }
+        return sortOptions[0];
+    }
+
+    component WLabel: Text {
+        property int weightAxis: 440
+        property bool tabular: false
+        font.family: "Google Sans Flex"
+        font.pixelSize: 13
+        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
+        font.variableAxes: ({ "wght": Math.min(600, weightAxis) })
+        font.features: tabular ? ({ "tnum": 1 }) : ({})
+        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferNoHinting
+        color: wallModule.cText
+    }
 
     function normalizeDirectory(path) {
         let normalized = String(path ?? "").trim();
@@ -54,15 +82,19 @@ FocusScope {
         if (!normalized) return;
         Config.options.wallpaperSelector.activePath = normalized;
         wallModule.customPathDraft = normalized;
+        wallModule.sourcesOpen = false;
         wallModule.userInteracted = false;
-        wallModule.scanWallpapers();
+        wallModule.scanWallpapers(true);
+        wallModule.forceActiveFocus();
     }
 
     function resetWallpaperFolder() {
         Config.options.wallpaperSelector.activePath = "";
         wallModule.customPathDraft = "";
+        wallModule.sourcesOpen = false;
         wallModule.userInteracted = false;
-        wallModule.scanWallpapers();
+        wallModule.scanWallpapers(true);
+        wallModule.forceActiveFocus();
     }
 
     function filterWallpapers() {
@@ -70,43 +102,27 @@ FocusScope {
         const selectedPath = wallModule.userInteracted && wallStrip.currentIndex >= 0 && wallStrip.currentIndex < displayModel.count
             ? displayModel.get(wallStrip.currentIndex).path : "";
         displayModel.clear();
-        var q = wallModule.searchText.trim().toLowerCase();
-        if (q.startsWith(">wallpaper")) {
-            q = q.substring(10).trim();
-        } else if (q.startsWith(">")) {
-            q = q.substring(1).trim();
-        }
 
         var matched = [];
         var actWall = selectedPath || wallModule.lastAppliedWallpaper;
 
         for (var i = 0; i < fullWallpaperModel.count; i++) {
             var item = fullWallpaperModel.get(i);
-            if (wallModule.liveOnly && !/\.(mp4|webm|mkv|mov|m4v)$/i.test(item.path)) continue;
-            if (q === "" || item.name.toLowerCase().indexOf(q) !== -1 || item.path.toLowerCase().indexOf(q) !== -1) {
-                matched.push({
-                    "path": item.path,
-                    "name": item.name,
-                    "thumb": item.thumb,
-                    "mtime": item.mtime || 0,
-                    "temp": item.temp
-                });
-            }
+            matched.push({
+                "path": item.path,
+                "name": item.name,
+                "thumb": item.thumb,
+                "mtime": item.mtime || 0,
+                "temp": item.temp
+            });
         }
 
-        // Apply selected sort mode (Recent by default)
         if (wallModule.sortMode === "name_asc") {
-            matched.sort(function(a, b) {
-                return a.name.localeCompare(b.name);
-            });
+            matched.sort((a, b) => a.name.localeCompare(b.name));
         } else if (wallModule.sortMode === "name_desc") {
-            matched.sort(function(a, b) {
-                return b.name.localeCompare(a.name);
-            });
+            matched.sort((a, b) => b.name.localeCompare(a.name));
         } else if (wallModule.sortMode === "oldest") {
-            matched.sort(function(a, b) {
-                return (a.mtime || 0) - (b.mtime || 0);
-            });
+            matched.sort((a, b) => (a.mtime || 0) - (b.mtime || 0));
         } else if (wallModule.sortMode === "shuffle") {
             for (var s = matched.length - 1; s > 0; s--) {
                 var r = Math.floor(Math.random() * (s + 1));
@@ -115,10 +131,7 @@ FocusScope {
                 matched[r] = tmp;
             }
         } else {
-            // "recent" (default): most recent file modification time descending
-            matched.sort(function(a, b) {
-                return (b.mtime || 0) - (a.mtime || 0);
-            });
+            matched.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
         }
 
         var targetIdx = 0;
@@ -129,12 +142,20 @@ FocusScope {
             }
         }
 
-        if (displayModel.count > 0 && wallStrip) {
+        if (displayModel.count > 0 && wallStrip && generation === wallModule.filterGeneration) {
             wallStrip.setIndexImmediate(targetIdx);
         }
     }
 
-    onSearchTextChanged: filterWallpapers()
+    function dismissOrCollapse() {
+        if (wallModule.sortOpen || wallModule.sourcesOpen) {
+            wallModule.sortOpen = false;
+            wallModule.sourcesOpen = false;
+            wallModule.forceActiveFocus();
+        } else if (typeof root !== "undefined") {
+            root.collapseToIdle();
+        }
+    }
 
     Keys.onLeftPressed: (event) => {
         wallModule.userInteracted = true;
@@ -168,7 +189,7 @@ FocusScope {
         }
     }
     Keys.onSpacePressed: (event) => {
-        if (wallStrip) wallStrip.activateCurrent();
+        if (!wallModule.sourcesOpen && wallStrip) wallStrip.activateCurrent();
         event.accepted = true;
     }
     Keys.onReturnPressed: (event) => {
@@ -180,7 +201,7 @@ FocusScope {
         event.accepted = true;
     }
     Keys.onEscapePressed: (event) => {
-        if (typeof root !== "undefined") root.collapseToIdle();
+        wallModule.dismissOrCollapse();
         event.accepted = true;
     }
     Keys.onTabPressed: (event) => {
@@ -210,10 +231,8 @@ FocusScope {
 
     function openPicker() {
         wallModule.userInteracted = false;
-        wallModule.optionsOpen = false;
+        wallModule.sortOpen = false;
         wallModule.sourcesOpen = false;
-        if (wallModule.searchText !== "") wallModule.searchText = "";
-        if (searchInput && searchInput.text !== "") searchInput.text = "";
         if (fullWallpaperModel.count === 0) {
             wallModule.loadCachedWallpapers();
         } else if (wallStrip && displayModel.count > 0) {
@@ -226,10 +245,8 @@ FocusScope {
             }
             wallStrip.setIndexImmediate(activeIdx);
         }
-        wallModule.scanWallpapers();
-        Qt.callLater(() => {
-            if (searchInput) searchInput.forceActiveFocus();
-        });
+        wallModule.scanWallpapers(false);
+        Qt.callLater(() => wallModule.forceActiveFocus());
     }
 
     Component.onCompleted: {
@@ -248,7 +265,8 @@ FocusScope {
             if (root.activeMode === "wallpaper") {
                 wallModule.openPicker();
             } else {
-                wallModule.optionsOpen = false;
+                wallModule.sortOpen = false;
+                wallModule.sourcesOpen = false;
             }
         }
     }
@@ -258,12 +276,16 @@ FocusScope {
         function onCurrentThemeNameChanged() {
             if (typeof root !== "undefined" && (root.activeMode === "wallpaper" || wallModule.visible)) {
                 wallModule.userInteracted = false;
-                wallModule.scanWallpapers();
+                wallModule.scanWallpapers(true);
             }
         }
     }
 
-    function scanWallpapers() {
+    function scanWallpapers(force) {
+        const now = Date.now();
+        if (!force && (now - wallModule._lastScanMs) < 350 && wallpaperScanner.running)
+            return;
+        wallModule._lastScanMs = now;
         if (wallpaperScanner.running) wallpaperScanner.running = false;
         Qt.callLater(() => {
             wallpaperScanner.refreshThumbnails = true;
@@ -271,7 +293,6 @@ FocusScope {
         });
     }
 
-    // Background Wallpaper Scanner Process
     Process {
         id: wallpaperScanner
         property bool refreshThumbnails: true
@@ -300,7 +321,6 @@ def normalize_path(value):
         value = urllib.parse.unquote(urllib.parse.urlparse(value).path)
     return os.path.abspath(value) if value else ''
 
-# Browse the selected folder until Reset returns to the active theme source.
 custom_path = normalize_path(custom_path_arg)
 if custom_path:
     roots = [custom_path]
@@ -319,7 +339,9 @@ for candidate in roots:
         seen_dirs.add(candidate)
         wall_dirs.append(candidate)
 
-# Get current active wallpaper path from awww query
+scan_root = wall_dirs[0] if wall_dirs else os.path.join(home, 'Pictures/Wallpapers')
+print(f'__SCAN_ROOT__|||{scan_root}')
+
 active_wall = ''
 try:
     p = subprocess.run(['awww', 'query'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
@@ -360,7 +382,6 @@ for f in set(files):
         except Exception:
             files_with_mtime.append((f, 0.0))
 
-# Default sort: most recent first (mtime descending)
 files_with_mtime.sort(key=lambda entry: (-entry[1], entry[0]))
 
 thumbs_dir = os.path.join(home, '.cache/lucid/wallpaper-thumbs/680x422')
@@ -394,6 +415,10 @@ for f, mtime in files_with_mtime:
 
                 for (var i = 0; i < lines.length; i++) {
                     var parts = lines[i].split("|||");
+                    if (parts.length >= 2 && parts[0] === "__SCAN_ROOT__") {
+                        wallModule.activeScanDir = parts[1];
+                        continue;
+                    }
                     if (parts.length >= 2) {
                         var name = parts[0];
                         var fPath = parts[1];
@@ -417,7 +442,6 @@ for f, mtime in files_with_mtime:
                     wallModule.lastAppliedWallpaper = activeFromQuery;
                 }
 
-                // Compare paths in-order so opening scans do not wipe & rebuild identical models
                 var samePaths = (scanned.length === fullWallpaperModel.count);
                 if (samePaths) {
                     for (var s = 0; s < scanned.length; s++) {
@@ -478,8 +502,6 @@ for f, mtime in files_with_mtime:
         }
     }
 
-    // Use the asynchronous desktop folder chooser instead of QtQuick.Dialogs,
-    // which can block layer-shell popups on some Wayland setups.
     Process {
         id: folderChooser
         running: false
@@ -487,9 +509,9 @@ for f, mtime in files_with_mtime:
             "bash", "-c",
             "start_dir=\"$1\"; [ -d \"$start_dir\" ] || start_dir=\"$HOME/Pictures\"; " +
             "if command -v zenity >/dev/null 2>&1; then " +
-            "zenity --file-selection --directory --filename=\"$start_dir/\" --title='Add Wallpaper Folder' 2>/dev/null; " +
+            "zenity --file-selection --directory --filename=\"$start_dir/\" --title='Select Wallpaper Folder' 2>/dev/null; " +
             "elif command -v kdialog >/dev/null 2>&1; then " +
-            "kdialog --title 'Add Wallpaper Folder' --getexistingdirectory \"$start_dir\" 2>/dev/null; fi",
+            "kdialog --title 'Select Wallpaper Folder' --getexistingdirectory \"$start_dir\" 2>/dev/null; fi",
             "sh",
             wallModule.customBrowsePath.length > 0
                 ? wallModule.customBrowsePath
@@ -503,13 +525,12 @@ for f, mtime in files_with_mtime:
         }
     }
 
-    // Background process to generate missing recursive thumbnails (including live videos)
     Process {
         id: thumbsRunner
         running: false
         command: [
             Quickshell.env("HOME") + "/.config/quickshell/scripts/wallpaper_thumbs.sh",
-            wallModule.customBrowsePath || Quickshell.env("HOME") + "/Pictures/Wallpapers"
+            wallModule.customBrowsePath || wallModule.activeScanDir || (Quickshell.env("HOME") + "/Pictures/Wallpapers")
         ]
         onExited: {
             if (wallpaperScanner.running) return;
@@ -555,541 +576,326 @@ for f, mtime in files_with_mtime:
         wallpaperApply.running = true;
     }
 
+    component FooterButton: Controls.Button {
+        id: btn
+        property bool primary: false
+        property bool toggled: false
+        property string glyph: ""
+        property string trailingGlyph: ""
+        property color restBg: Matus.Theming.surfaceContainerHigh
+        implicitHeight: 32
+        implicitWidth: glyph && !text ? 32 : Math.max(32, btnRow.implicitWidth + 22)
+        padding: 0
+        topPadding: 0
+        bottomPadding: 0
+        leftPadding: 0
+        rightPadding: 0
+        focusPolicy: Qt.NoFocus
+        hoverEnabled: true
+
+        contentItem: Item {
+            Row {
+                id: btnRow
+                anchors.centerIn: parent
+                spacing: 5
+
+                Matus.MatusIcon {
+                    visible: btn.glyph !== ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: btn.glyph
+                    fill: btn.toggled ? 1 : 0
+                    font.pixelSize: btn.text === "" ? 17 : 15
+                    color: btn.primary && btn.enabled ? wallModule.cOnAccent
+                        : btn.toggled ? wallModule.cOnSelected
+                        : wallModule.cText
+                    opacity: btn.enabled ? 1.0 : 0.42
+                }
+
+                WLabel {
+                    visible: btn.text !== ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: btn.text
+                    font.pixelSize: 12
+                    weightAxis: (btn.primary || btn.toggled) ? 520 : 460
+                    color: btn.primary && btn.enabled ? wallModule.cOnAccent
+                        : btn.toggled ? wallModule.cOnSelected
+                        : wallModule.cText
+                    opacity: btn.enabled ? 1.0 : 0.42
+                }
+
+                Matus.MatusIcon {
+                    visible: btn.trailingGlyph !== ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: btn.trailingGlyph
+                    font.pixelSize: 15
+                    color: btn.toggled ? wallModule.cOnSelected : wallModule.cSubtext
+                    opacity: btn.enabled ? 1.0 : 0.42
+                }
+            }
+        }
+
+        background: Rectangle {
+            radius: 10
+            color: btn.primary && btn.enabled
+                ? (btn.hovered ? Qt.tint(wallModule.cAccent, Qt.alpha(wallModule.cOnAccent, 0.08)) : wallModule.cAccent)
+                : btn.toggled
+                    ? wallModule.cSelected
+                    : (btn.hovered && btn.enabled ? Matus.Theming.surfaceContainerHighest : btn.restBg)
+            Behavior on color { ColorAnimation { duration: 130 } }
+        }
+    }
+
     // ==========================================
-    // UI LAYOUT (Authentic Shell Layout with Top Controls)
+    // CLEAN OPEN CAROUSEL + THEME-MATCHED FOOTER
     // ==========================================
     Item {
+        id: mainContainer
         anchors.fill: parent
+        anchors.margins: 14
 
-        // ------------------------------------------
-        // Wallpaper toolbar
-        // ------------------------------------------
-        RowLayout {
-            id: topHeaderBar
+        LucidWallpaperStrip {
+            id: wallStrip
             anchors.top: parent.top
-            anchors.topMargin: 14
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: 14
-            anchors.rightMargin: 14
-            height: 32
-            spacing: 8
-            z: 20
+            anchors.bottom: footerBar.top
+            anchors.bottomMargin: 10
+            model: displayModel
+            heroW: 412
+            heroH: 248
+            midW: 204
+            midH: 126
+            itemGap: 14
+            live: false
+            showCaption: false
+            edgeFadeColor: (typeof root !== "undefined" && root.notchSurfaceColor)
+                ? root.notchSurfaceColor
+                : Matus.Theming.surface
+            onInteracted: wallModule.userInteracted = true
+            appliedPath: wallModule.lastAppliedWallpaper
+            onChosen: (path) => wallModule.applyWallpaperPath(path)
+        }
 
-            readonly property color ctrlSurface: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+        RowLayout {
+            id: footerBar
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 32
+            spacing: 6
+
+            FooterButton {
+                glyph: "chevron_left"
+                Accessible.name: "Previous wallpaper"
+                enabled: displayModel.count > 1 && wallStrip.currentIndex > 0
+                onClicked: {
+                    wallModule.userInteracted = true;
+                    wallStrip.step(-1);
+                }
+            }
+
+            FooterButton {
+                glyph: "chevron_right"
+                Accessible.name: "Next wallpaper"
+                enabled: displayModel.count > 1 && wallStrip.currentIndex < displayModel.count - 1
+                onClicked: {
+                    wallModule.userInteracted = true;
+                    wallStrip.step(1);
+                }
+            }
+
+            FooterButton {
+                glyph: "shuffle"
+                Accessible.name: "Random wallpaper"
+                enabled: displayModel.count > 1
+                onClicked: {
+                    const count = displayModel.count;
+                    if (count <= 1) return;
+                    wallModule.userInteracted = true;
+                    wallStrip.selectIndex(Math.floor(Math.random() * count));
+                }
+            }
 
             RowLayout {
-                Layout.alignment: Qt.AlignVCenter
+                Layout.fillWidth: true
+                Layout.leftMargin: 4
+                Layout.rightMargin: 4
                 spacing: 6
 
-                Matus.MatusIconButton {
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    buttonSize: 32
-                    iconSize: 17
-                    iconName: "arrow_back"
-                    restShape: Matus.MaterialShape.Shape.Circle
-                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                    engage: Matus.MatusIconButton.Engage.Leap
-                    bgColor: topHeaderBar.ctrlSurface
-                    hoverColor: Qt.alpha(Theme.accent, 0.22)
-                    iconColor: Theme.alpha(Theme.text, 0.85)
-                    hoverIconColor: Theme.text
-                    rippleColor: Theme.accent
-                    onClicked: {
-                        if (typeof root !== "undefined") root.collapseToIdle();
-                    }
+                WLabel {
+                    readonly property var entry: wallStrip.activeEntry
+                    Layout.maximumWidth: 210
+                    Layout.alignment: Qt.AlignVCenter
+                    text: entry ? entry.name : ""
+                    font.pixelSize: 12
+                    weightAxis: 500
+                    elide: Text.ElideMiddle
+                    color: wallModule.cText
+                    visible: displayModel.count > 0
                 }
 
-                Text {
-                    text: "Wallpapers"
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 15
-                    font.weight: Font.Medium
-                    font.variableAxes: ({ "wght": 480 })
-                    renderType: Text.QtRendering
-                    font.hintingPreference: Font.PreferNoHinting
-                    color: Theme.text
-                }
-            }
-
-            Item { Layout.fillWidth: true }
-
-            Rectangle {
-                id: searchBar
-                Layout.fillWidth: true
-                Layout.minimumWidth: 108
-                Layout.preferredWidth: 380
-                Layout.maximumWidth: 400
-                Layout.preferredHeight: 32
-                radius: 9
-                color: searchInput.activeFocus ? Theme.surfaceHighest : Theme.surfaceHigh
-
-                Behavior on color { ColorAnimation { duration: 140 } }
-
-                MouseArea {
-                    anchors.fill: parent
-                    z: -1
-                    cursorShape: Qt.IBeamCursor
-                    onClicked: {
-                        if (searchInput) searchInput.forceActiveFocus();
-                    }
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 4
-                    spacing: 6
-
-                    Text {
-                        text: "search"
-                        font.family: Theme.fontFamilyIcon
-                        font.pixelSize: 16
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                        renderType: Text.CurveRendering
-                        font.hintingPreference: Font.PreferNoHinting
-                        color: searchInput.activeFocus ? Theme.accent : Qt.alpha(Theme.text, 0.48)
-                    }
-
-                    // Input + Ghost Placeholder Container
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            elide: Text.ElideRight
-                            visible: searchInput.text === ""
-                            text: "Search wallpapers…"
-                            font.family: "Google Sans Flex"
-                            font.pixelSize: 12
-                            font.weight: Font.Normal
-                            font.variableAxes: ({ "wght": 430 })
-                            renderType: Text.QtRendering
-                            font.hintingPreference: Font.PreferNoHinting
-                            color: Qt.alpha(Theme.text, 0.42)
-                        }
-
-                        TextInput {
-                            id: searchInput
-                            anchors.fill: parent
-                            verticalAlignment: TextInput.AlignVCenter
-                            font.family: "Google Sans Flex"
-                            font.pixelSize: 12
-                            font.weight: Font.Normal
-                            renderType: Text.QtRendering
-                            font.hintingPreference: Font.PreferNoHinting
-                            color: Theme.text
-                            selectionColor: Theme.accent
-                            selectedTextColor: Theme.onAccent
-                            clip: true
-                            text: wallModule.searchText
-                            onTextChanged: {
-                                var t = text.trim().toLowerCase();
-                                if (t === ">theme" || t === ">themes") {
-                                    if (typeof root !== "undefined") root.switchMode("theme", true);
-                                    return;
-                                }
-                                if (wallModule.searchText !== text) {
-                                    wallModule.searchText = text;
-                                }
-                            }
-
-                            Keys.onTabPressed: (event) => {
-                                if (typeof root !== "undefined") root.switchMode("theme", true);
-                                event.accepted = true;
-                            }
-
-                            Keys.onLeftPressed: (event) => {
-                                if (cursorPosition === 0) {
-                                    if (wallStrip) wallStrip.step(-1);
-                                    event.accepted = true;
-                                }
-                            }
-                            Keys.onRightPressed: (event) => {
-                                if (cursorPosition === text.length) {
-                                    if (wallStrip) wallStrip.step(1);
-                                    event.accepted = true;
-                                }
-                            }
-                            Keys.onUpPressed: (event) => {
-                                if (wallStrip) wallStrip.step(-1);
-                                event.accepted = true;
-                            }
-                            Keys.onDownPressed: (event) => {
-                                if (wallStrip) wallStrip.step(1);
-                                event.accepted = true;
-                            }
-                            Keys.onReturnPressed: (event) => {
-                                if (wallStrip) wallStrip.activateCurrent();
-                                event.accepted = true;
-                            }
-                            Keys.onEnterPressed: (event) => {
-                                if (wallStrip) wallStrip.activateCurrent();
-                                event.accepted = true;
-                            }
-                            Keys.onEscapePressed: (event) => {
-                                if (searchInput.text !== "") {
-                                    searchInput.text = "";
-                                } else if (typeof root !== "undefined") {
-                                    root.collapseToIdle();
-                                }
-                                event.accepted = true;
-                            }
-                        }
-                    }
-
-                    // Clear button when text present
-                    Matus.MatusIconButton {
-                        visible: searchInput.text !== ""
-                        Layout.preferredWidth: 26
-                        Layout.preferredHeight: 26
-                        buttonSize: 26
-                        iconSize: 14
-                        iconName: "close"
-                        flat: true
-                        iconColor: Theme.subtext
-                        hoverIconColor: Theme.text
-                        onClicked: {
-                            searchInput.text = "";
-                            searchInput.forceActiveFocus();
-                        }
-                    }
-                }
-            }
-
-            Item { Layout.fillWidth: true }
-
-            MatusCtrl.MatusExpressiveButton {
-                Layout.preferredHeight: 32
-                buttonHeight: 32
-                fixedRounding: true
-                fixedRadius: 9
-                horizontalPadding: 10
-                fontSize: 12
-                iconSize: 16
-                iconName: wallModule.liveOnly ? "play_circle" : "tune"
-                text: "Options"
-                active: wallModule.optionsOpen || wallModule.liveOnly || wallModule.customBrowsePath.length > 0
-                accentColor: Theme.accent
-                onAccentColor: Theme.onAccent
-                inactiveColor: topHeaderBar.ctrlSurface
-                Accessible.name: "Wallpaper options"
-                onClicked: wallModule.optionsOpen = !wallModule.optionsOpen
-            }
-        }
-
-        // ------------------------------------------
-        // Transparent Dismiss Overlay
-        // ------------------------------------------
-        MouseArea {
-            anchors.fill: parent
-            z: 90
-            visible: wallModule.optionsOpen
-            onClicked: wallModule.optionsOpen = false
-        }
-
-        // ------------------------------------------
-        // Wallpaper options
-        // ------------------------------------------
-        Rectangle {
-            id: optionsCard
-            z: 100
-            anchors.top: topHeaderBar.bottom
-            anchors.topMargin: 8
-            anchors.right: topHeaderBar.right
-            width: 320
-            height: optionsCol.implicitHeight + 20
-            radius: 11
-            color: Theme.surfaceHigh
-            border.width: 0
-            visible: wallModule.optionsOpen
-            clip: true
-
-            Column {
-                id: optionsCol
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 12
-                spacing: 4
-
-                RowLayout {
-                    width: parent.width
-                    spacing: 4
-
-                    MatusCtrl.MatusExpressiveButton {
-                        Layout.fillWidth: true
-                        buttonHeight: 32
-                        fixedRounding: true
-                        fixedRadius: 8
-                        horizontalPadding: 5
-                        fontSize: 10
-                        iconSize: 14
-                        iconName: "palette"
-                        text: "Themes"
-                        onClicked: {
-                            wallModule.optionsOpen = false;
-                            if (typeof root !== "undefined") root.switchMode("theme", true);
-                        }
-                    }
-
-                    MatusCtrl.MatusExpressiveButton {
-                        Layout.fillWidth: true
-                        buttonHeight: 32
-                        fixedRounding: true
-                        fixedRadius: 8
-                        horizontalPadding: 5
-                        fontSize: 10
-                        iconSize: 14
-                        iconName: "folder_open"
-                        text: wallModule.customBrowsePath ? "Custom" : "Folders"
-                        active: wallModule.sourcesOpen || wallModule.customBrowsePath.length > 0
-                        accentColor: Theme.accent
-                        onAccentColor: Theme.onAccent
-                        onClicked: wallModule.sourcesOpen = !wallModule.sourcesOpen
-                    }
-
-                    MatusCtrl.MatusExpressiveButton {
-                        Layout.fillWidth: true
-                        buttonHeight: 32
-                        fixedRounding: true
-                        fixedRadius: 8
-                        horizontalPadding: 5
-                        fontSize: 10
-                        iconSize: 14
-                        iconName: "play_circle"
-                        text: "Live only"
-                        active: wallModule.liveOnly
-                        accentColor: Theme.accent
-                        onAccentColor: Theme.onAccent
-                        onClicked: {
-                            wallModule.liveOnly = !wallModule.liveOnly;
-                            wallModule.userInteracted = false;
-                            wallModule.filterWallpapers();
-                            wallModule.optionsOpen = false;
-                        }
-                    }
+                WLabel {
+                    Layout.alignment: Qt.AlignVCenter
+                    text: displayModel.count > 0
+                        ? (wallStrip.displayIndex + 1) + " of " + displayModel.count
+                        : "0 wallpapers"
+                    font.pixelSize: 12
+                    tabular: true
+                    color: wallModule.cSubtext
                 }
 
                 Rectangle {
-                    visible: wallModule.sourcesOpen
-                    width: optionsCol.width
-                    height: sourcesColumn.implicitHeight + 16
-                    radius: 9
-                    color: Qt.alpha(Theme.text, 0.035)
+                    readonly property var entry: wallStrip.activeEntry
+                    Layout.alignment: Qt.AlignVCenter
+                    height: 20
+                    width: activeLbl.implicitWidth + 12
+                    radius: 10
+                    color: wallModule.cSelected
+                    visible: entry !== null && wallModule.lastAppliedWallpaper !== ""
+                        && wallModule.lastAppliedWallpaper === entry.path
 
-                    Column {
-                        id: sourcesColumn
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 10
-                        spacing: 6
-
-                        RowLayout {
-                            width: parent.width
-                            spacing: 6
-
-                            Column {
-                                Layout.fillWidth: true
-                                spacing: 1
-
-                                Text {
-                                    text: "Wallpaper folder"
-                                    font.family: Theme.fontFamilyBody
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                    color: Theme.text
-                                }
-
-                                Text {
-                                    text: wallModule.customBrowsePath
-                                        ? "Using this folder until you reset"
-                                        : "Using the current theme folder"
-                                    font.family: Theme.fontFamilyBody
-                                    font.pixelSize: 10
-                                    color: Theme.subtext
-                                }
-                            }
-
-                            Matus.MatusIconButton {
-                                buttonSize: 28
-                                iconSize: 16
-                                iconName: "folder_open"
-                                bgColor: topHeaderBar.ctrlSurface
-                                hoverColor: Qt.alpha(Theme.accent, 0.2)
-                                iconColor: Theme.text
-                                hoverIconColor: Theme.text
-                                Accessible.name: "Choose a wallpaper folder"
-                                onClicked: folderChooser.running = true
-                            }
-                        }
-
-                        RowLayout {
-                            width: parent.width
-                            spacing: 5
-
-                            Controls.TextField {
-                                id: customPathInput
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 32
-                                placeholderText: wallModule.customBrowsePath || "Enter a folder path"
-                                text: wallModule.customPathDraft
-                                onTextChanged: wallModule.customPathDraft = text
-                                selectByMouse: true
-                                color: Theme.text
-                                placeholderTextColor: Theme.subtext
-                                selectionColor: Theme.accent
-                                selectedTextColor: Theme.onAccent
-                                font.family: Theme.fontFamilyBody
-                                font.pixelSize: 11
-                                background: Rectangle {
-                                    radius: 8
-                                    color: customPathInput.activeFocus ? Theme.surfaceHighest : Theme.surfaceHigh
-                                }
-                                onAccepted: wallModule.openCustomDirectory(text)
-                            }
-
-                            MatusCtrl.MatusExpressiveButton {
-                                Layout.preferredWidth: 80
-                                buttonHeight: 32
-                                fixedRounding: true
-                                fixedRadius: 8
-                                text: "Open"
-                                iconName: "arrow_forward"
-                                iconSize: 14
-                                fontSize: 10
-                                Accessible.name: "Open this wallpaper folder"
-                                enabled: wallModule.customPathDraft.trim().length > 0
-                                onClicked: wallModule.openCustomDirectory(wallModule.customPathDraft)
-                            }
-                        }
-
-                        RowLayout {
-                            width: parent.width
-                            spacing: 6
-
-                            Text {
-                                Layout.fillWidth: true
-                                visible: wallModule.customBrowsePath.length > 0
-                                text: wallModule.customBrowsePath
-                                elide: Text.ElideMiddle
-                                font.family: Theme.fontFamilyBody
-                                font.pixelSize: 10
-                                color: Theme.subtext
-                            }
-
-                            MatusCtrl.MatusExpressiveButton {
-                                Layout.fillWidth: true
-                                buttonHeight: 32
-                                fixedRounding: true
-                                fixedRadius: 8
-                                horizontalPadding: 8
-                                fontSize: 10
-                                iconSize: 14
-                                iconName: "restart_alt"
-                                text: "Reset to theme"
-                                enabled: wallModule.customBrowsePath.length > 0
-                                onClicked: wallModule.resetWallpaperFolder()
-                            }
-                        }
+                    WLabel {
+                        id: activeLbl
+                        anchors.centerIn: parent
+                        text: "Active"
+                        font.pixelSize: 10
+                        weightAxis: 540
+                        color: wallModule.cOnSelected
                     }
                 }
 
-                Text {
-                    topPadding: 5
-                    text: "Sort by"
-                    font.family: Theme.fontFamilyBody
-                    font.pixelSize: 11
-                    color: Theme.subtext
+                Item { Layout.fillWidth: true }
+            }
+
+            FooterButton {
+                glyph: wallModule.currentSortOption.icon
+                text: wallModule.currentSortOption.shortLabel
+                trailingGlyph: wallModule.sortOpen ? "expand_more" : "expand_less"
+                toggled: wallModule.sortOpen || wallModule.sortMode !== "recent"
+                Accessible.name: "Sort wallpapers"
+                onClicked: {
+                    wallModule.sourcesOpen = false;
+                    wallModule.sortOpen = !wallModule.sortOpen;
                 }
+            }
+
+            FooterButton {
+                glyph: "folder_open"
+                text: wallModule.customBrowsePath ? "Custom" : "Folder"
+                toggled: wallModule.sourcesOpen || wallModule.customBrowsePath.length > 0
+                Accessible.name: "Wallpaper folder"
+                onClicked: {
+                    wallModule.sortOpen = false;
+                    wallModule.sourcesOpen = !wallModule.sourcesOpen;
+                    if (wallModule.sourcesOpen && customPathInput) {
+                        Qt.callLater(() => customPathInput.forceActiveFocus());
+                    }
+                }
+            }
+
+            FooterButton {
+                text: "Themes"
+                Accessible.name: "Switch to themes"
+                onClicked: if (typeof root !== "undefined") root.switchMode("theme", true)
+            }
+
+            FooterButton {
+                text: "Apply"
+                primary: true
+                enabled: displayModel.count > 0 && wallStrip.activeEntry !== null && !wallpaperApply.running
+                onClicked: wallStrip.activateCurrent()
+            }
+        }
+
+        // Dismiss Overlay for Popovers
+        MouseArea {
+            anchors.fill: parent
+            z: 90
+            visible: wallModule.sortOpen || wallModule.sourcesOpen
+            onClicked: {
+                wallModule.sortOpen = false;
+                wallModule.sourcesOpen = false;
+                wallModule.forceActiveFocus();
+            }
+        }
+
+        // Upward Sort Dropdown Popover
+        Rectangle {
+            id: sortPopover
+            z: 100
+            anchors.bottom: footerBar.top
+            anchors.bottomMargin: 8
+            anchors.right: footerBar.right
+            width: 210
+            height: sortCol.implicitHeight + 16
+            radius: 13
+            color: wallModule.cCardRaised
+            border.width: 1
+            border.color: Qt.alpha(wallModule.cText, 0.08)
+            visible: wallModule.sortOpen
+
+            Column {
+                id: sortCol
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 3
 
                 Repeater {
-                    model: [
-                        { mode: "recent", label: "Most Recent", icon: "schedule" },
-                        { mode: "oldest", label: "Oldest First", icon: "history" },
-                        { mode: "name_asc", label: "Name (A to Z)", icon: "sort_by_alpha" },
-                        { mode: "name_desc", label: "Name (Z to A)", icon: "sort_by_alpha" },
-                        { mode: "shuffle", label: "Random / Shuffle", icon: "shuffle" }
-                    ]
-
+                    model: wallModule.sortOptions
                     delegate: Rectangle {
-                        id: sortItemRect
+                        id: sortRowItem
                         required property var modelData
                         readonly property bool active: wallModule.sortMode === modelData.mode
 
-                        width: optionsCol.width
+                        width: sortCol.width
                         height: 32
-                        radius: 8
-                        color: sortItemRect.active
-                            ? Theme.accent
-                            : (itemMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : Qt.alpha(Theme.text, 0.03))
-
+                        radius: 9
+                        color: sortRowItem.active ? wallModule.cSelected
+                            : (sortRowMa.containsMouse ? Matus.Theming.surfaceContainerHighest : "transparent")
                         Behavior on color { ColorAnimation { duration: 100 } }
-
-                        Matus.MatusRipple {
-                            id: dropItemRipple
-                            anchors.fill: parent
-                            cornerRadius: sortItemRect.radius
-                            rippleColor: sortItemRect.active ? Theme.onAccent : Theme.accent
-                        }
 
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 10
                             anchors.rightMargin: 10
                             spacing: 8
-                            z: 2
 
-                            Text {
-                                text: sortItemRect.modelData.icon
-                                font.family: Theme.fontFamilyIcon
-                                font.pixelSize: 16
-                                font.variableAxes: ({ "FILL": sortItemRect.active ? 1 : 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                                renderType: Text.CurveRendering
-                                font.hintingPreference: Font.PreferNoHinting
-                                color: sortItemRect.active ? Theme.onAccent : Theme.subtext
+                            Matus.MatusIcon {
+                                Layout.alignment: Qt.AlignVCenter
+                                text: sortRowItem.modelData.icon
+                                fill: sortRowItem.active ? 1 : 0
+                                font.pixelSize: 15
+                                color: sortRowItem.active ? wallModule.cOnSelected : wallModule.cSubtext
                             }
 
-                            Text {
+                            WLabel {
                                 Layout.fillWidth: true
-                                text: sortItemRect.modelData.label
-                                font.family: "Google Sans Flex"
+                                Layout.alignment: Qt.AlignVCenter
+                                text: sortRowItem.modelData.label
                                 font.pixelSize: 12
-                                font.weight: Font.Normal
-                                font.variableAxes: ({ "wght": sortItemRect.active ? 470 : 430 })
-                                renderType: Text.QtRendering
-                                font.hintingPreference: Font.PreferNoHinting
-                                color: sortItemRect.active ? Theme.onAccent : Theme.text
-                                elide: Text.ElideRight
+                                weightAxis: sortRowItem.active ? 520 : 440
+                                color: sortRowItem.active ? wallModule.cOnSelected : wallModule.cText
                             }
 
-                            Text {
-                                visible: sortItemRect.active
+                            Matus.MatusIcon {
+                                visible: sortRowItem.active
+                                Layout.alignment: Qt.AlignVCenter
                                 text: "check"
-                                font.family: Theme.fontFamilyIcon
-                                font.pixelSize: 16
-                                font.variableAxes: ({ "FILL": 1, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                                renderType: Text.CurveRendering
-                                font.hintingPreference: Font.PreferNoHinting
-                                color: Theme.onAccent
+                                font.pixelSize: 15
+                                color: wallModule.cOnSelected
                             }
                         }
 
                         MouseArea {
-                            id: itemMouse
+                            id: sortRowMa
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onPressed: (mouse) => dropItemRipple.triggerRipple(mouse.x, mouse.y)
                             onClicked: {
-                                wallModule.sortMode = sortItemRect.modelData.mode;
-                                wallModule.optionsOpen = false;
+                                wallModule.sortMode = sortRowItem.modelData.mode;
+                                wallModule.sortOpen = false;
                                 wallModule.filterWallpapers();
+                                wallModule.forceActiveFocus();
                             }
                         }
                     }
@@ -1097,73 +903,130 @@ for f, mtime in files_with_mtime:
             }
         }
 
-        // ------------------------------------------
-        // Center: Wallpaper Carousel Strip
-        // ------------------------------------------
-        Item {
-            id: stripContainer
-            anchors.top: topHeaderBar.bottom
-            anchors.topMargin: 8
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 14
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: 18
-            anchors.rightMargin: 18
-            clip: true
+        // Upward Folder Popover
+        Rectangle {
+            id: folderPopover
+            z: 100
+            anchors.bottom: footerBar.top
+            anchors.bottomMargin: 8
+            anchors.right: footerBar.right
+            width: 356
+            height: folderCol.implicitHeight + 20
+            radius: 13
+            color: wallModule.cCardRaised
+            border.width: 1
+            border.color: Qt.alpha(wallModule.cText, 0.08)
+            visible: wallModule.sourcesOpen
 
-            LucidWallpaperStrip {
-                id: wallStrip
+            Column {
+                id: folderCol
                 anchors.fill: parent
-                model: displayModel
-                heroW: Theme.dp(390)
-                heroH: Theme.dp(242)
-                midW: Theme.dp(215)
-                midH: Theme.dp(133)
-                onInteracted: wallModule.userInteracted = true
-                appliedPath: wallModule.lastAppliedWallpaper
+                anchors.margins: 10
+                spacing: 8
 
-                onChosen: (path) => wallModule.applyWallpaperPath(path)
-            }
-        }
+                RowLayout {
+                    width: parent.width
+                    spacing: 8
 
-        Row {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.rightMargin: 14
-            anchors.bottomMargin: 24
-            spacing: 4
-            z: 21
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 1
 
-            Repeater {
-                model: [
-                    { label: "First wallpaper", icon: "first_page" },
-                    { label: "Random wallpaper", icon: "shuffle" },
-                    { label: "Last wallpaper", icon: "last_page" }
-                ]
+                        WLabel {
+                            text: "Wallpaper folder"
+                            font.pixelSize: 13
+                            weightAxis: 520
+                        }
 
-                Matus.MatusIconButton {
-                    required property var modelData
-                    required property int index
-
-                    buttonSize: 32
-                    iconSize: 17
-                    iconName: modelData.icon
-                    enabled: displayModel.count > 0
-                    bgColor: topHeaderBar.ctrlSurface
-                    hoverColor: Qt.alpha(Theme.accent, 0.22)
-                    iconColor: Theme.text
-                    hoverIconColor: Theme.text
-                    rippleColor: Theme.accent
-                    Accessible.name: modelData.label
-
-                    onClicked: {
-                        const count = displayModel.count;
-                        if (count <= 0) return;
-                        wallModule.userInteracted = true;
-                        wallStrip.setIndexImmediate(index === 0 ? 0
-                            : index === 1 ? Math.floor(Math.random() * count) : count - 1);
+                        WLabel {
+                            width: parent.width
+                            elide: Text.ElideMiddle
+                            text: wallModule.customBrowsePath || "Using active theme library"
+                            font.pixelSize: 11
+                            color: wallModule.cSubtext
+                        }
                     }
+
+                    Matus.MatusIconButton {
+                        buttonSize: 30
+                        iconSize: 16
+                        iconName: "folder_open"
+                        bgColor: wallModule.cCardBg
+                        hoverColor: Qt.alpha(wallModule.cAccent, 0.2)
+                        iconColor: wallModule.cText
+                        hoverIconColor: wallModule.cText
+                        Accessible.name: "Browse wallpaper folder"
+                        onClicked: folderChooser.running = true
+                    }
+                }
+
+                RowLayout {
+                    width: parent.width
+                    spacing: 6
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 34
+                        radius: 10
+                        color: wallModule.cCardBg
+                        border.width: 1
+                        border.color: customPathInput.activeFocus
+                            ? Qt.alpha(wallModule.cAccent, 0.32)
+                            : Qt.alpha(wallModule.cText, 0.08)
+
+                        TextInput {
+                            id: customPathInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            verticalAlignment: TextInput.AlignVCenter
+                            clip: true
+                            selectByMouse: true
+                            font.family: "Google Sans Flex"
+                            font.pixelSize: 12
+                            color: wallModule.cText
+                            selectionColor: wallModule.cAccent
+                            selectedTextColor: wallModule.cOnAccent
+                            text: wallModule.customPathDraft
+                            onTextChanged: wallModule.customPathDraft = text
+                            onAccepted: wallModule.openCustomDirectory(text)
+                            Keys.onEscapePressed: (event) => {
+                                wallModule.dismissOrCollapse();
+                                event.accepted = true;
+                            }
+
+                            WLabel {
+                                anchors.fill: parent
+                                verticalAlignment: Text.AlignVCenter
+                                visible: customPathInput.text === ""
+                                text: wallModule.customBrowsePath || "Enter a folder path…"
+                                font.pixelSize: 12
+                                color: wallModule.cSubtext
+                                elide: Text.ElideMiddle
+                            }
+                        }
+                    }
+
+                    FooterButton {
+                        Layout.preferredWidth: 82
+                        Layout.preferredHeight: 34
+                        implicitHeight: 34
+                        text: "Open"
+                        glyph: "arrow_forward"
+                        restBg: wallModule.cCardBg
+                        enabled: wallModule.customPathDraft.trim().length > 0
+                        onClicked: wallModule.openCustomDirectory(wallModule.customPathDraft)
+                    }
+                }
+
+                FooterButton {
+                    width: parent.width
+                    implicitHeight: 32
+                    glyph: "restart_alt"
+                    text: "Reset to theme folder"
+                    restBg: wallModule.cCardBg
+                    visible: wallModule.customBrowsePath.length > 0
+                    onClicked: wallModule.resetWallpaperFolder()
                 }
             }
         }
