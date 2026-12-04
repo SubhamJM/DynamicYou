@@ -26,6 +26,14 @@ DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
 BIN = Path(os.environ.get("XDG_BIN_HOME") or HOME / ".local/bin")
 SETTINGS = CONFIG / "dynamic-you/install.json"
 LEGACY_SETTINGS = CONFIG / "dynamic-you/matugen.json"
+OCR_RUNTIME = DATA / "dynamic-you/ocr-venv"
+OCR_HELPER = ROOT / "quickshell/scripts/image_text.py"
+SHELL_FONTS = DATA / "fonts/dynamic-you"
+EXECUTABLE_SUBDIRS = {
+    "hypr": ("scripts",),
+    "quickshell": ("scripts", "luciddocks", "inir/sdata/dist-arch"),
+    "scripts": (".",),
+}
 APPS = {
     "kitty": "Kitty terminal colors",
     "zen": "Zen Browser",
@@ -97,7 +105,21 @@ class Change:
     action: str
 
 
-def install_plan():
+def rapid_runtime_ready():
+    python = OCR_RUNTIME / "bin/python"
+    if not python.is_file():
+        return False
+    try:
+        result = subprocess.run(
+            [python, "-B", OCR_HELPER, "check-rapid"], stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=8,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
+def install_plan(deps=False):
     module_names = [
         "hypr", "quickshell", "scripts", "themes",
         "kitty", "fastfetch", "fish", "nvim", "yazi", "krabby", "eza"
@@ -112,9 +134,11 @@ def install_plan():
         changes.append(Change(CONFIG / "gtk-4.0", ROOT / "gtk/gtk-4.0", "install"))
     icon_fonts = ROOT / "quickshell/assets/fonts"
     if (icon_fonts / "MaterialSymbolsRounded.ttf").is_file():
-        changes.append(Change(DATA / "fonts/dynamic-you", icon_fonts, "install"))
+        changes.append(Change(SHELL_FONTS, icon_fonts, "install"))
     changes.extend((Change(CONFIG / "active-theme", None, "initialize"),
                     Change(SETTINGS, None, "save app choices")))
+    if deps:
+        changes.append(Change(OCR_RUNTIME, None, "keep" if rapid_runtime_ready() else "provision OCR"))
     optional_links = {
         HOME / "Pictures/Wallpapers": ROOT / "Wallpapers",
         DATA / "quickshell-lockscreen": ROOT / "lockscreen",
@@ -173,6 +197,8 @@ def initialize_theme(stage, old):
             destination.unlink(missing_ok=True)
             copy(ROOT / "active-theme" / name, destination)
     palette_script = ROOT / "quickshell/scripts/theme_palette.py"
+    (stage / "material.json").unlink(missing_ok=True)
+    (stage / "starship.toml").unlink(missing_ok=True)
     subprocess.run([sys.executable, str(palette_script), str(stage / "quickshell-colors.json"),
                     str(stage / "material.json")], check=True)
     (stage / "starship.toml").write_text(
@@ -201,6 +227,8 @@ def make_scripts_executable(root_dir):
         for name in filenames:
             if name.endswith((".sh", ".py")) or name in ("hotspot", "lock-screen.sh"):
                 p = Path(dirpath) / name
+                if p.is_symlink():
+                    continue
                 try:
                     p.chmod(p.stat().st_mode | 0o755)
                 except OSError:
@@ -210,11 +238,17 @@ def make_scripts_executable(root_dir):
 def prepare(changes, stage, prefs, backup, browser):
     prepared = []
     for number, change in enumerate(changes):
-        if change.action == "keep":
+        if change.action in ("keep", "provision OCR"):
             continue
         payload = stage / str(number)
         if change.action == "install":
             copy(change.source, payload)
+            for subdir in EXECUTABLE_SUBDIRS.get(change.target.name, ()):
+                make_scripts_executable(payload / subdir)
+            if change.target == SHELL_FONTS:
+                flex = ROOT / "quickshell/modules/lucidwifi"
+                for name in ("GoogleSansFlex.ttf", "OFL-GoogleSansFlex.txt"):
+                    copy(flex / name, payload / name)
             retain_extras(change.target, payload, skip_legacy=change.target == CONFIG / "hypr")
             if change.target.name == "hypr":
                 source = change.target / "modules/monitors.lua"
@@ -256,7 +290,7 @@ def install_deps(selected, browser):
         raise ValueError("--deps is available on Arch-based distributions. Install dependencies with your package manager.")
     core = ("hyprland hyprlock hypridle hyprpicker hyprlauncher hyprpolkitagent hyprsunset "
             "xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xorg-xwayland xdg-utils "
-            "awww imagemagick wl-clipboard cliphist grim slurp swappy ffmpeg qt6-multimedia qt6-multimedia-ffmpeg wf-recorder "
+            "awww imagemagick wl-clipboard cliphist grim slurp swappy ffmpeg qt6-5compat qt6-multimedia qt6-multimedia-ffmpeg wf-recorder "
             "kitty yazi playerctl brightnessctl pamixer cava upower networkmanager iw bluez bluez-utils "
             "pipewire pipewire-pulse wireplumber power-profiles-daemon gnome-keyring libsecret dnsmasq iptables "
             "curl dbus jq socat libnotify python python-dbus python-gobject python-pillow qrencode translate-shell "
@@ -395,7 +429,7 @@ def main():
     browser = args.browser or prefs.get("browserShortcut")
     if browser not in ("zen", "helium"):
         browser = None
-    changes = install_plan()
+    changes = install_plan(args.deps)
     print_plan(changes, choices, args.deps)
     if browser:
         print(f"  Browser shortcut: {browser}")
@@ -408,7 +442,7 @@ def main():
         install_deps(choices, browser)
 
     with locked():
-        changes = install_plan()
+        changes = install_plan(args.deps)
         state = backup_root().resolve()
         if any(change.action != "keep" and state.is_relative_to(change.target.resolve())
                for change in changes):
@@ -422,15 +456,15 @@ def main():
                 if browser:
                     settings["browserShortcut"] = browser
                 prepared = prepare(changes, Path(directory), settings, backup, browser)
+                if any(change.action == "provision OCR" for change in changes):
+                    backup.remember(OCR_RUNTIME)
+                    replace(OCR_RUNTIME)
+                    subprocess.run([sys.executable, OCR_HELPER, "setup-rapid"], check=True)
+                    if not rapid_runtime_ready():
+                        raise ValueError("RapidOCR was installed but failed its runtime check.")
                 for target, payload in prepared:
                     backup.remember(target)
                     replace(target, payload)
-                for sub in ("scripts", "hypr/scripts", "quickshell/scripts", "quickshell/luciddocks", "quickshell/inir/sdata/dist-arch"):
-                    p = CONFIG / sub
-                    if p.is_dir():
-                        make_scripts_executable(p)
-                if BIN.is_dir():
-                    make_scripts_executable(BIN)
             except BaseException:
                 backup.restore()
                 backup.status("failed")

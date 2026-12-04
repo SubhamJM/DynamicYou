@@ -178,6 +178,6 @@ Item {
 
     FontLoader {
         id: flexLoader
-        source: "file://" + Quickshell.env("HOME") + "/.local/share/fonts/lucid/GoogleSansFlex.ttf"
+        source: Qt.resolvedUrl("../lucidwifi/GoogleSansFlex.ttf")
     }
 }

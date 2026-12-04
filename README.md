@@ -39,6 +39,8 @@ The installer previews the paths it will change, asks which apps should follow t
 
 On a fresh Arch install, run `./install.sh --deps` as your normal user with access to `sudo`. With your approval it installs Python if needed, then installs the supported Arch packages, including Quickshell with its NetworkManager integration, and `qrencode`. Basic installation uses Arch's official repositories. Quickshell 0.3.2 and Hyprland 0.57.2 are the tested versions.
 
+`./install.sh --deps` also sets up Translate and Extract Text. It installs Tesseract with English language data and downloads the pinned RapidOCR and ONNX Runtime wheels from PyPI into an isolated per-user environment under `${XDG_DATA_HOME:-$HOME/.local/share}/dynamic-you/ocr-venv`. Allow about 411 MB of storage for that environment. OCR runs locally. The installer reuses a working environment, and a config-only install leaves it alone.
+
 The wallpaper picker also supports local MP4, WebM, MKV, MOV, and M4V videos in `~/Pictures/Wallpapers`. It creates a still preview with FFmpeg and plays the video silently behind the desktop. Selecting a regular image stops the video. `./install.sh --deps` installs the Qt Multimedia FFmpeg backend and FFmpeg needed for this feature. Wallpaper changes do not alter the selected theme's colors.
 
 The installer offers to start NetworkManager and BlueZ if they are inactive. Wi-Fi and Bluetooth need their respective services and supported hardware. Use `--enable-services` to opt in from a noninteractive install. The installer keeps an already active network manager. After installing, start a Hyprland session to launch the bar.

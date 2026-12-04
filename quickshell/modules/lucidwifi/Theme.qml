@@ -652,7 +652,7 @@ Singleton {
     FontLoader {
         id: flexLoader
 
-        source: "file://" + Quickshell.env("HOME") + "/.local/share/fonts/lucid/GoogleSansFlex.ttf"
+        source: Qt.resolvedUrl("../lucidwifi/GoogleSansFlex.ttf")
     }
 
     // a window whose grab never lands must not hold the palette back

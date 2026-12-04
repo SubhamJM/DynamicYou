@@ -34,6 +34,18 @@ def rapid_environment():
     return data_home / "dynamic-you/ocr-venv"
 
 
+def check_rapid():
+    from importlib.metadata import version
+    from rapidocr import __file__ as rapid_file
+    import onnxruntime
+
+    models = Path(rapid_file).parent / "models"
+    if version("rapidocr") != "3.10.0" or onnxruntime.__version__ != "1.32.0":
+        raise RuntimeError("RapidOCR runtime version does not match this shell.")
+    if not all((models / name).is_file() for name in ("PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx")):
+        raise RuntimeError("RapidOCR model files are missing.")
+
+
 def setup_rapid():
     environment = rapid_environment()
     python = environment / "bin/python"
@@ -179,6 +191,8 @@ def main():
 if __name__ == "__main__":
     if sys.argv[1] == "setup-rapid":
         setup_rapid()
+    elif sys.argv[1] == "check-rapid":
+        check_rapid()
     elif sys.argv[1] == "rapid-worker":
         print(json.dumps(recognize_rapid(sys.stdin.buffer.read()), ensure_ascii=False))
     else:
