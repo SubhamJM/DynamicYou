@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Widgets
 import "../"
 import "matusnip" as Matus
 import "widgets/cards" as Cards
@@ -14,6 +15,9 @@ FocusScope {
     focus: true
 
     property int currentIndex: 1
+    readonly property bool interactionReady: root.activeMode === "powermenu" && root.expandedContentReady
+
+    onInteractionReadyChanged: if (!interactionReady) currentIndex = 1
 
     readonly property var actionsList: [
         {
@@ -63,8 +67,8 @@ FocusScope {
         return Theme.accent || "#7aa2f7";
     }
 
-    function triggerAction(idx) {
-        if (idx >= 0 && idx < actionsList.length) {
+    function triggerAction(idx: int): void {
+        if (interactionReady && idx >= 0 && idx < actionsList.length) {
             Quickshell.execDetached(["sh", "-c", actionsList[idx].cmd]);
             root.collapseToIdle();
         }
@@ -131,8 +135,10 @@ FocusScope {
                 buttonSize: 32
                 iconSize: 16
                 iconName: "arrow_back"
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                enabled: powerMenu.interactionReady
+                morphShape: Matus.MaterialShape.Shape.Circle
                 engage: Matus.MatusIconButton.Engage.Morph
+                nudgeOnHover: false
                 bgColor: Theme.surfaceHigh
                 hoverColor: Qt.alpha(Theme.accent, 0.22)
                 iconColor: Theme.subtext
@@ -140,8 +146,7 @@ FocusScope {
                 rippleColor: Theme.accent
                 Accessible.name: "Back"
                 onClicked: {
-                    var target = (root.previousExpandedMode && root.previousExpandedMode !== "powermenu")
-                        ? root.previousExpandedMode : "idle";
+                    const target = root.powerMenuReturnMode;
                     if (target === "idle") root.collapseToIdle();
                     else root.switchMode(target, true);
                 }
@@ -176,6 +181,7 @@ FocusScope {
                     readonly property bool selected: powerMenu.currentIndex === index
                     readonly property color accent: powerMenu.colorForRole(modelData.role)
                     readonly property color buttonInk: selected ? Theme.text : Theme.subtext
+                    readonly property bool holding: holdAnimation.running && holdMouse.pressed && holdMouse.containsMouse
                     property real holdProgress: 0
 
                     Layout.fillWidth: true
@@ -199,7 +205,6 @@ FocusScope {
                             ringWidth: 0
                             shadowDx: 2
                             shadowDy: 4
-                            pressed: holdMouse.pressed && holdMouse.containsMouse
                             fillGradient: Gradient {
                                 GradientStop {
                                     position: 0
@@ -214,11 +219,17 @@ FocusScope {
                                 }
                             }
 
-                            Rectangle {
-                                anchors.left: parent.left
-                                height: parent.height
-                                width: parent.width * action.holdProgress
-                                color: Qt.alpha(action.buttonInk, 0.23)
+                            ClippingRectangle {
+                                anchors.fill: parent
+                                visible: action.holdProgress > 0
+                                color: "transparent"
+                                radius: button.cornerRadius
+
+                                Rectangle {
+                                    width: parent.width * action.holdProgress
+                                    height: parent.height
+                                    color: Qt.alpha(action.buttonInk, 0.23)
+                                }
                             }
 
                             Matus.MatusIcon {
@@ -227,8 +238,8 @@ FocusScope {
                                 font.pixelSize: 27
                                 fill: 1
                                 color: action.buttonInk
-                                scale: holdMouse.pressed ? 0.9 : 1
-                                Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                                scale: action.holding ? 0.94 : 1
+                                Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
                                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                             }
                         }
@@ -258,15 +269,27 @@ FocusScope {
                         }
                     }
 
+                    NumberAnimation {
+                        id: releaseAnimation
+                        target: action
+                        property: "holdProgress"
+                        to: 0
+                        duration: 120
+                        easing.type: Easing.OutCubic
+                    }
+
                     MouseArea {
                         id: holdMouse
                         anchors.fill: parent
+                        enabled: powerMenu.interactionReady
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
 
-                        onEntered: powerMenu.currentIndex = action.index
+                        onPositionChanged: if (containsMouse && !pressed) powerMenu.currentIndex = action.index
                         onPressed: {
                             powerMenu.currentIndex = action.index;
+                            releaseAnimation.stop();
+                            action.holdProgress = 0;
                             holdAnimation.restart();
                         }
                         onContainsMouseChanged: {
@@ -274,10 +297,17 @@ FocusScope {
                         }
                         onReleased: cancelHold()
                         onCanceled: cancelHold()
+                        onEnabledChanged: {
+                            if (!enabled) {
+                                holdAnimation.stop();
+                                releaseAnimation.stop();
+                                action.holdProgress = 0;
+                            }
+                        }
 
-                        function cancelHold() {
+                        function cancelHold(): void {
                             holdAnimation.stop();
-                            action.holdProgress = 0;
+                            if (action.holdProgress > 0) releaseAnimation.restart();
                         }
                     }
                 }

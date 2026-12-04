@@ -26,11 +26,13 @@ Item {
     // ========================================================
     // STATE PROPERTIES & CONTROLS
     // ========================================================
-    property string activeSection: "" // "" (main), "audio", "vpn", "nightlight"
+    property string activeSection: "" // "" (main), "settings", "audio", "vpn", "nightlight"
+    readonly property bool showingQuickSettings: activeSection === "settings"
     onActiveSectionChanged: {
         const page = activeSection === "audio" ? audioSubviewContainer
             : activeSection === "vpn" ? vpnSubviewContainer
-            : activeSection === "nightlight" ? nightLightSubviewContainer : mainViewContainer;
+            : activeSection === "nightlight" ? nightLightSubviewContainer
+            : activeSection === "settings" ? quickSettingsContainer : mainViewContainer;
         if (page && visible) {
             sectionReveal.stop();
             sectionReveal.target = page;
@@ -1590,6 +1592,61 @@ Item {
         Accessible.name: hint
     }
 
+    component QuickSettingSwitch: Switch {
+        id: setting
+        required property string glyph
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: 36
+        leftPadding: 14
+        rightPadding: 62
+        hoverEnabled: true
+
+        background: Rectangle {
+            radius: 10
+            color: setting.hovered || setting.visualFocus ? utilModule.colCardHover : "transparent"
+            Behavior on color { ColorAnimation { duration: 120 } }
+        }
+
+        contentItem: RowLayout {
+            spacing: 10
+
+            MaterialSymbol {
+                text: setting.glyph
+                iconSize: 16
+                color: setting.checked ? utilModule.colAccent : utilModule.colSubtext
+            }
+
+            CrispText {
+                Layout.fillWidth: true
+                text: setting.text
+                font.pixelSize: 13
+                color: utilModule.colText
+                elide: Text.ElideRight
+            }
+        }
+
+        indicator: Rectangle {
+            x: setting.width - width - 14
+            y: (setting.height - height) / 2
+            width: 36
+            height: 20
+            radius: 10
+            color: setting.checked ? utilModule.colAccent : Matus.Theming.surfaceContainerHighest
+            Behavior on color { ColorAnimation { duration: 130 } }
+
+            Rectangle {
+                x: setting.checked ? 18 : 4
+                anchors.verticalCenter: parent.verticalCenter
+                width: 14
+                height: 14
+                radius: 7
+                color: setting.checked ? Theme.onAccent : utilModule.colSubtext
+                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            }
+        }
+    }
+
     component AudioDeviceGroup: ColumnLayout {
         id: group
         required property string heading
@@ -1708,7 +1765,8 @@ Item {
 
                 CrispText {
                     Layout.fillWidth: true
-                    text: utilModule.activeSection === "audio" ? "Sound Devices"
+                    text: utilModule.showingQuickSettings ? "Quick Settings"
+                        : utilModule.activeSection === "audio" ? "Sound Devices"
                         : (utilModule.activeSection === "vpn" ? "VPN & Privacy"
                         : (utilModule.activeSection === "nightlight" ? "Night Light" : "Control Center"))
                     font.pixelSize: 14
@@ -1719,6 +1777,7 @@ Item {
 
                 CrispText {
                     Layout.fillWidth: true
+                    visible: !utilModule.showingQuickSettings
                     text: utilModule.activeSection === "audio" ? "Choose an output or microphone"
                         : (utilModule.activeSection === "vpn" ? "Select network provider or quick-connect"
                         : (utilModule.activeSection === "nightlight"
@@ -1770,6 +1829,12 @@ Item {
                     glyph: "monitoring"
                     hint: "Task Manager"
                     onClicked: root.switchMode("taskmanager", false)
+                }
+
+                HeaderQuickBtn {
+                    glyph: "settings"
+                    hint: "Quick Settings"
+                    onClicked: utilModule.activeSection = "settings"
                 }
 
                 HeaderQuickBtn {
@@ -2053,6 +2118,44 @@ Item {
                 }
             }
 
+        }
+
+        Rectangle {
+            id: quickSettingsContainer
+            visible: utilModule.showingQuickSettings
+            Layout.fillWidth: true
+            Layout.preferredHeight: quickSettingsRows.implicitHeight + 8
+            radius: 14
+            color: Matus.Theming.surfaceContainer
+
+            ColumnLayout {
+                id: quickSettingsRows
+                anchors.fill: parent
+                anchors.topMargin: 4
+                anchors.bottomMargin: 4
+                spacing: 0
+
+                QuickSettingSwitch {
+                    glyph: "notifications_off"
+                    text: "Do not disturb"
+                    checked: root.dndEnabled
+                    onToggled: root.dndEnabled = checked
+                }
+
+                QuickSettingSwitch {
+                    glyph: "lyrics"
+                    text: "Bar lyrics"
+                    checked: Config.options.bar.showMediaLyrics
+                    onToggled: Config.options.bar.showMediaLyrics = checked
+                }
+
+                QuickSettingSwitch {
+                    glyph: "schedule"
+                    text: "24-hour calendar time"
+                    checked: Prefs.clock24h
+                    onToggled: Prefs.clock24h = checked
+                }
+            }
         }
 
         ColumnLayout {

@@ -19,7 +19,9 @@ FocusScope {
     readonly property color cOnAccent: Dynamic.Theme.onAccent
     readonly property color cText: Dynamic.Theme.text
     readonly property color cSubtext: Dynamic.Theme.subtext
-    readonly property color cCardBg: Dynamic.Theme.surfaceHigh
+    readonly property color cCardBg: Matus.Theming.surfaceContainer
+    readonly property color cSelected: Matus.Theming.primaryContainer
+    readonly property color cOnSelected: Matus.Theming.primaryContainerOn
 
     // ========================================================
     // PUBLIC INTERFACES & SHELL COMPATIBILITY CONTRACT
@@ -47,12 +49,14 @@ FocusScope {
     readonly property real targetWidth: 520
     readonly property int panelMargin: 14
     readonly property int sectionGap: 8
-    readonly property int searchHeight: Matus.Theming.rowHeight
+    readonly property int searchHeight: 44
+    readonly property int modeHeight: 36
+    readonly property int resultsInset: 4
     readonly property int hintsHeight: 22
-    readonly property int resultHeight: Matus.Theming.rowHeightTall
+    readonly property int resultHeight: 50
     readonly property int calculationHeight: 64
-    readonly property real targetHeight: 2 * panelMargin + hintsHeight + searchHeight
-        + 2 * sectionGap + calculatedListHeight
+    readonly property real targetHeight: 2 * panelMargin + hintsHeight + searchHeight + modeHeight
+        + 3 * sectionGap + calculatedListHeight + 2 * resultsInset
 
     readonly property var launcherModes: [
         { id: "apps", label: "Apps", icon: "apps" },
@@ -609,6 +613,7 @@ FocusScope {
         Rectangle {
             width: keyText.implicitWidth + 10
             height: 18
+            anchors.verticalCenter: parent.verticalCenter
             radius: 5
             color: launcher.cCardBg
 
@@ -636,7 +641,7 @@ FocusScope {
 
         Row {
             id: shortcuts
-            anchors.top: parent.top
+            anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
             height: launcher.hintsHeight
             spacing: 14
@@ -655,13 +660,12 @@ FocusScope {
 
         Rectangle {
             id: headerBox
-            anchors.top: shortcuts.bottom
-            anchors.topMargin: launcher.sectionGap
+            anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
             height: launcher.searchHeight
-            radius: Matus.Theming.radiusLg
-            color: launcher.cCardBg
+            radius: 14
+            color: Matus.Theming.surfaceContainerHigh
 
             Matus.MatusIconButton {
                 id: modeIcon
@@ -670,19 +674,12 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 buttonSize: 32
                 iconSize: 17
-                active: true
-                bgColor: launcher.cAccent
-                iconColor: launcher.cOnAccent
-                rippleColor: launcher.cOnAccent
+                flat: true
+                nudgeOnHover: false
+                iconColor: launcher.cAccent
+                hoverIconColor: launcher.cText
+                rippleColor: launcher.cAccent
                 iconName: launcher.effectiveMode === "apps" ? "search" : currentMode.icon
-                morphShape: {
-                    switch (launcher.effectiveMode) {
-                    case "commands": return Matus.MaterialShape.Shape.Cookie4Sided;
-                    case "calc": return Matus.MaterialShape.Shape.Cookie6Sided;
-                    case "web": return Matus.MaterialShape.Shape.Clover4Leaf;
-                    default: return Matus.MaterialShape.Shape.Cookie9Sided;
-                    }
-                }
                 readonly property var currentMode: launcher.launcherModes.find(mode => mode.id === launcher.effectiveMode)
                 Accessible.name: currentMode.label + ". Switch view"
                 onClicked: launcher.cycleMode(1)
@@ -747,49 +744,95 @@ FocusScope {
             }
         }
 
-        // Reveal the new view after its layout is ready. The notch owns panel geometry.
-        ParallelAnimation {
-            id: modeReveal
+        Rectangle {
+            id: modes
+            anchors.top: headerBox.bottom
+            anchors.topMargin: launcher.sectionGap
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: launcher.modeHeight
+            radius: 12
+            color: launcher.cCardBg
 
-            Matus.MatusAnim {
-                target: headerBox
-                property: "scale"
-                from: 0.97
-                to: 1
-                type: Matus.MatusAnim.FastSpatial
-            }
+            Row {
+                id: modeRow
+                anchors.fill: parent
+                anchors.margins: 3
+                spacing: 3
 
-            SequentialAnimation {
-                ParallelAnimation {
-                    PropertyAction { target: resultsList; property: "opacity"; value: 0 }
-                    PropertyAction { target: resultsShift; property: "x"; value: 18 }
-                }
-                PauseAnimation { duration: 45 }
-                ParallelAnimation {
-                    Matus.MatusAnim {
-                        target: resultsList
-                        property: "opacity"
-                        to: 1
-                        type: Matus.MatusAnim.FastEffects
-                    }
-                    Matus.MatusAnim {
-                        target: resultsShift
-                        property: "x"
-                        to: 0
-                        type: Matus.MatusAnim.DefaultSpatial
+                Repeater {
+                    model: launcher.launcherModes
+                    delegate: AbstractButton {
+                        id: modeButton
+                        required property var modelData
+                        readonly property bool selected: launcher.effectiveMode === modelData.id
+                        width: (modeRow.width - modeRow.spacing * (launcher.launcherModes.length - 1)) / launcher.launcherModes.length
+                        height: modeRow.height
+                        hoverEnabled: true
+                        focusPolicy: Qt.NoFocus
+                        text: modelData.label
+                        Accessible.selected: selected
+                        onClicked: launcher.selectMode(modelData.id)
+
+                        background: Rectangle {
+                            radius: 9
+                            color: modeButton.selected ? launcher.cSelected
+                                : modeButton.hovered ? Matus.Theming.surfaceContainerHigh : "transparent"
+                            Behavior on color { ColorAnimation { duration: 130 } }
+                        }
+
+                        contentItem: Item {
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
+
+                                MIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modeButton.modelData.icon
+                                    font.pixelSize: 14
+                                    color: modeButton.selected ? launcher.cOnSelected : launcher.cSubtext
+                                }
+
+                                LLabel {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modeButton.text
+                                    font.pixelSize: 12
+                                    color: modeButton.selected ? launcher.cOnSelected : launcher.cText
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
-        ListView {
-            id: resultsList
-            property point lastPointerPosition: Qt.point(-1, -1)
-            anchors.top: headerBox.bottom
+        NumberAnimation {
+            id: modeReveal
+            target: resultsList
+            property: "opacity"
+            from: 0.55
+            to: 1
+            duration: 140
+            easing.type: Easing.OutCubic
+        }
+
+        Rectangle {
+            id: resultsSurface
+            anchors.top: modes.bottom
             anchors.topMargin: launcher.sectionGap
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.bottom: parent.bottom
+            anchors.bottom: shortcuts.top
+            anchors.bottomMargin: launcher.sectionGap
+            radius: 14
+            color: launcher.cCardBg
+        }
+
+        ListView {
+            id: resultsList
+            property point lastPointerPosition: Qt.point(-1, -1)
+            anchors.fill: resultsSurface
+            anchors.margins: launcher.resultsInset
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: resultsModel
@@ -797,7 +840,6 @@ FocusScope {
             keyNavigationEnabled: false
             highlightMoveDuration: 140
             highlightMoveVelocity: -1
-            transform: Translate { id: resultsShift }
 
             ScrollBar.vertical: ScrollBar {
                 active: resultsList.moving || resultsList.contentHeight > resultsList.height
@@ -821,33 +863,36 @@ FocusScope {
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: 1
-                    radius: Matus.Theming.radiusSm
+                    radius: 10
                     color: {
-                        if (rowMouse.pressed)
-                            return Qt.alpha(launcher.cText, Matus.Theming.opacityPress);
                         if (rowDelegate.isSelected)
-                            return Qt.alpha(launcher.cAccent, Matus.Theming.opacityHover);
+                            return rowMouse.pressed ? Qt.tint(launcher.cSelected, Qt.alpha(launcher.cOnSelected, 0.12)) : launcher.cSelected;
+                        if (rowMouse.pressed)
+                            return Matus.Theming.surfaceContainerHighest;
                         if (rowMouse.containsMouse)
-                            return Qt.alpha(launcher.cText, Matus.Theming.opacityHover);
+                            return Matus.Theming.surfaceContainerHigh;
                         return "transparent";
                     }
                     Behavior on color {
                         Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
                     }
 
-                    Item {
+                    Rectangle {
                         id: rowIconSlot
                         x: 10
-                        width: 28
-                        height: 28
+                        width: 32
+                        height: 32
+                        radius: 9
+                        color: rowDelegate.isSelected ? Qt.tint(launcher.cSelected, Qt.alpha(launcher.cOnSelected, 0.09))
+                            : Matus.Theming.surfaceContainerHigh
                         anchors.verticalCenter: parent.verticalCenter
                         z: 2
 
                         IconImage {
                             id: appIconImg
                             anchors.centerIn: parent
-                            width: 28
-                            height: 28
+                            width: 23
+                            height: 23
                             visible: model.iconName !== "" && status === Image.Ready
                             source: model.iconName !== "" ? Quickshell.iconPath(model.iconName, true) : ""
                         }
@@ -858,7 +903,7 @@ FocusScope {
                             filled: rowDelegate.isSelected || rowDelegate.isCalcHero
                             visible: model.iconName === "" || appIconImg.status !== Image.Ready
                             text: model.glyph !== "" ? model.glyph : "apps"
-                            color: (rowDelegate.isSelected || rowDelegate.isCalcHero) ? launcher.cAccent : launcher.cSubtext
+                            color: rowDelegate.isSelected ? launcher.cOnSelected : launcher.cSubtext
                         }
                     }
 
@@ -875,8 +920,8 @@ FocusScope {
                         LLabel {
                             width: parent.width
                             text: model.title
-                            color: rowDelegate.isSelected ? launcher.cAccent : launcher.cText
-                            font.pixelSize: rowDelegate.isCalcHero ? 22 : 15
+                            color: rowDelegate.isSelected ? launcher.cOnSelected : launcher.cText
+                            font.pixelSize: rowDelegate.isCalcHero ? 22 : 14
                             weightAxis: 500
                             textFormat: Text.PlainText
                             tabular: rowDelegate.isCalcHero
@@ -886,8 +931,7 @@ FocusScope {
                         LLabel {
                             width: parent.width
                             text: model.subtitle
-                            color: rowDelegate.isSelected ? Matus.Theming.secondary
-                                : Qt.alpha(launcher.cText, Matus.Theming.opacityHint)
+                            color: rowDelegate.isSelected ? Qt.alpha(launcher.cOnSelected, 0.82) : launcher.cSubtext
                             font.pixelSize: 12
                             textFormat: Text.PlainText
                             weightAxis: 420

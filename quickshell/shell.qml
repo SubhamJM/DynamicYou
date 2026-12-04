@@ -55,6 +55,7 @@ ShellRoot {
     property bool settingsOpen: false
     property string initialSettingsPage: "keybinds"
     property string previousExpandedMode: "theme"
+    property string powerMenuReturnMode: "idle"
     property bool isWorkspacePeeking: false
     property bool isScreenRecording: false
     property bool isScreenRecordingPaused: false
@@ -364,6 +365,8 @@ ShellRoot {
         if (root.activeMode === newMode) {
             root.collapseToIdle();
         } else {
+            if (newMode === "powermenu")
+                root.powerMenuReturnMode = root.isExpanding ? root.activeMode : "idle";
             root.openedViaShortcut = fromShortcut;
             root.activeMode = newMode;
             if (typeof GlobalStates !== "undefined") {
