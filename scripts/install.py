@@ -126,6 +126,10 @@ def install_plan(deps=False):
     ]
     changes = [Change(CONFIG / name, ROOT / name, "install")
                for name in module_names if (ROOT / name).exists()]
+    zsh_directory = Path(os.environ.get("ZDOTDIR") or HOME)
+    for name in ("zshrc", "zshenv"):
+        target = zsh_directory / f".{name}"
+        changes.append(Change(target, ROOT / "zsh" / name, "keep" if exists(target) else "install"))
     if (ROOT / "starship.toml").is_file():
         changes.append(Change(CONFIG / "starship.toml", ROOT / "starship.toml", "install"))
     if (ROOT / "gtk/gtk-3.0").is_dir():
@@ -295,7 +299,8 @@ def install_deps(selected, browser):
             "pipewire pipewire-pulse wireplumber power-profiles-daemon gnome-keyring libsecret dnsmasq iptables "
             "curl dbus jq socat libnotify python python-dbus python-gobject python-pillow qrencode translate-shell "
             "tesseract tesseract-data-eng "
-            "papirus-icon-theme noto-fonts noto-fonts-emoji ttf-jetbrains-mono-nerd inter-font fastfetch fish").split()
+            "papirus-icon-theme noto-fonts noto-fonts-emoji ttf-jetbrains-mono-nerd inter-font fastfetch fish "
+            "zsh zsh-autosuggestions zsh-syntax-highlighting direnv zoxide lazygit").split()
     if runtime_version("qs") < (0, 3, 2):
         core.append("quickshell")
     if selected["starship"]:

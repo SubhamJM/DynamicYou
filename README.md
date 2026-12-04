@@ -41,6 +41,8 @@ On a fresh Arch install, run `./install.sh --deps` as your normal user with acce
 
 `./install.sh --deps` also sets up Translate and Extract Text. It installs Tesseract with English language data and downloads the pinned RapidOCR and ONNX Runtime wheels from PyPI into an isolated per-user environment under `${XDG_DATA_HOME:-$HOME/.local/share}/dynamic-you/ocr-venv`. Allow about 411 MB of storage for that environment. OCR runs locally. The installer reuses a working environment, and a config-only install leaves it alone.
 
+New Kitty windows use Zsh. The installer supplies `.zshrc` and `.zshenv` under `${ZDOTDIR:-$HOME}` when those files are absent, and `--deps` installs Zsh, its autosuggestions and syntax highlighting, Direnv, Zoxide, and Lazygit. The account's login shell is managed separately from the Kitty setting.
+
 The wallpaper picker also supports local MP4, WebM, MKV, MOV, and M4V videos in `~/Pictures/Wallpapers`. It creates a still preview with FFmpeg and plays the video silently behind the desktop. Selecting a regular image stops the video. `./install.sh --deps` installs the Qt Multimedia FFmpeg backend and FFmpeg needed for this feature. Wallpaper changes do not alter the selected theme's colors.
 
 The installer offers to start NetworkManager and BlueZ if they are inactive. Wi-Fi and Bluetooth need their respective services and supported hardware. Use `--enable-services` to opt in from a noninteractive install. The installer keeps an already active network manager. After installing, start a Hyprland session to launch the bar.
@@ -106,6 +108,7 @@ MyLinuxSetup/
 ├── eza/                    # Modern file listing theme configuration
 ├── gtk/                    # GTK 3.0 & 4.0 dark theme and icon configurations
 ├── fish/                   # Fish shell configs, aliases (eza, zoxide) & functions
+├── zsh/                    # Zsh startup config, aliases, and prompt hooks
 ├── fastfetch/              # Fastfetch configuration & ASCII art
 ├── starship/               # Starship cross-shell prompt
 └── nvim/                   # Neovim text editor setup
