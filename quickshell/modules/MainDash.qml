@@ -1331,6 +1331,7 @@ Item {
             Row {
                 id: hoverClockGroup
                 anchors.centerIn: parent
+                anchors.verticalCenterOffset: -1
                 spacing: 8
 
                 Row {
@@ -1344,7 +1345,7 @@ Item {
                         color: Theme.subtext
                         font.family: hoverClock.family
                         font.pixelSize: 13
-                        font.weight: Font.DemiBold
+                        font.weight: Font.Normal
                     }
 
                     Text {
@@ -1353,7 +1354,7 @@ Item {
                         color: Theme.accent
                         font.family: hoverClock.family
                         font.pixelSize: 14
-                        font.weight: Font.Bold
+                        font.weight: Font.Medium
                         font.features: ({ "tnum": 1 })
                     }
                 }
@@ -1370,7 +1371,7 @@ Item {
                     id: hoverClock
                     pixelSize: 16
                     family: "Readex Pro"
-                    weight: Font.Bold
+                    weight: Font.Medium
                     text: {
                         const hours = clock.date.getHours() % 12 || 12;
                         const minutes = clock.date.getMinutes();
