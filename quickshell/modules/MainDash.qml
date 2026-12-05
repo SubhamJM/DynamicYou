@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
@@ -38,26 +39,6 @@ Item {
     }
 
     property string displayedIslandType: ""
-
-    FileView {
-        id: osReleaseFile
-        path: "/etc/os-release"
-    }
-
-    readonly property string distroGlyph: {
-        var text = "";
-        try {
-            text = osReleaseFile.text().toLowerCase();
-        } catch(e) {}
-        if (text.indexOf("arch") !== -1 || text.indexOf("artix") !== -1 || text.indexOf("cachy") !== -1 || text.indexOf("endeavour") !== -1) return ""; // Arch Linux \uf303
-        if (text.indexOf("nix") !== -1) return ""; // NixOS \uf313
-        if (text.indexOf("fedora") !== -1) return ""; // Fedora \uf30a
-        if (text.indexOf("debian") !== -1) return ""; // Debian \uf306
-        if (text.indexOf("ubuntu") !== -1) return ""; // Ubuntu \uf31b
-        if (text.indexOf("gentoo") !== -1) return ""; // Gentoo \uf30d
-        if (text.indexOf("void") !== -1) return ""; // Void \uf32e
-        return ""; // Default to Arch Linux \uf303
-    }
 
     onCurrentIslandTypeChanged: {
         if (currentIslandType !== "") {
@@ -1212,7 +1193,7 @@ Item {
             anchors.left: parent.left
             spacing: 7
 
-            // Distro Logo Launcher Button (crisp vector CurveRendering)
+            // Launcher spark
             Item {
                 width: 28
                 height: 28
@@ -1232,18 +1213,19 @@ Item {
                     Behavior on color { ColorAnimation { duration: 140 } }
                     Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
-                    Text {
+                    Shape {
                         anchors.centerIn: parent
-                        text: dash.distroGlyph
-                        color: Theme.accent
-                        font.family: Theme.fontFamilyNerd
-                        font.pixelSize: 18
-                        font.hintingPreference: Font.PreferNoHinting
-                        renderType: Text.CurveRendering
-                        antialiasing: true
-                        smooth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
+                        width: 380.95238
+                        height: width
+                        scale: 22 / width
+                        preferredRendererType: Shape.CurveRenderer
+
+                        ShapePath {
+                            strokeWidth: -1
+                            fillColor: Theme.accent
+                            // spark-symbolic from iNiR's assets/icons.
+                            PathSvg { path: "m 190.47617,352.20814 v 0 0 C 177.81956,268.68717 112.26524,203.13276 28.744252,190.4762 v 0 0 C 112.26524,177.81957 177.81956,112.26522 190.47617,28.744235 v 0 0 c 12.65659,83.520985 78.2109,149.075335 161.73196,161.731965 v 0 0 c -83.52106,12.65656 -149.07537,78.21097 -161.73196,161.73194 z" }
+                        }
                     }
                 }
 
@@ -1263,93 +1245,54 @@ Item {
                 color: Qt.alpha(dashRow.fgPrimary, 0.20)
             }
 
-            Item {
+            Row {
                 id: workspaceRail
                 anchors.verticalCenter: parent.verticalCenter
-                width: wsRow.implicitWidth + 2 * inset
+                width: implicitWidth
                 height: 28
 
-                readonly property int inset: 3
-                readonly property int cellWidth: 22
-                readonly property int activeIndex: dash.activeWsId - dash.workspaceGroupStart
+                Repeater {
+                    model: dash.workspaceIds
 
-                Rectangle {
-                    id: workspaceMarker
-                    x: workspaceRail.inset + workspaceRail.activeIndex * (workspaceRail.cellWidth + wsRow.spacing)
-                    y: workspaceRail.inset
-                    width: workspaceRail.cellWidth
-                    height: workspaceRail.height - 2 * workspaceRail.inset
-                    radius: height / 2
-                    visible: workspaceRail.activeIndex >= 0 && workspaceRail.activeIndex < dash.workspaceIds.length
-                    color: Theme.accent
+                    delegate: MouseArea {
+                        id: workspace
+                        required property int modelData
+                        readonly property bool focused: modelData === dash.activeWsId
+                        readonly property int windowCount: dash.getWorkspaceWindowCount(modelData)
 
-                    Behavior on x {
-                        enabled: root.activeMode === "hover"
-                        NumberAnimation {
-                            duration: Theme.ms(220)
-                            easing.type: Easing.OutCubic
+                        width: focused ? 40 : 18
+                        height: workspaceRail.height
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Workspace " + modelData
+                        Accessible.selected: focused
+                        onClicked: dash.switchToWorkspace(modelData)
+                        onWheel: wheel => {
+                            wheel.accepted = true;
+                            dash.handleWorkspaceScroll(wheel.angleDelta.y);
                         }
-                    }
-                }
 
-                Row {
-                    id: wsRow
-                    anchors.centerIn: parent
-                    spacing: 2
+                        Behavior on width {
+                            NumberAnimation { duration: Theme.ms(260); easing.type: Easing.OutCubic }
+                        }
 
-                    Repeater {
-                        model: dash.workspaceIds
-
-                        delegate: Rectangle {
-                            id: wsCell
-                            required property int modelData
-                            readonly property int wsId: modelData
-                            readonly property bool isFocused: wsCell.wsId === dash.activeWsId
-                            readonly property int winCount: dash.getWorkspaceWindowCount(wsCell.wsId)
-                            readonly property bool hasWindows: wsCell.winCount > 0
-
-                            width: workspaceRail.cellWidth
-                            height: workspaceRail.height - 2 * workspaceRail.inset
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: workspace.focused ? 28 : dotSize
+                            readonly property int dotSize: workspace.containsMouse ? 8 : workspace.windowCount > 0 ? 6 : 5
+                            height: workspace.focused ? 6 : dotSize
                             radius: height / 2
-                            Accessible.role: Accessible.Button
-                            Accessible.name: "Workspace " + wsCell.wsId
-                            Accessible.selected: wsCell.isFocused
-                            anchors.verticalCenter: parent.verticalCenter
+                            color: workspace.focused ? Theme.accent : Qt.alpha(dashRow.fgPrimary,
+                                workspace.containsMouse ? 0.9 : workspace.windowCount > 0 ? 0.66 : 0.26)
 
-                            color: wsCellMouse.containsMouse && !wsCell.isFocused
-                                ? Qt.alpha(dashRow.fgPrimary, 0.12) : "transparent"
-                            Behavior on color { ColorAnimation { duration: 120 } }
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: String(wsCell.wsId)
-                                color: wsCell.isFocused
-                                    ? Theme.onAccent
-                                    : (wsCellMouse.containsMouse || wsCell.hasWindows
-                                        ? dashRow.fgPrimary
-                                        : Qt.alpha(dashRow.fgPrimary, 0.48))
-                                font.family: "Google Sans Flex"
-                                font.pixelSize: 12
-                                font.weight: wsCell.isFocused ? Font.Bold : Font.DemiBold
-                                font.variableAxes: ({ "wght": wsCell.isFocused ? 650 : 500, "wdth": 100 })
-                                font.features: ({ "tnum": 1 })
-                                font.hintingPreference: Font.PreferNoHinting
-                                renderType: Text.QtRendering
-                                antialiasing: true
-                                smooth: true
+                            Behavior on width {
+                                NumberAnimation { duration: Theme.ms(260); easing.type: Easing.OutCubic }
                             }
-
-                            MouseArea {
-                                id: wsCellMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: dash.switchToWorkspace(wsCell.wsId)
-                                onWheel: (wheel) => {
-                                    wheel.accepted = true;
-                                    dash.handleWorkspaceScroll(wheel.angleDelta.y);
-                                }
+                            Behavior on height {
+                                NumberAnimation { duration: Theme.ms(260); easing.type: Easing.OutCubic }
                             }
+                            Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
                         }
                     }
                 }
@@ -1388,34 +1331,50 @@ Item {
             Row {
                 id: hoverClockGroup
                 anchors.centerIn: parent
-                spacing: 5
+                spacing: 8
+
+                Row {
+                    anchors.baseline: hoverClock.baseline
+                    baselineOffset: weekday.baselineOffset
+                    spacing: 4
+
+                    Text {
+                        id: weekday
+                        text: Qt.formatDate(clock.date, "ddd").replace(/\.$/, "")
+                        color: Theme.subtext
+                        font.family: hoverClock.family
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+
+                    Text {
+                        anchors.baseline: weekday.baseline
+                        text: Qt.formatDate(clock.date, "d")
+                        color: Theme.accent
+                        font.family: hoverClock.family
+                        font.pixelSize: 14
+                        font.weight: Font.Bold
+                        font.features: ({ "tnum": 1 })
+                    }
+                }
 
                 Text {
                     anchors.baseline: hoverClock.baseline
-                    text: Qt.formatDate(clock.date, "ddd, MMM d")
-                    color: dashRow.fgPrimary
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                }
-                Text {
-                    anchors.baseline: hoverClock.baseline
                     text: "•"
-                    color: Theme.subtext
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 12
+                    color: Qt.alpha(Theme.subtext, 0.5)
+                    font.family: hoverClock.family
+                    font.pixelSize: 11
                 }
+
                 IrisClock {
                     id: hoverClock
                     pixelSize: 16
-                    family: "Google Sans Flex"
-                    weight: Font.DemiBold
-                    axisWeight: 600
-                    renderType: Text.QtRendering
+                    family: "Readex Pro"
+                    weight: Font.Bold
                     text: {
                         const hours = clock.date.getHours() % 12 || 12;
                         const minutes = clock.date.getMinutes();
-                        return String(hours) + ":" + (minutes < 10 ? "0" : "") + minutes;
+                        return String(hours) + ":" + String(minutes).padStart(2, "0");
                     }
                     color: centerMouse.containsMouse ? Theme.accent : dashRow.fgPrimary
                     separatorColor: Theme.accent
@@ -1460,10 +1419,6 @@ Item {
                         id: statusRow
                         anchors.centerIn: parent
                         spacing: 6
-
-
-
-
 
                         // 3. Shared Matushell Material Battery Capsule
                         Rectangle {
