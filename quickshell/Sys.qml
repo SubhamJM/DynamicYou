@@ -33,6 +33,8 @@ Singleton {
     property real diskUsedGb: 0
     property real diskTotalGb: 0
     property real diskFreeGb: 0
+    property var tempHistory: []
+    property var gpuTempHistory: []
     property real temp: -1
     property real uptime: -1
     // bytes per second, summed over every real interface
@@ -139,6 +141,8 @@ Singleton {
             } else if (section === "temp") {
                 var t = parseInt(line);
                 root.temp = isNaN(t) ? -1 : (t > 1000 ? t / 1000 : t);
+                if (root.temp > 0)
+                    root.tempHistory = root.push(root.tempHistory, root.temp / 100);
             } else if (section === "up") {
                 var u = line.split(/\s+/);
                 root.uptime = parseFloat(u[0]);
@@ -157,8 +161,10 @@ Singleton {
                 if (!isNaN(g[0]))
                     root.gpu = Math.max(0, Math.min(1, g[0] / 100));
 
-                if (g.length > 1 && !isNaN(g[1]))
+                if (g.length > 1 && !isNaN(g[1])) {
                     root.gpuTemp = g[1];
+                    root.gpuTempHistory = root.push(root.gpuTempHistory, root.gpuTemp / 100);
+                }
 
             }
         }

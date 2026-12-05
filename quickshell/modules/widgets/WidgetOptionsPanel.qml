@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
+import QtQuick.Controls as Controls
 import "../../"
 import "../../services"
 import "../"
@@ -16,6 +17,7 @@ Item {
     property bool onDesktop: true
     property string screenName: ""
     property var notchRoot: null
+    property real availableHeight: WidgetStore.s(700)
     signal closed()
     readonly property int currentWorkspaceId: HyprlandData.activeWorkspace?.id ?? -1
     onCurrentWorkspaceIdChanged: root.closed()
@@ -26,6 +28,16 @@ Item {
     readonly property var sizeModes: (def && Array.isArray(def.sizeModes)) ? def.sizeModes : []
     readonly property string currentSize: String(opts.sizeMode || (sizeModes.length > 0 ? sizeModes[0] : ""))
     readonly property bool pinned: root.tileId !== "" && WidgetStore.isPinned(root.tileId)
+
+    property string page: "Widget"
+    onPageChanged: if (m3Flick) m3Flick.contentY = 0
+    onTileIdChanged: { page = "Widget"; if (m3Flick) m3Flick.contentY = 0; }
+    readonly property string family: def?.families?.[opts.family] ? String(opts.family) : "Iris"
+    readonly property var faces: def?.families?.[family] || []
+    readonly property string face: root.tileId === "inirPlayer" && family === "Iris" && currentSize === "1x1" && opts.face === "Vinyl"
+        ? "Classic" : faces.includes(opts.face) ? opts.face : faces[0] || ""
+    readonly property string material: String(opts.material || (def?.families ? "glass" : "original"))
+    function set(key, value) { WidgetStore.setCardOption(tileId, key, value); }
 
     readonly property color colSurface: Theme.m3.surface_container ?? Theme.colors.card_bg
     readonly property color colTileBg: Theme.m3.surface_container_high ?? Theme.colors.hover_bg
@@ -67,15 +79,18 @@ Item {
         color: root.colText
     }
 
-    implicitWidth: WidgetStore.s(316)
-    implicitHeight: Math.min(WidgetStore.s(700), m3Col.implicitHeight + WidgetStore.s(28))
+    implicitWidth: WidgetStore.s(340)
+    implicitHeight: Math.min(availableHeight, header.implicitHeight + m3Col.implicitHeight + actions.implicitHeight + WidgetStore.s(48))
     width: implicitWidth
     height: implicitHeight
+
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
 
     function sizeLabel(mode) {
         if (root.tileId === "end4Resources") {
             return mode === "3x1" ? "Vertical" : "Horizontal";
         }
+        if (root.def?.families) return ({"1x1":"Small", "1x2":"Medium", "2x2":"Large"})[mode] || mode;
         return mode.replace("x", "×");
     }
 
@@ -86,7 +101,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            radius: WidgetStore.s(24)
+            radius: WidgetStore.s(16)
             color: root.colSurface
 
             layer.enabled: m3Card.visible && width > 1 && height > 1
@@ -104,90 +119,187 @@ Item {
             }
         }
 
+        ColumnLayout {
+            id: header
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: WidgetStore.s(14)
+            spacing: WidgetStore.s(8)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: WidgetStore.s(10)
+
+                WIcon {
+                    text: root.def ? root.def.icon : "tune"
+                    font.pixelSize: WidgetStore.si(20)
+                    filled: true
+                    color: root.colPrimary
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    WLabel {
+                        Layout.fillWidth: true
+                        text: root.def ? root.def.name : "Widget"
+                        color: root.colText
+                        font.pixelSize: WidgetStore.si(14)
+                        weightAxis: 480
+                        elide: Text.ElideRight
+                    }
+                    WLabel {
+                        Layout.fillWidth: true
+                        text: root.def?.families ? [root.family === "Nihil" ? "NiHiL" : root.family, root.face, root.currentSize ? root.sizeLabel(root.currentSize) : ""].filter(Boolean).join(" · ") : root.sourceTitle
+                        color: root.colTextMuted
+                        font.pixelSize: WidgetStore.si(11)
+                        weightAxis: 420
+                    }
+                }
+
+                Matus.MatusIconButton {
+                    Layout.preferredWidth: WidgetStore.s(32)
+                    Layout.preferredHeight: WidgetStore.s(32)
+                    buttonSize: WidgetStore.s(32)
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Reset widget settings"
+                    iconSize: WidgetStore.si(15)
+                    iconName: "restart_alt"
+                    restShape: Matus.MaterialShape.Shape.Circle
+                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                    engage: Matus.MatusIconButton.Engage.Leap
+                    bgColor: root.colTileBg
+                    hoverColor: Qt.alpha(root.colPrimary, 0.20)
+                    iconColor: root.colTextMuted
+                    hoverIconColor: root.colText
+                    rippleColor: root.colPrimary
+                    onClicked: WidgetStore.resetCardOptions(root.tileId)
+                }
+                Rectangle {
+                    Layout.preferredWidth: WidgetStore.s(32)
+                    Layout.preferredHeight: WidgetStore.s(32)
+                    radius: height / 2
+                    color: closeMouse.containsMouse ? root.colTileHover : "transparent"
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Close widget settings"
+                    WIcon { anchors.centerIn: parent; text: "close" }
+                    MouseArea {
+                        id: closeMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.closed()
+                    }
+                }
+            }
+
+            M3ChipGroup {
+                currentValue: root.page
+                options: ["Widget", "Appearance"].map(id => ({id, label: id}))
+                onPicked: val => root.page = val
+            }
+        }
+
         Flickable {
             id: m3Flick
-            anchors {
-                fill: parent
-                margins: WidgetStore.s(14)
-            }
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: header.bottom
+            anchors.bottom: actions.top
+            anchors.leftMargin: WidgetStore.s(14)
+            anchors.rightMargin: WidgetStore.s(14)
+            anchors.topMargin: WidgetStore.s(10)
+            anchors.bottomMargin: WidgetStore.s(10)
             clip: true
             contentWidth: width
             contentHeight: m3Col.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
+            Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }
 
             ColumnLayout {
                 id: m3Col
                 width: m3Flick.width
                 spacing: WidgetStore.s(10)
 
-                // Header (clean vector icon, zero nested circle bubble)
-                RowLayout {
+                ColumnLayout {
+                    visible: root.page === "Appearance"
                     Layout.fillWidth: true
                     spacing: WidgetStore.s(10)
-
-                    WIcon {
-                        text: root.def ? root.def.icon : "tune"
-                        font.pixelSize: WidgetStore.si(20)
-                        filled: true
-                        color: root.colPrimary
+                    ChoiceGrid {
+                        title: "Background"
+                        value: root.material
+                        choices: (root.def?.families ? [] : ["original"]).concat(["glass","solid","tinted","blur","clear"])
+                        onPicked: val => root.set("material", val)
                     }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 1
-                        WLabel {
-                            Layout.fillWidth: true
-                            text: root.def ? root.def.name : "Widget"
-                            color: root.colText
-                            font.pixelSize: WidgetStore.si(14)
-                            weightAxis: 480
-                            elide: Text.ElideRight
-                        }
-                        WLabel {
-                            Layout.fillWidth: true
-                            text: "Widget settings"
-                            color: root.colTextMuted
-                            font.pixelSize: WidgetStore.si(11)
-                            weightAxis: 420
-                        }
+                    ChoiceGrid {
+                        visible: root.family === "Iris" && root.face === "Prism"
+                        title: "Prism cut"; value: root.opts.prismCut || "Quiet"
+                        choices: ["Quiet","Beam","Folder","Pocket","Archive","Smoked","Board"]
+                        onPicked: val => root.set("prismCut", val)
                     }
-
-                    Matus.MatusIconButton {
-                        Layout.preferredWidth: WidgetStore.s(32)
-                        Layout.preferredHeight: WidgetStore.s(32)
-                        buttonSize: WidgetStore.s(32)
-                        Accessible.role: Accessible.Button
-                        Accessible.name: "Reset widget settings"
-                        iconSize: WidgetStore.si(15)
-                        iconName: "restart_alt"
-                        restShape: Matus.MaterialShape.Shape.Circle
-                        morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                        engage: Matus.MatusIconButton.Engage.Leap
-                        bgColor: root.colTileBg
-                        hoverColor: Qt.alpha(root.colPrimary, 0.20)
-                        iconColor: root.colTextMuted
-                        hoverIconColor: root.colText
-                        rippleColor: root.colPrimary
-                        onClicked: WidgetStore.resetCardOptions(root.tileId)
+                    ChoiceGrid {
+                        visible: root.family === "Iris" && root.face === "Prism"
+                        title: "Prism light"; value: root.opts.prismLight || "White"
+                        choices: ["White","Spectrum"]
+                        onPicked: val => root.set("prismLight", val)
                     }
-                    Rectangle {
-                        Layout.preferredWidth: WidgetStore.s(32)
-                        Layout.preferredHeight: WidgetStore.s(32)
-                        radius: height / 2
-                        color: closeMouse.containsMouse ? root.colTileHover : "transparent"
-                        Accessible.role: Accessible.Button
-                        Accessible.name: "Close widget settings"
-                        WIcon { anchors.centerIn: parent; text: "close" }
-                        MouseArea {
-                            id: closeMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.closed()
+                    ChoiceGrid {
+                        visible: root.family === "Nihil" && root.material === "glass"
+                        title: "Glass texture"; value: root.opts.texture || "Smoke"
+                        choices: ["Smoke","Frost","Fluted","Prism"]
+                        onPicked: val => root.set("texture", val)
+                    }
+                    ChoiceGrid {
+                        visible: !!root.def?.families
+                        title: "Text colour"; value: root.opts.inkMode || "Theme"
+                        choices: ["Theme","Light","Dark"]
+                        onPicked: val => root.set("inkMode", val)
+                    }
+                    ChoiceGrid {
+                        visible: !["clear","original"].includes(root.material)
+                        title: "Surface tone"; value: root.opts.tone || "Theme"
+                        choices: ["Theme","Light","Dark"]
+                        onPicked: val => root.set("tone", val)
+                    }
+                    Repeater {
+                        model: [
+                            {key:"grain",label:"Grain",min:0,max:200,step:5,fallback:100,shader:true},
+                            {key:"shadow",label:"Shadow",min:0,max:100,step:5,fallback:0,shader:true},
+                            {key:"widgetScale", label:"Size", min:50, max:200, step:5, fallback:100},
+                            {key:"widgetOpacity", label:"Widget opacity", min:10,max:100,step:5,fallback:100},
+                            {key:"backgroundOpacity",label:"Background opacity",min:0,max:100,step:5,fallback:100,plate:true},
+                            {key:"blurStrength",label:"Blur strength",min:0,max:150,step:5,fallback:80,blur:true},
+                            {key:"cornerRadius",label:"Corner radius",min:0,max:48,step:1,fallback:root.family==="Nihil"?14:22,plate:true},
+                            {key:"borderWidth",label:"Outline width",min:0,max:8,step:1,fallback:root.face==="Prism"?0:1,plate:true},
+                            {key:"borderOpacity",label:"Outline opacity",min:0,max:100,step:5,fallback:14,plate:true},
+                            {key:"dim",label:"Dim background",min:0,max:100,step:5,fallback:0,plate:true}
+                        ]
+                        delegate: OptionRange {
+                            required property var modelData
+                            spec: modelData
+                            visible: (!spec.shader || root.material !== "clear" && (root.family === "Nihil" && root.material === "glass" || root.face === "Prism")) && (!spec.plate || root.material !== "original") && (!spec.blur || ["glass","blur"].includes(root.material))
                         }
                     }
                 }
-
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: root.page === "Widget"
+                    spacing: WidgetStore.s(8)
+                    M3ChipGroup {
+                        visible: !!root.def?.families
+                        title: "Design"
+                        currentValue: root.family
+                        options: Object.keys(root.def?.families || {}).map(id => ({id, label: id === "Nihil" ? "NiHiL" : id}))
+                        onPicked: val => WidgetStore.setCardFamily(root.tileId, val)
+                    }
+                    ChoiceGrid {
+                        visible: root.faces.length > 1
+                        title: "Form"
+                        value: root.face
+                        choices: root.tileId === "inirPlayer" && root.family === "Iris" && root.currentSize === "1x1"
+                            ? root.faces.filter(name => name !== "Vinyl") : root.faces
+                        onPicked: val => root.set("face",val)
+                    }
                 // Size Mode selector
                 M3ChipGroup {
                     visible: root.sizeModes.length > 0
@@ -197,6 +309,69 @@ Item {
                     onPicked: (val) => WidgetStore.setCardOption(root.tileId, "sizeMode", val)
                 }
 
+                    M3ToggleRow {
+                        visible: root.tileId === "inirPlayer" && root.family === "Iris" && ["Prism","Classic"].includes(root.face)
+                        icon: "lyrics"; label: "Synced lyrics"; checked: root.opts.syncedLyrics !== false
+                        onToggled: root.set("syncedLyrics", !checked)
+                    }
+                    M3ToggleRow {
+                        visible: root.tileId === "inirPlayer" && root.family === "Iris"
+                        icon: "pause"
+                        label: "Rest when paused"
+                        checked: root.opts.restWhenPaused === true
+                        onToggled: root.set("restWhenPaused", !checked)
+                    }
+                    Repeater {
+                        model: root.tileId === "inirVitals" ? [
+                            ["Cpu","Processor"],["Memory","Memory"],["Gpu","Graphics"],["Temp","CPU temperature"],["GpuTemp","GPU temperature"],["Disk","Disk"],["Labels","Labels"]
+                        ] : []
+                        delegate: M3ToggleRow {
+                            required property var modelData
+                            required property int index
+                            visible: modelData[0] !== "Labels" || root.family === "Nihil"
+                            icon: "monitoring"
+                            label: modelData[1]
+                            checked: root.opts["show"+modelData[0]] ?? (index < 3 || index === 6)
+                            onToggled: root.set("show"+modelData[0], !checked)
+                        }
+                    }
+                    ChoiceGrid {
+                        visible: root.tileId === "inirVitals"
+                        title: "Lead reading"
+                        value: root.opts.lead || "Auto"
+                        choices: ["Auto","Cpu","Memory","Gpu","Temp","GpuTemp","Disk"]
+                        onPicked: val => root.set("lead", val)
+                    }
+                    Repeater {
+                        model: root.tileId === "inirVitals" ? [
+                            {key:"trackAlpha",label:"Track opacity",min:0,max:50,step:2,fallback:14},
+                            {key:"fillOpacity",label:"Bar opacity",min:10,max:100,step:5,fallback:85},
+                            {key:"graphFillOpacity",label:"Graph fill",min:0,max:100,step:5,fallback:30}
+                        ] : []
+                        delegate: OptionRange {
+                            required property var modelData
+                            spec: modelData
+                            visible: spec.key === "graphFillOpacity" ? root.family === "Iris" && root.face === "Trend"
+                                : root.family === "Nihil" || root.face === "Bars" || root.face === "Trend"
+                        }
+                    }
+                    M3ChipGroup {
+                        visible: root.tileId === "inirLyrics"
+                        title: "Lyric lines"
+                        currentValue: root.opts.lines || "two"
+                        options: [{id:"one",label:"Current"},{id:"two",label:"Surrounding"}]
+                        onPicked: val => root.set("lines",val)
+                    }
+                    M3ToggleRow {
+                        visible: root.tileId === "inirLyrics"
+                        icon: "contrast"; label: "Fade when paused"; checked: root.opts.idleFade !== false
+                        onToggled: root.set("idleFade",!checked)
+                    }
+                    M3ToggleRow {
+                        visible: root.tileId === "inirLyrics" && root.face === "Words"
+                        icon: "format_color_text"; label: "Outline words"; checked: root.opts.outline !== false
+                        onToggled: root.set("outline",!checked)
+                    }
                 // Weather & end4Weather options
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -1091,33 +1266,95 @@ Item {
                     color: Qt.alpha(Theme.text, 0.06)
                 }
 
-                // Footer actions
-                RowLayout {
+                }
+
+            }
+        }
+
+        RowLayout {
+            id: actions
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: WidgetStore.s(14)
+            Layout.fillWidth: true
+            spacing: WidgetStore.s(8)
+
+            M3ActionPill {
+                Layout.fillWidth: true
+                icon: root.pinned ? "dock_to_left" : "pin_drop"
+                label: root.pinned ? "Move to sidebar" : "Pin to desktop"
+                onTriggered: {
+                    const id = root.tileId;
+                    root.closed();
+                    WidgetStore.togglePin(id, root.screenName);
+                }
+            }
+
+            M3ActionPill {
+                visible: WidgetStore.desktopCardIds.length > 1
+                Layout.fillWidth: true
+                icon: "move_down"
+                label: "Return all"
+                danger: true
+                onTriggered: {
+                    root.closed();
+                    WidgetStore.returnAllToSidebar();
+                }
+            }
+        }
+    }
+
+    component OptionRange: ColumnLayout {
+        id: range
+        property var spec
+        Layout.fillWidth: true
+        spacing: 1
+        RowLayout {
+            Layout.fillWidth: true
+            WLabel { Layout.fillWidth: true; text: range.spec.label }
+            WLabel { text: slider.pressed ? Math.round(slider.value) : Number(root.opts[range.spec.key] ?? range.spec.fallback); color: root.colTextMuted }
+        }
+        Controls.Slider {
+            id: slider
+            Layout.fillWidth: true
+            implicitHeight: WidgetStore.s(24)
+            from: range.spec.min
+            to: range.spec.max
+            stepSize: range.spec.step
+            value: Number(root.opts[range.spec.key] ?? range.spec.fallback)
+            onMoved: root.set(range.spec.key, Math.round(value))
+        }
+    }
+    component ChoiceGrid: ColumnLayout {
+        id: group
+        property string title
+        property string value
+        property var choices
+        signal picked(string value)
+        Layout.fillWidth: true
+        spacing: WidgetStore.s(4)
+        WLabel { text: group.title; color: root.colTextMuted }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 3
+            uniformCellWidths: true
+            columnSpacing: 4
+            rowSpacing: 4
+            Repeater {
+                model: group.choices
+                Rectangle {
+                    required property string modelData
                     Layout.fillWidth: true
-                    spacing: WidgetStore.s(8)
-
-                    M3ActionPill {
-                        Layout.fillWidth: true
-                        icon: root.pinned ? "dock_to_left" : "pin_drop"
-                        label: root.pinned ? "Move to sidebar" : "Pin to desktop"
-                        onTriggered: {
-                            const id = root.tileId;
-                            root.closed();
-                            WidgetStore.togglePin(id, root.screenName);
-                        }
+                    implicitHeight: WidgetStore.s(32)
+                    radius: WidgetStore.s(8)
+                    color: group.value === modelData ? root.colPrimary : root.colTileBg
+                    WLabel {
+                        anchors.centerIn: parent
+                        text: parent.modelData.charAt(0).toUpperCase() + parent.modelData.slice(1)
+                        color: group.value === parent.modelData ? root.colOnPrimary : root.colText
                     }
-
-                    M3ActionPill {
-                        visible: WidgetStore.desktopCardIds.length > 1
-                        Layout.fillWidth: true
-                        icon: "move_down"
-                        label: "Return all"
-                        danger: true
-                        onTriggered: {
-                            root.closed();
-                            WidgetStore.returnAllToSidebar();
-                        }
-                    }
+                    TapHandler { onTapped: group.picked(parent.modelData) }
                 }
             }
         }

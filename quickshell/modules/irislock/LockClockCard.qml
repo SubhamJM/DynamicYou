@@ -42,7 +42,10 @@ LockCardFrame {
         id: col
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.topMargin: 18
+        anchors.bottomMargin: 18
         anchors.leftMargin: 22
         anchors.rightMargin: 22
         spacing: 14
@@ -159,27 +162,40 @@ LockCardFrame {
             }
         }
 
+        Item { Layout.fillHeight: true }
+
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            spacing: 8
+            spacing: 10
             Text {
                 text: card.hour12 + ":" + card.minStr
-                color: LockPalette.sky
+                color: LockPalette.ink
                 font.family: "Google Sans Flex"
-                font.pixelSize: 80
+                font.pixelSize: 92
                 font.weight: Font.Medium
-                font.letterSpacing: -3
+                font.letterSpacing: -4
                 font.features: ({ "tnum": 1 })
             }
-            Text {
-                Layout.alignment: Qt.AlignBaseline
-                text: card.meridiem + "  ·  " + Qt.formatTime(card.now, "ss")
-                color: LockPalette.inkMuted
-                font.family: "Google Sans Flex"
-                font.pixelSize: 15
-                font.weight: Font.Medium
+            Column {
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 3
+                Text {
+                    text: card.meridiem
+                    color: LockPalette.sky
+                    font.family: "Google Sans Flex"
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    text: Qt.formatTime(card.now, "ss")
+                    color: LockPalette.inkMuted
+                    font.family: "Google Sans Flex"
+                    font.features: ({ "tnum": 1 })
+                    font.pixelSize: 14
+                }
             }
         }
+        Item { Layout.fillHeight: true }
 
         // Date + High/Low + Sunset Summary / Calendar Event
         ColumnLayout {
@@ -202,13 +218,15 @@ LockCardFrame {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredHeight: 28
                 Layout.preferredWidth: detailRow.implicitWidth + 20
-                Layout.maximumWidth: 356
+                Layout.maximumWidth: col.width
                 radius: 14
                 color: card.nextEvent !== null ? LockPalette.lavenderBg : (LockPalette.raised)
 
                 RowLayout {
                     id: detailRow
-                    anchors.centerIn: parent
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
                     spacing: 6
 
                     Text {
@@ -221,6 +239,7 @@ LockCardFrame {
                     }
 
                     Text {
+                        Layout.fillWidth: true
                         text: card.nextEvent !== null
                             ? (card.nextEvent.item.name + " · " + Agenda.untilText(card.nextEvent.at))
                             : (card.todayForecast

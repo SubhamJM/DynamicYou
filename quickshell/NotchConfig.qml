@@ -92,8 +92,8 @@ QtObject {
         "lockscreen":    { width: 880, height: 360, radius: 24 },
         "transition":    { width: 440, height: 320, radius: 22 },
         "osd":           { width: 340, height: 40,  radius: 20 },
-        "wifi":          { width: 476, height: 460, radius: 28 },
-        "bluetooth":     { width: 476, height: 360, radius: 28 },
+        "wifi":          { width: 408, height: 442, radius: 28 },
+        "bluetooth":     { width: 408, height: 442, radius: 28 },
         "recorder":      { width: 408, height: 280, radius: 28 },
         "battery":       { width: 440, height: 460, radius: 22 },
         "powermenu":     { width: 536, height: 164, radius: 24 },
@@ -196,17 +196,16 @@ QtObject {
             var expanded = devMac && stateMap && stateMap[devMac] && stateMap[devMac].isExpanded;
             listItemsHeight += (expanded ? 92 : 50) + 6;
         }
-        return Math.min(480, Math.max(285, 160 + listItemsHeight + 12));
+        return Math.min(540, Math.max(240, 140 + listItemsHeight + 12));
     }
 
     function calculateWifiHeight(activeTab, wifiEnabled, modelCount, listContentHeight, hasEthernet) {
-        if (activeTab === "hotspot") return 380;
-        if (!wifiEnabled) return 240;
-        if (modelCount === 0) return hasEthernet ? 310 : 260;
-        var base = hasEthernet ? 160 : 110;
+        if (!wifiEnabled) return 220;
+        if (modelCount === 0) return hasEthernet ? 280 : 230;
+        var base = hasEthernet ? 120 : 80;
         var effectiveList = (listContentHeight > 0) ? listContentHeight : (modelCount * 56);
-        var dynamicListHeight = Math.min(430, Math.max(120, effectiveList));
-        return Math.min(540, Math.max(hasEthernet ? 340 : 300, base + dynamicListHeight));
+        var dynamicListHeight = Math.min(400, Math.max(120, effectiveList));
+        return Math.min(520, Math.max(hasEthernet ? 300 : 260, base + dynamicListHeight));
     }
 
     function calculateTaskManagerHeight(activeTab, modelCount, listContentHeight) {

@@ -5,7 +5,6 @@ var baseCellHeight = 160;
 var cellGap = 8;
 var canvasWidth = 472; // 3 * 152 + 2 * 8
 var cardGridStep = 8;
-var cardGridGuideStep = 24;
 
 var sourceMeta = [
     { id: "all",       label: "All",            icon: "apps" },
@@ -17,6 +16,27 @@ var sourceMeta = [
 ];
 
 var cardDefinitions = [
+    {
+        id: "inirVitals", name: "Vitals", source: "resources", icon: "monitor_heart",
+        columnSpan: 2, rowSpan: 1, monitorModules: ["cpu", "memory", "gpu", "disk"],
+        preserveDefaultSurface: true, sizeModes: ["1x1", "1x2", "2x2"],
+        families: { Iris: ["Trend", "Bars", "Prism"], Nihil: ["Monitor"] },
+        defaultOptions: { family: "Iris", face: "Trend", sizeMode: "1x2" }
+    },
+    {
+        id: "inirLyrics", name: "Lyrics", source: "media", icon: "lyrics",
+        columnSpan: 2, rowSpan: 1, monitorModules: [],
+        preserveDefaultSurface: true, sizeModes: ["1x1", "1x2", "2x2"],
+        families: { Iris: ["Scroll", "Prism"], Nihil: ["Karaoke"], Material: ["Words", "Karaoke", "Classic"] },
+        defaultOptions: { family: "Iris", face: "Scroll", sizeMode: "1x2" }
+    },
+    {
+        id: "inirPlayer", name: "Now Playing", source: "media", icon: "album",
+        columnSpan: 2, rowSpan: 1, monitorModules: [],
+        preserveDefaultSurface: true, sizeModes: ["1x1", "1x2", "2x2"],
+        families: { Iris: ["Classic", "Prism", "Vinyl"], Nihil: ["Player"], Material: ["Full", "Compact", "Minimal", "Shape", "Disc", "Album Art", "Visualizer", "Classic", "Lyrics", "Lyrics wide", "Cover", "Instrument", "Readout"] },
+        defaultOptions: { family: "Iris", face: "Classic", sizeMode: "1x2" }
+    },
     {
         id: "time",
         name: "Clock",
@@ -347,6 +367,7 @@ var cardDefinitions = [
 ];
 
 var defaultAnchors = {
+    inirVitals: { column: 0, row: 29 }, inirLyrics: { column: 0, row: 31 }, inirPlayer: { column: 0, row: 33 },
     time:             { column: 0, row: 0 },
     battery:          { column: 2, row: 0 },
     cpu:              { column: 0, row: 2 },
@@ -433,9 +454,10 @@ function sizeFor(id, options) {
     if (definition.id === "end4Media" && opts.showLyrics && span.rowSpan === 1 && span.columnSpan === 3) {
         span = { columnSpan: 3, rowSpan: 2 };
     }
+    var scale = Math.max(0.5, Math.min(2, Number(opts.widgetScale || 100) / 100));
     return {
-        width: widthForSpan(span.columnSpan),
-        height: definition.preferredHeight || heightForSpan(span.rowSpan)
+        width: widthForSpan(span.columnSpan) * scale,
+        height: (definition.preferredHeight || heightForSpan(span.rowSpan)) * scale
     };
 }
 

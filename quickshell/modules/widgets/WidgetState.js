@@ -101,6 +101,12 @@ function normalize(raw) {
         var c = isObject(srcCards[def.id]) ? srcCards[def.id] : {};
         var sb = isObject(c.sidebar) ? c.sidebar : fb.sidebar;
         var dt = isObject(c.desktop) ? c.desktop : fb.desktop;
+        var options = mergeOptions(def.defaultOptions, c.options);
+        if (def.id === "inirVitals" && options.family === "Material") {
+            options.family = "Iris";
+            if (!def.families.Iris.includes(options.face))
+                options.face = def.defaultOptions.face;
+        }
         out.cards[def.id] = {
             enabled: typeof c.enabled === "boolean" ? c.enabled : true,
             container: c.container === "desktop" ? "desktop" : "sidebar",
@@ -113,7 +119,7 @@ function normalize(raw) {
                 xNorm: clamp01(dt.xNorm, fb.desktop.xNorm),
                 yNorm: clamp01(dt.yNorm, fb.desktop.yNorm)
             },
-            options: mergeOptions(def.defaultOptions, c.options)
+            options: options
         };
     });
     return out;

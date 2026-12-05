@@ -1,9 +1,11 @@
 import QtQuick
 import Quickshell
+import "../"
 import "lucidbt" as Lucid
 
 FocusScope {
     id: bt
+    readonly property var tone: Theme.toneFor("connectivity")
 
     Lucid.BtAgent { id: agent }
     Lucid.BtReceive { id: receiver }
@@ -11,8 +13,8 @@ FocusScope {
     property string activeTab: "bluetooth"
     property alias expandedKey: panel.expandedKey
     readonly property bool resizingRows: panel.resizingRows > 0
-    readonly property int calculatedHeight: Math.min(680, Math.max(220,
-        header.height + scroller.anchors.topMargin + panel.implicitHeight + 36))
+    readonly property int calculatedHeight: Math.min(540, Math.max(240,
+        header.height + scroller.anchors.topMargin + panel.implicitHeight + 32))
 
     function refreshStatus() {
         scroller.contentY = 0;
@@ -44,6 +46,7 @@ FocusScope {
 
     ConnectivityHeader {
         id: header
+        tone: bt.tone
 
         anchors.top: parent.top
         anchors.left: parent.left
@@ -61,7 +64,7 @@ FocusScope {
         id: scroller
 
         anchors.top: header.bottom
-        anchors.topMargin: 8
+        anchors.topMargin: 10
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -75,6 +78,7 @@ FocusScope {
 
             width: scroller.width
             height: implicitHeight
+            tone: bt.tone
             active: typeof root === "undefined" || root.activeMode === "bluetooth"
             onCloseRequested: bt.navigate("collapse")
         }

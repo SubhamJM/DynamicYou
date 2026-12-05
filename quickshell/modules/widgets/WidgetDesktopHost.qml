@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Layouts
 import QtQuick.Effects
 import Quickshell
@@ -46,6 +47,7 @@ Variants {
         property string draggingTileId: ""
         property var dragPreviewPositions: ({})
         property var highlightRect: null
+        property var dragGuides: [null, null]
 
         property string menuTileId: ""
         readonly property int currentWorkspaceId: HyprlandData.activeWorkspace?.id ?? -1
@@ -81,11 +83,13 @@ Variants {
             return list;
         }
 
-        readonly property var externalRects: {
-            if (!win.ownsExternalGhost || win.width <= 0 || win.height <= 0) return [];
+        readonly property var externalPlan: {
+            if (!win.ownsExternalGhost || win.width <= 0 || win.height <= 0) return null;
             const g = WidgetDragSession.presentationGhostRect;
-            return desktopCanvas.resolveDesktopDrop(WidgetDragSession.tileId, g.x, g.y, g.width, g.height);
+            return desktopCanvas.planDesktopDrop(WidgetDragSession.tileId, g.x, g.y, g.width, g.height);
         }
+        readonly property var externalRects: externalPlan?.rects ?? []
+        readonly property var snapGuides: win.ownsExternalGhost ? externalPlan?.guides : win.dragGuides
 
         readonly property bool desktopRightClickEnabled: (typeof Prefs === "undefined") || Prefs.desktopMenu !== false
         readonly property bool isFullscreen: !!(win.notchRoot && win.notchRoot.isWindowFullscreen)
@@ -156,6 +160,9 @@ Variants {
             Region { item: win.cardDesktopIds.length > 23 ? win.slotItemFor(23) : null }
             Region { item: win.cardDesktopIds.length > 24 ? win.slotItemFor(24) : null }
             Region { item: win.cardDesktopIds.length > 25 ? win.slotItemFor(25) : null }
+            Region { item: win.cardDesktopIds.length > 26 ? win.slotItemFor(26) : null }
+            Region { item: win.cardDesktopIds.length > 27 ? win.slotItemFor(27) : null }
+            Region { item: win.cardDesktopIds.length > 28 ? win.slotItemFor(28) : null }
             Region { item: win.menuTileId !== "" ? menuScrim : null }
             Region { item: win.menuTileId !== "" ? contextMenuLoader.item : null }
         }
@@ -200,10 +207,11 @@ Variants {
                 anchors.fill: parent
                 z: 0
                 active: win.visible && win.visualiserPinned
-                source: active ? Qt.resolvedUrl("cards/MatusBackgroundVisualiser.qml") : ""
-                onLoaded: if (item) {
-                    item.active = Qt.binding(() => win.visible && win.visualiserPinned && win.hostActive);
-                    item.onDesktop = true;
+                sourceComponent: WidgetCardContent {
+                    tileId: "bgVisualiser"
+                    onDesktop: true
+                    interactive: false
+                    active: win.visible && win.visualiserPinned && win.hostActive
                 }
             }
 
@@ -228,8 +236,12 @@ Variants {
             }
 
             function resolveDesktopDrop(tileId, x, y, w, h) {
+                return planDesktopDrop(tileId, x, y, w, h).rects;
+            }
+
+            function planDesktopDrop(tileId, x, y, w, h) {
                 const existing = win.currentCardRects();
-                const resolved = DesktopLayout.resolveDraggedCollision(
+                return DesktopLayout.planDesktopDrop(
                     existing, tileId,
                     { id: tileId, x: x, y: y, width: w, height: h },
                     desktopCanvas.width, desktopCanvas.height,
@@ -237,39 +249,58 @@ Variants {
                     WidgetStore.s(Catalog.cellGap),
                     WidgetStore.s(Catalog.cardGridStep)
                 );
-                return resolved;
             }
 
             Component.onCompleted: WidgetDragSession.registerHost(win.screenKey, desktopCanvas)
             Component.onDestruction: WidgetDragSession.unregisterHost(win.screenKey, desktopCanvas)
 
-            // 24px alignment grid guides shown when dragging on desktop or from sidebar
-            Loader {
-                anchors.fill: parent
-                active: win.draggingTileId !== "" || win.ownsExternalGhost
-                z: 0
-                sourceComponent: Canvas {
-                    anchors.fill: parent
-                    Component.onCompleted: requestPaint()
-                    onWidthChanged: requestPaint()
-                    onHeightChanged: requestPaint()
+            Repeater {
+                model: 2
+                delegate: Item {
+                    id: snapGuide
+                    required property int index
 
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        const step = WidgetStore.s(Catalog.cardGridGuideStep);
-                        ctx.strokeStyle = Qt.alpha(Theme.m3.outline_variant ?? "#163a70", 0.30);
-                        ctx.lineWidth = Math.max(0.75, WidgetStore.uiScale);
-                        ctx.beginPath();
-                        for (let x = step; x < width; x += step) {
-                            ctx.moveTo(x + 0.5, win.topInset);
-                            ctx.lineTo(x + 0.5, height);
-                        }
-                        for (let y = win.topInset; y < height; y += step) {
-                            ctx.moveTo(0, y + 0.5);
-                            ctx.lineTo(width, y + 0.5);
-                        }
-                        ctx.stroke();
+                    readonly property bool vertical: index === 0
+                    readonly property var match: win.snapGuides?.[index] ?? null
+                    readonly property real thickness: 1 / Math.max(1, Screen.devicePixelRatio)
+                    property var shown: null
+                    property real drawn: 0
+
+                    onMatchChanged: {
+                        if (!match)
+                            return;
+                        const changed = !shown || shown.key !== match.key || opacity < 0.05;
+                        shown = match;
+                        if (changed)
+                            draw.restart();
+                    }
+
+                    anchors.fill: parent
+                    z: 30
+                    visible: opacity > 0.01
+                    opacity: match ? 0.85 : 0
+                    Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                    NumberAnimation {
+                        id: draw
+                        target: snapGuide
+                        property: "drawn"
+                        from: 0
+                        to: 1
+                        duration: 170
+                        easing.type: Easing.OutCubic
+                    }
+
+                    Rectangle {
+                        readonly property real length: snapGuide.shown
+                            ? (snapGuide.shown.to - snapGuide.shown.from) * snapGuide.drawn : 0
+                        readonly property real start: snapGuide.shown
+                            ? (snapGuide.shown.from + snapGuide.shown.to - length) / 2 : 0
+                        readonly property real at: snapGuide.shown?.at ?? 0
+                        x: snapGuide.vertical ? at - width / 2 : start
+                        y: snapGuide.vertical ? start : at - height / 2
+                        width: snapGuide.vertical ? snapGuide.thickness : length
+                        height: snapGuide.vertical ? length : snapGuide.thickness
+                        color: Theme.accent
                     }
                 }
             }
@@ -332,8 +363,8 @@ Variants {
                     property real dragX: 0
                     property real dragY: 0
 
-                    x: isDragged ? dragX : resolvedPoint.x
-                    y: isDragged ? dragY : resolvedPoint.y
+                    x: isDragged ? (win.dragGuides[0] ? win.highlightRect.x : dragX) : resolvedPoint.x
+                    y: isDragged ? (win.dragGuides[1] ? win.highlightRect.y : dragY) : resolvedPoint.y
                     width: cardSize.width
                     height: cardSize.height
                     z: isDragged ? 20 : 5
@@ -416,6 +447,7 @@ Variants {
                                 });
                                 win.draggingTileId = "";
                                 win.dragPreviewPositions = ({});
+                                win.dragGuides = [null, null];
                                 win.highlightRect = null;
                                 if (updates.length > 0) WidgetStore.setDesktopPositions(updates);
                             }
@@ -428,13 +460,14 @@ Variants {
                             const ny = Math.max(win.topInset, Math.min(Math.max(win.topInset, desktopCanvas.height - cardSlot.height), inCanvas.y - grabOffY));
                             cardSlot.dragX = nx;
                             cardSlot.dragY = ny;
-                            const snapped = desktopCanvas.resolveDesktopDrop(
+                            const plan = desktopCanvas.planDesktopDrop(
                                 cardSlot.tileId, nx, ny, cardSlot.width, cardSlot.height
                             );
                             const map = {};
-                            snapped.forEach(r => { map[r.id] = r; });
+                            plan.rects.forEach(r => { map[r.id] = r; });
                             win.dragPreviewPositions = map;
                             win.highlightRect = map[cardSlot.tileId] || null;
+                            win.dragGuides = plan.guides;
                         }
                     }
 
@@ -455,8 +488,8 @@ Variants {
             Item {
                 id: externalGhost
                 visible: win.ownsExternalGhost
-                x: WidgetDragSession.ghostX
-                y: WidgetDragSession.ghostY
+                x: win.externalPlan?.guides[0] ? win.externalRects[0].x : WidgetDragSession.ghostX
+                y: win.externalPlan?.guides[1] ? win.externalRects[0].y : WidgetDragSession.ghostY
                 width: WidgetDragSession.ghostWidth
                 height: WidgetDragSession.ghostHeight
                 scale: 1.025
@@ -528,6 +561,7 @@ Variants {
                 onLoaded: if (item) {
                     item.visible = true;
                     item.tileId = Qt.binding(() => win.menuTileId);
+                    item.availableHeight = Qt.binding(() => Math.max(WidgetStore.s(140), Math.min(WidgetStore.s(700), desktopCanvas.height - win.topInset - WidgetStore.s(20))));
                     item.onDesktop = true;
                     item.screenName = Qt.binding(() => win.screenKey);
                     item.notchRoot = Qt.binding(() => win.notchRoot);

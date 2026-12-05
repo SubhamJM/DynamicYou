@@ -65,7 +65,7 @@ Item {
     readonly property real plateHeight: 138
     readonly property real labelGap: 7
     readonly property real tileGap: 9
-    readonly property real tileWidth: 184
+    readonly property real tileWidth: 200
 
     readonly property var shelfEntries: {
         const order = ["resources", "time", "media", "system", "personal"];
@@ -119,8 +119,8 @@ Item {
         const targetParent = root.overlayHost || root;
         const pt = targetParent.mapFromItem(null, winPtX, winPtY);
         const menuW = contextMenu.width;
-        const menuH = Math.max(120, contextMenu.height);
         root.menuTileId = tileId;
+        const menuH = Math.max(120, contextMenu.height);
         root.menuX = Math.round(Math.max(10, Math.min(targetParent.width - menuW - 10, pt.x - menuW / 2)));
         root.menuY = Math.round(Math.max(54, pt.y - menuH - 12));
     }
@@ -253,31 +253,33 @@ Item {
                             Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                             Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
 
-                            // Hard clip guard renders actual card directly at exact aspect ratio
                             Item {
-                                id: previewClip
                                 anchors.centerIn: parent
                                 width: tileLoader.shownW
                                 height: tileLoader.shownH
                                 clip: true
                                 enabled: false
 
-                                WidgetCardContent {
+                                // Keep one card of overscan so scrolling doesn't initialize the whole shelf.
+                                Loader {
+                                    id: previewLoader
                                     width: tileLoader.cardDim.width
                                     height: tileLoader.cardDim.height
                                     scale: tileLoader.fit
                                     transformOrigin: Item.TopLeft
-                                    layer.enabled: root.active && !tileLoader.isDragged && width > 1 && height > 1
-                                    layer.smooth: true
-                                    layer.mipmap: true
-                                    layer.textureSize: Qt.size(
-                                        Math.max(1, Math.round(width * WidgetStore.qtScale)),
-                                        Math.max(1, Math.round(height * WidgetStore.qtScale))
+                                    asynchronous: true
+                                    active: root.active && (
+                                        slotRoot.x + slotRoot.width > shelfFlick.contentX - root.tileWidth
+                                        && slotRoot.x < shelfFlick.contentX + shelfFlick.width + root.tileWidth
                                     )
-                                    tileId: tileLoader.tileId
-                                    active: root.active && !tileLoader.isDragged
-                                    interactive: false
-                                    notchRoot: root.notchRoot
+                                    visible: status === Loader.Ready
+                                    // Drawing at the scaled size avoids an extra full-size mipmapped texture per card.
+                                    sourceComponent: WidgetCardContent {
+                                        tileId: tileLoader.tileId
+                                        active: root.active && !tileLoader.isDragged
+                                        interactive: false
+                                        notchRoot: root.notchRoot
+                                    }
                                 }
                             }
 
@@ -368,13 +370,17 @@ Item {
                                             const topInset = 46;
                                             let gx = Math.max(0, Math.min(Math.max(0, hostW - size.width), WidgetDragSession.ghostX));
                                             let gy = Math.max(topInset, Math.min(Math.max(topInset, hostH - size.height), WidgetDragSession.ghostY));
-                                            if (WidgetStore.gridSnapEnabled) {
+                                            const resolvedRects = WidgetDragSession.resolveDesktopDrop(root.screenName, tileLoader.tileId, gx, gy, size.width, size.height);
+                                            const target = resolvedRects?.find(r => r.id === tileLoader.tileId);
+                                            if (target) {
+                                                gx = target.x;
+                                                gy = target.y;
+                                            } else if (WidgetStore.gridSnapEnabled) {
                                                 const sp = DesktopLayout.snapPoint(gx, gy, size.width, size.height, hostW, hostH, topInset, WidgetStore.s(Catalog.cardGridStep));
                                                 gx = sp.x;
                                                 gy = sp.y;
                                             }
                                             const norm = State.normalizedPosition(gx, gy, hostW, hostH);
-                                            const resolvedRects = WidgetDragSession.resolveDesktopDrop(root.screenName, tileLoader.tileId, gx, gy, size.width, size.height);
                                             const positions = [];
                                             if (Array.isArray(resolvedRects)) {
                                                 resolvedRects.forEach(r => {
@@ -435,7 +441,7 @@ Item {
                             }
 
                             WLabel {
-                                text: tileLoader.cardSpan.rowSpan + "×" + tileLoader.cardSpan.columnSpan
+                                text: tileLoader.def?.families ? WidgetStore.cardOption(tileLoader.tileId, "family", "Iris") : tileLoader.cardSpan.rowSpan + "×" + tileLoader.cardSpan.columnSpan
                                 color: root.colTextMuted
                                 font.pixelSize: 11
                                 weightAxis: 420
@@ -533,10 +539,19 @@ Item {
                 elide: Text.ElideRight
                 text: root.menuTileId !== "" ? (Catalog.definitionFor(root.menuTileId)?.name ?? "") : ""
                 color: root.colTextMuted
-                font.pixelSize: 11
+                font.pixelSize: 14
                 weightAxis: 500
             }
 
+            MenuRow {
+                icon: "tune"
+                label: "Widget settings"
+                onTriggered: {
+                    const id = root.menuTileId;
+                    root.menuTileId = "";
+                    root.settingsTileId = id;
+                }
+            }
             MenuRow {
                 icon: WidgetStore.isPinned(root.menuTileId) ? "dock_to_left" : "pin_drop"
                 label: WidgetStore.isPinned(root.menuTileId) ? "Unpin from desktop" : "Pin to desktop"
@@ -687,6 +702,30 @@ Item {
                     root.menuTileId = "";
                 }
             }
+        }
+    }
+
+    property string settingsTileId: ""
+    Rectangle {
+        parent: root.overlayHost || root
+        anchors.fill: parent
+        visible: root.settingsTileId !== ""
+        z: 409
+        color: Qt.alpha(Theme.bg, 0.54)
+        MouseArea { anchors.fill: parent; onClicked: root.settingsTileId = "" }
+    }
+    Loader {
+        parent: root.overlayHost || root
+        active: root.settingsTileId !== ""
+        anchors.centerIn: parent
+        z: 410
+        sourceComponent: WidgetOptionsPanel {
+            tileId: root.settingsTileId
+            screenName: root.screenName
+            notchRoot: root.notchRoot
+            onDesktop: false
+            availableHeight: Math.max(WidgetStore.s(140), Math.min(WidgetStore.s(700), (root.overlayHost || root).height - WidgetStore.s(20)))
+            onClosed: root.settingsTileId = ""
         }
     }
 

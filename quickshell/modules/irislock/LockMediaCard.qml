@@ -9,7 +9,7 @@ import qs
 import qs.services
 import ".."
 
-LockCardFrame {
+Item {
     id: card
 
     readonly property var player: MprisController.activePlayer
@@ -35,6 +35,7 @@ LockCardFrame {
     }
     readonly property string displayArt: CoverArt.source(rawArtUrl)
 
+    property bool controlsOpen: false
     property real posSec: 0
     property real lenSec: 0
     readonly property bool hasTimeline: hasPlayer && lenSec > 1
@@ -62,21 +63,20 @@ LockCardFrame {
     }
 
     Timer {
-        interval: 250
+        interval: 750
         repeat: true
         running: card.visible && card.hasPlayer
         triggeredOnStart: true
         onTriggered: card.syncProgress()
     }
 
-    implicitHeight: body.implicitHeight + 34
+    implicitHeight: body.implicitHeight
 
     ColumnLayout {
         id: body
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: 17
         spacing: 12
 
         // Cover art + metadata
@@ -85,9 +85,9 @@ LockCardFrame {
             spacing: 12
 
             ClippingRectangle {
-                Layout.preferredWidth: 62
-                Layout.preferredHeight: 62
-                radius: 9
+                Layout.preferredWidth: 78
+                Layout.preferredHeight: 78
+                radius: 12
                 color: LockPalette.lavenderBg
 
                 Image {
@@ -109,11 +109,27 @@ LockCardFrame {
                     renderType: Text.CurveRendering
                     color: LockPalette.lavender
                 }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: card.controlsOpen = !card.controlsOpen
+                }
             }
 
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 3
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: card.hasPlayer
+                    text: (card.isPlaying ? "Playing · " : "Paused · ") + card.sourceLabel
+                    font.family: "Google Sans Flex"
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    color: LockPalette.lavender
+                    elide: Text.ElideRight
+                }
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -123,7 +139,7 @@ LockCardFrame {
                         Layout.fillWidth: true
                         text: card.trackTitle
                         font.family: "Google Sans Flex"
-                        font.pixelSize: 15
+                        font.pixelSize: 20
                         font.weight: Font.DemiBold
                         color: LockPalette.ink
                         renderType: Text.QtRendering
@@ -132,7 +148,7 @@ LockCardFrame {
                     }
 
                     Rectangle {
-                        visible: card.hasMultiPlayer
+                        visible: card.controlsOpen && card.hasMultiPlayer
                         Layout.preferredHeight: 22
                         Layout.preferredWidth: swRow.implicitWidth + 12
                         radius: 11
@@ -177,7 +193,7 @@ LockCardFrame {
                     Layout.fillWidth: true
                     text: card.trackArtist
                     font.family: "Google Sans Flex"
-                    font.pixelSize: 12
+                    font.pixelSize: 14
                     font.weight: Font.Medium
                     color: LockPalette.inkMuted
                     renderType: Text.QtRendering
@@ -185,15 +201,7 @@ LockCardFrame {
                     maximumLineCount: 1
                 }
 
-                Text {
-                    Layout.fillWidth: true
-                    visible: card.hasPlayer
-                    text: (card.isPlaying ? "Playing · " : "Paused · ") + card.sourceLabel
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 11
-                    color: LockPalette.inkMuted
-                    elide: Text.ElideRight
-                }
+
             }
         }
 
@@ -204,8 +212,8 @@ LockCardFrame {
 
             IrisScrubber {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 22
-                implicitHeight: 22
+                Layout.preferredHeight: 16
+                implicitHeight: 16
                 seekable: card.player?.canSeek ?? false
                 value: card.lenSec > 0 ? Math.max(0, Math.min(1, card.posSec / card.lenSec)) : 0
                 fillColor: LockPalette.lavender
@@ -245,6 +253,7 @@ LockCardFrame {
             spacing: 8
 
             Rectangle {
+                visible: card.controlsOpen
                 Layout.fillWidth: true
                 Layout.preferredHeight: 32
                 radius: 8
@@ -368,6 +377,7 @@ LockCardFrame {
             }
 
             Rectangle {
+                visible: card.controlsOpen
                 Layout.fillWidth: true
                 Layout.preferredHeight: 32
                 radius: 8

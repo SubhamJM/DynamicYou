@@ -2766,11 +2766,6 @@ for f, mtime in files_with_mtime:
         }
     }
 
-    WindowBackdrop {
-        id: windowBackdrop
-        notchRoot: root
-    }
-
     WidgetDesktopHost {
         id: widgetDesktopHost
         notchRoot: root

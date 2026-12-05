@@ -163,6 +163,17 @@ Singleton {
         return root.persist(State.setCardOption(root.internalState, id, String(key), value), id);
     }
 
+    function setCardFamily(cardId, family) {
+        const id = String(cardId);
+        const choices = Catalog.definitionFor(id)?.families?.[family];
+        if (!choices?.length)
+            return false;
+        const options = root.cardOptions(id);
+        const face = choices.includes(options.face) ? options.face : choices[0];
+        const next = State.setCardOption(root.internalState, id, "family", family);
+        return root.persist(State.setCardOption(next, id, "face", face), id);
+    }
+
     function resetCardOptions(cardId) {
         const id = String(cardId);
         return root.persist(State.resetCardOptions(root.internalState, id), id);

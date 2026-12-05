@@ -274,12 +274,13 @@ Singleton {
     }
 
     function pushBorderColor(): void {
-        let hyprColor = "rgba(00000000)";
-        Quickshell.execDetached(["hyprctl", "eval", "hl.config({ general = { ['col.active_border'] = '" + hyprColor + "', ['col.inactive_border'] = '" + hyprColor + "' }, group = { ['col.border_active'] = '" + hyprColor + "', ['col.border_inactive'] = '" + hyprColor + "', groupbar = { ['col.active'] = '" + hyprColor + "', ['col.inactive'] = '" + hyprColor + "' } } })"]);
+        // Disabled: Hyprland border colors are managed exclusively by ~/.config/hypr/
+        return;
     }
 
     function pushBorderSize(): void {
-        Quickshell.execDetached(["hyprctl", "eval", "hl.config({ general = { border_size = 0 } })"]);
+        // Disabled: Hyprland border size is managed exclusively by ~/.config/hypr/
+        return;
     }
 
     Timer {
@@ -287,32 +288,12 @@ Singleton {
         interval: 100
         repeat: false
         onTriggered: {
-            if (!Config.ready)
-                return;
-            root.pushBorderColor();
-            root.pushBorderSize();
-        }
-    }
-
-    onActiveBorderColorChanged: {
-        if (Config.ready) {
-            hyprctlBorderTimer.restart();
+            // Border overrides disabled so ~/.config/hypr/ stays authoritative.
         }
     }
 
     property bool borderless: true
-    onBorderlessChanged: {
-        if (Config.ready) {
-            root.pushBorderSize();
-        }
-    }
-
     property int borderWidth: 0
-    onBorderWidthChanged: {
-        if (Config.ready) {
-            root.pushBorderSize();
-        }
-    }
     property int blurSize: Config.options.appearance.blurSize ?? 8
     readonly property string blurConfigScript: HyprlandBlur.buildScript(root.blurSize, Config.options.appearance.blur)
     onBlurConfigScriptChanged: root.scheduleBlurUpdate()
@@ -591,16 +572,8 @@ Singleton {
     }
 
     function applyHyprlandBorder() {
-        if (!Config.ready)
-            return;
-        if (root._isApplyingBorder) {
-            root._borderReapplyPending = true;
-            return;
-        }
-        root._isApplyingBorder = true;
-        hyprlandBorderCooldownTimer.restart();
-        root.pushBorderSize();
-        root.pushBorderColor();
+        // Disabled: Hyprland configuration is managed exclusively by ~/.config/hypr/
+        return;
     }
 
     Timer {

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 
 Scope {
@@ -20,7 +21,6 @@ Scope {
     function lock(): void {
         LockConfig.editing = false;
         rehearsal.previewActive = false;
-        if (LockConfig.desktopWallpaper === "") LockConfig.refreshEnvironment();
         lockContext.reset();
         recedeRelease.stop();
         root.receding = false;
@@ -28,13 +28,36 @@ Scope {
     }
 
     function openEditor(): void {
-        if (LockConfig.desktopWallpaper === "") LockConfig.refreshEnvironment();
         rehearsal.previewActive = !rehearsal.previewActive;
     }
 
     function togglePreview(open: bool): void {
-        if (LockConfig.desktopWallpaper === "") LockConfig.refreshEnvironment();
         rehearsal.previewActive = open;
+    }
+
+    // logind emits this pair for suspend from the menu, a sleep key, or a lid.
+    // Keep the compositor lock mapped while withholding its visual contents.
+    property bool preparingForSleep: false
+    Process {
+        id: sleepMonitor
+        command: ["stdbuf", "-oL", "gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1",
+            "--object-path", "/org/freedesktop/login1"]
+        running: true
+        stdout: SplitParser {
+            onRead: line => {
+                const signal = line.match(/org\.freedesktop\.login1\.Manager\.PrepareForSleep \((true|false),\)/);
+                if (signal) root.preparingForSleep = signal[1] === "true";
+            }
+        }
+        onExited: {
+            root.preparingForSleep = false;
+            reconnect.restart();
+        }
+    }
+    Timer {
+        id: reconnect
+        interval: 2000
+        onTriggered: sleepMonitor.running = true
     }
 
     IrisLockContext {
@@ -64,11 +87,11 @@ Scope {
 
         WlSessionLockSurface {
             id: lockSurface
-            color: LockPalette.base
+            color: root.preparingForSleep ? "black" : LockPalette.base
 
             Loader {
                 id: surfaceLoader
-                active: LockConfig.locked
+                active: LockConfig.locked && !root.preparingForSleep
                 asynchronous: false
                 anchors.fill: parent
                 sourceComponent: IrisLockSurface {

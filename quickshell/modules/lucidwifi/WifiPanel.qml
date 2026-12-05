@@ -1,7 +1,9 @@
 import QtQuick
+import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
+import qs
 import ".." as Connectivity
 import "." as WifiUi
 import "../matusnip" as Matus
@@ -10,6 +12,8 @@ import "../matusctrl" as MatusCtrl
 Item {
     id: root
 
+    property var tone: Theme.toneFor("connectivity")
+    readonly property var connTone: root.tone || Theme.toneFor("connectivity")
     property bool active: false
     property string expandedKey: ""
     property int resizingRows: 0
@@ -137,7 +141,7 @@ Item {
             width: parent.width
             height: 54
             radius: 16
-            color: netItem.isConnected ? Matus.Theming.primary : rowCard.elevatedBg
+            color: netItem.isConnected ? root.connTone.accent : rowCard.elevatedBg
             scale: rowCard.isPressed ? 0.985 : 1.0
             transformOrigin: Item.Center
 
@@ -152,7 +156,7 @@ Item {
                 anchors.fill: parent
                 radius: rowCard.radius
                 color: Matus.Theming.withAlpha(
-                    netItem.isConnected ? Matus.Theming.primaryOn : Matus.Theming.surfaceOn,
+                    netItem.isConnected ? root.connTone.onAccent : Matus.Theming.surfaceOn,
                     rowCard.isPressed ? Matus.Theming.opacityPress : (rowCard.isHovered ? Matus.Theming.opacityHover : 0)
                 )
                 Behavior on color {
@@ -164,7 +168,7 @@ Item {
                 id: rowRipple
                 anchors.fill: parent
                 cornerRadius: rowCard.radius
-                rippleColor: netItem.isConnected ? Matus.Theming.primaryOn : Matus.Theming.primary
+                rippleColor: netItem.isConnected ? root.connTone.onAccent : root.connTone.accent
             }
 
             Row {
@@ -180,15 +184,15 @@ Item {
                     radius: width / 2
                     anchors.verticalCenter: parent.verticalCenter
                     color: netItem.isConnected
-                        ? Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.16)
+                        ? Theme.alpha(root.connTone.onAccent, 0.16)
                         : (netItem.isTrusted
-                            ? Matus.Theming.primary
+                            ? root.connTone.accent
                             : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.08))
 
                     WifiStrengthGlyph {
                         anchors.centerIn: parent
                         strength: netItem.modelData.signalStrength || 0
-                        color: (netItem.isConnected || netItem.isTrusted) ? Matus.Theming.primaryOn : Matus.Theming.surfaceVariantOn
+                        color: (netItem.isConnected || netItem.isTrusted) ? root.connTone.onAccent : Matus.Theming.surfaceVariantOn
                     }
                 }
 
@@ -200,7 +204,7 @@ Item {
                     Matus.MatusText {
                         width: parent.width
                         text: netItem.modelData.name
-                        color: netItem.isConnected ? Matus.Theming.primaryOn : Matus.Theming.surfaceOn
+                        color: netItem.isConnected ? root.connTone.onAccent : Matus.Theming.surfaceOn
                         size: 14
                         weight: Matus.MatusText.Weight.Medium
                         axes: ({ "wght": 480, "wdth": 100 })
@@ -210,7 +214,7 @@ Item {
                     Matus.MatusText {
                         width: parent.width
                         text: netItem.isConnected ? WifiUi.I18n.tr("Connected · %1", root.strengthLabel(root.pct(netItem.modelData.signalStrength || 0))) : root.strengthLabel(root.pct(netItem.modelData.signalStrength || 0)) + (netItem.isSecured ? "" : WifiUi.I18n.tr(" · Open"))
-                        color: netItem.isConnected ? Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.85) : Matus.Theming.surfaceVariantOn
+                        color: netItem.isConnected ? Theme.alpha(root.connTone.onAccent, 0.85) : Matus.Theming.surfaceVariantOn
                         size: 12
                         weight: Matus.MatusText.Weight.Regular
                         axes: ({ "wght": 420, "wdth": 100 })
@@ -221,7 +225,7 @@ Item {
                 Matus.MatusIcon {
                     text: "expand_more"
                     font.pixelSize: 20
-                    color: netItem.isConnected ? Matus.Theming.withAlpha(Matus.Theming.primaryOn, 0.85) : Matus.Theming.surfaceVariantOn
+                    color: netItem.isConnected ? Theme.alpha(root.connTone.onAccent, 0.85) : Matus.Theming.surfaceVariantOn
                     anchors.verticalCenter: parent.verticalCenter
                     rotation: netItem.isExpanded ? 180 : 0
 
@@ -326,8 +330,11 @@ Item {
                         horizontalPadding: 14
                         fontSize: 13
                         fontWeightAxis: 480
-                        active: !netItem.isConnecting
+                        active: !netItem.isConnecting && !netItem.isConnected
                         enabled: !netItem.isConnecting
+                        accentColor: root.connTone.accent
+                        onAccentColor: root.connTone.onAccent
+                        inactiveColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
                         text: netItem.isConnecting ? WifiUi.I18n.tr("Connecting...") : (netItem.isConnected ? WifiUi.I18n.tr("Disconnect") : WifiUi.I18n.tr("Connect"))
                         onClicked: {
                             if (netItem.isConnected) {
@@ -358,6 +365,9 @@ Item {
                         fontSize: 13
                         fontWeightAxis: 460
                         active: false
+                        accentColor: root.connTone.accent
+                        onAccentColor: root.connTone.onAccent
+                        inactiveColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
                         text: WifiUi.I18n.tr("Forget Network")
                         onClicked: {
                             if (netItem.isConnected)
@@ -388,7 +398,18 @@ Item {
                         engage: Matus.MatusIconButton.Engage.Leap
                         nudgeOnHover: false
                         hoverScale: 1.0
-                        bgColor: netItem.sharing ? null : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                        tone: ({
+                            acc: root.connTone.accent,
+                            accOn: root.connTone.onAccent,
+                            bg: root.connTone.container,
+                            well: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                        })
+                        bgColor: netItem.sharing
+                            ? root.connTone.accent
+                            : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                        iconColor: netItem.sharing
+                            ? root.connTone.onAccent
+                            : Matus.Theming.surfaceOn
                         onClicked: netItem.sharing = !netItem.sharing
                     }
                 }
@@ -418,60 +439,107 @@ Item {
                     wrapMode: Text.WordWrap
                 }
 
-                Row {
+                Rectangle {
+                    id: autoConnectRow
                     visible: netItem.isTrusted
-                    spacing: WifiUi.Theme.dp(8)
+                    readonly property bool autoEnabled: root.isAutoConnectEnabled(netItem.modelData.name)
+                    width: parent.width - expandContent.leftPadding - expandContent.rightPadding
+                    height: 32
+                    radius: 10
+                    color: autoConnectMouse.containsMouse
+                        ? Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.06)
+                        : "transparent"
 
-                    Rectangle {
-                        id: autoBox
+                    Behavior on color {
+                        Matus.MatusColorAnim {
+                            type: Matus.MatusAnim.FastEffects
+                        }
+                    }
 
-                        readonly property bool checked: root.isAutoConnectEnabled(netItem.modelData.name)
+                    MouseArea {
+                        id: autoConnectMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.toggleAutoConnect(netItem.modelData.name, !autoConnectRow.autoEnabled)
+                    }
 
-                        width: WifiUi.Theme.dp(15)
-                        height: WifiUi.Theme.dp(15)
-                        radius: WifiUi.Theme.dp(4)
-                        color: checked ? WifiUi.Theme.accent : WifiUi.Theme.alpha(WifiUi.Theme.text, 0.14)
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 4
+                        anchors.rightMargin: 2
+                        spacing: 8
 
-                        Icon {
-                            anchors.centerIn: parent
-                            visible: autoBox.checked
-                            name: "check"
-                            size: WifiUi.Theme.dp(12)
-                            color: WifiUi.Theme.cOnPrimary
+                        Matus.MatusIcon {
+                            text: "sync"
+                            font.pixelSize: 16
+                            color: autoConnectRow.autoEnabled
+                                ? root.connTone.accent
+                                : Matus.Theming.surfaceVariantOn
+                            Layout.alignment: Qt.AlignVCenter
+
+                            Behavior on color {
+                                Matus.MatusColorAnim {
+                                    type: Matus.MatusAnim.FastEffects
+                                }
+                            }
                         }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.toggleAutoConnect(netItem.modelData.name, !autoBox.checked)
+                        Matus.MatusText {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
+                            text: WifiUi.I18n.tr("Connect automatically")
+                            size: 12
+                            weight: Matus.MatusText.Weight.Regular
+                            axes: ({ "wght": 450, "wdth": 100 })
+                            color: Matus.Theming.surfaceVariantOn
+                            elide: Text.ElideRight
                         }
 
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: WifiUi.Theme.barMs(120)
+                        // Compact preference switch proportional to expanded card row
+                        Rectangle {
+                            id: autoSwitchTrack
+                            readonly property bool checked: autoConnectRow.autoEnabled
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 20
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: height / 2
+                            color: checked
+                                ? root.connTone.accent
+                                : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.16)
+
+                            Behavior on color {
+                                Matus.MatusColorAnim {
+                                    type: Matus.MatusAnim.FastEffects
+                                }
                             }
 
+                            Rectangle {
+                                readonly property real thumbSize: autoSwitchTrack.checked ? 14 : 10
+                                width: thumbSize
+                                height: thumbSize
+                                radius: height / 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: autoSwitchTrack.checked ? (parent.width - thumbSize - 3) : 5
+                                color: autoSwitchTrack.checked
+                                    ? root.connTone.onAccent
+                                    : Matus.Theming.surfaceVariantOn
+
+                                Behavior on x {
+                                    Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
+                                }
+                                Behavior on width {
+                                    Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
+                                }
+                                Behavior on height {
+                                    Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
+                                }
+                                Behavior on color {
+                                    Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
+                                }
+                            }
                         }
-
                     }
-
-                    Text {
-                        text: WifiUi.I18n.tr("Connect automatically")
-                        color: WifiUi.Theme.subtext
-                        font.family: WifiUi.Theme.fontFamily
-                        font.bold: true
-                        font.pixelSize: WifiUi.Theme.fs(11)
-                        font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(11), 640, 0)
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.toggleAutoConnect(netItem.modelData.name, !root.isAutoConnectEnabled(netItem.modelData.name))
-                        }
-
-                    }
-
                 }
 
             }
@@ -901,7 +969,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: Networking.canCheckConnectivity
                 text: WifiUi.I18n.tr("Recheck")
-                color: WifiUi.Theme.accentMuted
+                color: Theme.alpha(root.connTone.accent, 0.78)
                 font.family: WifiUi.Theme.fontFamily
                 font.pixelSize: WifiUi.Theme.fs(10)
                 font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(10), 420, 0)
@@ -932,7 +1000,7 @@ Item {
                 height: WifiUi.Theme.dp(16)
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                glyphColor: root.ethernetConnected ? WifiUi.Theme.accent : WifiUi.Theme.subtext
+                glyphColor: root.ethernetConnected ? root.connTone.accent : WifiUi.Theme.subtext
             }
 
             Column {
@@ -963,7 +1031,7 @@ Item {
 
                         return WifiUi.I18n.tr("No cable connected");
                     }
-                    color: root.ethernetConnected ? WifiUi.Theme.accent : WifiUi.Theme.subtext
+                    color: root.ethernetConnected ? root.connTone.accent : WifiUi.Theme.subtext
                     font.family: WifiUi.Theme.fontFamily
                     font.pixelSize: WifiUi.Theme.fs(10)
                     font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(10), 420, 0)
@@ -982,6 +1050,8 @@ Item {
                 fixedRadius: 12
                 fontSize: 12
                 fontWeightAxis: 460
+                accentColor: root.connTone.accent
+                onAccentColor: root.connTone.onAccent
                 text: WifiUi.I18n.tr("Disconnect")
                 onClicked: {
                     if (root.wiredDevice && root.wiredDevice.network)
@@ -1024,6 +1094,8 @@ Item {
             visible: Networking.wifiEnabled && Networking.wifiHardwareEnabled && root.wifiDevice !== null
             width: parent.width
             glyph: "wifi_find"
+            accentColor: root.connTone.accent
+            onAccentColor: root.connTone.onAccent
             text: scanning ? WifiUi.I18n.tr("Scanning for networks…") : WifiUi.I18n.tr("Scan for networks")
             actionLabel: scanning ? WifiUi.I18n.tr("Stop") : ""
             onClicked: root.setScanning(!scanning)
@@ -1281,6 +1353,8 @@ Item {
                             fontSize: 12
                             fontWeightAxis: 480
                             active: true
+                            accentColor: root.connTone.accent
+                            onAccentColor: root.connTone.onAccent
                             text: WifiUi.I18n.tr("Connect")
                             onClicked: root.connectHidden()
                         }

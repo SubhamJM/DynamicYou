@@ -16,6 +16,7 @@ Item {
     property color blurTintColor: Qt.rgba(1, 1, 1, 0.12)
     property string wallpaperOverride: ""
     property real blurScale: 1.0
+    property real blurStrength: 0.9
 
     readonly property bool isMaterial: style === "material"
     readonly property bool isGlass: style === "glass"
@@ -71,7 +72,7 @@ Item {
                         anchors.fill: parent
                         source: glassBgImg
                         blurEnabled: true
-                        blur: 0.9
+                        blur: root.blurStrength
                         saturation: 0.25
                         brightness: -0.18
                         visible: root.wallpaperUrl !== "" && glassBgImg.status === Image.Ready
@@ -143,7 +144,7 @@ Item {
                         Math.max(0.01, (root.width * root.blurScale) / Math.max(1, parent.winW)),
                         Math.max(0.01, (root.height * root.blurScale) / Math.max(1, parent.winH))
                     )
-                    property real blurRadius: 0.024
+                    property real blurRadius: 0.024 * root.blurStrength / 0.9
                     property real ditherStrength: 0.015
                     property real frostOpacity: 0.18
                     property real brightnessBoost: 0.08

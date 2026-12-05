@@ -36,3 +36,9 @@ NothingResourcesCard 1.0 NothingResourcesCard.qml
 NothingPlayerCard 1.0 NothingPlayerCard.qml
 MatusBackdrop 1.0 MatusBackdrop.qml
 MatusBackgroundVisualiser 1.0 MatusBackgroundVisualiser.qml
+FamilyFace 1.0 FamilyFace.qml
+FamilyPlayer 1.0 FamilyPlayer.qml
+FamilyLyrics 1.0 FamilyLyrics.qml
+FamilyVitals 1.0 FamilyVitals.qml
+PrismSurface 1.0 PrismSurface.qml
+NihilSurface 1.0 NihilSurface.qml

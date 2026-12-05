@@ -2153,6 +2153,15 @@ print(json.dumps(res))
                         }
                     }
 
+                    Text {
+                        width: parent.width
+                        text: "Widget faces based on iNiR by snowarch (https://github.com/snowarch/inir)"
+                        color: root.cMuted
+                        font.family: root.fontBody
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                    }
+
                     SectionLabel { text: "Quick actions" }
 
                     Card {

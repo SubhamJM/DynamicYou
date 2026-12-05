@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Effects
+import Quickshell.Widgets
+import "./cards"
 import Quickshell.Services.UPower
 import "../../"
 import "../"
@@ -23,6 +25,19 @@ Item {
     readonly property bool hasRoundedRectFrame: [
         "cpu", "gpu", "memoryUsed", "wifi", "network", "storage", "storageCapacity", "calendar"
     ].indexOf(root.tileId) >= 0
+
+    readonly property var options: WidgetStore.cardOptions(tileId)
+    readonly property string material: String(options.material || (catalogEntry?.families ? "glass" : "original"))
+    readonly property real widgetScale: Math.max(0.5, Math.min(2, Number(options.widgetScale ?? 100) / 100))
+    readonly property real corner: WidgetStore.s(Number(options.cornerRadius ?? (options.family === "Nihil" ? 14 : 22)))
+    opacity: Number(options.widgetOpacity ?? 100) / 100
+
+    readonly property bool prism: catalogEntry?.families !== undefined && options.family === "Iris" && options.face === "Prism"
+    readonly property bool prismOwnPlate: root.prism && root.tileId === "inirPlayer"
+    readonly property bool nihilGlass: options.family === "Nihil" && material === "glass"
+    readonly property color plateTint: options.tone === "Dark" ? Qt.darker(Theme.bgTile, 1.65)
+        : options.tone === "Light" ? Qt.tint(Theme.bgTile, Qt.alpha(Theme.text, 0.30))
+        : material === "tinted" ? Qt.tint(Theme.bgTile, Qt.alpha(Theme.accent, 0.22)) : Theme.bgTile
 
     // Telemetry lookups
     readonly property var selectedNetItem: {
@@ -127,6 +142,9 @@ Item {
     }
 
     readonly property var _cardFiles: ({
+        "inirVitals": "FamilyVitals.qml",
+        "inirLyrics": "FamilyLyrics.qml",
+        "inirPlayer": "FamilyPlayer.qml",
         "time": "ClockCard.qml",
         "battery": "BatteryTankCard.qml",
         "cpu": "ExpressiveMetricTileCard.qml",
@@ -188,6 +206,7 @@ Item {
         const assignBinding = (prop, fn) => {
             if (prop in item) item[prop] = Qt.binding(fn);
         };
+        assignBinding("nativeBackground", () => root.material === "original");
         if (id === "cpu") {
             item.label = "CPU";
             item.iconName = "memory";
@@ -310,8 +329,77 @@ Item {
     onTileIdChanged: _loadCurrentCard()
 
     Loader {
-        id: cardLoader
         anchors.fill: parent
+        active: root.material !== "original" && root.material !== "clear"
+        sourceComponent: ClippingRectangle {
+            radius: root.corner
+            color: "transparent"
+            MatusBackdrop {
+                anchors.fill: parent
+                cornerRadius: root.corner
+                style: ["solid", "tinted"].includes(root.material) ? "material" : root.material
+                materialColor: root.plateTint
+                glassTintColor: Qt.alpha(root.plateTint,0.72)
+                visible: !root.prism && !root.nihilGlass
+                blurStrength: Number(root.options.blurStrength ?? 80) / 100
+                opacity: Number(root.options.backgroundOpacity ?? 100) / 100
+            }
+        }
+    }
+    Loader {
+        anchors.fill: parent
+        active: ((root.prism && !root.prismOwnPlate) || root.nihilGlass) && root.material !== "clear"
+        opacity: Number(root.options.backgroundOpacity ?? 100) / 100
+        sourceComponent: root.prism ? prismPlate : nihilPlate
+        Component {
+            id: prismPlate
+            PrismSurface {
+                options: root.options
+                radius: root.corner
+                tint: Qt.alpha(root.plateTint, root.material === "glass" ? 0.74 : 1)
+                frost: wallpaper.status === Image.Ready && wallpaper.visibleForSampling ? wallpaper : null
+                Image {
+                    id: wallpaper
+                    readonly property bool visibleForSampling: ["blur","glass"].includes(root.material) && Number(root.options.blurStrength ?? 80) > 0
+                    visible: false
+                    source: visibleForSampling && WidgetTelemetry.wallpaperPath ? "file://" + encodeURI(WidgetTelemetry.wallpaperPath) : ""
+                    sourceSize: Qt.size(Math.max(8,Math.round(parent.width / (1 + Number(root.options.blurStrength ?? 80)/6))),Math.max(8,Math.round(parent.height / (1 + Number(root.options.blurStrength ?? 80)/6))))
+                    asynchronous: true
+                }
+            }
+        }
+        Component {
+            id: nihilPlate
+            Item {
+                ClippingRectangle {
+                    anchors.fill: parent
+                    radius: root.corner
+                    color: "transparent"
+                    MatusBackdrop { anchors.fill: parent; style: "glass"; cornerRadius: root.corner; blurStrength: Number(root.options.blurStrength ?? 80)/100; opacity: 0.6 }
+                }
+                NihilSurface {
+                    anchors.fill: parent
+                    effectiveRadius: root.corner
+                    options: root.options
+                    shownTint: Qt.alpha(root.plateTint, 0.7)
+                }
+            }
+        }
+    }
+    Rectangle {
+        anchors.fill: parent
+        visible: root.material !== "original" && (root.material !== "clear" || Number(root.options.borderWidth ?? 0) > 0)
+        radius: root.corner
+        color: Qt.rgba(0, 0, 0, Number(root.options.dim ?? 0) / 100)
+        border.width: root.options.showBorder === false ? 0 : Number(root.options.borderWidth ?? (root.prism ? 0 : 1))
+        border.color: Qt.alpha(Theme.text, Number(root.options.borderOpacity ?? 14) / 100)
+    }
+    Loader {
+        id: cardLoader
+        anchors.centerIn: parent
+        width: parent.width / root.widgetScale
+        height: parent.height / root.widgetScale
+        scale: root.widgetScale
         Component.onCompleted: root._loadCurrentCard()
         onLoaded: root._bindLoadedCard(item, root.tileId)
     }

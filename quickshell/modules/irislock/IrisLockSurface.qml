@@ -1,8 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Window
-import Quickshell
+import QtQuick.Effects
 import qs
 
 Item {
@@ -35,19 +34,6 @@ Item {
         }
     }
 
-    readonly property string wallpaperPath: LockConfig.desktopWallpaper
-    readonly property bool videoWallpaper: /\.(mp4|webm|mkv|mov)$/i.test(root.wallpaperPath)
-    readonly property bool gifWallpaper: /\.gif$/i.test(root.wallpaperPath)
-    readonly property string wallpaperSource: {
-        const p = root.wallpaperPath;
-        if (!p) return "";
-        return (p.startsWith("file://") || p.startsWith("/")) ? (p.startsWith("file://") ? p : "file://" + p) : p;
-    }
-    readonly property bool hasWallpaper: root.wallpaperSource !== ""
-    readonly property bool playsVideo: root.hasWallpaper && root.videoWallpaper
-    readonly property bool playsGif: root.hasWallpaper && root.gifWallpaper
-    readonly property bool wallpaperReady: playsVideo || playsGif || wallpaper.status === Image.Ready
-
     function focusPassword(): void {
         Qt.callLater(() => stage.focusPassword());
     }
@@ -59,14 +45,9 @@ Item {
     }
 
     Component.onCompleted: {
-        Sys.hold("lockscreen", true, 1200);
         WeatherSource.ensure();
         root.presence = Qt.binding(() => root.presenceTarget);
         root.focusPassword();
-    }
-
-    Component.onDestruction: {
-        Sys.hold("lockscreen", false, 0);
     }
 
     Connections {
@@ -87,64 +68,32 @@ Item {
         }
     }
 
-    // Immediate guaranteed-opaque deep base (zero desktop bleed-through)
     Rectangle {
         anchors.fill: parent
-        color: LockPalette.base
+        color: "#211f2a"
     }
-
-    // Downscaled async wallpaper decode (prevents multi-second stalls on huge PNGs)
-    Item {
-        id: scenery
+    Image {
         anchors.fill: parent
-        opacity: root.wallpaperReady ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 240 } }
-
-        Image {
-            id: wallpaper
-            anchors.fill: parent
-            visible: !root.playsVideo && !root.playsGif
-            source: root.hasWallpaper && !root.playsVideo && !root.playsGif ? root.wallpaperSource : ""
-            sourceSize.width: Math.min(2560, Math.ceil(root.width * Screen.devicePixelRatio))
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: true
-        }
-
-        Loader {
-            anchors.fill: parent
-            active: root.playsGif
-            sourceComponent: AnimatedImage {
-                source: root.wallpaperSource
-                fillMode: Image.PreserveAspectCrop
-                cache: true
-                playing: true
-            }
-        }
-
-        Loader {
-            id: videoBackdropLoader
-            anchors.fill: parent
-            active: root.playsVideo
-            source: root.playsVideo ? Qt.resolvedUrl("IrisVideoBackdrop.qml") : ""
-            onLoaded: if (item) item.videoSource = root.wallpaperSource
-        }
-        Binding {
-            when: videoBackdropLoader.item !== null
-            target: videoBackdropLoader.item
-            property: "videoSource"
-            value: root.wallpaperSource
+        source: Qt.resolvedUrl("mountain-dusk.jpg")
+        sourceSize.width: 1440
+        fillMode: Image.PreserveAspectCrop
+        scale: 1.1
+        asynchronous: true
+        cache: false
+        layer.enabled: true
+        layer.effect: MultiEffect {
+            blurEnabled: true
+            blur: 0.8
+            blurMax: 32
+            autoPaddingEnabled: false
         }
     }
-
-    // Fast lightweight scrim + soft depth gradient
     Rectangle {
         anchors.fill: parent
-        opacity: root.presence
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.alpha(LockPalette.base, 0.22) }
-            GradientStop { position: 0.5; color: Qt.alpha(LockPalette.surface, 0.36) }
-            GradientStop { position: 1.0; color: Qt.alpha(LockPalette.base, 0.62) }
+            GradientStop { position: 0; color: "#490f0e18" }
+            GradientStop { position: 0.46; color: "#690f0e18" }
+            GradientStop { position: 1; color: "#bc0b0b12" }
         }
     }
 
@@ -154,7 +103,6 @@ Item {
         onClicked: root.focusPassword()
     }
 
-    // Caelestia 3-Column Bento Cards Stage (appears immediately)
     LockCardsStage {
         id: stage
         anchors.fill: parent

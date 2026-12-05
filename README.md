@@ -127,3 +127,7 @@ apply-theme.sh Solstice
 apply-theme.sh Solstice
 apply-theme.sh Abyss
 ```
+
+## Widget credits
+
+Based on iNiR by snowarch (https://github.com/snowarch/inir). Dynamic You includes modified iRiS and NiHiL widget faces for Vitals, Lyrics and Now Playing. The port includes the [upstream notice](quickshell/modules/widgets/cards/inir/NOTICE), [GPL-3.0 license](quickshell/modules/widgets/cards/inir/LICENSE), and [Geist font license](quickshell/modules/widgets/cards/inir/OFL-Geist.txt).

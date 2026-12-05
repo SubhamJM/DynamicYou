@@ -3,10 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Widgets
 import qs
 
-LockCardFrame {
+Item {
     id: card
 
     required property var context
@@ -71,136 +70,58 @@ LockCardFrame {
         anchors.margins: 18
         spacing: 14
 
-        // User identity row
         RowLayout {
             Layout.fillWidth: true
-            spacing: 12
+            spacing: 5
+            visible: card.hasFingerprint || card.hasFailure || card.authenticating
 
-            ClippingRectangle {
-                Layout.preferredWidth: 46
-                Layout.preferredHeight: 46
-                radius: 23
-                color: LockPalette.lavenderBg
-
-                Image {
-                    id: avatarImg
-                    anchors.fill: parent
-                    visible: LockConfig.avatarPath !== "" && status === Image.Ready
-                    source: LockConfig.avatarPath !== "" ? ("file://" + LockConfig.avatarPath) : ""
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                }
-
-                Text {
-                    anchors.centerIn: parent
-                    visible: avatarImg.status !== Image.Ready
-                    text: card.displayUser.charAt(0).toUpperCase()
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 19
-                    font.weight: Font.Bold
-                    color: LockPalette.lavender
-                    renderType: Text.QtRendering
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 23
-                    color: "transparent"
-                    border.width: 1.5
-                    border.color: Qt.alpha(LockPalette.lavender, 0.45)
-                }
+            Text {
+                visible: card.hasFingerprint
+                text: "fingerprint"
+                font.family: Theme.fontFamilyIcon
+                font.pixelSize: 14
+                font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
+                renderType: Text.CurveRendering
+                color: LockPalette.sky
             }
 
-            ColumnLayout {
+            Text {
                 Layout.fillWidth: true
-                spacing: 2
-
-                Text {
-                    Layout.fillWidth: true
-                    text: card.displayUser
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 20
-                    font.weight: Font.DemiBold
-                    color: LockPalette.ink
-                    renderType: Text.QtRendering
-                    elide: Text.ElideRight
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 5
-
-                    Text {
-                        visible: card.hasFingerprint
-                        text: "fingerprint"
-                        font.family: Theme.fontFamilyIcon
-                        font.pixelSize: 14
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-                        renderType: Text.CurveRendering
-                        color: LockPalette.sky
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: card.authenticating
-                            ? "Verifying..."
-                            : (card.hasFailure
-                                ? "Incorrect password"
-                                : (card.hasFingerprint
-                                    ? "Touch sensor or enter password"
-                                    : (Sys.info?.host ? ("Locked · " + Sys.info.host) : "Session locked")))
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 12
-                        font.weight: Font.Medium
-                        color: card.hasFailure ? LockPalette.coral : LockPalette.inkMuted
-                        renderType: Text.QtRendering
-                        elide: Text.ElideRight
-                    }
-                }
-            }
-
-            // Keymap badge
-            Rectangle {
-                visible: card.kbdLayout.length > 0
-                readonly property string compactLayout: {
-                    const raw = card.kbdLayout.trim();
-                    const m = raw.match(/\(([^)]+)\)/);
-                    if (m && m[1].length <= 6) return m[1];
-                    return raw.length > 8 ? raw.slice(0, 2).toUpperCase() : raw;
-                }
-                Layout.preferredHeight: 26
-                Layout.preferredWidth: kmLabel.implicitWidth + 16
-                radius: 13
-                color: LockPalette.raised
-
-                Text {
-                    id: kmLabel
-                    anchors.centerIn: parent
-                    text: parent.compactLayout
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
-                    color: LockPalette.inkMuted
-                    renderType: Text.QtRendering
-                }
+                text: card.authenticating
+                    ? "Verifying..."
+                    : (card.hasFailure
+                        ? "Incorrect password"
+                        : (card.hasFingerprint
+                            ? "Touch sensor or enter password"
+                            : ""))
+                font.family: "Google Sans Flex"
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                color: card.hasFailure ? LockPalette.coral : LockPalette.inkMuted
+                renderType: Text.QtRendering
+                elide: Text.ElideRight
             }
         }
 
-        // Neutral Frosted Capsule Password Input (devoid of heavy green border)
         Rectangle {
             id: capsule
             Layout.fillWidth: true
             Layout.preferredHeight: 48
-            radius: 12
+            radius: 24
             transform: Translate { x: card.shakeX }
-            color: card.hasFailure
-                ? LockPalette.coralBg
-                : (LockPalette.hover)
-            border.width: card.hasFailure ? 1.5 : (pwdInput.activeFocus ? 1.5 : 1)
-            border.color: card.hasFailure
-                ? LockPalette.coral
-                : (pwdInput.activeFocus ? Qt.alpha(LockPalette.sky, 0.65) : Qt.alpha(LockPalette.ink, 0.10))
-            Behavior on color { ColorAnimation { duration: 150 } }
+            gradient: Gradient {
+                GradientStop {
+                    position: 0
+                    color: Qt.alpha(card.hasFailure ? LockPalette.coral : LockPalette.lavender, 0.17)
+                }
+                GradientStop {
+                    position: 1
+                    color: Qt.alpha(LockPalette.surface, 0.28)
+                }
+            }
+            border.width: 1
+            border.color: card.hasFailure ? LockPalette.coral
+                : Qt.alpha(LockPalette.ink, pwdInput.activeFocus ? 0.38 : 0.17)
             Behavior on border.color { ColorAnimation { duration: 150 } }
 
             RowLayout {
@@ -233,7 +154,7 @@ LockCardFrame {
                         font.family: "Google Sans Flex"
                         font.pixelSize: 14
                         font.weight: Font.Medium
-                        color: LockPalette.inkSubtle
+                        color: Qt.alpha(LockPalette.ink, 0.90)
                         renderType: Text.QtRendering
                         elide: Text.ElideRight
                     }
@@ -298,6 +219,32 @@ LockCardFrame {
                             card.revealPassword = !card.revealPassword;
                             card.focusPassword();
                         }
+                    }
+                }
+
+                // Keymap badge
+                Rectangle {
+                    visible: card.kbdLayout.length > 0
+                    readonly property string compactLayout: {
+                        const raw = card.kbdLayout.trim();
+                        const m = raw.match(/\(([^)]+)\)/);
+                        if (m && m[1].length <= 6) return m[1];
+                        return raw.length > 8 ? raw.slice(0, 2).toUpperCase() : raw;
+                    }
+                    Layout.preferredHeight: 26
+                    Layout.preferredWidth: kmLabel.implicitWidth + 2
+                    radius: 13
+                    color: "transparent"
+
+                    Text {
+                        id: kmLabel
+                        anchors.centerIn: parent
+                        text: parent.compactLayout
+                        font.family: "Google Sans Flex"
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        color: LockPalette.inkMuted
+                        renderType: Text.QtRendering
                     }
                 }
 
@@ -403,6 +350,7 @@ LockCardFrame {
             Item { Layout.fillWidth: true }
 
             Text {
+                visible: pwdInput.text.length > 0
                 text: "Esc to clear"
                 font.family: "Google Sans Flex"
                 font.pixelSize: 11
