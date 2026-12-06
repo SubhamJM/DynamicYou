@@ -1,0 +1,93 @@
+#!/usr/bin/python3
+"""One-shot idle sampling. Run under matching workloads in each desktop."""
+from pathlib import Path
+import os
+import time
+import sys
+
+seconds = int(sys.argv[1]) if len(sys.argv) > 1 else 120
+if seconds < 10:
+    raise SystemExit("Use at least 10 seconds.")
+proc = Path("/proc")
+sysfs = Path("/sys")
+uid = os.getuid()
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+def cpu():
+    values = [int(n) for n in read(proc / "stat").splitlines()[0].split()[1:9]]
+    return sum(values), values[3] + values[4]
+
+def idle_entries():
+    files = list(sysfs.glob("devices/system/cpu/cpu[0-9]*/cpuidle/state*/usage"))
+    if not files:
+        return None
+    values = [read(path) for path in files]
+    return sum(int(v) for v in values) if all(v.isdigit() for v in values) else None
+
+def battery():
+    paths = sorted(sysfs.glob("class/power_supply/BAT*"))
+    if not paths:
+        return None
+    watts = 0.0
+    for path in paths:
+        if read(path / "status") != "Discharging":
+            return None
+        data = read(path / "power_now")
+        if data.isdigit():
+            watts += int(data) / 1_000_000
+        else:
+            current, voltage = read(path / "current_now"), read(path / "voltage_now")
+            if not current.isdigit() or not voltage.isdigit():
+                return None
+            watts += int(current) * int(voltage) / 1_000_000_000_000
+    return watts
+
+def user_processes():
+    count = pss = missing = 0
+    for pid in proc.iterdir():
+        if not pid.name.isdigit():
+            continue
+        fields = read(pid / "status").splitlines()
+        owner = next((row.split()[1] for row in fields if row.startswith("Uid:")), None)
+        if owner != str(uid):
+            continue
+        count += 1
+        row = next((r for r in read(pid / "smaps_rollup").splitlines() if r.startswith("Pss:")), "")
+        if row:
+            pss += int(row.split()[1])
+        else:
+            missing += 1
+    return count, pss, missing
+
+def panel():
+    for path in sorted(sysfs.glob("class/backlight/*/actual_brightness")):
+        return f"{read(path)}/{read(path.with_name('max_brightness'))}"
+    return "unavailable"
+
+print(f"Desktop {os.environ.get('XDG_CURRENT_DESKTOP', 'unknown')}, panel brightness {panel()}", flush=True)
+start_cpu, start_idle = cpu(), idle_entries()
+start = time.monotonic()
+power = [battery()]
+while time.monotonic() - start < seconds:
+    time.sleep(min(10, max(0, seconds - (time.monotonic() - start))))
+    power.append(battery())
+elapsed = time.monotonic() - start
+end_cpu, end_idle = cpu(), idle_entries()
+total, idle = end_cpu[0] - start_cpu[0], end_cpu[1] - start_cpu[1]
+count, pss, missing = user_processes()
+print(f"Samples over {elapsed:.1f} s")
+print(f"Whole-system CPU busy: {(total-idle)*100/total:.2f}%")
+print(f"User processes: {count}; total PSS: {pss/1024:.1f} MiB ({missing} unreadable or no memory map)")
+if start_idle is not None and end_idle is not None:
+    print(f"CPU idle-state entries per second (wake-up proxy): {(end_idle-start_idle)/elapsed:.1f}")
+else:
+    print("CPU idle-state entries: unavailable")
+if any(value is None for value in power):
+    print("Average battery discharge: unavailable (battery was not discharging or hardware did not report power)")
+else:
+    print(f"Average battery discharge: {sum(power)/len(power):.2f} W")

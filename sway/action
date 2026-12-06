@@ -1,0 +1,427 @@
+#!/usr/bin/env bash
+set -eo pipefail
+
+here="$(dirname -- "${BASH_SOURCE[0]}")"
+runtime="${XDG_RUNTIME_DIR:?}/zenith-${SWAYSOCK##*/}"
+shell_bin="$HOME/.local/bin/zenith-shell"
+export ZENITH_SWAY_DIR="$here"
+
+uses_intel_graphics() {
+    local device=${WLR_DRM_DEVICES:-} setting
+    [[ $device =~ ^/dev/dri/card[0-9]+$ ]] || return 1
+    local vendor="/sys/class/drm/${device##*/}/device/vendor"
+    [[ -r $vendor && $(<"$vendor") == 0x8086 ]] || return 1
+
+    # A user-supplied driver selection takes precedence.
+    for setting in VK_DRIVER_FILES VK_ICD_FILENAMES VK_ADD_DRIVER_FILES \
+        VK_LOADER_DRIVERS_SELECT VK_LOADER_DRIVERS_DISABLE \
+        __EGL_VENDOR_LIBRARY_FILENAMES __EGL_VENDOR_LIBRARY_DIRS; do
+        [[ ! -v $setting ]] || return 1
+    done
+}
+
+exec_zenith() {
+    local intel_icd=/usr/share/vulkan/icd.d/intel_icd.json
+    if [[ -r $intel_icd ]] && uses_intel_graphics; then
+        # Use Intel Vulkan for Zenith surfaces. The binary retries with default
+        # drivers when the compositor cannot open the surface.
+        ZENITH_VULKAN_ONLY=1 VK_DRIVER_FILES="$intel_icd" \
+            __EGL_VENDOR_LIBRARY_FILENAMES= exec "$shell_bin" "$@"
+    fi
+    exec "$shell_bin" "$@"
+}
+
+start_bar() {
+    mkdir -p -m 700 -- "$runtime"
+    export ZENITH_LOCK_FILE="$runtime/bar.lock"
+    exec_zenith bar
+}
+
+menu_exec() {
+    mkdir -p -m 700 -- "$runtime"
+    if [[ -x "$shell_bin" ]]; then
+        export ZENITH_LOCK_FILE="$runtime/menu.lock"
+        exec_zenith "$@"
+    fi
+    exec 9>"$runtime/menu.lock"
+    flock -n 9 || return 1
+    printf '%s\n' "$$" > "$runtime/menu.pid"
+    exec "$here/zenith-menu" "$@"
+}
+menu() { menu_exec -p "$1"; }
+choose() { printf '%s\n' "${@:2}" | "$here/action" menu "$1"; }
+close_menu() {
+    [[ -r "$runtime/menu.pid" ]] || return 0
+    local pid program
+    read -r pid < "$runtime/menu.pid"
+    [[ $pid =~ ^[0-9]+$ && -r /proc/$pid/environ ]] || return 0
+    program=$(readlink -- "/proc/$pid/exe") || return 0
+    [[ $program == "$shell_bin" || $program == "$here/zenith-menu" ]] || return 0
+    if tr '\0' '\n' < "/proc/$pid/environ" | grep -Fxq "SWAYSOCK=$SWAYSOCK"; then kill "$pid" 2>/dev/null || true; fi
+}
+
+workspace() {
+    local current dest
+    current=$(swaymsg -rt get_workspaces | jq -er 'first(.[] | select(.focused)) | if .num > 0 then .num else 1 end')
+    case $2 in
+        slot) dest=$(( (current - 1) / 10 * 10 + $3 ));;
+        group) dest=$(( ($3 - 1) * 10 + (current - 1) % 10 + 1 ));;
+        step) dest=$(( current + $3 )); (( dest >= 1 )) || return 0;;
+    esac
+    case $1 in
+        focus) swaymsg "workspace number $dest";;
+        move) swaymsg "move container to workspace number $dest; workspace number $dest";;
+        silent) swaymsg "move container to workspace number $dest";;
+    esac
+}
+
+active_window() {
+    swaymsg -rt get_tree | jq -er 'first(recurse(.nodes[]?, .floating_nodes[]?) | select(.focused and (.app_id != null or .window != null)))'
+}
+
+scratch() {
+    local mark="zenith-$2"
+    case $1 in
+        move) swaymsg "mark --add $mark; move scratchpad";;
+        show) swaymsg "[con_mark=^$mark\$] scratchpad show";;
+    esac
+}
+
+cycle() {
+    local delta=$1 target
+    target=$(swaymsg -rt get_tree | jq -r --argjson step "$delta" '
+      def last_focused_leaf:
+        if (.nodes | length) == 0 then .id
+        else (.focus[0] as $fid | ((first(.nodes[] | select(.id == $fid)) // .nodes[0]) | last_focused_leaf))
+        end;
+      (first(.. | objects | select(.type? == "workspace" and (.. | objects | .focused? == true))) // null) as $ws
+      | (if $ws != null then ($ws | first(paths(objects | select(.focused? == true))) // []) else [] end) as $p
+      | (if $ws != null then [
+            range(0; ($p | length) + 1) as $i
+            | ($ws | getpath($p[0:$i]))
+            | select(type == "object" and (.layout? == "tabbed" or .layout? == "stacked") and ((.nodes? | length) > 1))
+          ] | .[-1] // null else null end) as $tab
+      | if $tab != null then
+          ($tab.nodes | length) as $len
+          | (first(range(0; $len) | select($tab.nodes[.] | any(.. | objects; .focused? == true))) // 0) as $idx
+          | $tab.nodes[(($idx + $step + $len) % $len)] | last_focused_leaf
+        else
+          [recurse(.nodes[]?, .floating_nodes[]?) | select(.type == "workspace" and .name != "__i3_scratch")
+           | recurse(.nodes[]?, .floating_nodes[]?) | select(.app_id != null or .window != null) | {id, focused}] as $wins
+          | if ($wins | length) == 0 then empty
+            else ($wins | map(.focused) | index(true) // 0) as $i | $wins[(($i + $step + ($wins | length)) % ($wins | length))].id end
+        end
+    ')
+    [[ -z $target ]] || swaymsg -q "[con_id=$target] focus"
+}
+
+wallpaper_apply() {
+    local path=$1
+    [[ -f $path && $path != *$'\n'* ]] || return 1
+    path=${path//\\/\\\\}; path=${path//\"/\\\"}
+    swaymsg "output * bg \"$path\" fill" >/dev/null
+}
+wallpaper_restore() {
+    local path config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+    if [[ -r "$here/wallpaper.path" ]]; then
+        read -r path < "$here/wallpaper.path"
+    else
+        path=$(readlink -f -- "$config_dir/active-theme/current-wallpaper")
+    fi
+    wallpaper_apply "$path"
+}
+wallpaper_pick() {
+    local library="$HOME/Pictures/Wallpapers" name
+    name=$(find -L "$library" -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -printf '%T@\t%P\0' |
+        sort -z -t $'\t' -k1,1nr -k2f |
+        while IFS= read -r -d '' entry; do
+            name=${entry#*$'\t'}
+            [[ $name == *$'\n'* ]] || printf '%s\n' "$name"
+        done | "$here/action" wallpaper-menu "$library") || return 0
+    [[ -n $name && $name != /* && "/$name/" != */../* ]] || return 0
+    wallpaper_apply "$library/$name"
+    printf '%s\n' "$library/$name" > "$here/wallpaper.path"
+}
+
+battery_refresh() {
+    local force=${1:-} battery field
+    if [[ $force != force ]]; then
+        for battery in /sys/class/power_supply/BAT*/status; do
+            [[ -r $battery && $(<"$battery") == Discharging ]] && break
+        done
+        [[ -r ${battery:-} && $(<"$battery") == Discharging ]] || return 0
+    fi
+    swaymsg -rt get_outputs | jq -r '
+        .[] | select(.active and (.name | test("^(eDP|LVDS|DSI)")))
+        | .name as $name | .current_mode as $mode
+        | [.modes[] | select(.width == $mode.width and .height == $mode.height
+                              and .refresh >= 59000 and .refresh <= 61000)]
+        | sort_by((.refresh - 60000) | fabs) | first // empty
+        | [$name, "\(.width)x\(.height)@\(.refresh/1000)Hz"] | @tsv' |
+        while IFS=$'\t' read -r output mode; do swaymsg "output $output mode $mode"; done
+}
+
+lock() { swaylock -f -C "$here/lock.conf"; }
+power() {
+    local selected answer
+    selected=$(choose Power 'Lock' 'Suspend' 'Log out' 'Restart' 'Power off') || return 0
+    case $selected in
+        Lock) lock;;
+        Suspend) lock && systemctl suspend;;
+        'Log out'|Restart|'Power off')
+            answer=$(choose "$selected?" Cancel Confirm) || return 0
+            [[ $answer == Confirm ]] || return 0
+            case $selected in
+                'Log out') swaymsg exit;;
+                Restart) systemctl reboot;;
+                'Power off') systemctl poweroff;;
+            esac;;
+    esac
+}
+
+screenshot() {
+    local target=() geo dir file action
+    case $1 in
+        area|hub) geo=$(slurp) || return 0; target=(-g "$geo");;
+        active)
+            geo=$(active_window | jq -r '.rect | "\(.x),\(.y) \(.width)x\(.height)"') || return 0
+            [[ -n $geo ]] || return 0
+            target=(-g "$geo");;
+        screen) ;;
+    esac
+    dir="${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots"
+    mkdir -p -- "$dir"
+    file=$(mktemp --suffix=.png "$dir/Screenshot-$(date +%Y-%m-%d_%H-%M-%S)-XXXXXX")
+    if ! grim "${target[@]}" "$file"; then
+        rm -f -- "$file"
+        return 1
+    fi
+    wl-copy --type image/png < "$file"
+    if [[ $1 == hub ]]; then
+        action=$(choose Screenshot 'Open screenshot' 'Open folder' 'Done') || return 0
+        case $action in
+            'Open screenshot') xdg-open "$file";;
+            'Open folder') xdg-open "$dir";;
+        esac
+    fi
+}
+
+night_light() {
+    local mode=${1:-toggle}
+    case $mode in
+        on)
+            pgrep -u "$USER" -x wlsunset >/dev/null || nohup wlsunset -t 4500 -T 4501 >/dev/null 2>&1 &
+            ;;
+        off)
+            pkill -u "$USER" -x wlsunset 2>/dev/null || true
+            ;;
+        toggle)
+            if pgrep -u "$USER" -x wlsunset >/dev/null; then
+                pkill -u "$USER" -x wlsunset 2>/dev/null || true
+            else
+                nohup wlsunset -t 4500 -T 4501 >/dev/null 2>&1 &
+            fi
+            ;;
+    esac
+    swaymsg -q -t send_tick zenith-status-refresh || true
+}
+
+toggle_bluetooth() {
+    if bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
+        bluetoothctl power off >/dev/null 2>&1 || true
+    else
+        bluetoothctl power on >/dev/null 2>&1 || true
+    fi
+    swaymsg -q -t send_tick zenith-status-refresh || true
+}
+
+controls() {
+    local selected
+    selected=$(choose Controls 'Network settings' 'Toggle Bluetooth' 'Toggle night light' 'Volume +5%' 'Volume -5%' 'Toggle mute' 'Brightness +5%' 'Brightness -5%' 'Power saver' 'Balanced' 'Performance' 'Set laptop panel to 60 Hz') || return 0
+    case $selected in
+        'Network settings') exec kitty -e nmtui;;
+        'Toggle Bluetooth') toggle_bluetooth;;
+        'Toggle night light') night_light toggle;;
+        'Volume +5%') wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+;;
+        'Volume -5%') wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-;;
+        'Toggle mute') wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle;;
+        'Brightness +5%') brightnessctl --class=backlight -q set +5%;;
+        'Brightness -5%') brightnessctl --class=backlight -q --min-value=4 set 5%-;;
+        'Power saver') powerprofilesctl set power-saver;;
+        Balanced) powerprofilesctl set balanced;;
+        Performance) powerprofilesctl set performance;;
+        'Set laptop panel to 60 Hz') battery_refresh force;;
+    esac
+    swaymsg -q -t send_tick zenith-status-refresh || true
+}
+maximize_column() {
+    local win_id is_floating anc_count tab_indices top_multi_k target_cmd="" i k steps
+    local json_info
+    json_info=$(swaymsg -rt get_tree | jq -c '
+        first(.. | objects | select(.type? == "workspace" and (.. | objects | .focused? == true))) as $ws
+        | ($ws | first(.. | objects | select(.focused? == true))) as $win
+        | ($ws | first(paths(objects | select(.focused? == true)))) as $p
+        | [
+            range(0; ($p | length) + 1) as $i
+            | ($ws | getpath($p[0:$i])) as $node
+            | select(($node | type) == "object" and (($node.type == "workspace") or ($node.type == "con" and ($node.nodes | length) > 0)))
+            | {layout: $node.layout, children: ($node.nodes | length)}
+          ] as $anc
+        | {
+            win_id: $win.id,
+            floating: ($win.type == "floating_con"),
+            anc: $anc
+          }
+    ') || return 0
+
+    IFS='|' read -r win_id is_floating anc_count tab_indices top_multi_k < <(
+        jq -r '. as $r | [
+            $r.win_id,
+            $r.floating,
+            ($r.anc | length),
+            ([range(0; $r.anc | length) | select($r.anc[.].layout == "tabbed" or $r.anc[.].layout == "stacked")] | reverse | map(tostring) | join(",")),
+            (first(range(0; $r.anc | length) | select($r.anc[.].children > 1)) // "")
+        ] | map(tostring) | join("|")' <<< "$json_info"
+    )
+    [[ $win_id =~ ^[0-9]+$ ]] || return 0
+
+    if [[ $is_floating == true ]]; then
+        local cur_w out_w
+        read -r cur_w out_w < <(swaymsg -rt get_tree | jq -r '
+            (first(.. | objects | select(.focused? == true)).rect.width) as $w
+            | (first(.. | objects | select(.type? == "output" and (.. | objects | .focused? == true))).rect.width) as $ow
+            | "\($w) \($ow)"')
+        if (( cur_w * 4 >= out_w * 3 )); then
+            swaymsg -q "resize set width 55 ppt height 70 ppt, move position center"
+        else
+            swaymsg -q "resize set width 96 ppt height 94 ppt, move position center"
+        fi
+        return 0
+    fi
+
+    if [[ -n $tab_indices ]]; then
+        IFS=',' read -ra idxs <<< "$tab_indices"
+        for k in "${idxs[@]}"; do
+            if (( k == anc_count - 1 )); then
+                steps=0
+            else
+                steps=$((anc_count - k))
+            fi
+            target_cmd+="[con_id=$win_id] focus; "
+            for ((i = 0; i < steps; i++)); do
+                target_cmd+="focus parent; "
+            done
+            target_cmd+="layout splith; "
+        done
+        target_cmd+="[con_id=$win_id] focus"
+        swaymsg -q "$target_cmd"
+        return 0
+    fi
+
+    if [[ $top_multi_k =~ ^[0-9]+$ ]]; then
+        if (( top_multi_k == anc_count - 1 )); then
+            steps=0
+        else
+            steps=$((anc_count - top_multi_k))
+        fi
+        for ((i = 0; i < steps; i++)); do
+            target_cmd+="focus parent; "
+        done
+        target_cmd+="layout tabbed"
+        (( steps > 0 )) && target_cmd+="; [con_id=$win_id] focus"
+        swaymsg -q "$target_cmd"
+    fi
+}
+
+layout_menu() {
+    local selected
+    selected=$(choose Layout \
+        'Maximize column' \
+        'Split horizontal' \
+        'Split vertical' \
+        'Tabbed' \
+        'Stacking' \
+        'Toggle split' \
+        'Toggle floating' \
+        'Wide (80%)' \
+        'Half (50%)' \
+        'Center floating (55% × 70%)') || return 0
+    case $selected in
+        'Maximize column') maximize_column;;
+        'Split horizontal') swaymsg -q "layout splith";;
+        'Split vertical') swaymsg -q "layout splitv";;
+        Tabbed) swaymsg -q "layout tabbed";;
+        Stacking) swaymsg -q "layout stacking";;
+        'Toggle split') swaymsg -q "layout toggle split";;
+        'Toggle floating') swaymsg -q "floating toggle";;
+        'Wide (80%)') swaymsg -q "resize set width 80 ppt";;
+        'Half (50%)') swaymsg -q "resize set width 50 ppt";;
+        'Center floating (55% × 70%)') swaymsg -q "resize set width 55 ppt height 70 ppt, move position center";;
+    esac
+}
+
+media() {
+    local title selected
+    title=$(playerctl metadata --format '{{artist}} — {{title}}' 2>/dev/null || true)
+    selected=$(choose "${title:-Media}" 'Play / pause' Previous Next) || return 0
+    case $selected in
+        'Play / pause') playerctl play-pause;;
+        Previous) playerctl previous;;
+        Next) playerctl next;;
+    esac
+}
+
+case ${1:-} in
+    bar) start_bar;;
+    menu) menu "$2";;
+    close-menu) close_menu;;
+    apps) menu_exec --apps;;
+    commands) menu_exec --run;;
+    night-light) night_light "${2:-toggle}";;
+    browser) if command -v zen-browser >/dev/null; then exec zen-browser; else exec firefox; fi;;
+    workspace) workspace "$2" "$3" "$4";;
+    step) workspace "$2" step "$3";;
+    overview)
+        choice=$(swaymsg -rt get_workspaces | jq -r '.[] | select(.num > 0) | .num' |
+            "$here/action" menu Workspaces) || exit 0
+        [[ $choice =~ ^[0-9]+$ ]] && swaymsg "workspace number $choice";;
+    cycle) cycle "$2";;
+    scratch) scratch "$2" "$3";;
+    maximize-column) maximize_column;;
+    layout) layout_menu;;
+    size-toggle) maximize_column;;
+    power) power;;
+    media) media;;
+    screenshot) screenshot "$2";;
+    controls) controls;;
+    wallpaper-restore) wallpaper_restore;;
+    wallpaper) wallpaper_pick;;
+    wallpaper-menu)
+        if [[ -x "$shell_bin" ]]; then
+            menu_exec --wallpapers "$2"
+        else
+            menu Wallpaper
+        fi;;
+    appearance)
+        preset=$("$here/theme" --list | "$here/action" menu 'Sway theme') || exit 0
+        [[ -n $preset ]] && "$here/theme" "$preset" && swaymsg reload && makoctl reload;;
+    battery-refresh) battery_refresh;;
+    notes)
+        mkdir -p -- "${XDG_DATA_HOME:-$HOME/.local/share}/zenith-sway"
+        exec kitty -e nvim "${XDG_DATA_HOME:-$HOME/.local/share}/zenith-sway/notes.md";;
+    notifications)
+        choice=$(choose Notifications 'Restore last dismissed' 'Dismiss all' 'Toggle Do Not Disturb') || exit 0
+        case $choice in
+            'Restore last dismissed') makoctl restore;;
+            'Dismiss all') makoctl dismiss --all;;
+            'Toggle Do Not Disturb') makoctl mode -t do-not-disturb;;
+        esac;;
+    clipboard-watch)
+        export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}/zenith-sway"
+        mkdir -p -- "$XDG_CACHE_HOME"
+        exec wl-paste --watch cliphist store;;
+    clipboard)
+        export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}/zenith-sway"
+        selection=$(cliphist list | "$here/action" menu Clipboard) || exit 0
+        [[ -n $selection ]] && printf '%s\n' "$selection" | cliphist decode | wl-copy;;
+esac

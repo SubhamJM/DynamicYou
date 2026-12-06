@@ -1,0 +1,50 @@
+#!/usr/bin/python3
+"""Find desktop entries and handle the launcher prefixes on demand."""
+from pathlib import Path
+import subprocess
+from urllib.parse import urlencode
+
+from gi.repository import Gio
+
+action = Path(__file__).with_name("action")
+
+
+def menu(prompt, entries):
+    pick = subprocess.run(
+        [str(action), "menu", prompt],
+        input="".join(entry + "\n" for entry in entries),
+        stdout=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    return pick.stdout.strip() if pick.returncode == 0 else ""
+
+
+apps = {}
+for app in Gio.AppInfo.get_all():
+    if not app.should_show():
+        continue
+    title = " ".join(app.get_display_name().split())
+    if title in apps:
+        title += f" ({app.get_id() or app.get_executable()})"
+    apps[title] = app
+
+selection = menu("Apps  ·  = calculate  ·  ? search  ·  Shift+Enter submits text", sorted(apps, key=str.casefold))
+if selection in apps:
+    apps[selection].launch([], None)
+elif selection.startswith("?") and (query := selection[1:].strip()):
+    url = "https://www.google.com/search?" + urlencode({"q": query})
+    Gio.AppInfo.launch_default_for_uri(url)
+elif selection.startswith("=") and (expression := selection[1:].strip()):
+    calculation = subprocess.run(
+        ["qalc", "-t", "-m", "2000", "--", expression],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    result = " ".join(calculation.stdout.split())
+    if calculation.returncode == 0 and result:
+        if menu("Copy result", [result]) == result:
+            subprocess.run(["wl-copy", "--", result], check=True)
+    else:
+        menu("Calculator", ["Could not evaluate expression"])

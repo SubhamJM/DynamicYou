@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+config=${XDG_CONFIG_HOME:-$HOME/.config}/sway/config
+export XDG_CURRENT_DESKTOP=sway XDG_SESSION_DESKTOP=sway XDG_SESSION_TYPE=wayland
+export XCURSOR_SIZE=28 XCURSOR_THEME=default
+export QT_QPA_PLATFORM='wayland;xcb' MOZ_ENABLE_WAYLAND=1
+export BROWSER=zen-browser
+if [[ ! -v WLR_DRM_DEVICES ]]; then
+    for card in /sys/class/drm/card[0-9]*; do
+        [[ -r "$card/device/vendor" && $(<"$card/device/vendor") == 0x8086 ]] || continue
+        export WLR_DRM_DEVICES="/dev/dri/${card##*/}"
+        break
+    done
+fi
+scope="zenith-sway-$$.scope"
+trap 'systemctl --user stop "$scope" >/dev/null 2>&1 || true' EXIT
+systemd-run --user --scope --quiet --unit="$scope" /usr/bin/sway --unsupported-gpu -c "$config" "$@"

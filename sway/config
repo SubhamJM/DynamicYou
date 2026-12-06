@@ -1,0 +1,224 @@
+# Zenith minimal Sway
+set $mod Mod4
+set $tools "/home/kuro/.config/sway/action"
+set $idle "/home/kuro/.config/sway/idle.conf"
+set $mako "/home/kuro/.config/sway/mako.conf"
+set $lock "/home/kuro/.config/sway/lock.conf"
+
+include /home/kuro/.config/sway/palette.conf
+
+font pango:Readex Pro 10
+default_border pixel 1
+default_floating_border pixel 1
+gaps inner 0
+gaps outer 0
+client.focused $theme_accent $theme_bg $theme_fg $theme_accent $theme_accent
+client.focused_inactive $theme_border $theme_bg $theme_muted $theme_border $theme_border
+client.unfocused $theme_border $theme_bg $theme_muted $theme_border $theme_border
+client.urgent $theme_urgent $theme_bg $theme_fg $theme_urgent $theme_urgent
+
+focus_follows_mouse yes
+focus_on_window_activation focus
+floating_modifier $mod normal
+seat * xcursor_theme default 28
+output * scale 1
+
+input type:keyboard {
+    xkb_layout us
+    xkb_numlock enabled
+    repeat_delay 250
+    repeat_rate 35
+}
+input type:touchpad {
+    natural_scroll enabled
+    dwt enabled
+    click_method clickfinger
+    tap enabled
+    accel_profile adaptive
+    pointer_accel 0.3
+    scroll_factor 0.5
+}
+for_window [shell=".*"] inhibit_idle fullscreen
+for_window [app_id="^(mpv|vlc|kitty-dropterm|org.gnome.Calculator|qalculate-gtk|org.kde.polkit-kde-authentication-agent-1)$"] floating enable
+for_window [app_id="^zenith-menu$"] floating enable, border pixel 1, move position center, focus
+for_window [class="^(mpv|vlc|kitty-dropterm|org.gnome.Calculator|qalculate-gtk)$"] floating enable
+no_focus [app_id="^jetbrains-.*"]
+no_focus [class="^jetbrains-.*"]
+no_focus [title="^wind.*$"]
+
+# Re-run on reload so Sway can recover a stopped bar. The session lock prevents duplicates.
+exec_always $tools bar
+
+# One startup command for each needed session component. Reload does not respawn them.
+exec dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP SWAYSOCK
+exec mako --config $mako
+exec swayidle -w -C $idle
+exec /usr/lib/polkit-kde-authentication-agent-1
+# Sway resets IPC-only output backgrounds on reload. Restore the saved image.
+exec_always $tools wallpaper-restore
+exec $tools battery-refresh
+exec $tools clipboard-watch
+
+bindsym $mod+b exec $tools browser
+bindsym $mod+Return exec kitty
+bindsym $mod+e exec kitty --class yazi -e yazi
+bindsym $mod+r exec $tools commands
+bindsym $mod+space exec $tools apps
+bindsym $mod+q kill
+bindsym $mod+Shift+q reload
+bindsym $mod+f fullscreen toggle
+bindsym $mod+Shift+f floating toggle
+
+bindsym $mod+t exec $tools appearance
+bindsym $mod+Shift+t exec kitty --class sway-task-manager -e btop
+bindsym $mod+w exec $tools wallpaper
+bindsym $mod+Alt+w exec $tools wallpaper
+bindsym $mod+Ctrl+w exec $tools wallpaper
+bindsym $mod+Shift+w exec $tools wallpaper
+bindsym $mod+l exec swaylock -C $lock
+bindsym $mod+Alt+l exec swaylock -C $lock
+bindsym $mod+Shift+l exec swaylock -C $lock
+bindsym $mod+Shift+m exec $tools media
+bindsym $mod+grave exec $tools close-menu
+bindsym Mod1+Escape exec $tools close-menu
+bindsym $mod+n exec $tools notifications
+bindsym $mod+Shift+n exec $tools notes
+bindsym $mod+slash exec kitty -e less "/home/kuro/.config/sway/KEYBINDINGS.md"
+bindsym $mod+u exec $tools controls
+bindsym $mod+v exec $tools clipboard
+bindsym $mod+p exec $tools power
+bindsym Mod1+Tab exec $tools cycle 1
+bindsym Mod1+Shift+Tab exec $tools cycle -1
+
+bindsym Print exec $tools screenshot area
+bindsym Shift+Print exec $tools screenshot screen
+bindsym $mod+Shift+s exec $tools screenshot area
+bindsym $mod+Print exec $tools screenshot hub
+bindsym $mod+Ctrl+Print exec $tools screenshot active
+
+bindsym $mod+Ctrl+o exec $tools overview
+bindsym $mod+Alt+grave workspace back_and_forth
+bindsym $mod+Alt+bracketleft workspace prev_on_output
+bindsym $mod+Alt+bracketright workspace next_on_output
+bindsym $mod+j exec $tools layout
+bindsym $mod+bracketleft splith
+bindsym $mod+bracketright splitv
+bindsym $mod+d exec $tools maximize-column
+bindsym $mod+Ctrl+backslash move position center
+bindsym $mod+Ctrl+Alt+backslash resize set width 55 ppt height 70 ppt, move position center
+bindsym $mod+Ctrl+f fullscreen toggle
+
+bindgesture swipe:3:up exec $tools step focus 1
+bindgesture swipe:3:down exec $tools step focus -1
+bindgesture swipe:3:left focus left
+bindgesture swipe:3:right focus right
+bindgesture swipe:4:down exec $tools overview
+bindgesture swipe:4:up exec $tools close-menu
+
+bindsym --locked XF86AudioRaiseVolume exec wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+
+bindsym --locked XF86AudioLowerVolume exec wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
+bindsym --locked XF86AudioMute exec wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+bindsym --locked XF86MonBrightnessUp exec brightnessctl --class=backlight -q set +5%
+bindsym --locked XF86MonBrightnessDown exec brightnessctl --class=backlight -q --min-value=4 set 5%-
+bindsym --locked XF86KbdBrightnessUp exec brightnessctl -q -d '*kbd_backlight' set +1
+bindsym --locked XF86KbdBrightnessDown exec brightnessctl -q -d '*kbd_backlight' set 1-
+bindsym --locked XF86AudioNext exec playerctl next
+bindsym --locked XF86AudioPrev exec playerctl previous
+bindsym --locked XF86AudioPlay exec playerctl play-pause
+bindsym --locked XF86AudioPause exec playerctl play-pause
+bindsym $mod+Left focus left
+bindsym $mod+Shift+Left move left
+bindsym $mod+Down focus down
+bindsym $mod+Shift+Down move down
+bindsym $mod+Up focus up
+bindsym $mod+Shift+Up move up
+bindsym $mod+Right focus right
+bindsym $mod+Shift+Right move right
+bindsym $mod+Shift+h move left
+bindsym $mod+Shift+j move down
+bindsym $mod+Shift+k move up
+bindsym $mod+Ctrl+Left focus left
+bindsym $mod+Ctrl+Right focus right
+bindsym $mod+1 exec $tools workspace focus slot 1
+bindsym $mod+Alt+1 exec $tools workspace move slot 1
+bindsym $mod+Shift+1 exec $tools workspace silent slot 1
+bindsym $mod+Ctrl+1 exec $tools workspace focus group 1
+bindsym $mod+Ctrl+Alt+1 exec $tools workspace move group 1
+bindsym $mod+2 exec $tools workspace focus slot 2
+bindsym $mod+Alt+2 exec $tools workspace move slot 2
+bindsym $mod+Shift+2 exec $tools workspace silent slot 2
+bindsym $mod+Ctrl+2 exec $tools workspace focus group 2
+bindsym $mod+Ctrl+Alt+2 exec $tools workspace move group 2
+bindsym $mod+3 exec $tools workspace focus slot 3
+bindsym $mod+Alt+3 exec $tools workspace move slot 3
+bindsym $mod+Shift+3 exec $tools workspace silent slot 3
+bindsym $mod+Ctrl+3 exec $tools workspace focus group 3
+bindsym $mod+Ctrl+Alt+3 exec $tools workspace move group 3
+bindsym $mod+4 exec $tools workspace focus slot 4
+bindsym $mod+Alt+4 exec $tools workspace move slot 4
+bindsym $mod+Shift+4 exec $tools workspace silent slot 4
+bindsym $mod+Ctrl+4 exec $tools workspace focus group 4
+bindsym $mod+Ctrl+Alt+4 exec $tools workspace move group 4
+bindsym $mod+5 exec $tools workspace focus slot 5
+bindsym $mod+Alt+5 exec $tools workspace move slot 5
+bindsym $mod+Shift+5 exec $tools workspace silent slot 5
+bindsym $mod+Ctrl+5 exec $tools workspace focus group 5
+bindsym $mod+Ctrl+Alt+5 exec $tools workspace move group 5
+bindsym $mod+6 exec $tools workspace focus slot 6
+bindsym $mod+Alt+6 exec $tools workspace move slot 6
+bindsym $mod+Shift+6 exec $tools workspace silent slot 6
+bindsym $mod+Ctrl+6 exec $tools workspace focus group 6
+bindsym $mod+Ctrl+Alt+6 exec $tools workspace move group 6
+bindsym $mod+7 exec $tools workspace focus slot 7
+bindsym $mod+Alt+7 exec $tools workspace move slot 7
+bindsym $mod+Shift+7 exec $tools workspace silent slot 7
+bindsym $mod+Ctrl+7 exec $tools workspace focus group 7
+bindsym $mod+Ctrl+Alt+7 exec $tools workspace move group 7
+bindsym $mod+8 exec $tools workspace focus slot 8
+bindsym $mod+Alt+8 exec $tools workspace move slot 8
+bindsym $mod+Shift+8 exec $tools workspace silent slot 8
+bindsym $mod+Ctrl+8 exec $tools workspace focus group 8
+bindsym $mod+Ctrl+Alt+8 exec $tools workspace move group 8
+bindsym $mod+9 exec $tools workspace focus slot 9
+bindsym $mod+Alt+9 exec $tools workspace move slot 9
+bindsym $mod+Shift+9 exec $tools workspace silent slot 9
+bindsym $mod+Ctrl+9 exec $tools workspace focus group 9
+bindsym $mod+Ctrl+Alt+9 exec $tools workspace move group 9
+bindsym $mod+0 exec $tools workspace focus slot 10
+bindsym $mod+Alt+0 exec $tools workspace move slot 10
+bindsym $mod+Shift+0 exec $tools workspace silent slot 10
+bindsym $mod+Ctrl+0 exec $tools workspace focus group 10
+bindsym $mod+Ctrl+Alt+0 exec $tools workspace move group 10
+bindsym $mod+Ctrl+Up exec $tools step focus -1
+bindsym $mod+Prior exec $tools step focus -1
+bindsym --whole-window $mod+button4 exec $tools step focus -1
+bindsym $mod+Ctrl+Shift+Up exec $tools step move -1
+bindsym $mod+Alt+Prior exec $tools step move -1
+bindsym --whole-window $mod+Alt+button4 exec $tools step move -1
+bindsym --whole-window $mod+Ctrl+button4 exec $tools step focus -10
+bindsym $mod+Ctrl+Down exec $tools step focus 1
+bindsym $mod+Next exec $tools step focus 1
+bindsym --whole-window $mod+button5 exec $tools step focus 1
+bindsym $mod+Ctrl+Shift+Down exec $tools step move 1
+bindsym $mod+Alt+Next exec $tools step move 1
+bindsym --whole-window $mod+Alt+button5 exec $tools step move 1
+bindsym --whole-window $mod+Ctrl+button5 exec $tools step focus 10
+bindsym $mod+equal resize grow width 10 ppt
+bindsym $mod+Alt+Right resize grow width 10 ppt
+bindsym $mod+minus resize shrink width 10 ppt
+bindsym $mod+Alt+Left resize shrink width 10 ppt
+bindsym $mod+Shift+equal resize grow height 10 ppt
+bindsym $mod+Alt+Down resize grow height 10 ppt
+bindsym $mod+Shift+minus resize shrink height 10 ppt
+bindsym $mod+Alt+Up resize shrink height 10 ppt
+bindsym $mod+s exec $tools scratch show magic
+bindsym $mod+Ctrl+Shift+s exec $tools scratch move magic
+bindsym $mod+m exec $tools scratch show music
+bindsym $mod+Ctrl+Shift+m exec $tools scratch move music
+bindsym $mod+x exec $tools scratch show comms
+bindsym $mod+Ctrl+Shift+d exec $tools scratch move comms
+bindsym $mod+Ctrl+x exec $tools scratch show extra
+bindsym $mod+o exec $tools scratch show todo
+bindsym $mod+Ctrl+Shift+t exec $tools scratch move todo
+bindsym Ctrl+Shift+Escape exec $tools scratch show sysmon
+bindsym $mod+Ctrl+Shift+Escape exec $tools scratch move sysmon

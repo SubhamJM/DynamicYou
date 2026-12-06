@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Zenith Sway (minimal)
+Comment=Native Sway session with swaybar, i3status, and wmenu
+Exec=/home/kuro/.local/bin/zenith-sway
+TryExec=/usr/bin/sway
+Type=Application
+DesktopNames=sway;wlroots;
