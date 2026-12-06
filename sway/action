@@ -163,6 +163,10 @@ battery_refresh() {
 
 lock() { swaylock -f -C "$here/lock.conf"; }
 power() {
+    if [[ -r $runtime/bar.lock ]] && ! flock -n 9 9<"$runtime/bar.lock" 2>/dev/null; then
+        swaymsg -q -t send_tick zenith-toggle-power
+        return 0
+    fi
     local selected answer
     selected=$(choose Power 'Lock' 'Suspend' 'Log out' 'Restart' 'Power off') || return 0
     case $selected in
@@ -226,6 +230,44 @@ night_light() {
     swaymsg -q -t send_tick zenith-status-refresh || true
 }
 
+keep_awake() {
+    local pid_file="$runtime/keep-awake.pid"
+    local mode=${1:-toggle}
+    local active=0
+    if [[ -r $pid_file ]]; then
+        local pid
+        read -r pid < "$pid_file" || true
+        if [[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+            active=1
+        else
+            rm -f "$pid_file"
+        fi
+    fi
+    case $mode in
+        on) active=0;;
+        off) active=1;;
+    esac
+    if (( active )); then
+        if [[ -r $pid_file ]]; then
+            local pid
+            read -r pid < "$pid_file" || true
+            [[ $pid =~ ^[0-9]+$ ]] && kill "$pid" 2>/dev/null || true
+            rm -f "$pid_file"
+        fi
+        pkill -u "$USER" -f 'systemd-inhibit.*zenith-keep-awake' 2>/dev/null || true
+        if [[ -r $here/idle.conf ]] && ! pgrep -u "$USER" -x swayidle >/dev/null; then
+            nohup swayidle -w -C "$here/idle.conf" >/dev/null 2>&1 &
+        fi
+    else
+        mkdir -p -m 700 -- "$runtime"
+        pkill -u "$USER" -x swayidle 2>/dev/null || true
+        pkill -u "$USER" -f 'systemd-inhibit.*zenith-keep-awake' 2>/dev/null || true
+        nohup systemd-inhibit --what=idle:sleep:handle-lid-switch --who=zenith-keep-awake --why="Keep awake enabled" sleep infinity >/dev/null 2>&1 &
+        printf '%s\n' "$!" > "$pid_file"
+    fi
+    swaymsg -q -t send_tick zenith-status-refresh || true
+}
+
 toggle_bluetooth() {
     if bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
         bluetoothctl power off >/dev/null 2>&1 || true
@@ -235,25 +277,6 @@ toggle_bluetooth() {
     swaymsg -q -t send_tick zenith-status-refresh || true
 }
 
-controls() {
-    local selected
-    selected=$(choose Controls 'Network settings' 'Toggle Bluetooth' 'Toggle night light' 'Volume +5%' 'Volume -5%' 'Toggle mute' 'Brightness +5%' 'Brightness -5%' 'Power saver' 'Balanced' 'Performance' 'Set laptop panel to 60 Hz') || return 0
-    case $selected in
-        'Network settings') exec kitty -e nmtui;;
-        'Toggle Bluetooth') toggle_bluetooth;;
-        'Toggle night light') night_light toggle;;
-        'Volume +5%') wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+;;
-        'Volume -5%') wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-;;
-        'Toggle mute') wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle;;
-        'Brightness +5%') brightnessctl --class=backlight -q set +5%;;
-        'Brightness -5%') brightnessctl --class=backlight -q --min-value=4 set 5%-;;
-        'Power saver') powerprofilesctl set power-saver;;
-        Balanced) powerprofilesctl set balanced;;
-        Performance) powerprofilesctl set performance;;
-        'Set laptop panel to 60 Hz') battery_refresh force;;
-    esac
-    swaymsg -q -t send_tick zenith-status-refresh || true
-}
 maximize_column() {
     local win_id is_floating anc_count tab_indices top_multi_k target_cmd="" i k steps
     local json_info
@@ -378,7 +401,8 @@ case ${1:-} in
     apps) menu_exec --apps;;
     commands) menu_exec --run;;
     night-light) night_light "${2:-toggle}";;
-    browser) if command -v zen-browser >/dev/null; then exec zen-browser; else exec firefox; fi;;
+    keep-awake) keep_awake "${2:-toggle}";;
+    browser) if command -v helium-browser >/dev/null; then exec helium-browser; elif command -v zen-browser >/dev/null; then exec zen-browser; else exec firefox; fi;;
     workspace) workspace "$2" "$3" "$4";;
     step) workspace "$2" step "$3";;
     overview)
@@ -393,7 +417,6 @@ case ${1:-} in
     power) power;;
     media) media;;
     screenshot) screenshot "$2";;
-    controls) controls;;
     wallpaper-restore) wallpaper_restore;;
     wallpaper) wallpaper_pick;;
     wallpaper-menu)
@@ -420,8 +443,14 @@ case ${1:-} in
         export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}/zenith-sway"
         mkdir -p -- "$XDG_CACHE_HOME"
         exec wl-paste --watch cliphist store;;
+    clipboard-menu)
+        if [[ -x "$shell_bin" ]]; then
+            menu_exec --clipboard
+        else
+            menu Clipboard
+        fi;;
     clipboard)
         export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}/zenith-sway"
-        selection=$(cliphist list | "$here/action" menu Clipboard) || exit 0
+        selection=$(cliphist list | "$here/action" clipboard-menu) || exit 0
         [[ -n $selection ]] && printf '%s\n' "$selection" | cliphist decode | wl-copy;;
 esac

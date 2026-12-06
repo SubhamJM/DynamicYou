@@ -1,8 +1,17 @@
+mod app_icons;
 mod bar;
+mod battery_menu;
+mod bluetooth_menu;
+mod clock_menu;
+mod control_center;
+mod media_menu;
 mod menu;
+mod power_menu;
+mod preview;
+mod resources_menu;
 mod status;
 mod sway;
-mod wallpaper;
+mod wifi_menu;
 
 use std::{
     env, fs,
@@ -55,19 +64,19 @@ fn main() -> Result<()> {
         return bar::run(directory);
     }
 
-    let menu = menu::MenuRequest::parse(&arguments)?;
+    let menu = menu::MenuRequest::parse(&arguments, &directory)?;
     menu::run(menu, Palette::load(&directory), &arguments).context("Zenith menu")
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Palette {
-    bg: u32,
-    fg: u32,
-    accent: u32,
-    muted: u32,
-    border: u32,
-    urgent: u32,
-    ink: u32,
+pub(crate) struct Palette {
+    pub(crate) bg: u32,
+    pub(crate) fg: u32,
+    pub(crate) accent: u32,
+    pub(crate) muted: u32,
+    pub(crate) border: u32,
+    pub(crate) urgent: u32,
+    pub(crate) ink: u32,
 }
 
 impl Palette {

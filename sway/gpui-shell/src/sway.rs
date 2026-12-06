@@ -66,6 +66,7 @@ pub fn subscribe() -> Result<UnixStream> {
 }
 
 pub const REFRESH_TICK: &str = "zenith-status-refresh";
+pub const POWER_TICK: &str = "zenith-toggle-power";
 
 pub fn refresh_status() {
     let _ = query(10, REFRESH_TICK);

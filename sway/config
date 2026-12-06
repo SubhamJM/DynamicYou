@@ -84,7 +84,6 @@ bindsym Mod1+Escape exec $tools close-menu
 bindsym $mod+n exec $tools notifications
 bindsym $mod+Shift+n exec $tools notes
 bindsym $mod+slash exec kitty -e less "/home/kuro/.config/sway/KEYBINDINGS.md"
-bindsym $mod+u exec $tools controls
 bindsym $mod+v exec $tools clipboard
 bindsym $mod+p exec $tools power
 bindsym Mod1+Tab exec $tools cycle 1

@@ -18,9 +18,8 @@ Super is the same key as in Hyprland. All numeric bindings include 0 for slot or
 | Super+N | Notification center | Restore, dismiss, or silence notifications via Mako |
 | Super+Shift+N | Notes panel | Sway-specific notes file opened in Neovim |
 | Super+Slash | Cheatsheet | The Sway keybinding reference in Kitty |
-| Super+U | Control Center | On-demand network, audio, brightness, power-profile and refresh controls |
-| Super+V | Clipboard history | Existing cliphist and wl-clipboard, with Sway-specific cache |
-| Super+P | Power menu | On-demand power menu, with confirmation before logout/reboot/power-off |
+| Super+V | Clipboard history | GPUI clipboard history with text and image previews |
+| Super+P | Power menu | Power menu, also available from the bar power icon, with confirmation before logout/reboot/power-off |
 | Alt+Tab / Alt+Shift+Tab | Window switcher overlay, commit on Alt release | Switch tabs/windows inside a tabbed/stacked container, or cycle through Sway's window tree |
 | Alt release, with either Alt key and the existing Shift variants | Confirm QuickShell switcher | No separate action, since each Tab press already focuses the next window |
 | Print / Shift+Print / Super+Shift+S | Region / all displays / region | Same capture and copy |

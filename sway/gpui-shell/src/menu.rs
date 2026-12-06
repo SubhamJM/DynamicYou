@@ -16,15 +16,18 @@ use anyhow::{Result, bail};
 use gio::prelude::*;
 use gpui::{
     App, Bounds, ClipboardItem, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle,
-    FontWeight, KeyDownEvent, MouseButton, ObjectFit, Pixels, Point, RenderImage, ScrollEvent,
-    ShapedLine, TextRun, UTF16Selection, Window, canvas, div, img, point, prelude::*, px, relative,
-    rgb, size,
+    FontWeight, KeyDownEvent, MouseButton, ObjectFit, Pixels, Point, ScrollEvent, ShapedLine,
+    TextRun, UTF16Selection, Window, canvas, div, img, point, prelude::*, px, relative, rgb, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::app_icons::ThemeChain;
 use crate::{
-    GRAPHICS_OVERRIDES, Palette, child_command, command_output, intel_vulkan_only, launch, sway,
-    wallpaper, window_options,
+    GRAPHICS_OVERRIDES, Palette,
+    app_icons::{self, AppIcon},
+    child_command, command_output, intel_vulkan_only, launch,
+    preview::{Content as PreviewContent, Source as PreviewSource},
+    sway, window_options,
 };
 
 const VISIBLE_ROWS: usize = 10;
@@ -32,6 +35,7 @@ const VISIBLE_ROWS: usize = 10;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     List,
+    Clipboard,
     Apps,
     Run,
 }
@@ -40,12 +44,19 @@ struct Item {
     label: String,
     search: String,
     app: Option<gio::AppInfo>,
+    icon: Option<AppIcon>,
 }
 
 impl Item {
     fn new(label: String, app: Option<gio::AppInfo>) -> Self {
         let search = label.to_lowercase();
-        Self { label, search, app }
+        let icon = app.as_ref().and_then(AppIcon::from_app);
+        Self {
+            label,
+            search,
+            app,
+            icon,
+        }
     }
 }
 
@@ -54,13 +65,17 @@ pub struct MenuRequest {
     mode: Mode,
     items: Vec<Item>,
     wallpaper_library: Option<PathBuf>,
+    initial_selection: usize,
 }
 
 impl MenuRequest {
-    pub fn parse(arguments: &[String]) -> Result<Self> {
-        let (prompt, mode, items, wallpaper_library) = match arguments {
+    pub fn parse(arguments: &[String], config_directory: &Path) -> Result<Self> {
+        let (prompt, mode, mut items, wallpaper_library) = match arguments {
             [flag] if flag == "--apps" => ("Apps".into(), Mode::Apps, desktop_apps(), None),
             [flag] if flag == "--run" => ("Run".into(), Mode::Run, path_commands(), None),
+            [flag] if flag == "--clipboard" => {
+                ("Clipboard".into(), Mode::Clipboard, read_items()?, None)
+            }
             [flag, directory] if flag == "--wallpapers" => (
                 "Wallpaper".into(),
                 Mode::List,
@@ -71,15 +86,53 @@ impl MenuRequest {
                 (prompt.to_string(), Mode::List, read_items()?, None)
             }
             _ => bail!(
-                "usage: zenith-shell bar | --apps | --run | --wallpapers DIRECTORY | -p PROMPT"
+                "usage: zenith-shell bar | --apps | --run | --clipboard | --wallpapers DIRECTORY | -p PROMPT"
             ),
         };
+        if mode == Mode::Clipboard {
+            items.retain_mut(|item| {
+                let Some((id, label)) = item.label.split_once('\t') else {
+                    return false;
+                };
+                if id.parse::<u64>().is_err() {
+                    return false;
+                }
+                item.search = label.to_lowercase();
+                true
+            });
+        }
+        let initial_selection = wallpaper_library
+            .as_deref()
+            .and_then(|library| {
+                let saved = fs::read_to_string(config_directory.join("wallpaper.path")).ok()?;
+                let saved = Path::new(saved.trim_end_matches(['\r', '\n']));
+                let relative = saved.strip_prefix(library).ok()?;
+                items
+                    .iter()
+                    .position(|item| Path::new(&item.label) == relative)
+            })
+            .unwrap_or(0);
         Ok(Self {
             prompt,
             mode,
             items,
             wallpaper_library,
+            initial_selection,
         })
+    }
+
+    fn has_preview(&self) -> bool {
+        self.wallpaper_library.is_some() || self.mode == Mode::Clipboard
+    }
+
+    fn item_label<'a>(&self, item: &'a Item) -> &'a str {
+        if self.mode == Mode::Clipboard {
+            item.label
+                .split_once('\t')
+                .map_or(item.label.as_str(), |(_, label)| label)
+        } else {
+            &item.label
+        }
     }
 }
 
@@ -167,7 +220,7 @@ struct QueryLayout {
 
 #[derive(Default)]
 struct Preview {
-    shown: Option<(usize, Option<Arc<RenderImage>>)>,
+    shown: Option<(usize, Option<PreviewContent>)>,
     loading: bool,
 }
 
@@ -187,6 +240,7 @@ struct Menu {
     rows: usize,
     calculation: Option<Result<String, String>>,
     preview: Preview,
+    icon_theme: Option<Arc<ThemeChain>>,
 }
 
 impl Menu {
@@ -201,6 +255,11 @@ impl Menu {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let filtered = (0..request.items.len()).collect();
+        let icon_theme = (request.mode == Mode::Apps).then(ThemeChain::load);
+        let selected = request.initial_selection;
+        let offset = selected
+            .saturating_sub(rows / 2)
+            .min(request.items.len().saturating_sub(rows));
         Self {
             request,
             palette,
@@ -212,11 +271,12 @@ impl Menu {
             composing: None,
             query_layout: Rc::new(RefCell::new(None)),
             filtered,
-            selected: 0,
-            offset: 0,
+            selected,
+            offset,
             rows,
             calculation: None,
             preview: Preview::default(),
+            icon_theme,
         }
     }
 
@@ -239,22 +299,27 @@ impl Menu {
         self.offset = 0;
     }
 
-    fn selected_wallpaper(&self) -> Option<(usize, PathBuf)> {
-        let directory = self.request.wallpaper_library.as_ref()?;
+    fn selected_preview(&self) -> Option<(usize, PreviewSource)> {
         let index = *self.filtered.get(self.selected)?;
-        let name = Path::new(&self.request.items[index].label);
+        let label = &self.request.items[index].label;
+        if self.request.mode == Mode::Clipboard {
+            let (id, _) = label.split_once('\t')?;
+            return Some((index, PreviewSource::Clipboard(id.parse().ok()?)));
+        }
+        let directory = self.request.wallpaper_library.as_ref()?;
+        let name = Path::new(label);
         if name
             .components()
             .all(|part| matches!(part, Component::Normal(_)))
         {
-            Some((index, directory.join(name)))
+            Some((index, PreviewSource::Wallpaper(directory.join(name))))
         } else {
             None
         }
     }
 
     fn load_preview(&mut self, cx: &mut Context<Self>) {
-        let Some((index, _)) = self.selected_wallpaper() else {
+        let Some((index, _)) = self.selected_preview() else {
             self.preview.shown = None;
             return;
         };
@@ -275,14 +340,12 @@ impl Menu {
                 executor.timer(Duration::from_millis(85)).await;
             }
             let selected = view
-                .update(cx, |menu, _| menu.selected_wallpaper())
+                .update(cx, |menu, _| menu.selected_preview())
                 .ok()
                 .flatten();
-            let preview = if let Some((index, path)) = selected {
-                let image = executor
-                    .spawn(async move { wallpaper::preview(&path).ok() })
-                    .await;
-                Some((index, image))
+            let preview = if let Some((index, source)) = selected {
+                let content = executor.spawn(async move { source.load().ok() }).await;
+                Some((index, content))
             } else {
                 None
             };
@@ -299,25 +362,37 @@ impl Menu {
         .detach();
     }
 
-    fn wallpaper_panel(&self, cx: &mut Context<Self>) -> Div {
+    fn preview_panel(&self, cx: &mut Context<Self>) -> Div {
         let palette = self.palette;
-        let selected = self.selected_wallpaper();
+        let selected = self.selected_preview();
         let preview = selected.as_ref().and_then(|(index, _)| {
             self.preview
                 .shown
                 .as_ref()
                 .filter(|(shown, _)| shown == index)
         });
-        let image = match preview {
-            Some((_, Some(image))) => img(image.clone())
+        let clipboard = self.request.mode == Mode::Clipboard;
+        let content = match preview {
+            Some((_, Some(PreviewContent::Image(image)))) => img(image.clone())
                 .size_full()
                 .object_fit(ObjectFit::Contain)
+                .into_any_element(),
+            Some((index, Some(PreviewContent::Text(text)))) => div()
+                .id(("clipboard-text", *index))
+                .size_full()
+                .overflow_y_scroll()
+                .p(px(12.))
+                .font_family("monospace")
+                .text_size(px(13.))
+                .line_height(px(19.))
+                .child(text.clone())
                 .into_any_element(),
             _ => div()
                 .text_color(rgb(palette.muted))
                 .child(match (preview, &selected) {
                     (Some(_), _) => "Preview unavailable",
                     (None, Some(_)) => "Loading preview…",
+                    _ if clipboard => "No clipboard entry selected",
                     _ => "No wallpaper selected",
                 })
                 .into_any_element(),
@@ -342,7 +417,7 @@ impl Menu {
                     .overflow_hidden()
                     .rounded(px(6.))
                     .bg(rgb(palette.bg).blend(rgb(palette.border).opacity(0.35)))
-                    .child(image),
+                    .child(content),
             )
             .when_some(selected, |el, (index, _)| {
                 el.child(
@@ -356,11 +431,13 @@ impl Menu {
                                 .flex_1()
                                 .truncate()
                                 .text_color(rgb(palette.muted))
-                                .child(self.request.items[index].label.clone()),
+                                .when(!clipboard, |el| {
+                                    el.child(self.request.items[index].label.clone())
+                                }),
                         )
                         .child(
                             div()
-                                .id("set-wallpaper")
+                                .id("apply-preview-selection")
                                 .h(px(32.))
                                 .flex_shrink_0()
                                 .flex()
@@ -376,7 +453,7 @@ impl Menu {
                                             .blend(rgb(palette.fg).opacity(0.15)))
                                 })
                                 .on_click(cx.listener(|menu, _, _, cx| menu.accept(false, cx)))
-                                .child("Set wallpaper"),
+                                .child(if clipboard { "Copy" } else { "Set wallpaper" }),
                         ),
                 )
             })
@@ -466,11 +543,11 @@ impl Menu {
             return;
         }
 
-        let wallpaper = self.request.wallpaper_library.is_some();
-        if wallpaper && self.selected_wallpaper().is_none() {
+        let preview = self.request.has_preview();
+        if preview && self.selected_preview().is_none() {
             return;
         }
-        let item = (!raw || wallpaper)
+        let item = (!raw || preview)
             .then(|| self.filtered.get(self.selected))
             .flatten()
             .map(|index| &self.request.items[*index]);
@@ -479,7 +556,7 @@ impl Menu {
             return;
         }
         match self.request.mode {
-            Mode::List => self.finish(Selection::Text(text.to_owned()), cx),
+            Mode::List | Mode::Clipboard => self.finish(Selection::Text(text.to_owned()), cx),
             Mode::Run => self.finish(Selection::Run(text.to_owned()), cx),
             Mode::Apps => {
                 if let Some(app) = item.and_then(|item| item.app.clone()) {
@@ -563,7 +640,10 @@ impl Menu {
             }
             (_, "tab") => {
                 if let Some(index) = self.filtered.get(self.selected) {
-                    self.query.clone_from(&self.request.items[*index].label);
+                    self.query = self
+                        .request
+                        .item_label(&self.request.items[*index])
+                        .to_owned();
                     self.set_cursor(self.query.len(), false);
                     self.update_matches();
                 }
@@ -725,10 +805,10 @@ impl EntityInputHandler for Menu {
 }
 
 impl Render for Menu {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = self.palette;
-        let wallpaper = self.request.wallpaper_library.is_some();
-        if wallpaper {
+        let has_preview = self.request.has_preview();
+        if has_preview {
             self.load_preview(cx);
         }
         let title = if self.calculation.is_some() {
@@ -739,7 +819,8 @@ impl Render for Menu {
         let hint = match self.request.mode {
             Mode::Apps => "= calculate   ? search   Shift+Enter",
             Mode::Run => "Enter to run",
-            Mode::List if wallpaper => "Filter wallpapers",
+            Mode::Clipboard => "Filter clipboard history",
+            Mode::List if has_preview => "Filter wallpapers",
             Mode::List => "Type to filter",
         };
         let start = self.anchor.min(self.cursor);
@@ -809,7 +890,13 @@ impl Render for Menu {
                         .child(hint),
                 )
             });
-        let list = div().flex().flex_col().gap(px(2.)).px(px(8.)).py(px(6.));
+        let list = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .px(px(8.))
+            .py(px(6.))
+            .when(has_preview, |el| el.on_scroll(cx.listener(Self::scroll)));
         let list = if let Some(calculation) = &self.calculation {
             let (value, copyable) = match calculation {
                 Ok(value) => (value, true),
@@ -844,6 +931,8 @@ impl Render for Menu {
                 "Press Shift+Enter to submit"
             } else if self.request.mode == Mode::Run && !self.query.is_empty() {
                 "Press Enter to run this command"
+            } else if self.request.mode == Mode::Clipboard && self.request.items.is_empty() {
+                "Clipboard history is empty"
             } else {
                 "No matches"
             };
@@ -863,11 +952,13 @@ impl Render for Menu {
                     .take(self.rows)
                     .map(|(position, index)| {
                         let selected = position == self.selected;
+                        let item = &self.request.items[*index];
                         div()
                             .id(("entry", position))
                             .h(px(32.))
                             .flex()
                             .items_center()
+                            .gap(px(9.))
                             .px(px(12.))
                             .cursor_pointer()
                             .when(selected, |el| {
@@ -880,17 +971,26 @@ impl Render for Menu {
                                 MouseButton::Left,
                                 cx.listener(move |view, event: &gpui::MouseDownEvent, _, cx| {
                                     view.selected = position;
-                                    if wallpaper && event.click_count < 2 {
+                                    if has_preview && event.click_count < 2 {
                                         cx.notify();
                                     } else {
                                         view.accept(false, cx);
                                     }
                                 }),
                             )
+                            .when(self.request.mode == Mode::Apps, |el| {
+                                el.child(app_icons::render(
+                                    item.icon.as_ref(),
+                                    self.icon_theme.as_ref(),
+                                    if selected { palette.ink } else { palette.muted },
+                                    window,
+                                    cx,
+                                ))
+                            })
                             .child(
                                 div()
                                     .truncate()
-                                    .child(self.request.items[*index].label.clone()),
+                                    .child(self.request.item_label(item).to_owned()),
                             )
                     }),
             )
@@ -906,7 +1006,7 @@ impl Render for Menu {
             .text_color(rgb(palette.fg))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
-            .on_scroll(cx.listener(Self::scroll))
+            .when(!has_preview, |el| el.on_scroll(cx.listener(Self::scroll)))
             .child(
                 div()
                     .h(px(44.))
@@ -925,13 +1025,13 @@ impl Render for Menu {
                     )
                     .when(self.calculation.is_none(), |el| el.child(query)),
             )
-            .child(if wallpaper {
+            .child(if has_preview {
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
                     .child(list.w(relative(0.36)).min_w_0())
-                    .child(self.wallpaper_panel(cx))
+                    .child(self.preview_panel(cx))
                     .into_any_element()
             } else {
                 list.into_any_element()
@@ -951,23 +1051,24 @@ fn app_launch_context() -> Option<gio::AppLaunchContext> {
 }
 
 pub fn run(request: MenuRequest, palette: Palette, arguments: &[String]) -> Result<()> {
-    let retry_input = (intel_vulkan_only() && request.mode == Mode::List).then(|| {
-        request
-            .items
-            .iter()
-            .map(|item| item.label.as_str())
-            .collect::<Vec<_>>()
-            .join("\n")
-    });
+    let retry_input = (intel_vulkan_only() && matches!(request.mode, Mode::List | Mode::Clipboard))
+        .then(|| {
+            request
+                .items
+                .iter()
+                .map(|item| item.label.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
     let result = Rc::new(RefCell::new(None));
     let error = Rc::new(RefCell::new(None));
     let selection = result.clone();
     let startup_error = error.clone();
-    let wallpaper = request.wallpaper_library.is_some();
-    let rows = if wallpaper {
-        VISIBLE_ROWS
-    } else {
-        request.items.len().clamp(1, VISIBLE_ROWS)
+    let has_preview = request.has_preview();
+    let rows = match request.mode {
+        Mode::Clipboard => VISIBLE_ROWS + 2,
+        _ if has_preview => VISIBLE_ROWS,
+        _ => request.items.len().clamp(1, VISIBLE_ROWS),
     };
     gpui_platform::application().run(move |cx: &mut App| {
         cx.on_window_closed(|cx, _| {
@@ -976,7 +1077,7 @@ pub fn run(request: MenuRequest, palette: Palette, arguments: &[String]) -> Resu
             }
         })
         .detach();
-        let width = if wallpaper {
+        let width = if has_preview {
             cx.primary_display().map_or(px(940.), |display| {
                 (display.bounds().size.width - px(24.)).clamp(px(320.), px(940.))
             })
