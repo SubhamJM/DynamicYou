@@ -71,13 +71,17 @@ Item {
         return w + (w % 2);
     }
 
+    readonly property int normalIdleWidth: dash.isMediaPlaying && dash.showMusicInfo
+        ? 360 + (expandedMusicReadouts.visible ? expandedMusicReadouts.implicitWidth + 10 : 0)
+        : dash.restingIdleWidth
+
     property int activeIslandWidth: {
         if (displayedIslandType === "screenshot" || root.isScreenshotIslandActive) {
             return Math.max(260, (screenshotPopupLoader.item ? screenshotPopupLoader.item.implicitWidth : 280) + 36);
         }
         if (displayedIslandType === "workspace" || root.isWorkspacePeeking) {
-            const ww = dash.workspacePeekWidth;
-            return ww + (ww % 2);
+            const width = dash.workspacePeekWidth;
+            return width + (width % 2);
         }
         if (displayedIslandType === "bluetooth" || btIslandExpanded) return Math.max(dash.restingIdleWidth, (btPopupLoader.item ? btPopupLoader.item.implicitWidth : 180) + 36);
         if (displayedIslandType === "power" || powerIslandExpanded) return Math.max(220, (powerPopupLoader.item ? powerPopupLoader.item.implicitWidth : 180) + 36);
@@ -93,10 +97,7 @@ Item {
             var hw = Math.ceil(dashRow.implicitWidth) + 28;
             return hw + (hw % 2);
         }
-        if (dash.isMediaPlaying && root.activeMode === "idle" && dash.showMusicInfo) {
-            return 360 + (expandedMusicReadouts.visible ? expandedMusicReadouts.implicitWidth + 10 : 0);
-        }
-        return dash.restingIdleWidth;
+        return dash.normalIdleWidth;
     }
 
     property bool showMusicInfo: false
@@ -349,10 +350,10 @@ Item {
     readonly property int workspaceGroupStart: Math.floor((activeWsId - 1) / 10) * 10 + 1
     property var workspaceIds: [1, 2]
     readonly property int workspaceDotWidth: 8
-    readonly property int workspacePillWidth: 26
-    readonly property int workspaceDotSpacing: 12
+    readonly property int workspacePillWidth: 28
+    readonly property int workspaceDotSpacing: 8
     readonly property int workspacePeekWidth: workspacePillWidth
-        + Math.max(0, workspaceIds.length - 1) * (workspaceDotWidth + workspaceDotSpacing) + 36
+        + Math.max(0, workspaceIds.length - 1) * (workspaceDotWidth + workspaceDotSpacing) + 28
     onActiveWsIdChanged: refreshWorkspaceIds()
 
     property real wsWheelAcc: 0
@@ -439,10 +440,10 @@ Item {
         anchors.fill: parent
         readonly property bool showIsland: dash.isIslandActive
         opacity: showIsland ? 1.0 : 0.0
-        scale: showIsland ? 1.0 : 0.9
+        scale: showIsland ? 1.0 : 0.97
         visible: opacity > 0.01
-        Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: dash.motionCurve } }
-        Behavior on scale { NumberAnimation { duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: dash.motionCurve } }
+        Behavior on opacity { NumberAnimation { duration: islandContainer.showIsland ? 210 : 150; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: NotchConfig.curveFloating } }
 
         onOpacityChanged: {
             if (opacity <= 0.01 && !dash.isIslandActive) {
@@ -622,13 +623,14 @@ Item {
             }
         }
 
-        // Workspace switch OSD: the active dot stretches into a pill with comfortable spacing.
+        // NiHiL workspace switcher proportions, retained inside the bar island.
         Loader {
             id: wsIslandLoader
             anchors.centerIn: parent
             active: (dash.displayedIslandType || dash.currentIslandType) === "workspace"
             sourceComponent: Item {
                 id: wsIslandContainer
+                scale: Math.min(1, Math.max(0, dash.width - 28) / Math.max(1, implicitWidth))
                 implicitWidth: wsIslandRow.implicitWidth
                 implicitHeight: wsIslandRow.implicitHeight
                 width: wsIslandRow.implicitWidth
@@ -652,7 +654,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
 
                         Behavior on width {
-                            NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
                         }
 
                         Rectangle {
@@ -661,11 +663,11 @@ Item {
                             height: 8
                             radius: height / 2
                             color: indicator.isFocused ? Theme.accent
-                                : dotMouse.containsMouse ? (Theme.colors.text_primary ?? "#c0caf5")
-                                : Qt.rgba(1, 1, 1, 0.28)
+                                : dotMouse.containsMouse ? Theme.text
+                                : Qt.alpha(Theme.text, 0.4)
 
                             Behavior on color {
-                                ColorAnimation { duration: 240; easing.type: Easing.OutCubic }
+                                ColorAnimation { duration: 180; easing.type: Easing.OutCubic }
                             }
                         }
 

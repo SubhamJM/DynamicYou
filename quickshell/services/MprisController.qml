@@ -470,7 +470,7 @@ Singleton {
 
 	function _rememberPlayerArt(player: MprisPlayer, rawUrl: string): void {
 		if (!player || !rawUrl) return;
-		const pkey = root.playerKey(player);
+		const pkey = String(player.dbusName || root.playerKey(player));
 		if (!pkey) return;
 		const tkey = root.trackKeyOf(player);
 		const title = String(player.trackTitle ?? "");
@@ -485,11 +485,8 @@ Singleton {
 	function rawArtUrlFor(player: MprisPlayer): string {
 		if (!player) return "";
 		const live = root._rawPlayerArt(player);
-		if (live !== "") {
-			root._rememberPlayerArt(player, live);
-			return live;
-		}
-		const pkey = root.playerKey(player);
+		if (live !== "") return live;
+		const pkey = String(player.dbusName || root.playerKey(player));
 		const cached = pkey ? root._trackArtCache[pkey] : null;
 		if (cached && cached.url) {
 			const tkey = root.trackKeyOf(player);
@@ -556,7 +553,15 @@ Singleton {
 			required property MprisPlayer modelData;
 			target: modelData;
 
+            function rememberArtwork(): void {
+                root._rememberPlayerArt(modelData, root._rawPlayerArt(modelData));
+            }
+            function onTrackArtUrlChanged(): void { rememberArtwork(); }
+            function onMetadataChanged(): void { rememberArtwork(); }
+            function onTrackTitleChanged(): void { rememberArtwork(); }
+
 			Component.onCompleted: {
+                rememberArtwork();
 				if (root.localPlayerSelected && !root.isLocalPlayer(modelData)) {
 					root.updatePlayersList();
 					return;
@@ -569,6 +574,12 @@ Singleton {
 			}
 
 			Component.onDestruction: {
+                const bus = String(modelData?.dbusName || "");
+                if (bus && root._trackArtCache[bus]) {
+                    const next = Object.assign({}, root._trackArtCache);
+                    delete next[bus];
+                    root._trackArtCache = next;
+                }
 				const removedLocalPlayer = root.isLocalPlayer(modelData);
 				if (root.trackedPlayer === modelData) {
 					root.trackedPlayer = null;

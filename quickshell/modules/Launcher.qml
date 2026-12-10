@@ -52,13 +52,11 @@ FocusScope {
     readonly property int panelMargin: 14
     readonly property int sectionGap: 8
     readonly property int searchHeight: 44
-    readonly property int modeHeight: 38
     readonly property int resultsInset: 4
-    readonly property int hintsHeight: 22
     readonly property int resultHeight: 48
     readonly property int calculationHeight: 64
-    readonly property real targetHeight: 2 * panelMargin + hintsHeight + searchHeight + modeHeight
-        + 3 * sectionGap + calculatedListHeight + 2 * resultsInset
+    readonly property real targetHeight: 2 * panelMargin + searchHeight
+        + sectionGap + calculatedListHeight + 2 * resultsInset
 
     readonly property var launcherModes: [
         { id: "apps", label: "Apps", icon: "apps" },
@@ -606,71 +604,10 @@ FocusScope {
         id: resultsModel
     }
 
-    component KeyHint: Row {
-        id: hint
-        required property string shortcut
-        required property string label
-        spacing: 5
-
-        Rectangle {
-            width: keyText.implicitWidth + 10
-            height: 18
-            anchors.verticalCenter: parent.verticalCenter
-            radius: 5
-            color: launcher.cCardBg
-
-            LLabel {
-                id: keyText
-                anchors.centerIn: parent
-                text: hint.shortcut
-                font.family: "monospace"
-                font.pixelSize: 10
-            }
-        }
-
-        LLabel {
-            anchors.verticalCenter: parent.verticalCenter
-            text: hint.label
-            color: launcher.cSubtext
-            font.pixelSize: 11
-        }
-    }
-
     Item {
         id: mainContainer
         anchors.fill: parent
         anchors.margins: launcher.panelMargin
-
-        Item {
-            id: shortcuts
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: launcher.hintsHeight
-
-            Row {
-                anchors.left: parent.left
-                anchors.leftMargin: launcher.resultsInset + 1
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 14
-
-                KeyHint { shortcut: "↑↓"; label: "Navigate" }
-                KeyHint { shortcut: "Tab"; label: "Switch view" }
-            }
-
-            KeyHint {
-                anchors.right: parent.right
-                anchors.rightMargin: launcher.resultsInset + 1
-                anchors.verticalCenter: parent.verticalCenter
-                visible: launcher.selectedIndex >= 0 && launcher.selectedIndex < resultsModel.count
-                shortcut: "Enter"
-                label: {
-                    const i = launcher.selectedIndex;
-                    if (i < 0 || i >= resultsModel.count) return "Open";
-                    return resultsModel.get(i).actionText || "Open";
-                }
-            }
-        }
 
         Rectangle {
             id: headerBox
@@ -761,67 +698,7 @@ FocusScope {
             }
         }
 
-        Rectangle {
-            id: modes
-            anchors.top: headerBox.bottom
-            anchors.topMargin: launcher.sectionGap
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: launcher.modeHeight
-            radius: 12
-            color: launcher.cCardBg
 
-            Row {
-                id: modeRow
-                anchors.fill: parent
-                anchors.margins: 3
-                spacing: 3
-
-                Repeater {
-                    model: launcher.launcherModes
-                    delegate: AbstractButton {
-                        id: modeButton
-                        required property var modelData
-                        readonly property bool selected: launcher.effectiveMode === modelData.id
-                        width: (modeRow.width - modeRow.spacing * (launcher.launcherModes.length - 1)) / launcher.launcherModes.length
-                        height: modeRow.height
-                        hoverEnabled: true
-                        focusPolicy: Qt.NoFocus
-                        text: modelData.label
-                        Accessible.selected: selected
-                        onClicked: launcher.selectMode(modelData.id)
-
-                        background: Rectangle {
-                            radius: 9
-                            color: modeButton.selected ? launcher.cSelected
-                                : modeButton.hovered ? launcher.cRaised : "transparent"
-                            Behavior on color { ColorAnimation { duration: 130 } }
-                        }
-
-                        contentItem: Item {
-                            Row {
-                                anchors.centerIn: parent
-                                spacing: 6
-
-                                MIcon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: modeButton.modelData.icon
-                                    font.pixelSize: 14
-                                    color: modeButton.selected ? launcher.cOnSelected : launcher.cSubtext
-                                }
-
-                                LLabel {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: modeButton.text
-                                    font.pixelSize: 12
-                                    color: modeButton.selected ? launcher.cOnSelected : launcher.cText
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
         NumberAnimation {
             id: modeReveal
@@ -835,12 +712,11 @@ FocusScope {
 
         Item {
             id: resultsArea
-            anchors.top: modes.bottom
+            anchors.top: headerBox.bottom
             anchors.topMargin: launcher.sectionGap
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.bottom: shortcuts.top
-            anchors.bottomMargin: launcher.sectionGap
+            anchors.bottom: parent.bottom
         }
 
         ListView {
@@ -908,7 +784,9 @@ FocusScope {
                             width: 27
                             height: 27
                             visible: model.iconName !== "" && status === Image.Ready
-                            source: model.iconName !== "" ? Quickshell.iconPath(model.iconName, true) : ""
+                            source: /youtube[\s_-]*music|ytmusic|ytmdesktop|pear[\s_-]*desktop/i.test(model.title + " " + model.iconName)
+                                ? Qt.resolvedUrl("../assets/icons/youtube-music.svg")
+                                : model.iconName !== "" ? Quickshell.iconPath(model.iconName, true) : ""
                         }
 
                         MIcon {

@@ -2188,6 +2188,13 @@ Item {
                 }
 
                 QuickSettingSwitch {
+                    glyph: "toolbar"
+                    text: "Attached bar"
+                    checked: Prefs.barAttached
+                    onToggled: Prefs.barAttached = checked
+                }
+
+                QuickSettingSwitch {
                     glyph: "lyrics"
                     text: "Bar lyrics"
                     tone: Theme.toneFor("media")

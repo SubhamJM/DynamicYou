@@ -30,25 +30,30 @@ QtObject {
     // Opening / expansion.
     readonly property int animNotchEnter: 260
 
+    readonly property var curveFloating: [0.22, 1, 0.36, 1, 1, 1]
+    readonly property int animFloatingOpen: 330
+    readonly property int animFloatingClose: 270
+    readonly property int animFloatingSwitch: 280
+
     // Closing / collapse to idle.
     readonly property int animNotchExit: 210
 
     // Keep the frame and content on the same timing during a direct switch.
     readonly property int animNotchSwitch: 280
-    readonly property int animContentSwitch: 220
+    readonly property int animContentSwitch: 260
 
     // OSD Toast mode: Snappy compact toast morph (180ms)
     readonly property int animOsdMorph: 180
 
     // Content fade-in when expanding: starts with graceful deceleration
-    readonly property int animContentEnter: 145
+    readonly property int animContentEnter: 185
 
     // Content fade-out when closing: dissolves fast before notch collapses so cards don't clip
-    readonly property int animContentExit: 95
+    readonly property int animContentExit: 135
 
     // Dash idle layer fade transitions
-    readonly property int animDashEnter: 180
-    readonly property int animDashExit: 100
+    readonly property int animDashEnter: 220
+    readonly property int animDashExit: 140
 
     // Backward compatibility aliases
     readonly property int animNotchResize: 360
@@ -65,7 +70,7 @@ QtObject {
     readonly property int timerStartupGrace: 600    // Grace window on startup to suppress notification replays
     readonly property int timerOsdSettle: 150       // OSD transition settle debounce
     readonly property int timerOsdHide: 1200        // Inactivity timeout to auto-hide OSD bar
-    readonly property int timerWorkspacePeek: 800  // Duration to show workspaces on workspace switch
+    readonly property int timerWorkspacePeek: 900  // Duration to show workspaces on workspace switch
     readonly property int timerBtPopup: 1500        // Duration for Bluetooth connect island popup
     readonly property int timerPowerPopup: 1500     // Duration for Power/Charging connected island popup
     readonly property int timerNetPopup: 1500       // Duration for Network handoff island popup
@@ -143,7 +148,7 @@ QtObject {
     }
 
     function calculateUtilityHeight(activeSection) {
-        if (activeSection === "settings") return 186;
+        if (activeSection === "settings") return 222;
         if (activeSection === "audio") return 400;
         if (activeSection === "vpn") return 300;
         if (activeSection === "nightlight") return 448;

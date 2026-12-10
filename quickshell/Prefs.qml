@@ -468,6 +468,7 @@ Singleton {
         Quickshell.execDetached([Quickshell.env("HOME") + "/.config/lucid/set-mode.sh", mode]);
     }
 
+    property alias barAttached: s.barAttached
     property alias barEnabled: s.barEnabled
     property alias barPopupMode: s.barPopupMode
     property alias barPopupGap: s.barPopupGap
@@ -1018,6 +1019,7 @@ Singleton {
         "matugenSourceImage": "",
         "matugenSourceIndex": 0,
         "themeColour": "#6750a4",
+        "barAttached": false,
         "barEnabled": true,
         "barPopupMode": false,
         "barPopupGap": 10,
@@ -1763,6 +1765,7 @@ Singleton {
             property string matugenSourceImage: ""
             property int matugenSourceIndex: 0
             property string themeColour: "#6750a4"
+            property bool barAttached: false
             property bool barEnabled: true
             property bool barPopupMode: false
             property int barPopupGap: 10

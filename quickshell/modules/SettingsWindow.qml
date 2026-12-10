@@ -18,7 +18,6 @@ Rectangle {
     radius: 26
     color: "transparent"
     clip: true
-    focus: true
 
     // ─── State ────────────────────────────────────────────────
     property string activePageId: "keybinds"
@@ -1779,6 +1778,19 @@ print(json.dumps(res))
                                 checked: (typeof Prefs !== "undefined") ? !!Prefs.barEnabled : true
                                 onToggled: function(value) {
                                     if (typeof Prefs !== "undefined") Prefs.barEnabled = value;
+                                }
+                            }
+                        }
+
+                        Divider {}
+
+                        SettingRow {
+                            title: "Attached bar"
+                            desc: "Connect the bar and popups to the top edge"
+                            ToggleSwitch {
+                                checked: Prefs.barAttached
+                                onToggled: function(value) {
+                                    Prefs.barAttached = value;
                                 }
                             }
                         }

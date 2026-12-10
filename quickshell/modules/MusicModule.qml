@@ -22,6 +22,34 @@ Item {
     property bool playerDropdownOpen: false
     property bool moreOpen: false
 
+    readonly property bool resizingRows: playerDisclosure.resizing || optionsDisclosure.resizing
+
+    component MediaDisclosure: Item {
+        id: disclosure
+        property bool expanded: false
+        readonly property bool resizing: disclosureMotion.running
+        default property alias content: disclosureContent.data
+        width: parent.width
+        height: expanded ? disclosureContent.implicitHeight : 0
+        visible: expanded || height > 0
+        enabled: expanded
+        clip: true
+        opacity: Math.min(1, height / Math.max(1, disclosureContent.implicitHeight * 0.7))
+
+        Behavior on height {
+            NumberAnimation {
+                id: disclosureMotion
+                duration: NotchConfig.animFloatingSwitch
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: NotchConfig.curveFloating
+            }
+        }
+        Column {
+            id: disclosureContent
+            width: parent.width
+        }
+    }
+
     component MediaLabel: Text {
         property int weightAxis: 440
         property bool tabular: false
@@ -35,13 +63,11 @@ Item {
         color: Theme.text
     }
 
-    Connections {
-        target: root
-        function onActiveModeChanged() {
-            if (root.activeMode !== "music") {
-                musicModule.playerDropdownOpen = false;
-                musicModule.moreOpen = false;
-            }
+    // Keep the outgoing layout intact until its fade has finished.
+    onVisibleChanged: {
+        if (!visible && root.activeMode !== "music") {
+            musicModule.playerDropdownOpen = false;
+            musicModule.moreOpen = false;
         }
     }
 
@@ -296,7 +322,9 @@ Item {
     }
     readonly property string effectivePlayerIcon: {
         if (!activePlayer) return "music_note";
-        const id = String(activePlayer.desktopEntry || activePlayer.identity || "").toLowerCase();
+        const id = [activePlayer.desktopEntry || "", activePlayer.identity || ""].join(" ").toLowerCase();
+        if (/youtube.?music|youtube_music|ytmusic|ytmdesktop|pear.?desktop/.test(id))
+            return "youtube-music";
         if (id.includes("spotify")) return "spotify";
         if (id.includes("firefox")) return "firefox";
         if (id.includes("zen")) return "zen-browser";
@@ -304,7 +332,7 @@ Item {
         if (id.includes("chrom")) return "google-chrome";
         if (id.includes("vlc")) return "vlc";
         if (id.includes("mpv")) return "mpv";
-        return id || "music_note";
+        return String(activePlayer.desktopEntry || activePlayer.identity || "") || "music_note";
     }
     readonly property string effectiveSource: activePlayer ? (activePlayer.identity || activePlayer.desktopEntry || "Media Player") : ""
     property var knownLengths: ({})
@@ -593,6 +621,8 @@ Item {
         const iconHint = String(props["application.icon-name"] || props["application.id"] || "").toLowerCase();
         const combined = `${appName} ${binary} ${iconHint}`;
 
+        if (/youtube.?music|youtube_music|ytmusic|ytmdesktop|pear.?desktop/.test(combined))
+            return "youtube-music";
         if (combined.includes("brave")) return "brave-desktop";
         if (combined.includes("spotify")) return "spotify";
         if (combined.includes("zen")) return "zen-browser";
@@ -648,25 +678,14 @@ Item {
     // 6. VISUAL CARD STRUCTURE & MATUSHELL ZENITH STYLING
     // ========================================================
 
-    // Subtle blurred artwork backdrop
-    IrisMediaBackdrop {
-        anchors.fill: parent
-        source: musicModule.effectiveArtUrl
-        radius: 22
-        strength: 0.42
-        visible: musicModule.effectiveArtUrl !== ""
-    }
-
     // Obsidian tonal container plate
     Rectangle {
         anchors.fill: parent
-        topLeftRadius: 0
-        topRightRadius: 0
+        topLeftRadius: Prefs.barAttached ? 0 : 22
+        topRightRadius: topLeftRadius
         bottomLeftRadius: 22
         bottomRightRadius: 22
-        color: musicModule.effectiveArtUrl !== ""
-            ? Matus.Theming.withAlpha(Matus.Theming.surface, 0.88)
-            : Matus.Theming.surface
+        color: Matus.Theming.surface
         border.width: 0
         border.color: "transparent"
     }
@@ -1077,7 +1096,9 @@ Item {
                             spacing: 8
 
                             IrisIcon {
-                                icon: musicModule.effectivePlayerIcon
+                                icon: musicModule.effectivePlayerIcon === "youtube-music"
+                                    ? Qt.resolvedUrl("../assets/icons/youtube-music.svg").toString()
+                                    : musicModule.effectivePlayerIcon
                                 iconSize: 17
                                 isApp: musicModule.hasPlayer
                                 color: musicModule.artTint
@@ -1136,10 +1157,12 @@ Item {
                     }
                 }
 
+                MediaDisclosure {
+                    id: playerDisclosure
+                    expanded: musicModule.playerDropdownOpen && musicModule.realPlayers.length > 0
                 Column {
                     id: dropdownCol
                     width: parent.width
-                    visible: musicModule.playerDropdownOpen && musicModule.realPlayers.length > 0
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: parent.width - 20
@@ -1230,13 +1253,16 @@ Item {
                         }
                     }
                 }
+                }
             }
         }
 
+        MediaDisclosure {
+            id: optionsDisclosure
+            expanded: musicModule.moreOpen && (musicModule.cleanAudioSinks.length > 0 || musicModule.displayStreams.length > 0)
         Column {
             width: parent.width
             spacing: 8
-            visible: musicModule.moreOpen && (musicModule.cleanAudioSinks.length > 0 || musicModule.displayStreams.length > 0)
 
             // ----------------------------------------------------
             // AUDIO OUTPUT CARD
@@ -1430,6 +1456,8 @@ Item {
                                 Layout.preferredHeight: 20
                                 icon: {
                                     const iconName = musicModule.streamIconName(appLevel.nodes[0]);
+                                    if (iconName === "youtube-music")
+                                        return Qt.resolvedUrl("../assets/icons/youtube-music.svg").toString();
                                     const p = Quickshell.iconPath(iconName, "") || Quickshell.iconPath("audio-x-generic", "");
                                     return p || "graphic_eq";
                                 }
@@ -1492,6 +1520,7 @@ Item {
                     }
                 }
             }
+        }
         }
     }
 

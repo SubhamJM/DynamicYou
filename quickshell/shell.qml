@@ -440,7 +440,7 @@ ShellRoot {
     readonly property bool isExpanding: !isDashMode && activeMode !== "osd"
     readonly property bool expandedContentReady: isExpanding && modulesContainer.contentBlend >= 0.98
         && modulesContainer.revealProgress >= 0.98 && modulesContainer.pageBlend >= 0.98
-    readonly property color notchSurfaceColor: Theme.m3.bar_surface ?? Theme.bg
+    readonly property color notchSurfaceColor: Theme.m3.surface ?? Theme.bg
     readonly property bool isPopupMode: activeMode !== "idle" && activeMode !== "osd"
 
     function collapseToIdle() {
@@ -989,6 +989,7 @@ for f, mtime in files_with_mtime:
     } 
 
     readonly property int targetRadius: {
+        if (root.isWorkspacePeeking) return NotchConfig.modeDimensions.idle.radius;
         if ((dashMod && dashMod.isIslandActive) || (root.isScreenshotIslandActive && root.isDashMode)) {
             return 21;
         }
@@ -1003,6 +1004,8 @@ for f, mtime in files_with_mtime:
         if (activeMode === "music") return 26;
         return rDim?.radius ?? NotchConfig.modeDimensions.idle.radius;
     }
+    readonly property bool barAttached: Prefs.barAttached
+    readonly property int barTopGap: barAttached ? 0 : 8
     readonly property int cornerCurveRadius: Math.max(20, Math.round(notch.bottomLeftRadius * 1.15))
 
     // OSD Engine
@@ -1616,8 +1619,8 @@ for f, mtime in files_with_mtime:
             left: true
             right: true
         }
-        implicitHeight: root.isWindowFullscreen ? 0 : NotchConfig.baseExclusiveZone
-        exclusiveZone: root.isWindowFullscreen ? 0 : NotchConfig.baseExclusiveZone
+        implicitHeight: root.isWindowFullscreen ? 0 : NotchConfig.baseExclusiveZone + root.barTopGap
+        exclusiveZone: root.isWindowFullscreen ? 0 : NotchConfig.baseExclusiveZone + root.barTopGap
         color: "transparent"
         WlrLayershell.namespace: "notch-reserve"
         mask: Region {}
@@ -1664,7 +1667,7 @@ for f, mtime in files_with_mtime:
             anchors.top: parent.top
             anchors.horizontalCenter: parent.horizontalCenter
             width: notch.width + (root.cornerCurveRadius * 2) + 60
-            height: notch.height + 40
+            height: notchContainer.y + notch.height + 40
         }
 
         // Invisible top sensor strip for fullscreen autohide hover reveal
@@ -1782,7 +1785,7 @@ for f, mtime in files_with_mtime:
             width: notch.width + (root.cornerCurveRadius * 2)
             height: notch.height
 
-            y: root.notchHidden ? (-notchContainer.height - root.cornerCurveRadius - 32) : 0
+            y: root.notchHidden ? (-notchContainer.height - root.cornerCurveRadius - 32) : root.barTopGap
             opacity: root.notchHidden ? 0.0 : 1.0
             visible: opacity > 0.001
 
@@ -1818,17 +1821,29 @@ for f, mtime in files_with_mtime:
                 }
             }
 
-            // Extend the fill past the screen boundary so the join stays solid at fractional scales.
             ShellWidgets.Notch {
                 anchors.fill: parent
-                z: -2
                 anchors.topMargin: -2
+                z: -2
+                visible: root.barAttached
                 shoulderWidth: root.cornerCurveRadius
                 topRadius: 12
                 bottomRadius: notch.bottomLeftRadius
-                fillColor: ["launcher", "translate", "imageText"].includes(root.activeMode)
-                    ? (Theme.m3.surface ?? Theme.bg) : root.notchSurfaceColor
+                fillColor: root.notchSurfaceColor
                 disableBehaviors: true
+            }
+
+            // Floating bar surface follows the existing body dimensions.
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: notch.width
+                height: notch.height
+                z: -2
+                visible: !root.barAttached
+                radius: notch.bottomLeftRadius
+                antialiasing: true
+                color: root.notchSurfaceColor
+                Behavior on color { ColorAnimation { duration: NotchConfig.animColor } }
                 layer.enabled: NotchConfig.shadowEnabled
                 layer.effect: MultiEffect {
                     shadowEnabled: true
@@ -1861,6 +1876,19 @@ for f, mtime in files_with_mtime:
                 }
             }
 
+            Rectangle {
+                id: popupCornerMask
+                width: notch.width
+                height: notch.height
+                radius: notch.bottomLeftRadius
+                visible: false
+                layer.enabled: true
+                layer.smooth: true
+                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio * 2)),
+                    Math.max(1, Math.ceil(height * Screen.devicePixelRatio * 2)))
+                color: "white"
+            }
+
             // Notch Surface
             Rectangle {
                 id: notch
@@ -1880,15 +1908,31 @@ for f, mtime in files_with_mtime:
                     z: -1
                 }
                 
-                radius: 0
+                radius: bottomLeftRadius
+                topLeftRadius: root.barAttached ? 0 : bottomLeftRadius
+                topRightRadius: topLeftRadius
+                layer.enabled: !root.barAttached && (root.isExpanding || modulesContainer.visible)
+                layer.smooth: true
+                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio * 2)),
+                    Math.max(1, Math.ceil(height * Screen.devicePixelRatio * 2)))
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: popupCornerMask
+                    maskThresholdMin: 0.5
+                    maskSpreadAtMin: 1
+                }
                 bottomLeftRadius: root.targetRadius
                 bottomRightRadius: bottomLeftRadius
 
                 readonly property int morphDuration: root.isOsdMode ? NotchConfig.animOsdMorph
+                    : !root.barAttached ? (root.isExpanding
+                        ? (pageReveal.running ? NotchConfig.animFloatingSwitch : NotchConfig.animFloatingOpen)
+                        : NotchConfig.animFloatingClose)
                     : root.isExpanding && pageReveal.running ? NotchConfig.animNotchSwitch
                     : root.isExpanding ? NotchConfig.popupOpenDuration(root.targetWidth, root.targetHeight)
                     : NotchConfig.animNotchExit
-                readonly property var morphCurve: root.isExpanding ? NotchConfig.curveMorph : NotchConfig.curveAccel
+                readonly property var morphCurve: !root.barAttached ? NotchConfig.curveFloating
+                    : root.isExpanding ? NotchConfig.curveMorph : NotchConfig.curveAccel
 
                 Behavior on width {
                     NumberAnimation {
@@ -1901,6 +1945,7 @@ for f, mtime in files_with_mtime:
                     // The disclosure already animates the measured height for these panels.
                     enabled: !(root.activeMode === "wifi" && root.wifiMod?.resizingRows)
                         && !(root.activeMode === "bluetooth" && root.btMod?.resizingRows)
+                        && !(root.activeMode === "music" && root.musicMod?.resizingRows)
                     NumberAnimation {
                         duration: notch.morphDuration
                         easing.type: Easing.BezierSpline
@@ -1934,9 +1979,13 @@ for f, mtime in files_with_mtime:
                         restoreMode: Binding.RestoreNone
                     }
 
-                    opacity: root.isDashMode ? 1.0 : 0.0
+                    property real dashBlend: root.isDashMode ? 1 : 0
+                    readonly property real surfaceReveal: root.barAttached || !root.isDashMode ? 1
+                        : Math.min(NotchConfig.revealBetween(root.targetHeight / Math.max(1, notch.height), 0.55, 0.98),
+                            NotchConfig.revealBetween(root.targetWidth / Math.max(1, notch.width), 0.55, 0.98))
+                    opacity: dashBlend * surfaceReveal
                     visible: opacity > 0.01
-                    Behavior on opacity {
+                    Behavior on dashBlend {
                         NumberAnimation {
                             duration: root.isDashMode ? NotchConfig.animDashEnter : NotchConfig.animDashExit
                             easing.type: Easing.OutQuad
@@ -1966,15 +2015,18 @@ for f, mtime in files_with_mtime:
                     property size layoutSize: Qt.size(0, 0)
                     readonly property bool fullBleed: ["music", "launcher", "theme", "wallpaper", "utility", "powermenu", "calendar", "clipboard", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
                     readonly property int inset: fullBleed ? 0 : 12
-                    readonly property real revealProgress: NotchConfig.popupReveal(root.loadedExpandedMode,
-                        layoutSize.width, layoutSize.height, inset, notch.width, notch.height)
+                    readonly property real revealProgress: root.barAttached
+                        ? NotchConfig.popupReveal(root.loadedExpandedMode,
+                            layoutSize.width, layoutSize.height, inset, notch.width, notch.height)
+                        : Math.min(NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.78, 0.99),
+                            NotchConfig.revealBetween(notch.height / Math.max(1, layoutSize.height), 0.60, 0.97))
                     property real contentBlend: root.isExpanding ? 1 : 0
                     property real pageBlend: 1
 
                     function transitionToNextPage() {
                         const switching = root.loadedExpandedMode !== "" && contentBlend >= 0.85;
                         pageReveal.stop();
-                        pageBlend = switching ? 0.22 : 1;
+                        pageBlend = switching ? 0 : 1;
                         if (switching) pageReveal.start();
                     }
 
@@ -2018,7 +2070,8 @@ for f, mtime in files_with_mtime:
                         id: moduleLoader
                         anchors.fill: parent
                         transform: Translate {
-                            y: 4 * (1 - modulesContainer.pageBlend)
+                            y: root.barAttached ? 4 * (1 - modulesContainer.pageBlend)
+                                : root.isExpanding ? 4 * (1 - modulesContainer.pageBlend * modulesContainer.revealProgress) : 0
                         }
                         asynchronous: false
                         source: root.getModuleSource(root.loadedExpandedMode)
@@ -2127,7 +2180,7 @@ for f, mtime in files_with_mtime:
             z: 2
             x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
             anchors.top: parent.top
-            anchors.topMargin: root.notchHidden ? -50 : 4
+            anchors.topMargin: root.notchHidden ? -50 : root.barTopGap + 4
             spacing: 6
             opacity: root.notchHidden ? 0.0 : 1.0
             visible: opacity > 0.001
@@ -2570,7 +2623,7 @@ for f, mtime in files_with_mtime:
             z: 2
             x: notchContainer.x + notch.x - width - panel.activityBubbleGap
             anchors.top: parent.top
-            anchors.topMargin: root.notchHidden ? -50 : 4
+            anchors.topMargin: root.notchHidden ? -50 : root.barTopGap + 4
             width: 32
             height: 32
 

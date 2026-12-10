@@ -685,22 +685,22 @@ for f, mtime in files_with_mtime:
             spacing: 6
 
             FooterButton {
-                glyph: "chevron_left"
-                Accessible.name: "Previous wallpaper"
+                glyph: "first_page"
+                Accessible.name: "First wallpaper"
                 enabled: displayModel.count > 1 && wallStrip.currentIndex > 0
                 onClicked: {
                     wallModule.userInteracted = true;
-                    wallStrip.step(-1);
+                    wallStrip.selectIndex(0);
                 }
             }
 
             FooterButton {
-                glyph: "chevron_right"
-                Accessible.name: "Next wallpaper"
+                glyph: "last_page"
+                Accessible.name: "Last wallpaper"
                 enabled: displayModel.count > 1 && wallStrip.currentIndex < displayModel.count - 1
                 onClicked: {
                     wallModule.userInteracted = true;
-                    wallStrip.step(1);
+                    wallStrip.selectIndex(displayModel.count - 1);
                 }
             }
 
