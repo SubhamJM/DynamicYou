@@ -2195,6 +2195,13 @@ Item {
                 }
 
                 QuickSettingSwitch {
+                    glyph: "visibility_off"
+                    text: "Auto-hide bar"
+                    checked: Prefs.barAutoHide
+                    onToggled: Prefs.barAutoHide = checked
+                }
+
+                QuickSettingSwitch {
                     glyph: "lyrics"
                     text: "Bar lyrics"
                     tone: Theme.toneFor("media")

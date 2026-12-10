@@ -146,11 +146,11 @@ ShellRoot {
             Hyprland.focusedMonitor?.name ?? (panel.screen ? String(panel.screen.name) : "")
         )
         : false
-    property bool fullscreenHoverRevealed: false
+    property bool barHoverRevealed: false
     property bool fullscreenCheckPending: false
 
     onIsWindowFullscreenChanged: {
-        root.fullscreenHoverRevealed = false;
+        root.barHoverRevealed = false;
         if (root.isWindowFullscreen) {
             root.isWorkspacePeeking = false;
             root.isNotifPopupActive = false;
@@ -163,8 +163,14 @@ ShellRoot {
         }
     }
 
-    readonly property bool notchHidden: root.isWindowFullscreen
+    readonly property bool barDodgingWindow: Prefs.barAutoHide && HyprlandData.windowListLoaded
+        && HyprlandData.monitorHasWindow(panel.screen?.name ?? Hyprland.focusedMonitor?.name ?? "")
+
+    readonly property bool notchHidden: (root.isWindowFullscreen || root.barDodgingWindow)
         && root.activeMode === "idle"
+        && !root.barHoverRevealed
+        && !root.settingsOpen
+        && !root.notesPinned
         && !root.isScreenshotIslandActive
 
     Timer {
@@ -483,7 +489,7 @@ ShellRoot {
                 }
             }
             if (root.isWindowFullscreen) {
-                root.fullscreenHoverRevealed = true;
+                root.barHoverRevealed = true;
             }
         }
     }
@@ -811,7 +817,7 @@ for f, mtime in files_with_mtime:
             root.openedViaShortcut = fromShortcut;
             root.activeMode = "utility";
             if (root.isWindowFullscreen) {
-                root.fullscreenHoverRevealed = true;
+                root.barHoverRevealed = true;
             }
         }
     }
@@ -1613,14 +1619,14 @@ for f, mtime in files_with_mtime:
     // Permanent top reservation for Hyprland window tiling (cleared completely during fullscreen)
     PanelWindow {
         id: reservationPanel
-        visible: !root.isWindowFullscreen
+        visible: !root.isWindowFullscreen && !Prefs.barAutoHide
         anchors {
             top: true
             left: true
             right: true
         }
-        implicitHeight: root.isWindowFullscreen ? 0 : NotchConfig.baseExclusiveZone + root.barTopGap
-        exclusiveZone: root.isWindowFullscreen ? 0 : NotchConfig.baseExclusiveZone + root.barTopGap
+        implicitHeight: root.isWindowFullscreen ? 0 : NotchConfig.baseExclusiveZone + 2 * root.barTopGap
+        exclusiveZone: root.isWindowFullscreen ? 0 : NotchConfig.baseExclusiveZone + 2 * root.barTopGap
         color: "transparent"
         WlrLayershell.namespace: "notch-reserve"
         mask: Region {}
@@ -1643,7 +1649,7 @@ for f, mtime in files_with_mtime:
         id: panel
         // Measure from the straight sides of the bar, inside the rounded shoulders.
         readonly property int activityBubbleGap: 16
-        visible: !(root.notchHidden && !notchContainer.visible && !floatingRightBubbles.visible && !mediaBubble.visible)
+        visible: Prefs.barAutoHide || !(root.notchHidden && !notchContainer.visible && !floatingRightBubbles.visible && !mediaBubble.visible)
         anchors {
             top: true
             bottom: true
@@ -1664,10 +1670,24 @@ for f, mtime in files_with_mtime:
 
         Item {
             id: hoverMaskArea
+            z: 0
             anchors.top: parent.top
             anchors.horizontalCenter: parent.horizontalCenter
-            width: notch.width + (root.cornerCurveRadius * 2) + 60
+            width: Prefs.barAutoHide
+                ? Math.max(560, notch.width + (root.cornerCurveRadius * 2) + 60)
+                : notch.width + (root.cornerCurveRadius * 2) + 60
             height: notchContainer.y + notch.height + 40
+
+            HoverHandler {
+                id: popupHoverBuffer
+                blocking: false
+                enabled: Prefs.barAutoHide && !root.notchHidden && !root.settingsOpen
+                onHoveredChanged: {
+                    if (hovered) {
+                        autoCollapseTimer.stop();
+                    }
+                }
+            }
         }
 
         // Invisible top sensor strip for fullscreen autohide hover reveal
@@ -1690,12 +1710,12 @@ for f, mtime in files_with_mtime:
                     return fullMaskArea;
                 }
                 if (root.notchHidden) {
-                    return emptyMaskItem;
+                    return Prefs.barAutoHide ? topHoverSensorArea : emptyMaskItem;
                 }
                 if (root.activeMode === "hover") {
                     return hoverMaskArea;
                 }
-                return notchContainer;
+                return Prefs.barAutoHide ? hoverMaskArea : notchContainer;
             }
 
             Region {
@@ -1722,28 +1742,41 @@ for f, mtime in files_with_mtime:
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.max(notch.width + (root.cornerCurveRadius * 2) + 160, 520)
             height: 4
-            hoverEnabled: false
+            hoverEnabled: true
             acceptedButtons: Qt.NoButton
             cursorShape: Qt.ArrowCursor
             z: 2
-            enabled: false
+            enabled: Prefs.barAutoHide
+            onEntered: {
+                autoCollapseTimer.stop();
+                root.barHoverRevealed = true;
+                if (root.activeMode === "idle") root.activeMode = "hover";
+            }
         }
 
         Timer {
             id: fullscreenHideTimer
-            interval: NotchConfig.timerFullscreenHideGrace
-            repeat: false
+            interval: root.isExpanding ? 550 : 900
+            repeat: true
+            running: Prefs.barAutoHide && (root.barDodgingWindow || root.isWindowFullscreen)
+                && (root.barHoverRevealed || root.isExpanding || root.activeMode === "hover")
+                && root.activeMode !== "osd"
+                && !root.settingsOpen && !root.notesPinned
+                && !root.wallSortMod?.browsingFolder
+                && !popupHoverBuffer.hovered
+                && !topHoverSensorMouse.containsMouse
+                && !notchHoverArea.containsMouse
+                && !notchHoverHandler.hovered
+
             onTriggered: {
-                if (!topHoverSensorMouse.containsMouse && 
-                    !notchHoverArea.containsMouse && 
-                    !notchHoverHandler.hovered &&
-                    !root.openedViaShortcut &&
-                    (root.activeMode === "idle" || root.activeMode === "hover")) {
-                    root.fullscreenHoverRevealed = false;
-                    if (root.activeMode === "hover") {
-                        root.collapseToIdle();
-                    }
-                }
+                const dragging = root.utilMod && (root.utilMod.isDraggingVolume
+                    || root.utilMod.isDraggingMic || root.utilMod.isDraggingBrightness
+                    || root.utilMod.isDraggingNightTemp || root.utilMod.isDraggingNightGamma)
+                    || root.musicMod?.isDraggingSeek;
+                if (dragging || root.isExpanding && !root.expandedContentReady)
+                    return;
+                root.barHoverRevealed = false;
+                root.collapseToIdle();
             }
         }
 
@@ -1773,7 +1806,7 @@ for f, mtime in files_with_mtime:
             onClicked: {
                 root.collapseToIdle();
                 if (root.isWindowFullscreen) {
-                    root.fullscreenHoverRevealed = false;
+                    root.barHoverRevealed = false;
                 }
             }
         }
@@ -1809,7 +1842,7 @@ for f, mtime in files_with_mtime:
                 if (event.key === Qt.Key_Escape) {
                     root.collapseToIdle();
                     if (root.isWindowFullscreen) {
-                        root.fullscreenHoverRevealed = false;
+                        root.barHoverRevealed = false;
                     }
                     event.accepted = true;
                 }
@@ -1861,15 +1894,11 @@ for f, mtime in files_with_mtime:
                 acceptedButtons: Qt.NoButton
                 z: -1
                 onEntered: {
-                    fullscreenHideTimer.stop();
                     autoCollapseTimer.stop();
-                    if (root.isWindowFullscreen) root.fullscreenHoverRevealed = true;
+                    if (root.isWindowFullscreen || Prefs.barAutoHide) root.barHoverRevealed = true;
                     if (root.activeMode === "idle") root.activeMode = "hover";
                 }
                 onExited: {
-                    if (root.isWindowFullscreen) {
-                        fullscreenHideTimer.restart();
-                    }
                     if (root.activeMode === "hover" && !root.openedViaShortcut && !notchHoverHandler.hovered) {
                         autoCollapseTimer.restart();
                     }
@@ -2142,7 +2171,7 @@ for f, mtime in files_with_mtime:
                     interval: NotchConfig.timerAutoCollapse
                     repeat: false
                     onTriggered: {
-                        if (root.activeMode === "hover" && !root.openedViaShortcut && !notchHoverHandler.hovered && !notchHoverArea.containsMouse) {
+                        if (!Prefs.barAutoHide && root.activeMode === "hover" && !root.openedViaShortcut && !popupHoverBuffer.hovered && !notchHoverHandler.hovered && !notchHoverArea.containsMouse) {
                             root.collapseToIdle();
                         }
                     }
@@ -2153,18 +2182,12 @@ for f, mtime in files_with_mtime:
                     enabled: root.activeMode !== "osd"
                     cursorShape: Qt.ArrowCursor
                     onHoveredChanged: {
-                        if (root.utilMod && (root.utilMod.isDraggingVolume || root.utilMod.isDraggingBrightness)) return;
-                        if (root.musicMod && root.musicMod.isDraggingSeek) return;
                         if (hovered) {
-                            fullscreenHideTimer.stop();
                             autoCollapseTimer.stop();
                             root.isWorkspacePeeking = false;
-                            if (root.isWindowFullscreen) root.fullscreenHoverRevealed = true;
+                            if (root.isWindowFullscreen || Prefs.barAutoHide) root.barHoverRevealed = true;
                             if (root.activeMode === "idle") root.activeMode = "hover";
                         } else {
-                            if (root.isWindowFullscreen) {
-                                fullscreenHideTimer.restart();
-                            }
                             if (root.activeMode === "hover" && !root.openedViaShortcut && !notchHoverArea.containsMouse) {
                                 autoCollapseTimer.restart();
                             }
@@ -2620,7 +2643,7 @@ for f, mtime in files_with_mtime:
                 onTriggered: mediaBubble.trackProgress = (MprisController.trackProgressOf(MprisController.activePlayer) ?? 0)
             }
 
-            z: 2
+            z: 4
             x: notchContainer.x + notch.x - width - panel.activityBubbleGap
             anchors.top: parent.top
             anchors.topMargin: root.notchHidden ? -50 : root.barTopGap + 4
@@ -2763,9 +2786,16 @@ for f, mtime in files_with_mtime:
                     MouseArea {
                         id: mediaHover
                         anchors.fill: parent
+                        anchors.margins: -8
                         cursorShape: Qt.PointingHandCursor
                         hoverEnabled: true
-                        onClicked: root.switchMode("music", true)
+                        onEntered: {
+                            autoCollapseTimer.stop();
+                        }
+                        onClicked: (mouse) => {
+                            mouse.accepted = true;
+                            Qt.callLater(() => root.switchMode("music", true));
+                        }
                     }
                 }
             }

@@ -29,6 +29,15 @@ if [[ -d "$THEMES_DIR/$TARGET_THEME" ]]; then
     ln -sf "$THEMES_DIR/$TARGET_THEME/starship-colors.toml" "$ACTIVE_DIR/starship-colors.toml"
     python3 "$CONFIG_DIR/quickshell/scripts/theme_palette.py" \
         "$THEMES_DIR/$TARGET_THEME/quickshell-colors.json" "$ACTIVE_DIR/material.json" || exit 1
+    if [[ -f "$CONFIG_DIR/quickshell/scripts/fastfetch_theme.py" ]]; then
+        python3 "$CONFIG_DIR/quickshell/scripts/fastfetch_theme.py" \
+            "$THEMES_DIR/$TARGET_THEME/quickshell-colors.json" \
+            "$ACTIVE_DIR/fastfetch.jsonc" || true
+        mkdir -p "$CONFIG_DIR/fastfetch"
+        if [[ -f "$ACTIVE_DIR/fastfetch.jsonc" ]]; then
+            ln -sf "$ACTIVE_DIR/fastfetch.jsonc" "$CONFIG_DIR/fastfetch/config.jsonc"
+        fi
+    fi
     if ! python3 "$CONFIG_DIR/hypr/scripts/apply-kde-theme.py"; then
         printf 'Could not update the KDE theme.\n' >&2
     fi
