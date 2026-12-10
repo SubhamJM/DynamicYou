@@ -1756,10 +1756,15 @@ for f, mtime in files_with_mtime:
 
         Timer {
             id: fullscreenHideTimer
-            interval: root.isExpanding ? 550 : 900
+            interval: 900
             repeat: true
-            running: Prefs.barAutoHide && (root.barDodgingWindow || root.isWindowFullscreen)
-                && (root.barHoverRevealed || root.isExpanding || root.activeMode === "hover")
+            // Auto-hide only ever applies to the idle/hover dash. An expanded popup
+            // (launcher, wifi, calendar, ...) opened deliberately must stay until the
+            // user closes it, even with a window under the bar and the mouse elsewhere.
+            running: Prefs.barAutoHide
+                && !root.isExpanding
+                && (root.barDodgingWindow || root.isWindowFullscreen)
+                && (root.barHoverRevealed || root.activeMode === "hover")
                 && root.activeMode !== "osd"
                 && !root.settingsOpen && !root.notesPinned
                 && !root.wallSortMod?.browsingFolder
@@ -1773,7 +1778,7 @@ for f, mtime in files_with_mtime:
                     || root.utilMod.isDraggingMic || root.utilMod.isDraggingBrightness
                     || root.utilMod.isDraggingNightTemp || root.utilMod.isDraggingNightGamma)
                     || root.musicMod?.isDraggingSeek;
-                if (dragging || root.isExpanding && !root.expandedContentReady)
+                if (dragging)
                     return;
                 root.barHoverRevealed = false;
                 root.collapseToIdle();

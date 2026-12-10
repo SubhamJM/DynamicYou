@@ -90,72 +90,7 @@ EOF
     mkdir -p "$HOME/.local/state/nvim"
     printf '%s\n' "$NVIM_THEME" > "$HOME/.local/state/nvim/active_colorscheme"
 
-    # Read active transition (fallback to "simple" if file doesn't exist)
-    TRANSITION="simple"
-    if [[ -f "$ACTIVE_DIR/wallpaper-transition.txt" ]]; then
-        TRANSITION=$(cat "$ACTIVE_DIR/wallpaper-transition.txt" | tr -d '\n\r ')
-    fi
-    [[ -z "$TRANSITION" ]] && TRANSITION="simple"
-
-    # Handle "random" transition mode
-    if [[ "$TRANSITION" == "random" ]]; then
-        TRANSITIONS=("simple" "fade" "left" "right" "top" "bottom" "wipe" "wave" "outer")
-        TRANSITION=${TRANSITIONS[$RANDOM % ${#TRANSITIONS[@]}]}
-    fi
-
-    # Find wallpaper directory
-    WALLPAPER_DIR=""
-    CANDIDATES=(
-        "$HOME/Pictures/Wallpapers/$TARGET_THEME"
-        "$HOME/Pictures/Wallpapers/$THEME_LOWER"
-    )
-    for c in "${CANDIDATES[@]}"; do
-        if [[ -d "$c" ]]; then
-            WALLPAPER_DIR="$c"
-            break
-        fi
-    done
-    if [[ -z "$WALLPAPER_DIR" && -d "$HOME/Pictures/Wallpapers" ]]; then
-        for d in "$HOME/Pictures/Wallpapers"/*; do
-            if [[ -d "$d" ]] && [[ "$(basename "$d" | tr '[:upper:]' '[:lower:]')" == "$THEME_LOWER" ]]; then
-                WALLPAPER_DIR="$d"
-                break
-            fi
-        done
-    fi
-
-    # Apply wallpaper promptly
-    RANDOM_WALLPAPER=""
-    if [[ -n "$WALLPAPER_DIR" && -d "$WALLPAPER_DIR" ]]; then
-        RANDOM_WALLPAPER=$(find -H "$WALLPAPER_DIR" -maxdepth 2 -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \) | shuf -n 1)
-    fi
-    # Global fallback if theme folder had no matching wallpapers
-    if [[ -z "$RANDOM_WALLPAPER" ]]; then
-        library="$HOME/Pictures/Wallpapers"
-        if [[ -d "$library" ]]; then
-            RANDOM_WALLPAPER=$(find -H "$library" -maxdepth 3 -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \) | shuf -n 1)
-        fi
-    fi
-
-    if [[ -n "$RANDOM_WALLPAPER" ]]; then
-        ln -sf "$RANDOM_WALLPAPER" "$ACTIVE_DIR/current-wallpaper"
-        echo "$RANDOM_WALLPAPER" > "$ACTIVE_DIR/current-wallpaper.txt"
-
-        if [[ -n "$WAYLAND_DISPLAY" ]] || pgrep -x Hyprland >/dev/null 2>&1; then
-            if ! pgrep -x awww-daemon >/dev/null 2>&1; then
-                awww-daemon &
-                for i in {1..30}; do
-                    awww query >/dev/null 2>&1 && break
-                    sleep 0.1
-                done
-            fi
-            awww img "$RANDOM_WALLPAPER" \
-                --transition-type "$TRANSITION" \
-                --transition-fps 144 \
-                --transition-step 240 \
-                --transition-bezier "0.25,0.1,0.25,1.0" 2>/dev/null &
-        fi
-    fi
+    # Theme changes never touch the wallpaper; use the wallpaper picker to change it.
 
     command -v hyprctl >/dev/null && hyprctl reload >/dev/null 2>&1 || true
     qs ipc call notch reloadTheme >/dev/null 2>&1 &

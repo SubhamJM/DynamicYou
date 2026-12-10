@@ -1,0 +1,15 @@
+@define-color accent_color #a7abb5;
+@define-color accent_bg_color #a7abb5;
+@define-color accent_fg_color #141518;
+@define-color window_bg_color #141518;
+@define-color window_fg_color #e7e8ec;
+@define-color view_bg_color #1c1e23;
+@define-color view_fg_color #e7e8ec;
+@define-color headerbar_bg_color #141518;
+@define-color headerbar_fg_color #e7e8ec;
+@define-color headerbar_border_color #454850;
+@define-color card_bg_color #1c1e23;
+@define-color card_fg_color #e7e8ec;
+@define-color card_border_color #454850;
+@define-color popover_bg_color #1c1e23;
+@define-color popover_fg_color #e7e8ec;

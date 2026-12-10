@@ -1,0 +1,15 @@
+{
+  "bg": "#121a1d",
+  "bar_surface": "#0c1019",
+  "card_bg": "#182528",
+  "hover_bg": "#223337",
+  "border": "#3d5659",
+  "border_hover": "#79c0b6",
+  "text_primary": "#e0eeec",
+  "text_secondary": "#adc4c0",
+  "accent": "#79c0b6",
+  "secondary_accent": "#96bbb3",
+  "tertiary_accent": "#8ab6ad",
+  "warning": "#d7bd87",
+  "role_accents": true
+}
