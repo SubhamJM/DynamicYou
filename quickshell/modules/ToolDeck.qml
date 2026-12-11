@@ -71,6 +71,9 @@ FocusScope {
             isActive: false,
             action: function() {
                 root.collapseToIdle();
+                if (typeof root.dismissScreenshotIsland === "function") {
+                    root.dismissScreenshotIsland();
+                }
                 var hubScript = Quickshell.env("HOME") + "/.config/quickshell/scripts/screenshot_hub.sh";
                 Quickshell.execDetached(["bash", hubScript]);
             }

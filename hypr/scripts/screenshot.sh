@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Clear any lingering screenshot preview/island before a new capture starts.
+qs ipc call notch dismissScreenshotIsland >/dev/null 2>&1 || true
+
 if [[ ${1:-} == snip ]]; then
     monitor=$(hyprctl monitors -j | jq -r '[.[] | select(.focused) | .name][0] // .[0].name // empty')
     [[ -n $monitor ]] || exit 1

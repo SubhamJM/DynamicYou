@@ -163,7 +163,7 @@ PanelWindow {
 
                     anchors.fill: parent
                     radius: Theming.radiusLg
-                    color: Theming.mix(Theming.primaryContainer, Theming.primary, 0.4)
+                    color: Qt.rgba(255, 255, 255, 0.06)
                 }
 
                 // Dedicated background rectangle for base transparency
@@ -174,6 +174,8 @@ PanelWindow {
                     anchors.margins: root.borderWidth
                     radius: Math.max(0, Theming.radiusLg - root.borderWidth)
                     color: Theming.surfaceContainer
+                    border.width: 1
+                    border.color: Qt.rgba(255, 255, 255, 0.10)
                     opacity: MatusConfig.appearance.baseTransparency
                 }
 
@@ -220,6 +222,8 @@ PanelWindow {
                     anchors.fill: parent
                     radius: height / 2
                     color: Theming.surfaceContainer
+                    border.width: 1
+                    border.color: Qt.rgba(255, 255, 255, 0.12)
                     opacity: MatusConfig.appearance.baseTransparency
                 }
 
@@ -237,7 +241,8 @@ PanelWindow {
                         Layout.preferredHeight: root.toolbarBtnHeight
                         implicitWidth: saveRow.implicitWidth + Math.round(24 * Theming.paddingMultiplier)
                         radius: root.toolbarBtnHeight / 2
-                        color: saveMa.pressed ? Theming.mix(Theming.primaryContainer, Theming.primaryContainerOn, 0.75) : (saveMa.containsMouse ? Theming.mix(Theming.primaryContainer, Theming.primaryContainerOn, 0.88) : Theming.primaryContainer)
+                        color: saveMa.pressed ? Theming.mix(Theming.primary, Theming.primaryOn, 0.3)
+                            : (saveMa.containsMouse ? Theming.mix(Theming.primary, Theming.primaryOn, 0.18) : Theming.primary)
 
                         Behavior on color {
                             MatusColorAnim {
@@ -254,14 +259,14 @@ PanelWindow {
                             MatusIcon {
                                 text: "save"
                                 font.pixelSize: Theming.iconSize
-                                color: Theming.primaryContainerOn
+                                color: Theming.primaryOn
                             }
 
                             MatusText {
                                 text: "Save"
                                 size: Theming.fontSizeNormal
                                 weight: MatusText.Weight.DemiBold
-                                color: Theming.primaryContainerOn
+                                color: Theming.primaryOn
                             }
                         }
 

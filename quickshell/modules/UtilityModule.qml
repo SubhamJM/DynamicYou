@@ -460,6 +460,9 @@ Item {
     // 7. Area Screenshot Hub (grim + slurp -> Dynamic Island annotation hub)
     function triggerScreenshot() {
         root.collapseToIdle();
+        if (typeof root.dismissScreenshotIsland === "function") {
+            root.dismissScreenshotIsland();
+        }
         var hubScript = Quickshell.env("HOME") + "/.config/quickshell/scripts/screenshot_hub.sh";
         Quickshell.execDetached(["bash", hubScript]);
     }

@@ -456,170 +456,176 @@ Item {
             id: screenshotPopupLoader
             anchors.centerIn: parent
             active: (dash.displayedIslandType || dash.currentIslandType) === "screenshot"
-            sourceComponent: RowLayout {
-                id: screenshotPopupRow
-                spacing: 10
+            sourceComponent: Rectangle {
+                id: screenshotBubble
+                implicitWidth: screenshotRow.implicitWidth + 12
+                implicitHeight: screenshotRow.implicitHeight + 12
+                radius: 21
+                color: root.notchSurfaceColor
+                border.width: 1
+                border.color: Qt.rgba(255, 255, 255, 0.12)
 
-            // 1. Thumbnail Preview (or fallback icon)
-            Rectangle {
-                Layout.preferredWidth: 28
-                Layout.preferredHeight: 28
-                radius: 6
-                color: Qt.rgba(0, 0, 0, 0.4)
-                clip: true
-                border.width: 0
-                border.color: "transparent"
-                Layout.alignment: Qt.AlignVCenter
-
-                Image {
+                RowLayout {
+                    id: screenshotRow
                     anchors.fill: parent
-                    source: root.screenshotIslandPath !== "" ? ("file://" + root.screenshotIslandPath) : ""
-                    fillMode: Image.PreserveAspectCrop
-                    sourceSize: Qt.size(56, 56)
-                    smooth: true
-                    cache: false
-                }
+                    anchors.leftMargin: 7
+                    anchors.rightMargin: 5
+                    spacing: 8
 
-                Text {
-                    anchors.centerIn: parent
-                    visible: root.screenshotIslandPath === ""
-                    text: "photo_camera"
-                    font.family: Theme.fontFamilyIcon
-                    font.pixelSize: 16
-                    font.hintingPreference: Font.PreferNoHinting
-                    font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                    renderType: Text.CurveRendering
-                    antialiasing: true
-                    smooth: true
-                    color: Theme.accent
-                }
-            }
+                    // Thumbnail preview (or fallback icon)
+                    Rectangle {
+                        Layout.preferredWidth: 30
+                        Layout.preferredHeight: 30
+                        radius: 9
+                        color: Qt.rgba(0, 0, 0, 0.35)
+                        clip: true
+                        border.width: 1
+                        border.color: Qt.rgba(255, 255, 255, 0.10)
+                        Layout.alignment: Qt.AlignVCenter
 
-            // 2. Info text Column
-            ColumnLayout {
-                Layout.alignment: Qt.AlignVCenter
-                spacing: 1
-
-                Text {
-                    text: "Screenshot"
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                    font.variableAxes: ({ "wght": 600, "wdth": 100 })
-                    font.hintingPreference: Font.PreferNoHinting
-                    renderType: Text.QtRendering
-                    antialiasing: true
-                    smooth: true
-                    color: Theme.colors.text_primary ?? "white"
-                }
-
-                Text {
-                    text: root.screenshotIslandStatus !== "" ? root.screenshotIslandStatus : "Captured & Copied"
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 10
-                    font.variableAxes: ({ "wght": 400, "wdth": 100 })
-                    font.hintingPreference: Font.PreferNoHinting
-                    renderType: Text.QtRendering
-                    antialiasing: true
-                    smooth: true
-                    color: root.screenshotIslandStatus !== "" ? Theme.accent : (Theme.colors.text_secondary ?? "#565f89")
-                }
-            }
-
-            // 3. Action Buttons Row
-            Row {
-                Layout.alignment: Qt.AlignVCenter
-                spacing: 6
-
-                // Action 1: Annotate (swappy)
-                Rectangle {
-                    width: annotRow.implicitWidth + 14
-                    height: 24
-                    radius: 12
-                    color: annotMouse.containsMouse ? Theme.accent : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
-                    border.width: 0
-                    border.color: "transparent"
-                    Behavior on color { ColorAnimation { duration: 140 } }
-
-                    Row {
-                        id: annotRow
-                        anchors.centerIn: parent
-                        spacing: 4
+                        Image {
+                            anchors.fill: parent
+                            source: root.screenshotIslandPath !== "" ? ("file://" + root.screenshotIslandPath) : ""
+                            fillMode: Image.PreserveAspectCrop
+                            sourceSize: Qt.size(56, 56)
+                            smooth: true
+                            cache: false
+                        }
 
                         Text {
-                            text: "edit"
+                            anchors.centerIn: parent
+                            visible: root.screenshotIslandPath === ""
+                            text: "photo_camera"
                             font.family: Theme.fontFamilyIcon
-                            font.pixelSize: 13
+                            font.pixelSize: 15
                             font.hintingPreference: Font.PreferNoHinting
                             font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
                             renderType: Text.CurveRendering
                             antialiasing: true
                             smooth: true
-                            color: annotMouse.containsMouse ? Theme.onAccent : Theme.accent
-                            anchors.verticalCenter: parent.verticalCenter
+                            color: Theme.accent
                         }
+                    }
+
+                    // Info text column
+                    ColumnLayout {
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 0
 
                         Text {
-                            text: "Annotate"
+                            text: "Screenshot"
                             font.family: "Google Sans Flex"
-                            font.pixelSize: 11
+                            font.pixelSize: 12
                             font.weight: Font.DemiBold
                             font.variableAxes: ({ "wght": 600, "wdth": 100 })
                             font.hintingPreference: Font.PreferNoHinting
                             renderType: Text.QtRendering
                             antialiasing: true
                             smooth: true
-                            color: annotMouse.containsMouse ? Theme.onAccent : (Theme.colors.text_primary ?? "#ffffff")
-                            anchors.verticalCenter: parent.verticalCenter
+                            color: Theme.colors.text_primary ?? "white"
+                        }
+
+                        Text {
+                            text: root.screenshotIslandStatus !== "" ? root.screenshotIslandStatus : "Captured & Copied"
+                            font.family: "Google Sans Flex"
+                            font.pixelSize: 10
+                            font.variableAxes: ({ "wght": 400, "wdth": 100 })
+                            font.hintingPreference: Font.PreferNoHinting
+                            renderType: Text.QtRendering
+                            antialiasing: true
+                            smooth: true
+                            color: root.screenshotIslandStatus !== "" ? Theme.accent : (Theme.colors.text_secondary ?? "#565f89")
                         }
                     }
 
-                    MouseArea {
-                        id: annotMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            Quickshell.execDetached(["swappy", "-f", root.screenshotIslandPath]);
-                            root.screenshotIslandPath = "";
-                            root.screenshotIslandStatus = "";
+                    // Annotate (swappy)
+                    Rectangle {
+                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: annotRow.implicitWidth + 16
+                        radius: 15
+                        color: annotMouse.containsMouse ? Theme.accent : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
+                        border.width: 1
+                        border.color: Qt.rgba(255, 255, 255, 0.12)
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Layout.alignment: Qt.AlignVCenter
+
+                        Row {
+                            id: annotRow
+                            anchors.centerIn: parent
+                            spacing: 4
+
+                            Text {
+                                text: "edit"
+                                font.family: Theme.fontFamilyIcon
+                                font.pixelSize: 13
+                                font.hintingPreference: Font.PreferNoHinting
+                                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
+                                renderType: Text.CurveRendering
+                                antialiasing: true
+                                smooth: true
+                                color: annotMouse.containsMouse ? Theme.onAccent : Theme.accent
+                            }
+
+                            Text {
+                                text: "Annotate"
+                                font.family: "Google Sans Flex"
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                font.variableAxes: ({ "wght": 600, "wdth": 100 })
+                                font.hintingPreference: Font.PreferNoHinting
+                                renderType: Text.QtRendering
+                                antialiasing: true
+                                smooth: true
+                                color: annotMouse.containsMouse ? Theme.onAccent : (Theme.colors.text_primary ?? "#ffffff")
+                            }
+                        }
+
+                        MouseArea {
+                            id: annotMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                Quickshell.execDetached(["swappy", "-f", root.screenshotIslandPath]);
+                                root.screenshotIslandPath = "";
+                                root.screenshotIslandStatus = "";
+                            }
+                        }
+                    }
+
+                    // Close / Dismiss
+                    Rectangle {
+                        Layout.preferredWidth: 30
+                        Layout.preferredHeight: 30
+                        radius: 15
+                        color: closeMouse.containsMouse ? (Theme.colors.hover_bg ?? "#24283b") : "transparent"
+                        Layout.alignment: Qt.AlignVCenter
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "close"
+                            font.family: Theme.fontFamilyIcon
+                            font.pixelSize: 14
+                            font.hintingPreference: Font.PreferNoHinting
+                            font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
+                            renderType: Text.CurveRendering
+                            antialiasing: true
+                            smooth: true
+                            color: closeMouse.containsMouse ? (Theme.colors.text_primary ?? "white") : (Theme.colors.text_secondary ?? "#565f89")
+                        }
+
+                        MouseArea {
+                            id: closeMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.screenshotIslandPath = "";
+                                root.screenshotIslandStatus = "";
+                            }
                         }
                     }
                 }
-
-                // Action 4: Close / Dismiss
-                Rectangle {
-                    width: 22
-                    height: 22
-                    radius: 11
-                    color: closeMouse.containsMouse ? (Theme.colors.hover_bg ?? "#24283b") : "transparent"
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "close"
-                        font.family: Theme.fontFamilyIcon
-                        font.pixelSize: 14
-                        font.hintingPreference: Font.PreferNoHinting
-                        font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                        renderType: Text.CurveRendering
-                        antialiasing: true
-                        smooth: true
-                        color: closeMouse.containsMouse ? (Theme.colors.text_primary ?? "white") : (Theme.colors.text_secondary ?? "#565f89")
-                    }
-
-                    MouseArea {
-                        id: closeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.screenshotIslandPath = "";
-                            root.screenshotIslandStatus = "";
-                        }
-                    }
-                }
-            }
             }
         }
 

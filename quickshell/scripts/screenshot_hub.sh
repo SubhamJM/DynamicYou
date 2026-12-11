@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Screenshot Annotation Hub Trigger
+
+# Clear any lingering screenshot preview/island before a new capture starts.
+qs ipc call notch dismissScreenshotIsland >/dev/null 2>&1 || true
 # Takes an area screenshot via slurp + grim, saves to ~/Pictures/Screenshots,
 # copies to clipboard, and triggers the Quickshell Dynamic Island hub.
 

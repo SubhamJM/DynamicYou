@@ -373,12 +373,29 @@ ShellRoot {
 
     function triggerScreenshotHub(filePath) {
         if (!filePath) return;
+        // A new capture always clears the previous previews (snip thumbnail too),
+        // so an old screenshot never lingers while the new one is shown.
+        if (typeof screenSnip !== "undefined" && typeof screenSnip.dismissPreview === "function") {
+            screenSnip.dismissPreview();
+        }
         root.screenshotIslandStatus = "";
         root.screenshotIslandPath = filePath;
         screenshotIslandTimer.restart();
         if (root.activeMode !== "idle" && root.activeMode !== "hover") {
             root.collapseToIdle();
         }
+    }
+
+    // Dismiss the current screenshot island immediately, so starting another
+    // capture never leaves the previous one lingering on screen.
+    function dismissScreenshotIsland() {
+        screenshotIslandTimer.stop();
+        screenshotActionFeedbackTimer.stop();
+        if (typeof screenSnip !== "undefined" && typeof screenSnip.dismissPreview === "function") {
+            screenSnip.dismissPreview();
+        }
+        root.screenshotIslandPath = "";
+        root.screenshotIslandStatus = "";
     }
 
     property bool isServerReady: false
@@ -1575,7 +1592,12 @@ for f, mtime in files_with_mtime:
             return "OK";
         }
         function showSnip(filePath: string, outputName: string): string {
+            root.dismissScreenshotIsland();
             screenSnip.open(filePath, outputName);
+            return "OK";
+        }
+        function dismissScreenshotIsland(): string {
+            root.dismissScreenshotIsland();
             return "OK";
         }
         function toggleDnd(): string {
@@ -1763,7 +1785,7 @@ for f, mtime in files_with_mtime:
             // user closes it, even with a window under the bar and the mouse elsewhere.
             running: Prefs.barAutoHide
                 && !root.isExpanding
-                && (root.barDodgingWindow || root.isWindowFullscreen)
+                && (root.barDodgingWindow || root.isWindowFullscreen || root.activeMode === "hover")
                 && (root.barHoverRevealed || root.activeMode === "hover")
                 && root.activeMode !== "osd"
                 && !root.settingsOpen && !root.notesPinned

@@ -57,6 +57,9 @@ Item {
 
     function openMode(mode) {
         root.initialized = true
+        // A new capture always clears the previous preview first, so the old
+        // snapshot never lingers while another screenshot is being taken.
+        root.previewOpen = false
         closeFadeTimer.stop()
         root.closing = false
         root.currentMode = mode
