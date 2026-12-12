@@ -560,7 +560,7 @@ Item {
         color: Theme.text
         font.family: "Google Sans Flex"
         font.pixelSize: 12
-        renderType: Text.QtRendering
+        renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
     }
 

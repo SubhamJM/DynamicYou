@@ -13,7 +13,7 @@ FocusScope {
     property string activeTab: "wifi"
     readonly property bool resizingRows: panel.resizingRows > 0
     readonly property int calculatedHeight: Math.min(540, Math.max(240,
-        header.height + 10 + panel.implicitHeight + 32))
+        header.height + 10 + panel.implicitHeight + 28))
 
     function refreshStatus() {
         scroller.contentY = 0;

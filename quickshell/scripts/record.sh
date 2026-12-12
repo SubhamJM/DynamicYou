@@ -347,5 +347,4 @@ else
 fi
 
 start_timer
-notify-send "Recording Started" "Press Notch Record or Super to stop" -a 'Screen Recorder' -i media-record
 exit 0

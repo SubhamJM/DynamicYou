@@ -233,7 +233,7 @@ Item {
         font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
         font.variableAxes: ({ "wght": Math.min(600, weightAxis) })
         font.features: tabular ? ({ "tnum": 1 }) : ({})
-        renderType: Text.QtRendering
+        renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
         color: recorder.cText
     }

@@ -142,7 +142,7 @@ Item {
                         font.pixelSize: 20
                         font.weight: Font.DemiBold
                         color: LockPalette.ink
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                         elide: Text.ElideRight
                         maximumLineCount: 1
                     }
@@ -171,7 +171,7 @@ Item {
                                 font.pixelSize: 10
                                 font.weight: Font.Medium
                                 color: LockPalette.inkMuted
-                                renderType: Text.QtRendering
+                                renderType: Text.NativeRendering
                             }
                         }
 
@@ -196,7 +196,7 @@ Item {
                     font.pixelSize: 14
                     font.weight: Font.Medium
                     color: LockPalette.inkMuted
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                     elide: Text.ElideRight
                     maximumLineCount: 1
                 }
@@ -232,7 +232,7 @@ Item {
                     font.pixelSize: 11
                     font.features: ({ "tnum": 1 })
                     color: LockPalette.inkMuted
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                 }
                 Item { Layout.fillWidth: true }
                 Text {
@@ -241,7 +241,7 @@ Item {
                     font.pixelSize: 11
                     font.features: ({ "tnum": 1 })
                     color: LockPalette.inkMuted
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                 }
             }
         }

@@ -1120,16 +1120,6 @@ Item {
                 spacing: 8
                 visible: root.connectedNetworks.length > 0
 
-                Matus.MatusText {
-                    text: WifiUi.I18n.tr("Connected")
-                    color: Matus.Theming.surfaceVariantOn
-                    size: 12
-                    weight: Matus.MatusText.Weight.Medium
-                    axes: ({ "wght": 500, "wdth": 100 })
-                    leftPadding: 4
-                    bottomPadding: 2
-                }
-
                 Repeater {
                     // ScriptModel keeps rows alive across signal/scan updates; a plain array rebuilt them and ate a half-typed password
                     model: ScriptModel {
@@ -1220,25 +1210,16 @@ Item {
                 spacing: WifiUi.Theme.dp(8)
                 topPadding: WifiUi.Theme.dp(2)
 
-                Text {
+                MatusCtrl.MatusExpressiveButton {
                     visible: !root.hiddenFormOpen
+                    width: parent.width
+                    buttonHeight: 32
+                    fixedRounding: true
+                    fixedRadius: 10
+                    iconName: "add"
                     text: WifiUi.I18n.tr("Connect to hidden network")
-                    color: WifiUi.Theme.subtext
-                    font.family: WifiUi.Theme.fontFamily
-                    font.pixelSize: WifiUi.Theme.fs(11)
-                    font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(11), 420, 0)
-                    font.underline: hiddenToggleArea.containsMouse
-                    leftPadding: WifiUi.Theme.dp(4)
-
-                    MouseArea {
-                        id: hiddenToggleArea
-
-                        anchors.fill: parent
-                        anchors.margins: -WifiUi.Theme.dp(4)
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.hiddenFormOpen = true
-                    }
-
+                    fontSize: 12
+                    onClicked: root.hiddenFormOpen = true
                 }
 
                 Column {

@@ -140,8 +140,8 @@ Item {
             font.weight: Font.DemiBold
             font.variableAxes: ({ "wght": 560, "wdth": 100 })
             font.features: ({ "tnum": 1 })
-            font.hintingPreference: Font.PreferNoHinting
-            renderType: Text.QtRendering
+            font.hintingPreference: Font.PreferVerticalHinting
+            renderType: Text.NativeRendering
             antialiasing: true
             smooth: true
 

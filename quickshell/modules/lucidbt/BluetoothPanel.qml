@@ -265,9 +265,18 @@ Item {
                 }
             }
 
-            Matus.MatusText {
+            Matus.MatusIcon {
                 anchors.left: parent.left
                 anchors.leftMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.adapter && root.adapter.discoverable ? "visibility" : "visibility_off"
+                font.pixelSize: 18
+                color: root.adapter && root.adapter.discoverable ? root.connTone.accent : Matus.Theming.surfaceVariantOn
+            }
+
+            Matus.MatusText {
+                anchors.left: parent.left
+                anchors.leftMargin: 42
                 anchors.verticalCenter: parent.verticalCenter
                 size: 13
                 weight: Matus.MatusText.Weight.Regular

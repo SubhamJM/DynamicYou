@@ -62,8 +62,8 @@ RowLayout {
             font.pixelSize: 13
             font.weight: Font.Medium
             font.variableAxes: ({ "wght": 500, "wdth": 100 })
-            font.hintingPreference: Font.PreferNoHinting
-            renderType: Text.QtRendering
+            font.hintingPreference: Font.PreferVerticalHinting
+            renderType: Text.NativeRendering
             antialiasing: true
             smooth: true
         }
@@ -76,8 +76,8 @@ RowLayout {
             font.pixelSize: 12
             font.weight: Font.Medium
             font.variableAxes: ({ "wght": 500, "wdth": 100 })
-            font.hintingPreference: Font.PreferNoHinting
-            renderType: Text.QtRendering
+            font.hintingPreference: Font.PreferVerticalHinting
+            renderType: Text.NativeRendering
             antialiasing: true
             smooth: true
         }
@@ -88,7 +88,7 @@ RowLayout {
             family: "Google Sans Flex"
             weight: Font.Medium
             axisWeight: 500
-            renderType: Text.QtRendering
+            renderType: Text.NativeRendering
             text: {
                 const h = root.clockDate.getHours() % 12 || 12;
                 const m = root.clockDate.getMinutes();

@@ -98,7 +98,7 @@ Item {
                 font.pixelSize: 12
                 font.weight: Font.Medium
                 color: card.hasFailure ? LockPalette.coral : LockPalette.inkMuted
-                renderType: Text.QtRendering
+                renderType: Text.NativeRendering
                 elide: Text.ElideRight
             }
         }
@@ -155,7 +155,7 @@ Item {
                         font.pixelSize: 14
                         font.weight: Font.Medium
                         color: Qt.alpha(LockPalette.ink, 0.90)
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                         elide: Text.ElideRight
                     }
 
@@ -244,7 +244,7 @@ Item {
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
                         color: LockPalette.inkMuted
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                     }
                 }
 
@@ -342,7 +342,7 @@ Item {
                         font.pixelSize: 11
                         font.weight: Font.Medium
                         color: LockPalette.amber
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                     }
                 }
             }
@@ -356,7 +356,7 @@ Item {
                 font.pixelSize: 11
                 font.weight: Font.Medium
                 color: Qt.alpha(LockPalette.inkMuted, 0.60)
-                renderType: Text.QtRendering
+                renderType: Text.NativeRendering
             }
         }
     }

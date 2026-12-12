@@ -144,7 +144,7 @@ FocusScope {
         font.pixelSize: 13
         color: Matus.Theming.surfaceOn
         textFormat: Text.PlainText
-        renderType: Text.QtRendering
+        renderType: Text.NativeRendering
     }
 
     component PickerIcon: Text {

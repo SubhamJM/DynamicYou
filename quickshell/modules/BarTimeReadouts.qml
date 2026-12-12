@@ -55,7 +55,7 @@ Row {
                 font.weight: Font.Medium
                 font.variableAxes: ({ "wght": 500, "wdth": 100 })
                 font.features: ({ "tnum": 1 })
-                renderType: Text.QtRendering
+                renderType: Text.NativeRendering
                 font.hintingPreference: Font.PreferNoHinting
                 antialiasing: true
                 smooth: true

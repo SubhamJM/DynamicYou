@@ -82,7 +82,7 @@ LockCardFrame {
                         font.pixelSize: 12
                         font.weight: Font.Medium
                         color: LockPalette.ink
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                         elide: Text.ElideRight
                     }
                 }
@@ -111,7 +111,7 @@ LockCardFrame {
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
                         color: LockPalette.coral
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                     }
                 }
             }
@@ -148,7 +148,7 @@ LockCardFrame {
                         font.pixelSize: 11
                         font.weight: Font.Medium
                         color: LockPalette.inkMuted
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                     }
                 }
 
@@ -210,7 +210,7 @@ LockCardFrame {
                 font.pixelSize: 15
                 font.weight: Font.Medium
                 color: LockPalette.ink
-                renderType: Text.QtRendering
+                renderType: Text.NativeRendering
             }
 
             Rectangle {
@@ -252,7 +252,7 @@ LockCardFrame {
                         font.weight: Font.Medium
                         font.features: ({ "tnum": 1 })
                         color: LockPalette.inkMuted
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                         elide: Text.ElideRight
                     }
                 }

@@ -518,8 +518,8 @@ Item {
                             font.pixelSize: 12
                             font.weight: Font.DemiBold
                             font.variableAxes: ({ "wght": 600, "wdth": 100 })
-                            font.hintingPreference: Font.PreferNoHinting
-                            renderType: Text.QtRendering
+                            font.hintingPreference: Font.PreferVerticalHinting
+                            renderType: Text.NativeRendering
                             antialiasing: true
                             smooth: true
                             color: Theme.colors.text_primary ?? "white"
@@ -530,8 +530,8 @@ Item {
                             font.family: "Google Sans Flex"
                             font.pixelSize: 10
                             font.variableAxes: ({ "wght": 400, "wdth": 100 })
-                            font.hintingPreference: Font.PreferNoHinting
-                            renderType: Text.QtRendering
+                            font.hintingPreference: Font.PreferVerticalHinting
+                            renderType: Text.NativeRendering
                             antialiasing: true
                             smooth: true
                             color: root.screenshotIslandStatus !== "" ? Theme.accent : (Theme.colors.text_secondary ?? "#565f89")
@@ -572,8 +572,8 @@ Item {
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
                                 font.variableAxes: ({ "wght": 600, "wdth": 100 })
-                                font.hintingPreference: Font.PreferNoHinting
-                                renderType: Text.QtRendering
+                                font.hintingPreference: Font.PreferVerticalHinting
+                                renderType: Text.NativeRendering
                                 antialiasing: true
                                 smooth: true
                                 color: annotMouse.containsMouse ? Theme.onAccent : (Theme.colors.text_primary ?? "#ffffff")
@@ -742,8 +742,8 @@ Item {
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
                 font.variableAxes: ({ "wght": 600, "wdth": 100 })
-                font.hintingPreference: Font.PreferNoHinting
-                renderType: Text.QtRendering
+                font.hintingPreference: Font.PreferVerticalHinting
+                renderType: Text.NativeRendering
                 antialiasing: true
                 smooth: true
             }
@@ -783,8 +783,8 @@ Item {
                         font.weight: Font.DemiBold
                         font.variableAxes: ({ "wght": 600, "wdth": 100 })
                         font.features: ({ "tnum": 1 })
-                        font.hintingPreference: Font.PreferNoHinting
-                        renderType: Text.QtRendering
+                        font.hintingPreference: Font.PreferVerticalHinting
+                        renderType: Text.NativeRendering
                         antialiasing: true
                         smooth: true
                     }
@@ -865,8 +865,8 @@ Item {
                 font.weight: Font.DemiBold
                 font.variableAxes: ({ "wght": 600, "wdth": 100 })
                 font.features: ({ "tnum": 1 })
-                font.hintingPreference: Font.PreferNoHinting
-                renderType: Text.QtRendering
+                font.hintingPreference: Font.PreferVerticalHinting
+                renderType: Text.NativeRendering
                 antialiasing: true
                 smooth: true
             }
@@ -903,8 +903,8 @@ Item {
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
                 font.variableAxes: ({ "wght": 600, "wdth": 100 })
-                font.hintingPreference: Font.PreferNoHinting
-                renderType: Text.QtRendering
+                font.hintingPreference: Font.PreferVerticalHinting
+                renderType: Text.NativeRendering
                 antialiasing: true
                 smooth: true
             }
@@ -958,7 +958,12 @@ Item {
         opacity: (root.activeMode === "idle" && !dash.isIslandActive
             && (!dash.isMediaPlaying || (!dash.showBarLyrics && !dash.showMusicInfo))) ? 1.0 : 0.0
         visible: opacity > 0.001
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: !root.barAttached && root.activeMode === "hover" ? 75 : 160
+                easing.type: Easing.OutCubic
+            }
+        }
 
         MouseArea {
             anchors.fill: parent
@@ -1140,8 +1145,8 @@ Item {
                 font.weight: Font.Medium
                 font.variableAxes: ({ "wght": 500, "wdth": 100 })
                 font.features: ({ "tnum": 1 })
-                font.hintingPreference: Font.PreferNoHinting
-                renderType: Text.QtRendering
+                font.hintingPreference: Font.PreferVerticalHinting
+                renderType: Text.NativeRendering
                 antialiasing: true
                 smooth: true
                 Layout.alignment: Qt.AlignVCenter
@@ -1183,7 +1188,10 @@ Item {
         readonly property color fgPrimary: Theme.colors.text_primary ?? "#f5f5f7"
         property real hoverBlend: root.activeMode === "hover" && !dash.isIslandActive ? 1 : 0
 
-        opacity: hoverBlend * NotchConfig.revealBetween(dash.width / Math.max(1, implicitWidth), 0.72, 1.04)
+        // Use the padded destination width so icons reach full opacity at rest.
+        opacity: hoverBlend * (root.barAttached
+            ? NotchConfig.revealBetween(dash.width / Math.max(1, implicitWidth), 0.72, 1.04)
+            : NotchConfig.revealBetween(dash.width / Math.max(1, implicitWidth + 28), 0.63, 1))
         visible: opacity > 0.01
 
         Behavior on hoverBlend {

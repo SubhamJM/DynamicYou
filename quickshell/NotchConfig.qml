@@ -31,7 +31,11 @@ QtObject {
     readonly property int animNotchEnter: 260
 
     readonly property var curveFloating: [0.22, 1, 0.36, 1, 1, 1]
-    readonly property int animFloatingOpen: 330
+    readonly property var curveBarStretch: [0.26, 0.68, 0.24, 1, 1, 1]
+    readonly property int animBarStretch: 285
+    readonly property var curvePanelOpen: [0.23, 0.62, 0.22, 1, 1, 1]
+    readonly property var curvePanelSwitch: [0.28, 0.36, 0.20, 1, 1, 1]
+    readonly property int animFloatingOpen: 345
     readonly property int animFloatingClose: 270
     readonly property int animFloatingSwitch: 280
 

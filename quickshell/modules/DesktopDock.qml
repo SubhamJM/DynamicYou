@@ -242,7 +242,10 @@ PanelWindow {
                                 enabled: !tile.lifted
                                 NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
                             }
-                            Image {
+                            // Lock and fullscreen unmap the panel. Recreate its textures
+                            // on remap, keeping normal hover reveals allocation-free.
+                            Loader {
+                                active: dock.visible
                                 anchors.centerIn: parent
                                 anchors.verticalCenterOffset: tile.lifted ? -10 : tile.hovered && !mouse.pressed ? -5 : -2
                                 Behavior on anchors.verticalCenterOffset {
@@ -250,9 +253,12 @@ PanelWindow {
                                 }
                                 width: dock.iconSize
                                 height: width
-                                sourceSize: Qt.size(96, 96)
-                                source: dock.iconFor(tile.app.id, tile.app.entry)
-                                fillMode: Image.PreserveAspectFit
+                                sourceComponent: Image {
+                                    cache: false
+                                    sourceSize: Qt.size(96, 96)
+                                    source: dock.iconFor(tile.app.id, tile.app.entry)
+                                    fillMode: Image.PreserveAspectFit
+                                }
                                 scale: tile.lifted ? 1.12 : mouse.pressed ? 0.92 : tile.hovered && Prefs.dockMagnify ? 1.06 : 1
                                 Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                             }

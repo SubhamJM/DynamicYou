@@ -43,7 +43,7 @@ FocusScope {
         font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
         font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
         font.features: tabular ? ({ "tnum": 1 }) : ({})
-        renderType: Text.QtRendering
+        renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
         color: Theme.text
     }
@@ -657,7 +657,7 @@ FocusScope {
                         selectionColor: Qt.alpha(Theme.accent, 0.32)
                         selectedTextColor: Theme.text
                         background: null
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                         onTextChanged: notes.store.edit(text)
                     }
                 }
@@ -701,7 +701,7 @@ FocusScope {
                             font.family: "Google Sans Flex"
                             font.pixelSize: 13
                             background: Item {}
-                            renderType: Text.QtRendering
+                            renderType: Text.NativeRendering
                             onAccepted: notes.submitTask()
                         }
 

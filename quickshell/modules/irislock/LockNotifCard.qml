@@ -60,7 +60,7 @@ LockCardFrame {
                 font.pixelSize: 17
                 font.weight: Font.DemiBold
                 color: LockPalette.ink
-                renderType: Text.QtRendering
+                renderType: Text.NativeRendering
             }
 
             Rectangle {
@@ -79,7 +79,7 @@ LockCardFrame {
                     font.weight: Font.Bold
                     font.features: ({ "tnum": 1 })
                     color: LockPalette.lavender
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                 }
             }
 
@@ -227,7 +227,7 @@ LockCardFrame {
                                 font.pixelSize: 11
                                 font.weight: Font.Medium
                                 color: nItem.badgeColor
-                                renderType: Text.QtRendering
+                                renderType: Text.NativeRendering
                                 elide: Text.ElideRight
                             }
 
@@ -239,7 +239,7 @@ LockCardFrame {
                                 font.pixelSize: 13
                                 font.weight: Font.DemiBold
                                 color: LockPalette.ink
-                                renderType: Text.QtRendering
+                                renderType: Text.NativeRendering
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                             }
@@ -252,7 +252,7 @@ LockCardFrame {
                                 font.pixelSize: 12
                                 font.weight: Font.Normal
                                 color: LockPalette.inkMuted
-                                renderType: Text.QtRendering
+                                renderType: Text.NativeRendering
                                 wrapMode: Text.Wrap
                                 elide: Text.ElideRight
                                 maximumLineCount: 2
@@ -327,7 +327,7 @@ LockCardFrame {
                     font.pixelSize: 14
                     font.weight: Font.DemiBold
                     color: LockPalette.ink
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                 }
 
                 Text {
@@ -337,7 +337,7 @@ LockCardFrame {
                     font.family: "Google Sans Flex"
                     font.pixelSize: 12
                     color: LockPalette.inkSubtle
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                 }
             }
         }

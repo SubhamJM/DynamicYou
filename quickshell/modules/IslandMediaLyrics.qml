@@ -226,7 +226,7 @@ RowLayout {
             opacity: root.shift
             visible: text !== ""
             font: baseText.font
-            renderType: Text.QtRendering
+            renderType: Text.NativeRendering
             width: viewport.width
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
@@ -248,7 +248,7 @@ RowLayout {
                 font.pixelSize: 13
                 font.weight: Font.Medium
                 font.variableAxes: ({ "wght": 500, "wdth": 100 })
-                renderType: Text.QtRendering
+                renderType: Text.NativeRendering
                 width: Math.min(implicitWidth, viewport.width)
                 x: (parent.width - width) / 2
                 elide: Text.ElideRight
@@ -269,7 +269,7 @@ RowLayout {
                     width: baseText.width
                     elide: baseText.elide
                     color: root.lyricHighlight
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                     height: 24
                     verticalAlignment: Text.AlignVCenter
                     Accessible.ignored: true

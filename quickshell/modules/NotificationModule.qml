@@ -74,7 +74,7 @@ ColumnLayout {
             font.pixelSize: 16
             font.weight: Font.DemiBold
             color: notifModule.ink
-            renderType: Text.QtRendering
+            renderType: Text.NativeRendering
         }
 
         Rectangle {
@@ -94,7 +94,7 @@ ColumnLayout {
                 font.weight: Font.Bold
                 font.features: ({ "tnum": 1 })
                 color: notifModule.notificationTone.onContainer
-                renderType: Text.QtRendering
+                renderType: Text.NativeRendering
             }
         }
 
@@ -226,7 +226,7 @@ ColumnLayout {
                     font.pixelSize: 14
                     font.weight: Font.DemiBold
                     color: notifModule.ink
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                 }
 
                 Text {
@@ -235,7 +235,7 @@ ColumnLayout {
                     font.family: "Google Sans Flex"
                     font.pixelSize: 12
                     color: notifModule.inkMuted
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                 }
             }
         }
@@ -327,7 +327,7 @@ ColumnLayout {
                                 color: notifCard.isCritical ? notifCard.badgeTint : notifModule.inkMuted
                                 elide: Text.ElideRight
                                 Layout.maximumWidth: 180
-                                renderType: Text.QtRendering
+                                renderType: Text.NativeRendering
                             }
 
                             Text {
@@ -337,7 +337,7 @@ ColumnLayout {
                                 font.pixelSize: 11
                                 font.weight: Font.Bold
                                 color: notifModule.inkMuted
-                                renderType: Text.QtRendering
+                                renderType: Text.NativeRendering
                             }
 
                             Text {
@@ -346,7 +346,7 @@ ColumnLayout {
                                 font.pixelSize: 11
                                 font.weight: Font.Medium
                                 color: notifCard.isCritical ? notifCard.badgeTint : notifModule.inkMuted
-                                renderType: Text.QtRendering
+                                renderType: Text.NativeRendering
                             }
 
                             Item { Layout.fillWidth: true }
@@ -362,7 +362,7 @@ ColumnLayout {
                             color: notifModule.ink
                             elide: Text.ElideRight
                             maximumLineCount: 1
-                            renderType: Text.QtRendering
+                            renderType: Text.NativeRendering
                         }
 
                         Text {
@@ -376,7 +376,7 @@ ColumnLayout {
                             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                             maximumLineCount: cardMouse.containsMouse ? 5 : 2
                             elide: Text.ElideRight
-                            renderType: Text.QtRendering
+                            renderType: Text.NativeRendering
                         }
                     }
 

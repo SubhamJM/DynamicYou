@@ -128,8 +128,8 @@ Item {
             font.weight: Font.DemiBold
             font.variableAxes: ({ "wght": 600, "wdth": 100 })
             font.features: ({ "tnum": 1 })
-            font.hintingPreference: Font.PreferNoHinting
-            renderType: Text.QtRendering
+            font.hintingPreference: Font.PreferVerticalHinting
+            renderType: Text.NativeRendering
             antialiasing: true
             smooth: true
         }
@@ -149,7 +149,7 @@ Item {
                 text: pctUnderLabel.text
                 color: root.onFillColor
                 font: pctUnderLabel.font
-                renderType: Text.QtRendering
+                renderType: Text.NativeRendering
                 antialiasing: true
                 smooth: true
             }

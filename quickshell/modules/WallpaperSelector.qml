@@ -62,7 +62,7 @@ FocusScope {
         font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
         font.variableAxes: ({ "wght": Math.min(600, weightAxis) })
         font.features: tabular ? ({ "tnum": 1 }) : ({})
-        renderType: Text.QtRendering
+        renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
         color: wallModule.cText
     }
@@ -659,12 +659,12 @@ for f, mtime in files_with_mtime:
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: footerBar.top
-            anchors.bottomMargin: 10
+            anchors.bottomMargin: 8
             model: displayModel
             heroW: 412
             heroH: 248
             midW: 204
-            midH: 126
+            midH: 168
             itemGap: 14
             live: false
             showCaption: false
@@ -676,134 +676,130 @@ for f, mtime in files_with_mtime:
             onChosen: (path) => wallModule.applyWallpaperPath(path)
         }
 
-        RowLayout {
+        Item {
             id: footerBar
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            height: 32
-            spacing: 6
+            height: 36
 
-            FooterButton {
-                glyph: "first_page"
-                Accessible.name: "First wallpaper"
-                enabled: displayModel.count > 1 && wallStrip.currentIndex > 0
-                onClicked: {
-                    wallModule.userInteracted = true;
-                    wallStrip.selectIndex(0);
+            Row {
+                id: jumpTools
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 5
+
+                FooterButton {
+                    glyph: "first_page"
+                    Accessible.name: "First wallpaper"
+                    enabled: displayModel.count > 1 && wallStrip.currentIndex > 0
+                    onClicked: {
+                        wallModule.userInteracted = true;
+                        wallStrip.selectIndex(0);
+                    }
+                }
+
+                FooterButton {
+                    glyph: "shuffle"
+                    Accessible.name: "Random wallpaper"
+                    enabled: displayModel.count > 1
+                    onClicked: {
+                        const count = displayModel.count;
+                        if (count <= 1) return;
+                        wallModule.userInteracted = true;
+                        wallStrip.selectIndex(Math.floor(Math.random() * count));
+                    }
+                }
+
+                FooterButton {
+                    glyph: "last_page"
+                    Accessible.name: "Last wallpaper"
+                    enabled: displayModel.count > 1 && wallStrip.currentIndex < displayModel.count - 1
+                    onClicked: {
+                        wallModule.userInteracted = true;
+                        wallStrip.selectIndex(displayModel.count - 1);
+                    }
+                }
+
+                Item {
+                    width: 12
+                    height: 32
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 1
+                        height: 16
+                        color: Qt.alpha(wallModule.cText, 0.16)
+                    }
+                }
+                FooterButton {
+                    glyph: "palette"
+                    text: "Themes"
+                    Accessible.name: "Switch to themes"
+                    onClicked: if (typeof root !== "undefined") root.switchMode("theme", true)
                 }
             }
 
-            FooterButton {
-                glyph: "last_page"
-                Accessible.name: "Last wallpaper"
-                enabled: displayModel.count > 1 && wallStrip.currentIndex < displayModel.count - 1
-                onClicked: {
-                    wallModule.userInteracted = true;
-                    wallStrip.selectIndex(displayModel.count - 1);
-                }
-            }
-
-            FooterButton {
-                glyph: "shuffle"
-                Accessible.name: "Random wallpaper"
-                enabled: displayModel.count > 1
-                onClicked: {
-                    const count = displayModel.count;
-                    if (count <= 1) return;
-                    wallModule.userInteracted = true;
-                    wallStrip.selectIndex(Math.floor(Math.random() * count));
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: 4
-                Layout.rightMargin: 4
-                spacing: 6
+            Column {
+                anchors.centerIn: parent
+                width: Math.max(0, parent.width - 2 * (Math.max(jumpTools.width, sourceTools.width) + 12))
+                spacing: 2
 
                 WLabel {
-                    readonly property var entry: wallStrip.activeEntry
-                    Layout.maximumWidth: 210
-                    Layout.alignment: Qt.AlignVCenter
-                    text: entry ? entry.name : ""
-                    font.pixelSize: 12
-                    weightAxis: 500
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: wallStrip.activeEntry?.name ?? "No wallpapers"
+                    textFormat: Text.PlainText
+                    font.pixelSize: 13
+                    weightAxis: 540
                     elide: Text.ElideMiddle
-                    color: wallModule.cText
-                    visible: displayModel.count > 0
                 }
-
                 WLabel {
-                    Layout.alignment: Qt.AlignVCenter
-                    text: displayModel.count > 0
-                        ? (wallStrip.displayIndex + 1) + " of " + displayModel.count
-                        : "0 wallpapers"
-                    font.pixelSize: 12
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: displayModel.count > 0 ? (wallStrip.displayIndex + 1) + "  /  " + displayModel.count : "Choose another folder"
+                    font.pixelSize: 11
                     tabular: true
                     color: wallModule.cSubtext
                 }
+            }
 
-                Rectangle {
-                    readonly property var entry: wallStrip.activeEntry
-                    Layout.alignment: Qt.AlignVCenter
-                    height: 20
-                    width: activeLbl.implicitWidth + 12
-                    radius: 10
-                    color: wallModule.cSelected
-                    visible: entry !== null && wallModule.lastAppliedWallpaper !== ""
-                        && wallModule.lastAppliedWallpaper === entry.path
-
-                    WLabel {
-                        id: activeLbl
-                        anchors.centerIn: parent
-                        text: "Active"
-                        font.pixelSize: 10
-                        weightAxis: 540
-                        color: wallModule.cOnSelected
+            Row {
+                id: sourceTools
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                FooterButton {
+                    glyph: wallModule.currentSortOption.icon
+                    text: wallModule.currentSortOption.shortLabel
+                    trailingGlyph: wallModule.sortOpen ? "expand_more" : "expand_less"
+                    toggled: wallModule.sortOpen || wallModule.sortMode !== "recent"
+                    Accessible.name: "Sort wallpapers"
+                    onClicked: {
+                        wallModule.sourcesOpen = false;
+                        wallModule.sortOpen = !wallModule.sortOpen;
                     }
                 }
 
-                Item { Layout.fillWidth: true }
-            }
-
-            FooterButton {
-                glyph: wallModule.currentSortOption.icon
-                text: wallModule.currentSortOption.shortLabel
-                trailingGlyph: wallModule.sortOpen ? "expand_more" : "expand_less"
-                toggled: wallModule.sortOpen || wallModule.sortMode !== "recent"
-                Accessible.name: "Sort wallpapers"
-                onClicked: {
-                    wallModule.sourcesOpen = false;
-                    wallModule.sortOpen = !wallModule.sortOpen;
-                }
-            }
-
-            FooterButton {
-                glyph: "folder_open"
-                text: wallModule.customBrowsePath ? "Custom" : "Folder"
-                toggled: wallModule.sourcesOpen || wallModule.customBrowsePath.length > 0
-                Accessible.name: "Wallpaper folder"
-                onClicked: {
-                    wallModule.sortOpen = false;
-                    wallModule.sourcesOpen = !wallModule.sourcesOpen;
-                    if (wallModule.sourcesOpen && customPathInput) {
-                        Qt.callLater(() => customPathInput.forceActiveFocus());
+                FooterButton {
+                    glyph: "folder_open"
+                    text: wallModule.customBrowsePath ? "Custom" : "Folder"
+                    toggled: wallModule.sourcesOpen || wallModule.customBrowsePath.length > 0
+                    Accessible.name: "Wallpaper folder"
+                    onClicked: {
+                        wallModule.sortOpen = false;
+                        wallModule.sourcesOpen = !wallModule.sourcesOpen;
+                        if (wallModule.sourcesOpen && customPathInput) {
+                            Qt.callLater(() => customPathInput.forceActiveFocus());
+                        }
                     }
                 }
-            }
-
-            FooterButton {
-                text: "Themes"
-                Accessible.name: "Switch to themes"
-                onClicked: if (typeof root !== "undefined") root.switchMode("theme", true)
-            }
-
-            FooterButton {
-                text: "Apply"
-                primary: true
-                enabled: displayModel.count > 0 && wallStrip.activeEntry !== null && !wallpaperApply.running
-                onClicked: wallStrip.activateCurrent()
+                FooterButton {
+                    glyph: "check"
+                    text: "Apply"
+                    primary: true
+                    enabled: displayModel.count > 0 && wallStrip.activeEntry !== null && !wallpaperApply.running
+                    onClicked: wallStrip.activateCurrent()
+                }
             }
         }
 

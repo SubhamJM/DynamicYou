@@ -58,7 +58,7 @@ Item {
         font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
         font.variableAxes: ({ "wght": weightAxis })
         font.features: tabular ? ({ "tnum": 1 }) : ({})
-        renderType: Text.QtRendering
+        renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
         color: Theme.text
     }
@@ -842,7 +842,9 @@ Item {
             Matus.MatusIconButton {
                 Layout.alignment: Qt.AlignTop
                 buttonSize: 32
-                iconName: "more_horiz"
+                iconName: musicModule.moreOpen ? "expand_less" : "more_horiz"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Circle
                 Accessible.name: musicModule.moreOpen ? "Hide player options" : "More player options"
                 active: musicModule.moreOpen
                 bgColor: musicModule.moreOpen ? Qt.alpha(musicModule.artTint, 0.20) : musicModule.tileSurface
@@ -1086,7 +1088,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 34
                         radius: 10
-                        color: sourceMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : "transparent"
+                        color: musicModule.playerDropdownOpen ? Qt.alpha(musicModule.artTint, 0.14) : sourceMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : "transparent"
                         Behavior on color { ColorAnimation { duration: 110 } }
 
                         RowLayout {
@@ -1162,6 +1164,8 @@ Item {
                     expanded: musicModule.playerDropdownOpen && musicModule.realPlayers.length > 0
                 Column {
                     id: dropdownCol
+                        spacing: 4
+                        topPadding: 4
                     width: parent.width
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -1179,9 +1183,9 @@ Item {
                             readonly property bool isPlaying: Boolean(modelData && (modelData.playbackState === MprisPlaybackState.Playing || modelData.isPlaying))
 
                             width: dropdownCol.width
-                            height: 44
-                            radius: 4
-                            color: dropMouse.containsMouse ? Qt.alpha(Theme.text, 0.07) : "transparent"
+                            height: 48
+                            radius: 10
+                            color: dropMouse.containsMouse ? Qt.alpha(Theme.text, 0.09) : Matus.Theming.surfaceContainer
 
                             Behavior on color { ColorAnimation { duration: 110 } }
 
@@ -1222,8 +1226,8 @@ Item {
 
                                     MediaLabel {
                                         Layout.fillWidth: true
-                                        text: String(dropItem.modelData?.trackTitle || "Paused")
-                                        font.pixelSize: 10
+                                        text: (dropItem.isPlaying ? "Playing" : "Paused") + (dropItem.isCurrent ? " · Current player" : (dropItem.modelData?.trackTitle ? " · " + dropItem.modelData.trackTitle : ""))
+                                        font.pixelSize: 11
                                         weightAxis: 420
                                         color: Theme.subtext
                                         elide: Text.ElideRight
@@ -1262,7 +1266,7 @@ Item {
             expanded: musicModule.moreOpen && (musicModule.cleanAudioSinks.length > 0 || musicModule.displayStreams.length > 0)
         Column {
             width: parent.width
-            spacing: 8
+            spacing: 3
 
             // ----------------------------------------------------
             // AUDIO OUTPUT CARD
@@ -1271,7 +1275,9 @@ Item {
                 width: parent.width
                 visible: musicModule.cleanAudioSinks.length > 0
                 height: visible ? outputContent.implicitHeight + 28 : 0
-                radius: 14
+                radius: 16
+                bottomLeftRadius: musicModule.displayStreams.length ? 5 : radius
+                bottomRightRadius: bottomLeftRadius
                 color: musicModule.tileSurface
 
                 Column {
@@ -1303,11 +1309,11 @@ Item {
                                 readonly property bool isSelected: (modelData.isDefault || String(modelData.name) === String(musicModule.currentSinkName))
 
                                 width: sinkList.width
-                                height: 40
+                                height: 42
                                 radius: 12
                                 color: isSelected
-                                    ? Matus.Theming.surfaceContainer
-                                    : Matus.Theming.mix(musicModule.tileSurface, Matus.Theming.surfaceContainer, sinkMa.containsMouse ? 0.68 : 0.42)
+                                    ? Qt.alpha(musicModule.artTint, sinkMa.containsMouse ? 0.22 : 0.15)
+                                    : (sinkMa.containsMouse ? Qt.alpha(Theme.text, 0.07) : Matus.Theming.surfaceContainer)
                                 scale: sinkMa.pressed ? 0.985 : 1.0
 
                                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
@@ -1367,7 +1373,7 @@ Item {
                                         Layout.preferredHeight: 18
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
-                                        text: sinkRow.isSelected ? "check_circle" : "radio_button_unchecked"
+                                        text: sinkRow.isSelected ? "check" : ""
                                         font.pixelSize: 18
                                         fill: sinkRow.isSelected ? 1 : 0
                                         color: sinkRow.isSelected ? musicModule.artTint : Qt.alpha(Theme.text, 0.28)
@@ -1395,7 +1401,9 @@ Item {
                 width: parent.width
                 visible: musicModule.displayStreams.length > 0
                 height: visible ? streamContent.implicitHeight + 28 : 0
-                radius: 14
+                radius: 16
+                topLeftRadius: musicModule.cleanAudioSinks.length ? 5 : radius
+                topRightRadius: topLeftRadius
                 color: musicModule.tileSurface
 
                 Column {
@@ -1498,9 +1506,18 @@ Item {
                                 }
                             }
 
+                            MediaLabel {
+                                Layout.preferredWidth: 36
+                                horizontalAlignment: Text.AlignRight
+                                text: Math.round(appLevel.streamVolume * 100) + "%"
+                                color: appLevel.isMuted ? Theme.subtext : Theme.text
+                                font.pixelSize: 11
+                                tabular: true
+                            }
+
                             Matus.MatusIconButton {
                                 Layout.alignment: Qt.AlignVCenter
-                                buttonSize: 30
+                                buttonSize: 32
                                 iconSize: 15
                                 iconName: appLevel.isMuted ? "volume_off" : "volume_up"
                                 iconFill: 1

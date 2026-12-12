@@ -1,28 +1,43 @@
 import QtQuick
-import QtQuick.Layouts
+import "matusnip" as Matus
 import qs
 import "matusctrl" as MatusCtrl
 
-// Crisp Expressive Scan Action Bar with fixed rounding, aligned circular badge, and uniform padding
+
 MatusCtrl.MatusExpressiveButton {
     id: control
     required property string glyph
     property bool scanning: false
     property string actionLabel: ""
 
-    implicitHeight: 48
-    buttonHeight: 48
+    buttonHeight: 32
     fixedRounding: true
-    fixedRadius: 16
-    horizontalPadding: 12
+    fixedRadius: 10
+    horizontalPadding: 14
     fontSize: 13
     fontWeightAxis: 450
     iconSize: 18
     centered: false
-    chipIcon: true
+    chipIcon: false
 
     iconName: control.glyph
-    active: control.scanning
-    spinning: false
+    color: scanning ? Matus.Theming.mix(accentColor, inactiveColor, 0.14) : inactiveColor
+
+    Rectangle {
+        visible: control.scanning
+        width: parent.width * 0.20
+        height: 2
+        radius: 1
+        color: control.accentColor
+        anchors.bottom: parent.bottom
+        property real phase: 0
+        x: 12 + phase * (parent.width - width - 24)
+        SequentialAnimation on phase {
+            running: control.scanning && control.visible
+            loops: Animation.Infinite
+            NumberAnimation { to: 1; duration: 950; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 0; duration: 950; easing.type: Easing.InOutSine }
+        }
+    }
     trailingText: control.actionLabel
 }

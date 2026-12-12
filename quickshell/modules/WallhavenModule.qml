@@ -63,7 +63,7 @@ FocusScope {
         font.pixelSize: 13
         font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
         font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
-        renderType: Text.QtRendering
+        renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
         color: Theme.text
     }

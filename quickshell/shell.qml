@@ -490,6 +490,19 @@ ShellRoot {
 
     function switchMode(newMode, fromShortcut = false) {
         if (newMode === "engine") return;
+        pageExit.stop();
+        modulesContainer.exitProgress = 0;
+        if (!fromShortcut && root.isExpanding && newMode !== root.activeMode
+                && (root.activeMode === "utility" || newMode === "utility")
+                && !["idle", "hover", "osd"].includes(newMode)) {
+            modulesContainer.pendingPage = newMode;
+            pageExit.start();
+            return;
+        }
+        root.commitMode(newMode, fromShortcut);
+    }
+
+    function commitMode(newMode, fromShortcut) {
         root.isWorkspacePeeking = false;
         if (root.activeMode === newMode) {
             root.collapseToIdle();
@@ -860,6 +873,8 @@ for f, mtime in files_with_mtime:
     }
 
     onActiveModeChanged: {
+        pageExit.stop();
+        modulesContainer.exitProgress = 0;
         const launcherWasLoaded = root.launcherMod !== null;
         if (activeMode !== "idle" && activeMode !== "hover" && activeMode !== "osd") {
             root.previousExpandedMode = activeMode;
@@ -1810,7 +1825,8 @@ for f, mtime in files_with_mtime:
                 NumberAnimation {
                     duration: root.notchHidden ? NotchConfig.animNotchExit : NotchConfig.animNotchEnter
                     easing.type: Easing.BezierSpline
-                    easing.bezierCurve: root.notchHidden ? NotchConfig.curveAccel : NotchConfig.curveMorph
+                    easing.bezierCurve: root.notchHidden ? NotchConfig.curveAccel
+                        : root.barAttached ? NotchConfig.curveMorph : NotchConfig.curveBarStretch
                 }
             }
             Behavior on opacity {
@@ -1917,7 +1933,10 @@ for f, mtime in files_with_mtime:
                 radius: bottomLeftRadius
                 topLeftRadius: root.barAttached ? 0 : bottomLeftRadius
                 topRightRadius: topLeftRadius
+                // Mask moving edges only. At rest, draw glyphs directly to the window.
                 layer.enabled: !root.barAttached && (root.isExpanding || modulesContainer.visible)
+                    && (!root.isExpanding || width !== root.targetWidth || height !== root.targetHeight
+                        || bottomLeftRadius !== root.targetRadius || modulesContainer.pageBlend < 1)
                 layer.smooth: true
                 layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio * 2)),
                     Math.max(1, Math.ceil(height * Screen.devicePixelRatio * 2)))
@@ -1931,13 +1950,18 @@ for f, mtime in files_with_mtime:
                 bottomRightRadius: bottomLeftRadius
 
                 readonly property int morphDuration: root.isOsdMode ? NotchConfig.animOsdMorph
+                    : !root.barAttached && root.activeMode === "hover" ? NotchConfig.animBarStretch
                     : !root.barAttached ? (root.isExpanding
                         ? (pageReveal.running ? NotchConfig.animFloatingSwitch : NotchConfig.animFloatingOpen)
                         : NotchConfig.animFloatingClose)
                     : root.isExpanding && pageReveal.running ? NotchConfig.animNotchSwitch
                     : root.isExpanding ? NotchConfig.popupOpenDuration(root.targetWidth, root.targetHeight)
                     : NotchConfig.animNotchExit
-                readonly property var morphCurve: !root.barAttached ? NotchConfig.curveFloating
+                readonly property var morphCurve: !root.barAttached && root.isDashMode
+                    ? NotchConfig.curveBarStretch
+                    : !root.barAttached && root.isExpanding ? (pageReveal.running
+                        ? NotchConfig.curvePanelSwitch : NotchConfig.curvePanelOpen)
+                    : !root.barAttached ? NotchConfig.curveFloating
                     : root.isExpanding ? NotchConfig.curveMorph : NotchConfig.curveAccel
 
                 Behavior on width {
@@ -1987,13 +2011,14 @@ for f, mtime in files_with_mtime:
 
                     property real dashBlend: root.isDashMode ? 1 : 0
                     readonly property real surfaceReveal: root.barAttached || !root.isDashMode ? 1
-                        : Math.min(NotchConfig.revealBetween(root.targetHeight / Math.max(1, notch.height), 0.55, 0.98),
-                            NotchConfig.revealBetween(root.targetWidth / Math.max(1, notch.width), 0.55, 0.98))
+                        : Math.min(NotchConfig.revealBetween(root.targetHeight / Math.max(1, notch.height), 0.24, 0.95),
+                            NotchConfig.revealBetween(root.targetWidth / Math.max(1, notch.width), 0.52, 0.96))
                     opacity: dashBlend * surfaceReveal
                     visible: opacity > 0.01
                     Behavior on dashBlend {
                         NumberAnimation {
-                            duration: root.isDashMode ? NotchConfig.animDashEnter : NotchConfig.animDashExit
+                            duration: root.isDashMode ? NotchConfig.animDashEnter
+                                : root.barAttached ? NotchConfig.animDashExit : 90
                             easing.type: Easing.OutQuad
                         }
                     }
@@ -2020,18 +2045,36 @@ for f, mtime in files_with_mtime:
                     id: modulesContainer
                     property size layoutSize: Qt.size(0, 0)
                     readonly property bool fullBleed: ["switcher", "music", "launcher", "theme", "wallpaper", "utility", "powermenu", "calendar", "clipboard", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
-                    readonly property int inset: fullBleed ? 0 : 12
+                    readonly property int inset: fullBleed ? 0 : ["wifi", "bluetooth"].includes(root.loadedExpandedMode) ? 14 : 12
                     readonly property real revealProgress: root.barAttached
                         ? NotchConfig.popupReveal(root.loadedExpandedMode,
                             layoutSize.width, layoutSize.height, inset, notch.width, notch.height)
-                        : Math.min(NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.78, 0.99),
-                            NotchConfig.revealBetween(notch.height / Math.max(1, layoutSize.height), 0.60, 0.97))
+                        : !root.isExpanding ? Math.min(
+                            NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.45, 0.90),
+                            NotchConfig.revealBetween(notch.height / Math.max(1, layoutSize.height), 0.17, 0.82))
+                        : Math.min(NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.68, 0.98),
+                            NotchConfig.revealBetween(notch.height / Math.max(1, layoutSize.height), 0.33, 0.94))
                     property real contentBlend: root.isExpanding ? 1 : 0
                     property real pageBlend: 1
+                    property real exitProgress: 0
+                    property string pendingPage: ""
+                    property int entryDirection: 0
+
+                    NumberAnimation {
+                        id: pageExit
+                        target: modulesContainer
+                        property: "exitProgress"
+                        to: 1
+                        duration: 80
+                        easing.type: Easing.InQuad
+                        onFinished: root.commitMode(modulesContainer.pendingPage, false)
+                    }
 
                     function transitionToNextPage() {
                         const switching = root.loadedExpandedMode !== "" && contentBlend >= 0.85;
                         pageReveal.stop();
+                        entryDirection = !switching ? 0 : root.activeMode === "utility" ? -1
+                            : root.loadedExpandedMode === "utility" ? 1 : 0
                         pageBlend = switching ? 0 : 1;
                         if (switching) pageReveal.start();
                     }
@@ -2051,7 +2094,7 @@ for f, mtime in files_with_mtime:
                         restoreMode: Binding.RestoreNone
                     }
 
-                    opacity: contentBlend * revealProgress * pageBlend
+                    opacity: contentBlend * revealProgress * pageBlend * (1 - exitProgress)
                     visible: opacity > 0.001
                     enabled: root.isExpanding
 
@@ -2069,7 +2112,7 @@ for f, mtime in files_with_mtime:
                         to: 1
                         duration: NotchConfig.animContentSwitch
                         easing.type: Easing.BezierSpline
-                        easing.bezierCurve: NotchConfig.curveMorph
+                        easing.bezierCurve: root.barAttached ? NotchConfig.curveMorph : NotchConfig.curvePanelSwitch
                     }
 
                     DesktopModules.WindowSwitcher {
@@ -2084,7 +2127,9 @@ for f, mtime in files_with_mtime:
                         id: moduleLoader
                         anchors.fill: parent
                         transform: Translate {
-                            y: root.barAttached ? 4 * (1 - modulesContainer.pageBlend)
+                            x: Math.round(12 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
+                                + (modulesContainer.pendingPage === "utility" ? 7 : -7) * modulesContainer.exitProgress)
+                            y: modulesContainer.entryDirection && root.isExpanding ? 0 : root.barAttached ? 4 * (1 - modulesContainer.pageBlend)
                                 : root.isExpanding ? 4 * (1 - modulesContainer.pageBlend * modulesContainer.revealProgress) : 0
                         }
                         asynchronous: false
@@ -2197,7 +2242,8 @@ for f, mtime in files_with_mtime:
                 NumberAnimation {
                     duration: root.notchHidden ? NotchConfig.animNotchExit : NotchConfig.animNotchEnter
                     easing.type: Easing.BezierSpline
-                    easing.bezierCurve: root.notchHidden ? NotchConfig.curveAccel : NotchConfig.curveMorph
+                    easing.bezierCurve: root.notchHidden ? NotchConfig.curveAccel
+                        : root.barAttached ? NotchConfig.curveMorph : NotchConfig.curveBarStretch
                 }
             }
 
@@ -2637,7 +2683,8 @@ for f, mtime in files_with_mtime:
                 NumberAnimation {
                     duration: root.notchHidden ? NotchConfig.animNotchExit : NotchConfig.animNotchEnter
                     easing.type: Easing.BezierSpline
-                    easing.bezierCurve: root.notchHidden ? NotchConfig.curveAccel : NotchConfig.curveMorph
+                    easing.bezierCurve: root.notchHidden ? NotchConfig.curveAccel
+                        : root.barAttached ? NotchConfig.curveMorph : NotchConfig.curveBarStretch
                 }
             }
 

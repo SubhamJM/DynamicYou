@@ -118,7 +118,7 @@ LockCardFrame {
                         font.weight: Font.Bold
                         font.features: ({ "tnum": 1 })
                         color: LockPalette.ink
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                     }
 
                     Text {
@@ -128,7 +128,7 @@ LockCardFrame {
                         font.pixelSize: 12
                         font.weight: Font.Medium
                         color: LockPalette.inkMuted
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                     }
                 }
 
@@ -139,7 +139,7 @@ LockCardFrame {
                     font.pixelSize: 12
                     font.weight: Font.Medium
                     color: LockPalette.inkMuted
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                     elide: Text.ElideRight
                 }
             }
@@ -182,7 +182,7 @@ LockCardFrame {
                             font.weight: Font.Medium
                             font.features: ({ "tnum": 1 })
                             color: LockPalette.ink
-                            renderType: Text.QtRendering
+                            renderType: Text.NativeRendering
                         }
                     }
                 }
@@ -219,7 +219,7 @@ LockCardFrame {
                             font.pixelSize: 10
                             font.weight: Font.Medium
                             color: LockPalette.inkMuted
-                            renderType: Text.QtRendering
+                            renderType: Text.NativeRendering
                         }
 
                         Text {
@@ -240,7 +240,7 @@ LockCardFrame {
                             font.weight: Font.DemiBold
                             font.features: ({ "tnum": 1 })
                             color: LockPalette.ink
-                            renderType: Text.QtRendering
+                            renderType: Text.NativeRendering
                         }
                     }
                 }
@@ -275,7 +275,7 @@ LockCardFrame {
                     font.weight: Font.Medium
                     font.features: ({ "tnum": 1 })
                     color: LockPalette.inkMuted
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                 }
 
                 Item { Layout.fillWidth: true }
@@ -288,7 +288,7 @@ LockCardFrame {
                     font.weight: Font.Medium
                     font.features: ({ "tnum": 1 })
                     color: LockPalette.sky
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                 }
             }
         }

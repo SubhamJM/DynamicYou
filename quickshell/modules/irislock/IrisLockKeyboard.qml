@@ -54,7 +54,7 @@ LockCardFrame {
             font.family: "Google Sans Flex"
             font.pixelSize: 15
             font.weight: Font.DemiBold
-            renderType: Text.QtRendering
+            renderType: Text.NativeRendering
             font.hintingPreference: Font.PreferNoHinting
             color: accent ? (LockPalette.surface) : (activeToggle ? LockPalette.lavender : LockPalette.ink)
         }

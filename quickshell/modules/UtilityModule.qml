@@ -52,7 +52,7 @@ Item {
     NumberAnimation {
         id: sectionReveal
         property: "opacity"
-        from: 0.50
+        from: 0.12
         to: 1
         duration: NotchConfig.animContentSwitch
         easing.type: Easing.OutCubic
@@ -801,8 +801,8 @@ Item {
             "wght": weightAxis,
             "wdth": 100
         })
-        font.hintingPreference: Font.PreferNoHinting
-        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferVerticalHinting
+        renderType: Text.NativeRendering
         antialiasing: true
         smooth: true
     }

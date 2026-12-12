@@ -18,12 +18,12 @@ FocusScope {
     property double lastSwitchMs: 0
     readonly property var accentTone: Theme.toneFor("primary")
     readonly property bool cycling: windows.length > 0
-    readonly property int cardWidth: 248
+    readonly property int cardWidth: 252
     readonly property int cardHeight: 184
-    readonly property int cellWidth: 258
-    readonly property int cellHeight: 194
-    readonly property int columns: Math.max(1, Math.min(3, windows.length, Math.floor((Screen.width - 72) / cellWidth)))
-    readonly property int rows: Math.max(1, Math.min(3, Math.ceil(windows.length / columns), Math.floor((Screen.height - 140) / cellHeight)))
+    readonly property int cellWidth: 264
+    readonly property int cellHeight: 196
+    readonly property int columns: Math.max(1, Math.min(3, windows.length, Math.floor((Screen.width - 84) / cellWidth)))
+    readonly property int rows: Math.max(1, Math.min(3, Math.ceil(windows.length / columns), Math.floor((Screen.height - 150) / cellHeight)))
     readonly property int capacity: columns * rows
     readonly property int totalPages: Math.max(1, Math.ceil(windows.length / capacity))
     readonly property int page: Math.floor(selected / capacity)
@@ -31,8 +31,8 @@ FocusScope {
     signal requested()
     signal dismissed()
 
-    implicitWidth: columns * cellWidth - 10 + 34
-    implicitHeight: rows * cellHeight - 10 + 68 + (totalPages > 1 ? 18 : 0)
+    implicitWidth: columns * cellWidth - 12 + 36
+    implicitHeight: rows * cellHeight - 12 + 64 + (totalPages > 1 ? 18 : 0)
     visible: expanded
 
     onExpandedChanged: {
@@ -166,8 +166,8 @@ FocusScope {
             visible: false
             parent: picker
             live: false
-            width: 226
-            height: 132
+            width: 236
+            height: 138
             captureSource: visited ? modelData : null
             readonly property bool active: modelData?.activated ?? false
             onActiveChanged: if (active) refresh.restart()
@@ -203,24 +203,26 @@ FocusScope {
         anchors.fill: parent
         color: "transparent"
 
-        // Top selected-window header matching Dynamic You control bar typography
+        // Quiet editorial header: selected app • window title on left, subtle index at right
         RowLayout {
             id: headerBar
             anchors.top: parent.top
-            anchors.topMargin: 14
+            anchors.topMargin: 13
             anchors.left: parent.left
-            anchors.leftMargin: 18
+            anchors.leftMargin: 20
             anchors.right: parent.right
-            anchors.rightMargin: 18
+            anchors.rightMargin: 20
             spacing: 8
-            height: 26
+            height: 24
 
             readonly property var activeTarget: picker.windows[picker.selected]
             readonly property var activeEntry: activeTarget ? picker.entryForClass(activeTarget.info.class) : null
+            readonly property string appLabel: activeEntry?.name ?? activeTarget?.info?.class ?? ""
+            readonly property string titleLabel: activeTarget?.info?.title ?? ""
 
             Image {
-                Layout.preferredWidth: 18
-                Layout.preferredHeight: 18
+                Layout.preferredWidth: 16
+                Layout.preferredHeight: 16
                 Layout.alignment: Qt.AlignVCenter
                 visible: !!headerBar.activeTarget
                 source: headerBar.activeTarget
@@ -230,41 +232,57 @@ FocusScope {
             }
 
             Matus.MatusText {
+                Layout.alignment: Qt.AlignVCenter
+                visible: headerBar.appLabel !== ""
+                text: headerBar.appLabel
+                size: 13
+                weight: Matus.MatusText.Weight.Medium
+                axes: ({ "wght": 560, "wdth": 100 })
+                color: Matus.Theming.surfaceOn
+            }
+
+            Matus.MatusText {
+                Layout.alignment: Qt.AlignVCenter
+                visible: headerBar.appLabel !== "" && headerBar.titleLabel !== "" && headerBar.titleLabel !== headerBar.appLabel
+                text: "•"
+                size: 12
+                color: Matus.Theming.outline
+            }
+
+            Matus.MatusText {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
-                text: headerBar.activeTarget?.info.title ?? ""
-                size: 14
-                weight: Matus.MatusText.Weight.Medium
-                axes: ({ "wght": 500, "wdth": 100 })
-                color: Matus.Theming.surfaceOn
+                visible: headerBar.titleLabel !== headerBar.appLabel
+                text: headerBar.titleLabel
+                size: 13
+                weight: Matus.MatusText.Weight.Regular
+                axes: ({ "wght": 420, "wdth": 100 })
+                color: Matus.Theming.surfaceVariantOn
                 elide: Text.ElideRight
             }
 
-            Rectangle {
-                Layout.alignment: Qt.AlignVCenter
-                implicitWidth: countTxt.implicitWidth + 16
-                implicitHeight: 22
-                radius: 11
-                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.5)
+            Item {
+                Layout.fillWidth: headerBar.titleLabel === headerBar.appLabel
+                visible: headerBar.titleLabel === headerBar.appLabel
+            }
 
-                Matus.MatusText {
-                    id: countTxt
-                    anchors.centerIn: parent
-                    text: picker.windows.length > 0 ? ((picker.selected + 1) + " / " + picker.windows.length) : ""
-                    size: 11
-                    weight: Matus.MatusText.Weight.Medium
-                    axes: ({ "wght": 520, "wdth": 100 })
-                    color: picker.accentTone.accent
-                }
+            Matus.MatusText {
+                Layout.alignment: Qt.AlignVCenter
+                visible: picker.windows.length > 0
+                text: (picker.selected + 1) + " / " + picker.windows.length
+                size: 12
+                weight: Matus.MatusText.Weight.Medium
+                axes: ({ "wght": 480, "wdth": 100 })
+                color: Matus.Theming.surfaceVariantOn
             }
         }
 
         Item {
             id: gridHost
-            x: 17
+            x: 18
             y: 48
-            width: parent.width - 34
-            height: parent.height - (picker.totalPages > 1 ? 82 : 64)
+            width: parent.width - 36
+            height: parent.height - (picker.totalPages > 1 ? 80 : 62)
 
             Repeater {
                 id: cards
@@ -288,77 +306,30 @@ FocusScope {
                     width: picker.cardWidth
                     height: picker.cardHeight
                     radius: 16
+                    border.width: 0
                     color: chosen
-                        ? picker.accentTone.container
+                        ? Matus.Theming.mix(picker.accentTone.accent, Matus.Theming.surfaceContainerHigh, 0.22)
                         : (hovered
-                            ? Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                            : Matus.Theming.surfaceContainerHigh)
-                    border.width: chosen ? 1.5 : 0
-                    border.color: chosen ? picker.accentTone.accent : "transparent"
-                    scale: cardArea.containsPress ? 0.975 : (chosen ? 1.015 : 1.0)
+                            ? Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.5)
+                            : Matus.Theming.surfaceContainerLow)
+                    scale: cardArea.containsPress ? 0.975 : (chosen ? 1.02 : 1.0)
                     transformOrigin: Item.Center
 
                     Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                     Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
-                    RowLayout {
-                        anchors.top: parent.top
-                        anchors.topMargin: 9
-                        anchors.left: parent.left
-                        anchors.leftMargin: 11
-                        anchors.right: parent.right
-                        anchors.rightMargin: 11
-                        height: 24
-                        spacing: 7
-
-                        Image {
-                            id: icon
-                            Layout.preferredWidth: 20
-                            Layout.preferredHeight: 20
-                            Layout.alignment: Qt.AlignVCenter
-                            source: picker.dock.iconFor(card.entry?.id ?? card.modelData.info.class, card.entry)
-                            sourceSize: Qt.size(64, 64)
-                        }
-
-                        Matus.MatusText {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignVCenter
-                            text: card.entry?.name ?? card.modelData.info.class
-                            size: 13
-                            weight: Matus.MatusText.Weight.Medium
-                            axes: ({ "wght": card.chosen ? 520 : 470, "wdth": 100 })
-                            color: card.chosen ? picker.accentTone.onContainer : Matus.Theming.surfaceOn
-                            elide: Text.ElideRight
-                        }
-
-                        Rectangle {
-                            Layout.alignment: Qt.AlignVCenter
-                            implicitWidth: wsTxt.implicitWidth + 12
-                            implicitHeight: 20
-                            radius: 10
-                            color: card.chosen
-                                ? picker.accentTone.accent
-                                : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainer, 0.5)
-
-                            Matus.MatusText {
-                                id: wsTxt
-                                anchors.centerIn: parent
-                                text: card.modelData.info.workspace.name
-                                size: 11
-                                weight: Matus.MatusText.Weight.Medium
-                                axes: ({ "wght": 520, "wdth": 100 })
-                                color: card.chosen ? picker.accentTone.onAccent : Matus.Theming.surfaceVariantOn
-                            }
-                        }
-                    }
-
+                    // Hero live preview container (image-first, clean symmetric 8px inset)
                     ClippingRectangle {
-                        x: 9
-                        y: 40
-                        width: 230
-                        height: 134
-                        radius: 10
+                        id: previewFrame
+                        x: 8
+                        y: 8
+                        width: card.width - 16
+                        height: 138
+                        radius: 11
                         color: Matus.Theming.surfaceContainerLowest
+                        opacity: card.chosen ? 1.0 : (card.hovered ? 0.88 : 0.62)
+
+                        Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
 
                         ScreencopyView {
                             id: preview
@@ -378,28 +349,97 @@ FocusScope {
                             anchors.fill: preview
                         }
 
-                        Image {
+                        // Soft fallback aura for unvisited off-screen windows
+                        Rectangle {
                             visible: !preview.hasContent && !cached.visible
                             anchors.centerIn: parent
-                            anchors.verticalCenterOffset: -12
-                            width: 44
-                            height: 44
-                            source: icon.source
+                            anchors.verticalCenterOffset: -10
+                            width: 54
+                            height: 54
+                            radius: 27
+                            color: card.chosen
+                                ? Theme.alpha(picker.accentTone.accent, 0.16)
+                                : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.06)
+
+                            Image {
+                                anchors.centerIn: parent
+                                width: 34
+                                height: 34
+                                source: icon.source
+                                sourceSize: Qt.size(64, 64)
+                            }
                         }
 
                         Matus.MatusText {
                             visible: !preview.hasContent && !cached.visible
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 20
+                            anchors.bottomMargin: 16
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: parent.width - 24
+                            width: parent.width - 28
                             horizontalAlignment: Text.AlignHCenter
                             text: card.modelData.info.title
-                            size: 12
+                            size: 11
                             weight: Matus.MatusText.Weight.Regular
                             color: Matus.Theming.surfaceVariantOn
                             elide: Text.ElideRight
                         }
+                    }
+
+                    // Compact metadata footer below preview
+                    RowLayout {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 11
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        anchors.top: previewFrame.bottom
+                        anchors.topMargin: 6
+                        height: 24
+                        spacing: 7
+
+                        Image {
+                            id: icon
+                            Layout.preferredWidth: 16
+                            Layout.preferredHeight: 16
+                            Layout.alignment: Qt.AlignVCenter
+                            opacity: card.chosen ? 1.0 : 0.78
+                            source: picker.dock.iconFor(card.entry?.id ?? card.modelData.info.class, card.entry)
+                            sourceSize: Qt.size(48, 48)
+                        }
+
+                        Matus.MatusText {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
+                            text: card.entry?.name ?? card.modelData.info.class
+                            size: 12
+                            weight: Matus.MatusText.Weight.Medium
+                            axes: ({ "wght": card.chosen ? 560 : 450, "wdth": 100 })
+                            color: card.chosen ? Matus.Theming.surfaceOn : Matus.Theming.surfaceVariantOn
+                            elide: Text.ElideRight
+                        }
+
+                        Matus.MatusText {
+                            Layout.alignment: Qt.AlignVCenter
+                            text: "ws " + card.modelData.info.workspace.name
+                            size: 11
+                            weight: Matus.MatusText.Weight.Regular
+                            axes: ({ "wght": 460, "wdth": 100 })
+                            color: card.chosen ? picker.accentTone.accent : Matus.Theming.outline
+                        }
+                    }
+
+                    // Minimal active indicator bar anchored cleanly at bottom edge
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 3
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: card.chosen ? 28 : 0
+                        height: 3
+                        radius: 1.5
+                        color: picker.accentTone.accent
+                        opacity: card.chosen ? 1.0 : 0.0
+
+                        Behavior on width { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                        Behavior on opacity { NumberAnimation { duration: 120 } }
                     }
 
                     MouseArea {

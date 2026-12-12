@@ -74,7 +74,7 @@ FocusScope {
         font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
         font.variableAxes: ({ "wght": Math.min(600, weightAxis) })
         font.features: tabular ? ({ "tnum": 1 }) : ({})
-        renderType: Text.QtRendering
+        renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
         color: Theme.text
     }
@@ -485,7 +485,7 @@ FocusScope {
                         font.family: "Google Sans Flex"
                         font.pixelSize: 13
                         font.weight: Font.Normal
-                        renderType: Text.QtRendering
+                        renderType: Text.NativeRendering
                         color: Theme.text
                         selectionColor: clipboard.tone.accent
                         selectedTextColor: clipboard.tone.onAccent
@@ -854,7 +854,7 @@ FocusScope {
                                 font.family: ["code", "cmd", "json", "color"].includes(row.type) ? Theme.fontFamilyNerd : "Google Sans Flex"
                                 font.pixelSize: ["code", "cmd", "json", "color"].includes(row.type) ? 12 : 13
                                 font.weight: Font.Normal
-                                renderType: Text.QtRendering
+                                renderType: Text.NativeRendering
                                 font.hintingPreference: Font.PreferNoHinting
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
@@ -1093,7 +1093,7 @@ FocusScope {
                     color: Theme.text
                     font.family: "Google Sans Flex"
                     font.pixelSize: 13
-                    renderType: Text.QtRendering
+                    renderType: Text.NativeRendering
                     background: null
                 }
             }
