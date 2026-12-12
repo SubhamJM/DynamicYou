@@ -366,10 +366,6 @@ def apply(image):
             write(STATE / "material.json", json.dumps(palette))
             write(STATE / "palette.json", json.dumps({**softened, "mode": mode, "request": key}))
             write(STATE / "hypr-colors", f"{palette['primary'][1:]} {palette['outline'][1:]}\n")
-            if prefs.get("reloadApps", True):
-                quiet("hyprctl", "eval", "hl.config({general={col={active_border='rgb("
-                      + palette["primary"][1:] + ")', inactive_border='rgb("
-                      + palette["outline"][1:] + ")'}}})")
             apps = deepcopy(scheme)
             for role, color in softened.items():
                 if color != palette[role]:

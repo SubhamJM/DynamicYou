@@ -8,7 +8,7 @@ import "../matusnip" as Matus
 
 // Zenith + Matushell Expressive Quick Tile (Wi-Fi, Bluetooth, Audio Output, Screen Record):
 // - Active state morphs to a solid accent squircle (radius 16) with onAccent ink
-// - Standby/Inactive state morphs to a full pill (height / 2) with an inner rounded-square icon badge
+// - Fixed icon and label positions across connection states
 //   (matching Zenith's Wi-Fi vs Bluetooth pill + accent square icon badge look)
 // - Press squeezes corners to tight radius (9), scale 0.97, FastSpatial spring curve,
 //   hover upward nudge (-1.5px), and shader MatusRipple
@@ -39,9 +39,7 @@ Rectangle {
     readonly property real targetRadius: {
         if (root.isPressed)
             return root.pressedRadius;
-        if (root.active)
-            return root.squareRadius;
-        return root.height / 2;
+        return root.squareRadius;
     }
 
     signal clicked()
@@ -150,21 +148,14 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: root.active && root.splitAction ? 14 : 6
+        anchors.leftMargin: 10
         anchors.rightMargin: 12
-        spacing: root.active && root.splitAction ? 11 : 10
+        spacing: 10
         z: 2
 
-        Behavior on anchors.leftMargin {
-            Matus.MatusAnim {
-                type: Matus.MatusAnim.FastSpatial
-            }
-        }
-
-        // Left: Circular Icon Badge / Power Hotspot (concentric with full-pill container)
         Rectangle {
             id: iconBadge
-            readonly property real badgeSize: root.active ? Math.min(32, root.height - 12) : root.height - 12
+            readonly property real badgeSize: Math.min(36, root.height - 12)
             Layout.preferredWidth: badgeSize
             Layout.preferredHeight: badgeSize
             Layout.alignment: Qt.AlignVCenter
@@ -174,7 +165,7 @@ Rectangle {
                 if (root.active) {
                     return iconMouse.containsMouse
                         ? Matus.Theming.withAlpha(root.onAccentColor, 0.14)
-                        : "transparent";
+                        : Matus.Theming.withAlpha(root.onAccentColor, 0.07);
                 }
                 if (root.chipLit)
                     return root.accentColor;
@@ -249,7 +240,7 @@ Rectangle {
                 text: root.title
                 size: 14
                 weight: Matus.MatusText.Weight.Regular
-                axes: ({ "wght": 460, "wdth": 100 })
+                axes: ({ "wght": 530, "wdth": 100 })
                 color: root.active ? root.onAccentColor : Matus.Theming.surfaceOn
                 elide: Text.ElideRight
                 maximumLineCount: 1

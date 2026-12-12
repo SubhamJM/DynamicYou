@@ -1,6 +1,8 @@
-local colors = {
-    active_border = "rgba(79c0b6ee)",
-    inactive_border = "rgba(3d5659aa)"
+-- Contrasting window-border colours for Aurora.
+return {
+    active_border = {
+        colors = { "rgba(b5a3c4ff)", "rgba(c8b8cfff)" },
+        angle = 45,
+    },
+    inactive_border = "rgba(666476ff)",
 }
-
-return colors

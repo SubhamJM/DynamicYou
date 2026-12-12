@@ -106,7 +106,7 @@ QtObject {
         "clipboard":     { width: 480, height: 500, radius: 24 },
         "translate":     { width: 680, height: 395, radius: 24 },
         "imageText":     { width: 480, height: 335, radius: 24 },
-        "utility":       { width: 408, height: 442, radius: 28 },
+        "utility":       { width: 408, height: 414, radius: 28 },
         "music":         { width: 400, height: 285, radius: 22 },
         "notes":         { width: 680, height: 480, radius: 22 },
         "cheatsheet":    { width: 800, height: 440, radius: 22 },
@@ -148,11 +148,11 @@ QtObject {
     }
 
     function calculateUtilityHeight(activeSection) {
-        if (activeSection === "settings") return 258;
+        if (activeSection === "settings") return 78 + 6 * 36;
         if (activeSection === "audio") return 400;
         if (activeSection === "vpn") return 300;
         if (activeSection === "nightlight") return 448;
-        return 422;
+        return 414;
     }
 
     // ==========================================

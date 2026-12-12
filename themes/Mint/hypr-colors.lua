@@ -1,6 +1,8 @@
-local colors = {
-    active_border = "rgba(93d0b0ee)",
-    inactive_border = "rgba(3c5846aa)"
+-- Contrasting window-border colours for Mint.
+return {
+    active_border = {
+        colors = { "rgba(b8a0bdff)", "rgba(c3b7cbff)" },
+        angle = 45,
+    },
+    inactive_border = "rgba(68636eff)",
 }
-
-return colors

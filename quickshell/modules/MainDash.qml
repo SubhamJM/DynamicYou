@@ -1024,14 +1024,14 @@ Item {
             id: mediaIsland
             anchors.centerIn: parent
             z: 2
-            spacing: 8
+            spacing: 10
 
             IrisArtwork {
-                visible: !mediaLyrics.showingLyric
-                source: visible ? dash.currentAlbumArt : ""
+                source: musicIdleCapsule.visible ? dash.currentAlbumArt : ""
                 circular: false
-                Layout.preferredWidth: 30
-                Layout.preferredHeight: 21
+                radius: 6
+                Layout.preferredWidth: 22
+                Layout.preferredHeight: 22
                 Layout.alignment: Qt.AlignVCenter
             }
 
@@ -1046,9 +1046,8 @@ Item {
             }
 
             IrisWaveform {
-                visible: !mediaLyrics.showingLyric
-                running: visible && dash.isMediaPlaying && !root.notchHidden
-                Layout.preferredWidth: 30
+                running: musicIdleCapsule.visible && dash.isMediaPlaying && !root.notchHidden
+                Layout.preferredWidth: 24
                 Layout.alignment: Qt.AlignVCenter
             }
         }

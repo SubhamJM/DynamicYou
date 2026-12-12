@@ -21,6 +21,42 @@ FocusScope {
 
     readonly property color cTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
 
+    component HeaderIconButton: Rectangle {
+        id: hbtn
+        property string iconName: ""
+        property string tooltip: ""
+        signal clicked()
+        implicitWidth: 34
+        implicitHeight: 34
+        radius: 17
+        color: hbtnHover.containsMouse ? Qt.alpha(Theme.accent, 0.16) : wallhavenModule.cTileBg
+        border.width: 1
+        border.color: Qt.rgba(255, 255, 255, 0.10)
+        Behavior on color { ColorAnimation { duration: 120 } }
+
+        Text {
+            anchors.centerIn: parent
+            text: hbtn.iconName
+            font.family: Theme.fontFamilyIcon
+            font.pixelSize: 17
+            font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 480 })
+            renderType: Text.CurveRendering
+            font.hintingPreference: Font.PreferNoHinting
+            color: hbtnHover.containsMouse ? Theme.text : Theme.subtext
+        }
+        MouseArea {
+            id: hbtnHover
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: hbtn.clicked()
+        }
+        WToolTip {
+            visible: hbtnHover.containsMouse && hbtn.tooltip.length > 0
+            text: hbtn.tooltip
+        }
+    }
+
     component HLabel: Text {
         property int weightAxis: 430
         font.family: "Google Sans Flex"
@@ -75,25 +111,10 @@ FocusScope {
             Layout.preferredHeight: 36
             spacing: 10
 
-            Matus.MatusIconButton {
-                Layout.preferredWidth: 34
-                Layout.preferredHeight: 34
+            HeaderIconButton {
                 Layout.alignment: Qt.AlignVCenter
-                buttonSize: 34
-                iconSize: 17
                 iconName: "arrow_back"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Leap
-                bgColor: wallhavenModule.cTileBg
-                hoverColor: Qt.alpha(Theme.accent, 0.20)
-                iconColor: Theme.alpha(Theme.text, 0.85)
-                hoverIconColor: Theme.text
-                rippleColor: Theme.accent
-                WToolTip {
-                    visible: parent.hovered
-                    text: "Back"
-                }
+                tooltip: "Back"
                 onClicked: {
                     if (typeof root !== "undefined" && typeof root.switchMode === "function") {
                         const backTo = (root.previousExpandedMode === "wallpaper") ? "wallpaper" : "launcher";
@@ -125,25 +146,10 @@ FocusScope {
                 }
             }
 
-            Matus.MatusIconButton {
-                Layout.preferredWidth: 34
-                Layout.preferredHeight: 34
+            HeaderIconButton {
                 Layout.alignment: Qt.AlignVCenter
-                buttonSize: 34
-                iconSize: 17
                 iconName: "close"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Leap
-                bgColor: wallhavenModule.cTileBg
-                hoverColor: Qt.alpha(Theme.accent, 0.20)
-                iconColor: Theme.alpha(Theme.text, 0.85)
-                hoverIconColor: Theme.text
-                rippleColor: Theme.accent
-                WToolTip {
-                    visible: parent.hovered
-                    text: "Close"
-                }
+                tooltip: "Close"
                 onClicked: {
                     if (typeof root !== "undefined" && typeof root.collapseToIdle === "function") {
                         root.collapseToIdle();

@@ -445,6 +445,7 @@ ShellRoot {
                 const app = root.notificationPreview(appNameText) || "System";
                 root.notificationBanner = {
                     notificationId: record.notificationId, notifObj: notification,
+                    timestamp: record.timestamp,
                     desktopId: record.desktopId, appName: appNameText,
                     summary: root.notificationPreview(summaryText) || app,
                     body: root.notificationPreview(bodyText),
@@ -1638,17 +1639,27 @@ for f, mtime in files_with_mtime:
         }
     }
 
-    // Permanent top reservation for Hyprland window tiling (cleared completely during fullscreen)
+    DesktopDock {
+        visible: Prefs.dockEnabled && !root.isWindowFullscreen && !LockConfig.locked
+        suppressed: root.settingsOpen || (root.activeMode !== "idle" && root.activeMode !== "hover")
+        occupied: HyprlandData.monitorHasWindow(screen?.name ?? Hyprland.focusedMonitor?.name ?? "")
+        onLauncherRequested: root.switchMode("launcher", true)
+    }
+
+    // Keep the tiling gap at the top even when the bar dodges windows.
+    // Scrolling windows otherwise reach the top edge when no bar is reserved.
     PanelWindow {
         id: reservationPanel
-        visible: !root.isWindowFullscreen && !Prefs.barAutoHide
+        visible: !root.isWindowFullscreen
+        readonly property int reservedHeight: root.isWindowFullscreen ? 0
+            : Prefs.barAutoHide ? 14 : NotchConfig.baseExclusiveZone + 2 * root.barTopGap
         anchors {
             top: true
             left: true
             right: true
         }
-        implicitHeight: root.isWindowFullscreen ? 0 : NotchConfig.baseExclusiveZone + 2 * root.barTopGap
-        exclusiveZone: root.isWindowFullscreen ? 0 : NotchConfig.baseExclusiveZone + 2 * root.barTopGap
+        implicitHeight: reservedHeight
+        exclusiveZone: reservedHeight
         color: "transparent"
         WlrLayershell.namespace: "notch-reserve"
         mask: Region {}
@@ -1810,15 +1821,21 @@ for f, mtime in files_with_mtime:
         NotificationBanner {
             id: notificationToast
             z: 20
-            anchors.horizontalCenter: notchContainer.horizontalCenter
             width: Math.min(preferredWidth, panel.width - 28)
-            y: Math.min(panel.height - height - 8, Math.max(0, notchContainer.y + notchContainer.height) + 8)
-                - (1 - blend) * 18
+            x: root.isExpanding
+                ? Math.min(panel.width - width - 14, notchContainer.x + notch.x + notch.width + 12)
+                : Math.round((panel.width - width) / 2)
+            y: root.barTopGap + (root.notchHidden ? 0 : NotchConfig.modeDimensions.idle.height + 10) - (1 - blend) * 10
             notification: root.notificationBanner
-            active: root.isNotifPopupActive && !root.notchHidden && root.activeMode !== "notifications"
+            active: root.isNotifPopupActive && !root.isWindowFullscreen && root.activeMode !== "notifications"
             onHoverChanged: hovered => root.setNotificationBannerHovered(hovered)
             onDismissed: root.dismissNotificationBanner()
             onOpened: root.openNotification(notification)
+            onHistoryRequested: {
+                root.dismissNotificationBanner();
+                if (root.activeMode !== "notifications")
+                    root.switchMode("notifications", true);
+            }
         }
 
         // Click-away backdrop: collapses open popups/hover when clicking outside

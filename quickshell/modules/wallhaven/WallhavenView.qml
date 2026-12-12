@@ -188,6 +188,51 @@ Item {
         color: Theme.text
     }
 
+    component PillIconButton: Rectangle {
+        id: pib
+        property string iconName: ""
+        property string tooltip: ""
+        property bool accent: false
+        property bool pibEnabled: true
+        signal clicked()
+        implicitWidth: 32
+        implicitHeight: 32
+        radius: implicitHeight / 2
+        color: {
+            if (!pibEnabled) return Qt.alpha(Theme.text, 0.06)
+            if (accent) return pibHover.containsMouse ? Qt.lighter(Theme.accent, 1.08) : Theme.accent
+            return pibHover.containsMouse ? Qt.alpha(Theme.accent, 0.16) : root.cTileBg
+        }
+        border.width: 1
+        border.color: pibHover.containsMouse ? Qt.alpha(Theme.accent, 0.35) : Qt.rgba(255, 255, 255, 0.10)
+        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on border.color { ColorAnimation { duration: 120 } }
+
+        WIcon {
+            anchors.centerIn: parent
+            text: pib.iconName
+            font.pixelSize: 16
+            filled: pib.accent
+            color: {
+                if (!pibEnabled) return Qt.alpha(Theme.subtext, 0.5)
+                if (pib.accent) return Theme.onAccent
+                return pibHover.containsMouse ? Theme.text : Theme.subtext
+            }
+        }
+
+        MouseArea {
+            id: pibHover
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: pib.clicked()
+        }
+        WToolTip {
+            visible: pibHover.containsMouse && pib.tooltip.length > 0
+            text: pib.tooltip
+        }
+    }
+
     component SegmentedBar: RowLayout {
         id: segBar
         property var items: []
@@ -691,9 +736,12 @@ Item {
             id: tagInputContainer
             Layout.fillWidth: true
             implicitHeight: Math.max(42, inputRow.implicitHeight + 8)
-            radius: 12
+            radius: 16
             color: tagInputField.activeFocus ? root.cTileHover : root.cCardBg
+            border.width: 1
+            border.color: tagInputField.activeFocus ? Qt.alpha(Theme.accent, 0.38) : Qt.rgba(255, 255, 255, 0.10)
             Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on border.color { ColorAnimation { duration: 120 } }
 
             RowLayout {
                 id: inputRow
@@ -797,52 +845,27 @@ Item {
                     }
                 }
 
-                Matus.MatusIconButton {
+                PillIconButton {
                     visible: tagInputField.text.length > 0
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 30
                     Layout.alignment: Qt.AlignVCenter
-                    buttonSize: 28
-                    iconSize: 15
                     iconName: "close"
-                    restShape: Matus.MaterialShape.Shape.Circle
-                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                    engage: Matus.MatusIconButton.Engage.Leap
-                    bgColor: Qt.alpha(Theme.text, 0.08)
-                    hoverColor: Qt.alpha(Theme.accent, 0.20)
-                    iconColor: Theme.subtext
-                    hoverIconColor: Theme.text
-                    rippleColor: Theme.accent
-                    WToolTip {
-                        visible: parent.hovered
-                        text: "Clear search"
-                    }
+                    tooltip: "Clear search"
                     onClicked: {
                         tagInputField.clear()
                         tagInputField.forceActiveFocus()
                     }
                 }
 
-                Matus.MatusIconButton {
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
+                PillIconButton {
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 30
                     Layout.alignment: Qt.AlignVCenter
-                    buttonSize: 32
-                    iconSize: 17
                     iconName: "arrow_upward"
-                    restShape: Matus.MaterialShape.Shape.Circle
-                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                    engage: Matus.MatusIconButton.Engage.Leap
-                    enabled: tagInputField.text.length > 0
-                    bgColor: enabled ? Theme.accent : Qt.alpha(Theme.text, 0.06)
-                    hoverColor: enabled ? Qt.lighter(Theme.accent, 1.08) : Qt.alpha(Theme.text, 0.06)
-                    iconColor: enabled ? Theme.onAccent : Qt.alpha(Theme.subtext, 0.5)
-                    hoverIconColor: Theme.onAccent
-                    rippleColor: Theme.onAccent
-                    WToolTip {
-                        visible: parent.hovered && parent.enabled
-                        text: "Search or run command"
-                    }
+                    tooltip: "Search or run command"
+                    accent: tagInputField.text.length > 0
+                    pibEnabled: tagInputField.text.length > 0
                     onClicked: {
                         const inputText = tagInputField.text
                         root.handleInput(inputText)
@@ -969,8 +992,10 @@ Item {
                     id: contextBar
                     Layout.fillWidth: true
                     implicitHeight: 44
-                    radius: 12
+                    radius: 16
                     color: root.cCardBg
+                    border.width: 1
+                    border.color: Qt.rgba(255, 255, 255, 0.10)
 
                     RowLayout {
                         anchors.fill: parent
@@ -1078,26 +1103,14 @@ Item {
                             onClicked: root.toggleThemeMatch()
                         }
 
-                        Matus.MatusIconButton {
+                        PillIconButton {
                             visible: root.providerSupportsNsfw
-                            Layout.preferredWidth: 32
-                            Layout.preferredHeight: 32
+                            Layout.preferredWidth: 30
+                            Layout.preferredHeight: 30
                             Layout.alignment: Qt.AlignVCenter
-                            buttonSize: 32
-                            iconSize: 15
                             iconName: "18_up_rating"
-                            restShape: Matus.MaterialShape.Shape.Circle
-                            morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                            engage: Matus.MatusIconButton.Engage.Leap
-                            bgColor: Persistent.states.booru.allowNsfw ? Theme.accent : root.cTileBg
-                            hoverColor: Persistent.states.booru.allowNsfw ? Qt.lighter(Theme.accent, 1.08) : Qt.alpha(Theme.accent, 0.20)
-                            iconColor: Persistent.states.booru.allowNsfw ? Theme.onAccent : Theme.subtext
-                            hoverIconColor: Persistent.states.booru.allowNsfw ? Theme.onAccent : Theme.text
-                            rippleColor: Theme.accent
-                            WToolTip {
-                                visible: parent.hovered
-                                text: Persistent.states.booru.allowNsfw ? "18+ NSFW enabled" : "Safe mode only"
-                            }
+                            tooltip: Persistent.states.booru.allowNsfw ? "18+ NSFW enabled" : "Safe mode only"
+                            accent: Persistent.states.booru.allowNsfw
                             onClicked: {
                                 Persistent.states.booru.allowNsfw = !Persistent.states.booru.allowNsfw
                                 root.requestWallpapers(root.activeSearchTags, 1, true,
@@ -1105,25 +1118,13 @@ Item {
                             }
                         }
 
-                        Matus.MatusIconButton {
-                            Layout.preferredWidth: 32
-                            Layout.preferredHeight: 32
+                        PillIconButton {
+                            Layout.preferredWidth: 30
+                            Layout.preferredHeight: 30
                             Layout.alignment: Qt.AlignVCenter
-                            buttonSize: 32
-                            iconSize: 16
                             iconName: "tune"
-                            restShape: Matus.MaterialShape.Shape.Circle
-                            morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                            engage: Matus.MatusIconButton.Engage.Leap
-                            bgColor: root.filtersOpen ? Theme.accent : root.cTileBg
-                            hoverColor: root.filtersOpen ? Qt.lighter(Theme.accent, 1.08) : Qt.alpha(Theme.accent, 0.20)
-                            iconColor: root.filtersOpen ? Theme.onAccent : Theme.subtext
-                            hoverIconColor: root.filtersOpen ? Theme.onAccent : Theme.text
-                            rippleColor: Theme.accent
-                            WToolTip {
-                                visible: parent.hovered
-                                text: root.filtersOpen ? "Hide filters" : "Filters & sort"
-                            }
+                            tooltip: root.filtersOpen ? "Hide filters" : "Filters & sort"
+                            accent: root.filtersOpen
                             onClicked: {
                                 root.filtersOpen = !root.filtersOpen
                                 if (root.filtersOpen) {
@@ -1142,8 +1143,10 @@ Item {
                     visible: height > 0.5 || opacity > 0.01
                     enabled: root.topicsOpen
                     clip: true
-                    radius: 12
+                    radius: 16
                     color: root.cCardBg
+                    border.width: 1
+                    border.color: Qt.rgba(255, 255, 255, 0.10)
 
                     Behavior on Layout.preferredHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                     Behavior on opacity { NumberAnimation { duration: 130 } }
@@ -1217,6 +1220,8 @@ Item {
                         implicitHeight: filtersCol.implicitHeight + 28
                         radius: 18
                         color: root.cCardBg
+                        border.width: 1
+                        border.color: Qt.rgba(255, 255, 255, 0.10)
 
                         ColumnLayout {
                             id: filtersCol

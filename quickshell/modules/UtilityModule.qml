@@ -1933,7 +1933,7 @@ Item {
                 MatusCtrl.MatusSlider {
                     animateValueChanges: false
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 3
+                    Layout.preferredWidth: 1
                     Layout.preferredHeight: 44
                     trackHeight: 36
                     handleHeight: 44
@@ -1956,7 +1956,7 @@ Item {
                 MatusCtrl.MatusSlider {
                     animateValueChanges: false
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 2
+                    Layout.preferredWidth: 1
                     Layout.preferredHeight: 44
                     trackHeight: 36
                     handleHeight: 44
@@ -2032,6 +2032,10 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 48
                 buttonHeight: 48
+                spacing: 8
+                centerContent: true
+                fixedRounding: true
+                fixedRadius: 15
                 model: [
                     {
                         id: "hotspot",
@@ -2094,13 +2098,13 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 54
+                Layout.preferredHeight: 56
                 spacing: 8
 
                 MatusCtrl.MatusQuickTile {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    Layout.preferredHeight: 54
+                    Layout.preferredHeight: 56
                     icon: "translate"
                     title: "Translate"
                     subtitle: ShellTranslator.watching ? "Watching highlights" : "Text & highlights"
@@ -2112,7 +2116,7 @@ Item {
                 MatusCtrl.MatusQuickTile {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    Layout.preferredHeight: 54
+                    Layout.preferredHeight: 56
                     icon: "document_scanner"
                     title: "Extract Text"
                     subtitle: ImageText.busy ? "Reading text…" : "Screen & clipboard"
@@ -2125,13 +2129,13 @@ Item {
             // Audio Output & Screen Record split tiles
             RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 54
+                Layout.preferredHeight: 56
                 spacing: 8
 
                 MatusCtrl.MatusQuickTile {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    Layout.preferredHeight: 54
+                    Layout.preferredHeight: 56
                     icon: utilModule.audioMuted ? "volume_off" : (utilModule.defaultSink ? utilModule.getSinkIcon(utilModule.defaultSink.name, utilModule.defaultSink.desc) : "speaker")
                     title: "Audio Output"
                     subtitle: utilModule.defaultSink ? utilModule.cleanDeviceName(utilModule.defaultSink.name, utilModule.defaultSink.desc) : "Default Device"
@@ -2147,7 +2151,7 @@ Item {
                 MatusCtrl.MatusQuickTile {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    Layout.preferredHeight: 54
+                    Layout.preferredHeight: 56
                     icon: root.isScreenRecording ? "stop_circle" : "radio_button_checked"
                     title: "Screen Record"
                     subtitle: root.isScreenRecording ? "Recording" : "Ready"
@@ -2202,6 +2206,13 @@ Item {
                     text: "Auto-hide bar"
                     checked: Prefs.barAutoHide
                     onToggled: Prefs.barAutoHide = checked
+                }
+
+                QuickSettingSwitch {
+                    glyph: "dock_to_bottom"
+                    text: "Dock"
+                    checked: Prefs.dockEnabled
+                    onToggled: Prefs.dockEnabled = checked
                 }
 
                 QuickSettingSwitch {

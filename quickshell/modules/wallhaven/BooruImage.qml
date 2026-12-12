@@ -54,6 +54,8 @@ Item {
         anchors.fill: parent
         radius: root.imageRadius
         color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+        border.width: 1
+        border.color: Qt.rgba(255, 255, 255, 0.10)
         scale: imgMa.pressed ? 0.992 : (imgMa.containsMouse ? 1.006 : 1.0)
         transformOrigin: Item.Center
 
