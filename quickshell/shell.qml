@@ -21,6 +21,7 @@ import QtQuick.Shapes
 import Qt5Compat.GraphicalEffects
 import Quickshell.Services.Notifications
 import "./modules"
+import "./modules" as DesktopModules
 import "./modules/matusnip" as Matus
 import "./modules/widgets"
 import "./modules/common/widgets" as ShellWidgets
@@ -771,7 +772,6 @@ for f, mtime in files_with_mtime:
             case "calendar":      return Qt.resolvedUrl("modules/CalendarModule.qml");
             case "clipboard":     return Qt.resolvedUrl("modules/ClipboardModule.qml");
             case "notifications": return Qt.resolvedUrl("modules/NotificationModule.qml");
-            case "switcher":      return Qt.resolvedUrl("modules/WindowSwitcher.qml");
             case "utility":       return Qt.resolvedUrl("modules/UtilityModule.qml");
             case "music":         return Qt.resolvedUrl("modules/MusicModule.qml");
             case "notes":         return Qt.resolvedUrl("modules/NotesModule.qml");
@@ -799,7 +799,6 @@ for f, mtime in files_with_mtime:
     readonly property var calMod:        (root.loadedExpandedMode === "calendar") ? moduleLoader.item : null
     readonly property var clipMod:       (root.loadedExpandedMode === "clipboard") ? moduleLoader.item : null
     readonly property var notifMod:      (root.loadedExpandedMode === "notifications") ? moduleLoader.item : null
-    readonly property var switcherMod:   (root.loadedExpandedMode === "switcher") ? moduleLoader.item : null
     readonly property var utilMod:       (root.loadedExpandedMode === "utility") ? moduleLoader.item : null
     readonly property var musicMod:      (root.loadedExpandedMode === "music") ? moduleLoader.item : null
     readonly property var notesMod:      (root.loadedExpandedMode === "notes") ? moduleLoader.item : null
@@ -843,7 +842,6 @@ for f, mtime in files_with_mtime:
 	function regainFocus() {
         if (activeMode === "launcher" && root.launcherMod) root.launcherMod.searchInput.forceActiveFocus();
         else if (activeMode === "translate") moduleLoader.item?.focusEditor();
-		else if (activeMode === "switcher" && root.switcherMod) root.switcherMod.forceActiveFocus();
         else if (activeMode === "theme" && root.themeMod) root.themeMod.forceThemeFocus();
         else if (activeMode === "wallpaper" && root.wallMod) {
             if (root.wallMod.searchInput) root.wallMod.searchInput.forceActiveFocus();
@@ -936,6 +934,7 @@ for f, mtime in files_with_mtime:
             var dim = NotchConfig.modeDimensions[activeMode];
             calculatedWidth = (dim && dim.width !== undefined) ? dim.width : NotchConfig.modeDimensions["idle"].width;
         }
+        if (activeMode === "switcher") calculatedWidth = altTab.implicitWidth
         var maxW = (panel && panel.width > 0) ? (panel.width - 32) : 1920;
         return Math.min(maxW, calculatedWidth);
     }
@@ -945,6 +944,8 @@ for f, mtime in files_with_mtime:
         if (root.isScreenshotIslandActive && root.isDashMode) {
             calculatedHeight = 44;
 
+        } else if (activeMode === "switcher") {
+            calculatedHeight = altTab.implicitHeight;
         } else if (activeMode === "cheatsheet" && root.cheatsheetMod && root.cheatsheetMod.isAddingMode) {
             calculatedHeight = 500;
         } else if (activeMode === "launcher") {
@@ -1135,7 +1136,7 @@ for f, mtime in files_with_mtime:
     GlobalShortcut { name: "toggleThemeNotch"; onPressed: root.switchMode("theme", true) }
     GlobalShortcut { name: "toggleWallpaperNotch"; onPressed: root.switchMode("wallpaper", true) }
     GlobalShortcut { name: "toggleTransitionNotch"; onPressed: root.switchMode("transition", true) }
-    GlobalShortcut { name: "resetNotchToIdle"; onPressed: root.collapseToIdle() }
+    GlobalShortcut { name: "resetNotchToIdle"; onPressed: { altTab.finish(false); root.collapseToIdle() } }
     GlobalShortcut { name: "toggleBatteryNotch"; onPressed: root.switchMode("battery", true) }
     GlobalShortcut { name: "togglePowerMenuNotch"; onPressed: root.switchMode("powermenu", true) }
     GlobalShortcut { name: "toggleCalendarNotch"; onPressed: root.switchMode("calendar", true) }
@@ -1189,76 +1190,14 @@ for f, mtime in files_with_mtime:
         onPressed: WidgetStore.toggleSidebar()
     }
 
-    property bool switcherQuickTapArmed: false
-
-    Timer {
-        id: switcherOpenTimer
-        interval: 180
-        repeat: false
-        onTriggered: {
-            if (root.switcherQuickTapArmed) {
-                root.switcherQuickTapArmed = false;
-                root.switchMode("switcher", true);
-            }
-        }
+    function cycleWindow(delta: int): void {
+        if (LockConfig.locked) return
+        if (root.activeMode !== "idle" && root.activeMode !== "switcher") root.collapseToIdle()
+        altTab.cycle(delta)
     }
-
-    GlobalShortcut { 
-        name: "cycleWindowNext"
-        onPressed: {
-            if (root.activeMode !== "switcher") {
-                if (!switcherOpenTimer.running) {
-                    root.switcherQuickTapArmed = true;
-                    switcherOpenTimer.restart();
-                    root.loadedExpandedMode = "switcher";
-                    if (root.switcherMod) root.switcherMod.refreshClients();
-                } else {
-                    switcherOpenTimer.stop();
-                    root.switcherQuickTapArmed = false;
-                    root.switchMode("switcher", true);
-                    if (root.switcherMod) root.switcherMod.cycleNext();
-                }
-            } else {
-                if (root.switcherMod) root.switcherMod.cycleNext();
-            }
-        }
-    }
-
-    GlobalShortcut { 
-        name: "cycleWindowPrev"
-        onPressed: {
-            if (root.activeMode !== "switcher") {
-                if (!switcherOpenTimer.running) {
-                    root.switcherQuickTapArmed = true;
-                    switcherOpenTimer.restart();
-                    root.loadedExpandedMode = "switcher";
-                    if (root.switcherMod) root.switcherMod.refreshClients();
-                } else {
-                    switcherOpenTimer.stop();
-                    root.switcherQuickTapArmed = false;
-                    root.switchMode("switcher", true);
-                    if (root.switcherMod) root.switcherMod.cyclePrev();
-                }
-            } else {
-                if (root.switcherMod) root.switcherMod.cyclePrev();
-            }
-        }
-    }
-
-    GlobalShortcut {
-        name: "confirmAltRelease"
-        onPressed: {
-            if (switcherOpenTimer.running && root.switcherQuickTapArmed) {
-                switcherOpenTimer.stop();
-                root.switcherQuickTapArmed = false;
-                if (root.switcherMod) {
-                    root.switcherMod.quickSwitchToLast();
-                }
-            } else if (root.activeMode === "switcher") {
-                if (root.switcherMod) root.switcherMod.activateSelected();
-            }
-        }
-    }
+    GlobalShortcut { name: "cycleWindowNext"; onPressed: root.cycleWindow(1) }
+    GlobalShortcut { name: "cycleWindowPrev"; onPressed: root.cycleWindow(-1) }
+    GlobalShortcut { name: "confirmAltRelease"; onPressed: altTab.finish(true) }
 
     IpcHandler {
         target: "workspaces"
@@ -1639,11 +1578,12 @@ for f, mtime in files_with_mtime:
         }
     }
 
+    readonly property alias appDock: desktopDock
     DesktopDock {
-        visible: Prefs.dockEnabled && !root.isWindowFullscreen && !LockConfig.locked
+        id: desktopDock
+        visible: Prefs.dockEnabled && apps.length > 0 && !root.isWindowFullscreen && !LockConfig.locked
         suppressed: root.settingsOpen || (root.activeMode !== "idle" && root.activeMode !== "hover")
         occupied: HyprlandData.monitorHasWindow(screen?.name ?? Hyprland.focusedMonitor?.name ?? "")
-        onLauncherRequested: root.switchMode("launcher", true)
     }
 
     // Keep the tiling gap at the top even when the bar dodges windows.
@@ -1764,7 +1704,7 @@ for f, mtime in files_with_mtime:
 
         WlrLayershell.keyboardFocus: root.notesPinned && !root.settingsOpen ? WlrKeyboardFocus.OnDemand
             : (root.wallSortMod && root.wallSortMod.browsingFolder) ? WlrKeyboardFocus.None
-            : (root.settingsOpen || (root.activeMode !== "idle" && root.activeMode !== "hover" && root.activeMode !== "compact" && root.activeMode !== "workspace_peek" && root.activeMode !== "dashboard_peek" && root.activeMode !== "osd"))
+            : (root.settingsOpen || (root.activeMode !== "idle" && root.activeMode !== "hover" && root.activeMode !== "compact" && root.activeMode !== "workspace_peek" && root.activeMode !== "dashboard_peek" && root.activeMode !== "osd" && root.activeMode !== "switcher"))
             ? WlrKeyboardFocus.Exclusive
             : WlrKeyboardFocus.None
 
@@ -1881,7 +1821,7 @@ for f, mtime in files_with_mtime:
             }
 
             focus: root.activeMode !== "idle" && root.activeMode !== "hover"
-            Keys.forwardTo: (moduleLoader && moduleLoader.item) ? [moduleLoader.item] : []
+            Keys.forwardTo: root.activeMode === "switcher" ? [altTab] : (moduleLoader && moduleLoader.item) ? [moduleLoader.item] : []
             Keys.onPressed: (event) => {
                 if (event.key === Qt.Key_Escape) {
                     root.collapseToIdle();
@@ -1891,13 +1831,6 @@ for f, mtime in files_with_mtime:
                     event.accepted = true;
                 }
             }
-            Keys.onReleased: (event) => {
-                if (root.activeMode === "switcher" && (event.key === Qt.Key_Alt || event.key === Qt.Key_Meta)) {
-                    if (root.switcherMod) root.switcherMod.activateSelected();
-                    event.accepted = true;
-                }
-            }
-
             ShellWidgets.Notch {
                 anchors.fill: parent
                 anchors.topMargin: -2
@@ -2086,7 +2019,7 @@ for f, mtime in files_with_mtime:
                 Item {
                     id: modulesContainer
                     property size layoutSize: Qt.size(0, 0)
-                    readonly property bool fullBleed: ["music", "launcher", "theme", "wallpaper", "utility", "powermenu", "calendar", "clipboard", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
+                    readonly property bool fullBleed: ["switcher", "music", "launcher", "theme", "wallpaper", "utility", "powermenu", "calendar", "clipboard", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
                     readonly property int inset: fullBleed ? 0 : 12
                     readonly property real revealProgress: root.barAttached
                         ? NotchConfig.popupReveal(root.loadedExpandedMode,
@@ -2139,6 +2072,14 @@ for f, mtime in files_with_mtime:
                         easing.bezierCurve: NotchConfig.curveMorph
                     }
 
+                    DesktopModules.WindowSwitcher {
+                        id: altTab
+                        anchors.fill: parent
+                        dock: desktopDock
+                        expanded: root.activeMode === "switcher"
+                        onRequested: root.switchMode("switcher", true)
+                        onDismissed: root.collapseToIdle()
+                    }
                     Loader {
                         id: moduleLoader
                         anchors.fill: parent
@@ -2175,8 +2116,6 @@ for f, mtime in files_with_mtime:
                                     item.togglePanel(root.requestedMusicPanel);
                                     root.requestedMusicPanel = "";
                                 }
-                            } else if (root.loadedExpandedMode === "switcher") {
-                                if (typeof item.refreshClients === "function") item.refreshClients();
                             } else if (root.loadedExpandedMode === "calendar") {
                                 if (root.requestedClockTab !== "" && typeof item.showTab === "function") {
                                     item.showTab(root.requestedClockTab);

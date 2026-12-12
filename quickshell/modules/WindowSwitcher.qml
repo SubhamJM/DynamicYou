@@ -1,550 +1,444 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
 import Quickshell
-import Quickshell.Io
+import Quickshell.Widgets
+import Quickshell.Wayland
 import Quickshell.Hyprland
-import Quickshell.Wayland // Required for ToplevelManager and ScreencopyView
-import "../"
+import qs
+import qs.services
+import "./matusnip" as Matus
 
-ColumnLayout {
-    id: winSwitcher
-    spacing: 10
-    Layout.fillWidth: true
-    Layout.fillHeight: true
+FocusScope {
+    id: picker
+    required property var dock
+    property var windows: []
+    property int selected: 0
+    property string lastFocusedAddress: ""
+    property string previousFocusedAddress: ""
+    property double lastSwitchMs: 0
+    readonly property var accentTone: Theme.toneFor("primary")
+    readonly property bool cycling: windows.length > 0
+    readonly property int cardWidth: 248
+    readonly property int cardHeight: 184
+    readonly property int cellWidth: 258
+    readonly property int cellHeight: 194
+    readonly property int columns: Math.max(1, Math.min(3, windows.length, Math.floor((Screen.width - 72) / cellWidth)))
+    readonly property int rows: Math.max(1, Math.min(3, Math.ceil(windows.length / columns), Math.floor((Screen.height - 140) / cellHeight)))
+    readonly property int capacity: columns * rows
+    readonly property int totalPages: Math.max(1, Math.ceil(windows.length / capacity))
+    readonly property int page: Math.floor(selected / capacity)
+    required property bool expanded
+    signal requested()
+    signal dismissed()
 
-    focus: true
-    Component.onCompleted: refreshClients()
+    implicitWidth: columns * cellWidth - 10 + 34
+    implicitHeight: rows * cellHeight - 10 + 68 + (totalPages > 1 ? 18 : 0)
+    visible: expanded
 
-    Keys.onReleased: (event) => {
-        if (event.key === Qt.Key_Alt || event.key === Qt.Key_Meta) {
-            winSwitcher.activateSelected();
-            event.accepted = true;
+    onExpandedChanged: {
+        if (!expanded && cycling)
+            finish(false)
+    }
+
+    function normalizeAddr(addr: string): string {
+        return String(addr || "").toLowerCase().replace(/^0x/, "")
+    }
+
+    function entryForClass(rawClass: string): var {
+        const raw = String(rawClass || "")
+        if (!raw) return null
+        const mapped = ({
+            "dev.ardia.browser": "ardia",
+            "spotify": "spotify",
+            "zen-browser": "zen"
+        })[raw.toLowerCase()] || raw
+        const entries = DesktopEntries.applications.values
+        return entries.find(e => e.id === mapped) ?? DesktopEntries.heuristicLookup(mapped)
+    }
+
+    function currentActiveAddress(list: var): string {
+        const activatedItem = list.find(item => item.win?.activated)
+        if (activatedItem)
+            return normalizeAddr(activatedItem.info.address)
+        const activeFromData = normalizeAddr(HyprlandData._activeWindowAddress)
+        if (activeFromData && list.some(item => normalizeAddr(item.info.address) === activeFromData))
+            return activeFromData
+        if (lastFocusedAddress && (Date.now() - lastSwitchMs) < 500
+                && list.some(item => normalizeAddr(item.info.address) === lastFocusedAddress))
+            return lastFocusedAddress
+        return list.length > 0 ? normalizeAddr(list[0].info.address) : ""
+    }
+
+    function focusTarget(address: string, win: var): void {
+        const hex = normalizeAddr(address)
+        if (/^[0-9a-f]+$/i.test(hex)) {
+            // Single atomic compositor focus call: switches workspace, scrolls into view,
+            // and restores cursor.no_warps without racing a separate workspace dispatch.
+            Quickshell.execDetached(["hyprctl", "eval", `
+                local previous = hl.get_config("cursor.no_warps")
+                hl.config({ cursor = { no_warps = true } })
+                local ok, err = pcall(hl.dispatch, hl.dsp.focus({ window = "address:0x${hex}" }))
+                hl.config({ cursor = { no_warps = previous } })
+                if not ok then error(err) end
+            `])
+            return
         }
+        if (win)
+            dock.focusFromDock(win)
     }
 
-    property alias windowGrid: windowCarousel
-    property bool pendingActivation: false
-    ListModel { id: clientsModel }
+    function cycle(delta: int): void {
+        if (!cycling) {
+            const clients = HyprlandData.windowList
+                .filter(c => c.mapped && !c.hidden && c.workspace?.id > 0)
+                .sort((a, b) => a.focusHistoryID - b.focusHistoryID)
+            const byAddress = new Map(
+                ToplevelManager.toplevels.values
+                    .filter(w => w?.HyprlandToplevel?.address)
+                    .map(w => [normalizeAddr(w.HyprlandToplevel.address), w])
+            )
+            const rawList = clients
+                .map(c => ({ info: c, win: byAddress.get(normalizeAddr(c.address)) }))
+                .filter(item => item.win)
+            if (!rawList.length)
+                return
 
-    readonly property int calculatedCount: clientsModel.count
-
-    function refreshClients() {
-        // Clear the model instantly to prevent flashing stale data from previous Alt+Tabs
-        clientsModel.clear(); 
-        pendingActivation = false;
-        
-        if (clientScanner.running) clientScanner.running = false;
-        clientScanner.running = true;
-    }
-
-    function cycleNext() {
-        if (clientsModel.count > 0) windowCarousel.incrementCurrentIndex();
-    }
-
-    function cyclePrev() {
-        if (clientsModel.count > 0) windowCarousel.decrementCurrentIndex();
-    }
-
-    property bool pendingQuickSwitch: false
-
-    function quickSwitchToLast() {
-        if (clientScanner.running) {
-            pendingQuickSwitch = true;
-            return;
-        }
-
-        if (clientsModel.count > 1) {
-            var item = clientsModel.get(1);
-            var rawAddr = item.address.trim();
-            var formattedAddr = rawAddr.startsWith("0x") ? rawAddr : ("0x" + rawAddr);
-
-            var cmd = `focuswindow address:${formattedAddr}`;
-            if (typeof Hyprland !== "undefined") {
-                Hyprland.dispatch(cmd);
+            const activeAddr = currentActiveAddress(rawList)
+            // Keep active window at index 0 and previous MRU window at index 1 even if
+            // HyprlandData's async client refresh is still in flight between rapid Alt+Tabs.
+            const ordered = []
+            const activeItem = rawList.find(item => normalizeAddr(item.info.address) === activeAddr)
+            if (activeItem)
+                ordered.push(activeItem)
+            if ((Date.now() - lastSwitchMs) < 500 && previousFocusedAddress && previousFocusedAddress !== activeAddr) {
+                const prevItem = rawList.find(item => normalizeAddr(item.info.address) === previousFocusedAddress)
+                if (prevItem)
+                    ordered.push(prevItem)
             }
-            Quickshell.execDetached(["hyprctl", "dispatch", cmd]);
-        }
-    }
-
-    // Delay buffer to allow Wayland layer surface grab release prior to dispatch
-    Timer {
-        id: focusDelayTimer
-        interval: 40
-        repeat: false
-        property string targetAddress: ""
-        onTriggered: {
-            var cmd = `focuswindow address:${targetAddress}`;
-            if (typeof Hyprland !== "undefined") {
-                Hyprland.dispatch(cmd);
+            for (const item of rawList) {
+                if (!ordered.includes(item))
+                    ordered.push(item)
             }
-            Quickshell.execDetached(["hyprctl", "dispatch", cmd]);
-        }
-    }
 
-    function activateSelected() {
-        if (root.activeMode !== "switcher") return;
-
-        // If the user Alt+Tabs super fast before the scanner finishes, queue the activation
-        if (clientScanner.running) {
-            pendingActivation = true;
-            return;
-        }
-
-        if (clientsModel.count > 0 && windowCarousel.currentIndex >= 0 && windowCarousel.currentIndex < clientsModel.count) {
-            var item = clientsModel.get(windowCarousel.currentIndex);
-            var rawAddr = item.address.trim();
-            var formattedAddr = rawAddr.startsWith("0x") ? rawAddr : ("0x" + rawAddr);
-
-            root.collapseToIdle();
-
-            var cmd = `focuswindow address:${formattedAddr}`;
-            if (typeof Hyprland !== "undefined") {
-                Hyprland.dispatch(cmd);
-            }
-            Quickshell.execDetached(["hyprctl", "dispatch", cmd]);
-
-            focusDelayTimer.targetAddress = formattedAddr;
-            focusDelayTimer.restart();
+            windows = ordered
+            selected = ordered.length > 1
+                ? ((0 + delta + ordered.length) % ordered.length)
+                : 0
+            hold.restart()
         } else {
-            root.collapseToIdle();
+            selected = (selected + delta + windows.length) % windows.length
+            hold.stop()
+            if (!expanded)
+                requested()
         }
     }
 
-    Process {
-        id: clientScanner
-        running: false
-        command: ["hyprctl", "clients", "-j"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (!this.text || this.text.trim() === "") return;
-                var rawClients = [];
-                try {
-                    rawClients = JSON.parse(this.text);
-                } catch(e) {
-                    return;
-                }
+    function finish(commit: bool): void {
+        if (!cycling)
+            return
+        const current = windows[0]
+        const target = windows[selected]
+        const win = target?.win
+        const targetAddr = target?.info?.address ?? ""
+        hold.stop()
+        if (expanded)
+            dismissed()
+        selected = 0
+        windows = []
+        if (commit && (targetAddr || win)) {
+            previousFocusedAddress = normalizeAddr(current?.info?.address)
+            lastFocusedAddress = normalizeAddr(targetAddr || win?.HyprlandToplevel?.address)
+            lastSwitchMs = Date.now()
+            focusTarget(targetAddr, win)
+            HyprlandData.updateWindowList()
+        }
+    }
 
-                var valid = [];
-                for (var k = 0; k < rawClients.length; k++) {
-                    var c = rawClients[k];
-                    var wsId = (c.workspace && typeof c.workspace.id === "number") ? c.workspace.id : -1;
-                    if (wsId > 0 && !c.hidden) {
-                        valid.push(c);
-                    }
-                }
-
-                valid.sort((a, b) => {
-                    var idA = typeof a.focusHistoryID === "number" ? a.focusHistoryID : 999;
-                    var idB = typeof b.focusHistoryID === "number" ? b.focusHistoryID : 999;
-                    return idA - idB;
-                });
-
-                var newItems = [];
-                for (var i = 0; i < valid.length; i++) {
-                    var v = valid[i];
-                    var cClass = (v.class || "application-x-executable").trim();
-                    var initClass = (v.initialClass || cClass).toLowerCase().trim();
-                    var winW = (v.size && v.size.length >= 2) ? v.size[0] : 1920;
-                    var winH = (v.size && v.size.length >= 2) ? v.size[1] : 1080;
-
-                    newItems.push({
-                        "address": v.address ? v.address.trim() : "",
-                        "title": v.title ? v.title.trim() : "Unknown",
-                        "className": cClass,
-                        "workspace": String(v.workspace ? v.workspace.id : 1),
-                        "iconName": initClass,
-                        "winWidth": winW,
-                        "winHeight": winH
-                    });
-                }
-
-                // Prevent Carousel snap animations during the population phase
-                windowCarousel.highlightMoveDuration = 0;
-
-                // Batch append to avoid rendering intermediate states
-                for (var j = 0; j < newItems.length; j++) {
-                    clientsModel.append(newItems[j]);
-                }
-
-                // Preselect previous window (index 1) immediately
-                if (clientsModel.count > 0) {
-                    windowCarousel.currentIndex = clientsModel.count > 1 ? 1 : 0;
-                    windowCarousel.positionViewAtIndex(windowCarousel.currentIndex, PathView.Center);
-                }
-
-                restoreAnimTimer.restart();
-
-                // If a quick-tap Alt-Tab was released while scanning, trigger quick switch directly
-                if (pendingQuickSwitch) {
-                    pendingQuickSwitch = false;
-                    quickSwitchToLast();
-                    return;
-                }
-
-                // If a super-fast Alt+Tab release was queued while we were scanning, trigger it now!
-                if (pendingActivation) {
-                    pendingActivation = false;
-                    activateSelected();
+    // Keep one frozen frame per visited window. Scrolled-out columns cannot
+    // produce a fresh frame until the compositor makes them visible again.
+    Instantiator {
+        id: frames
+        model: ToplevelManager.toplevels
+        delegate: ScreencopyView {
+            id: frame
+            required property var modelData
+            property bool visited: false
+            visible: false
+            parent: picker
+            live: false
+            width: 226
+            height: 132
+            captureSource: visited ? modelData : null
+            readonly property bool active: modelData?.activated ?? false
+            onActiveChanged: if (active) refresh.restart()
+            Component.onCompleted: if (active) refresh.restart()
+            Timer {
+                id: refresh
+                interval: 120
+                onTriggered: {
+                    if (!frame.active) return
+                    if (frame.visited) frame.captureFrame()
+                    else frame.visited = true
                 }
             }
         }
+    }
+
+    function cachedFrame(win) {
+        for (let i = 0; i < frames.count; ++i) {
+            const frame = frames.objectAt(i)
+            if (frame?.modelData === win)
+                return frame
+        }
+        return null
     }
 
     Timer {
-        id: restoreAnimTimer
-        interval: 60
-        repeat: false
-        onTriggered: windowCarousel.highlightMoveDuration = 180
+        id: hold
+        interval: 155
+        onTriggered: if (picker.cycling) picker.requested()
     }
 
-    // 34px Minimal Luxury Header
-    RowLayout {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 34
-        spacing: 8
-        Layout.leftMargin: 4
-        Layout.rightMargin: 4
+    Rectangle {
+        anchors.fill: parent
+        color: "transparent"
 
-        Text {
-            text: "ACTIVE WINDOWS"
-            font.family: "Noto Sans"
-            font.pixelSize: 11
-            font.weight: Font.DemiBold
-            font.letterSpacing: 1.2
-            color: Qt.rgba(255, 255, 255, 0.60)
-            renderType: Text.NativeRendering
-        }
-
-        Rectangle {
-            visible: clientsModel.count > 0
-            implicitHeight: 20
-            implicitWidth: countText.implicitWidth + 12
-            radius: 10
-            color: Qt.rgba(255, 255, 255, 0.08)
-
-            Text {
-                id: countText
-                anchors.centerIn: parent
-                text: (windowCarousel.currentIndex + 1) + " / " + clientsModel.count
-                font.family: "JetBrainsMono Nerd Font"
-                font.pixelSize: 10
-                font.weight: Font.DemiBold
-                color: Qt.rgba(255, 255, 255, 0.75)
-                renderType: Text.NativeRendering
-            }
-        }
-
-        Item { Layout.fillWidth: true }
-        
-        Text {
-            text: "Alt + Tab to cycle • Release to focus"
-            font.family: "Noto Sans"
-            font.pixelSize: 11
-            font.weight: Font.Medium
-            color: Qt.rgba(255, 255, 255, 0.40)
-            renderType: Text.NativeRendering
-        }
-    }
-
-    // 3D Carousel View
-    Item {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-
-        Text {
-            anchors.centerIn: parent
-            // Only show 'No open windows' if we are actually done scanning
-            visible: clientsModel.count === 0 && !clientScanner.running 
-            text: "No open windows"
-            color: Theme.colors.text_secondary ?? "#565f89"
-            font.pixelSize: 13
-        }
-
+        // Top selected-window header matching Dynamic You control bar typography
         RowLayout {
-            anchors.fill: parent
-            visible: clientsModel.count > 0
+            id: headerBar
+            anchors.top: parent.top
+            anchors.topMargin: 14
+            anchors.left: parent.left
+            anchors.leftMargin: 18
+            anchors.right: parent.right
+            anchors.rightMargin: 18
             spacing: 8
+            height: 26
+
+            readonly property var activeTarget: picker.windows[picker.selected]
+            readonly property var activeEntry: activeTarget ? picker.entryForClass(activeTarget.info.class) : null
+
+            Image {
+                Layout.preferredWidth: 18
+                Layout.preferredHeight: 18
+                Layout.alignment: Qt.AlignVCenter
+                visible: !!headerBar.activeTarget
+                source: headerBar.activeTarget
+                    ? picker.dock.iconFor(headerBar.activeEntry?.id ?? headerBar.activeTarget.info.class, headerBar.activeEntry)
+                    : ""
+                sourceSize: Qt.size(48, 48)
+            }
+
+            Matus.MatusText {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                text: headerBar.activeTarget?.info.title ?? ""
+                size: 14
+                weight: Matus.MatusText.Weight.Medium
+                axes: ({ "wght": 500, "wdth": 100 })
+                color: Matus.Theming.surfaceOn
+                elide: Text.ElideRight
+            }
 
             Rectangle {
-                id: leftArrow
-                Layout.preferredWidth: 32; Layout.preferredHeight: 32
                 Layout.alignment: Qt.AlignVCenter
-                radius: 16
-                color: leftArrowMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.12) : Qt.rgba(255, 255, 255, 0.05)
-                border.width: 0
-                Behavior on color { ColorAnimation { duration: 120 } }
+                implicitWidth: countTxt.implicitWidth + 16
+                implicitHeight: 22
+                radius: 11
+                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.5)
 
-                Text {
+                Matus.MatusText {
+                    id: countTxt
                     anchors.centerIn: parent
-                    text: "󰅁"
-                    font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 15
-                    color: leftArrowMouse.containsMouse ? "#ffffff" : Qt.rgba(255, 255, 255, 0.65)
-                    renderType: Text.NativeRendering
-                }
-                MouseArea {
-                    id: leftArrowMouse
-                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onClicked: windowCarousel.decrementCurrentIndex()
+                    text: picker.windows.length > 0 ? ((picker.selected + 1) + " / " + picker.windows.length) : ""
+                    size: 11
+                    weight: Matus.MatusText.Weight.Medium
+                    axes: ({ "wght": 520, "wdth": 100 })
+                    color: picker.accentTone.accent
                 }
             }
+        }
 
-            PathView {
-                id: windowCarousel
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                focus: true
-                model: clientsModel
+        Item {
+            id: gridHost
+            x: 17
+            y: 48
+            width: parent.width - 34
+            height: parent.height - (picker.totalPages > 1 ? 82 : 64)
 
-                pathItemCount: 5
-                preferredHighlightBegin: 0.5
-                preferredHighlightEnd: 0.5
-                highlightRangeMode: PathView.StrictlyEnforceRange
-                highlightMoveDuration: 0
+            Repeater {
+                id: cards
+                model: picker.visible
+                    ? picker.windows.slice(picker.page * picker.capacity, (picker.page + 1) * picker.capacity)
+                    : []
 
-                readonly property real itemWidth: Math.min(320, Math.max(180, width * 0.46))
-                readonly property real itemHeight: height * 0.88
+                delegate: Rectangle {
+                    id: card
+                    required property int index
+                    required property var modelData
+                    readonly property int slotIndex: picker.page * picker.capacity + index
+                    readonly property bool chosen: picker.selected === slotIndex
+                    readonly property bool hovered: cardArea.containsMouse
+                    readonly property var entry: picker.entryForClass(modelData.info.class)
+                    readonly property int rowStart: Math.floor(index / picker.columns) * picker.columns
+                    readonly property int rowCount: Math.min(picker.columns, cards.count - rowStart)
 
-                Keys.onLeftPressed: decrementCurrentIndex()
-                Keys.onRightPressed: incrementCurrentIndex()
-                Keys.onReturnPressed: winSwitcher.activateSelected()
-                Keys.onEnterPressed: winSwitcher.activateSelected()
-                Keys.onEscapePressed: root.collapseToIdle()
-                Keys.onReleased: (event) => {
-                    if (event.key === Qt.Key_Alt || event.key === Qt.Key_Meta) {
-                        winSwitcher.activateSelected();
-                        event.accepted = true;
-                    }
-                }
+                    x: (picker.columns - rowCount) * (picker.cellWidth / 2) + (index % picker.columns) * picker.cellWidth
+                    y: Math.floor(index / picker.columns) * picker.cellHeight
+                    width: picker.cardWidth
+                    height: picker.cardHeight
+                    radius: 16
+                    color: chosen
+                        ? picker.accentTone.container
+                        : (hovered
+                            ? Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                            : Matus.Theming.surfaceContainerHigh)
+                    border.width: chosen ? 1.5 : 0
+                    border.color: chosen ? picker.accentTone.accent : "transparent"
+                    scale: cardArea.containsPress ? 0.975 : (chosen ? 1.015 : 1.0)
+                    transformOrigin: Item.Center
 
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.NoButton
-                    cursorShape: Qt.PointingHandCursor
-                    onWheel: (wheel) => {
-                        wheel.accepted = true;
-                        if (wheel.angleDelta.y < 0) windowCarousel.incrementCurrentIndex();
-                        else if (wheel.angleDelta.y > 0) windowCarousel.decrementCurrentIndex();
-                    }
-                }
+                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
-                path: Path {
-                    startX: -windowCarousel.itemWidth * 0.35
-                    startY: windowCarousel.height / 2
-                    PathAttribute { name: "itemScale"; value: 0.55 }
-                    PathAttribute { name: "itemOpacity"; value: 0.0 }
-                    PathAttribute { name: "itemZ"; value: 1 }
-                    PathAttribute { name: "itemRotationY"; value: -42.0 }
+                    RowLayout {
+                        anchors.top: parent.top
+                        anchors.topMargin: 9
+                        anchors.left: parent.left
+                        anchors.leftMargin: 11
+                        anchors.right: parent.right
+                        anchors.rightMargin: 11
+                        height: 24
+                        spacing: 7
 
-                    PathLine { x: windowCarousel.width * 0.22; y: windowCarousel.height / 2 }
-                    PathAttribute { name: "itemScale"; value: 0.80 }
-                    PathAttribute { name: "itemOpacity"; value: 0.65 }
-                    PathAttribute { name: "itemZ"; value: 10 }
-                    PathAttribute { name: "itemRotationY"; value: -28.0 }
-
-                    PathLine { x: windowCarousel.width * 0.50; y: windowCarousel.height / 2 }
-                    PathAttribute { name: "itemScale"; value: 1.0 }
-                    PathAttribute { name: "itemOpacity"; value: 1.0 }
-                    PathAttribute { name: "itemZ"; value: 30 }
-                    PathAttribute { name: "itemRotationY"; value: 0.0 }
-
-                    PathLine { x: windowCarousel.width * 0.78; y: windowCarousel.height / 2 }
-                    PathAttribute { name: "itemScale"; value: 0.80 }
-                    PathAttribute { name: "itemOpacity"; value: 0.65 }
-                    PathAttribute { name: "itemZ"; value: 10 }
-                    PathAttribute { name: "itemRotationY"; value: 28.0 }
-
-                    PathLine { x: windowCarousel.width + (windowCarousel.itemWidth * 0.35); y: windowCarousel.height / 2 }
-                    PathAttribute { name: "itemScale"; value: 0.55 }
-                    PathAttribute { name: "itemOpacity"; value: 0.0 }
-                    PathAttribute { name: "itemZ"; value: 1 }
-                    PathAttribute { name: "itemRotationY"; value: 42.0 }
-                }
-
-                delegate: Item {
-                    id: delegateRoot
-                    width: windowCarousel.itemWidth
-                    height: windowCarousel.itemHeight
-
-                    scale: PathView.itemScale ?? 0.8
-                    opacity: PathView.itemOpacity ?? 0.0
-                    z: PathView.itemZ ?? 1
-                    visible: opacity > 0.01
-
-                    transform: Rotation {
-                        origin.x: delegateRoot.width / 2
-                        origin.y: delegateRoot.height / 2
-                        axis { x: 0; y: 1; z: 0 }
-                        angle: PathView.itemRotationY ?? 0
-                    }
-                    
-                    // Match Hyprland IPC address to Wayland Toplevel buffer
-                    property var toplevel: {
-                        var rawAddr = address.trim();
-                        var searchAddr = rawAddr.startsWith("0x") ? rawAddr.substring(2) : rawAddr;
-                        var allToplevels = typeof ToplevelManager !== "undefined" ? ToplevelManager.toplevels.values : [];
-                        for (var i = 0; i < allToplevels.length; i++) {
-                            if (allToplevels[i].HyprlandToplevel && allToplevels[i].HyprlandToplevel.address === searchAddr) {
-                                return allToplevels[i];
-                            }
+                        Image {
+                            id: icon
+                            Layout.preferredWidth: 20
+                            Layout.preferredHeight: 20
+                            Layout.alignment: Qt.AlignVCenter
+                            source: picker.dock.iconFor(card.entry?.id ?? card.modelData.info.class, card.entry)
+                            sourceSize: Qt.size(64, 64)
                         }
-                        return null;
-                    }
 
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 16
-                        color: PathView.isCurrentItem ? Qt.rgba(255, 255, 255, 0.08) : Qt.rgba(255, 255, 255, 0.04)
-                        border.width: 0
-                        clip: true
+                        Matus.MatusText {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
+                            text: card.entry?.name ?? card.modelData.info.class
+                            size: 13
+                            weight: Matus.MatusText.Weight.Medium
+                            axes: ({ "wght": card.chosen ? 520 : 470, "wdth": 100 })
+                            color: card.chosen ? picker.accentTone.onContainer : Matus.Theming.surfaceOn
+                            elide: Text.ElideRight
+                        }
 
-                        // Live Native Wayland Buffer Preview
                         Rectangle {
-                            anchors.fill: parent
-                            color: "#141416"
-                            
-                            ScreencopyView {
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: wsTxt.implicitWidth + 12
+                            implicitHeight: 20
+                            radius: 10
+                            color: card.chosen
+                                ? picker.accentTone.accent
+                                : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainer, 0.5)
+
+                            Matus.MatusText {
+                                id: wsTxt
                                 anchors.centerIn: parent
-                                width: Math.min(parent.width, parent.height * (winWidth / Math.max(1, winHeight)))
-                                height: Math.min(parent.height, parent.width / (winWidth / Math.max(1, winHeight)))
-                                
-                                captureSource: delegateRoot.toplevel
-                                live: true
-
-                                layer.enabled: true
-                                layer.mipmap: true
-                                layer.smooth: true
-                                
-                                // Fallback icon for windows that reject the screencopy protocol
-                                IrisIcon {
-                                    anchors.centerIn: parent
-                                    visible: !parent.captureSource
-                                    icon: iconName
-                                    iconSize: 64
-                                    fallbackSymbol: IconResolver.resolve(iconName, className).fallbackSymbol || "window"
-                                    color: Theme.accent
-                                }
+                                text: card.modelData.info.workspace.name
+                                size: 11
+                                weight: Matus.MatusText.Weight.Medium
+                                axes: ({ "wght": 520, "wdth": 100 })
+                                color: card.chosen ? picker.accentTone.onAccent : Matus.Theming.surfaceVariantOn
                             }
                         }
+                    }
 
-                        // Gradient Info Overlay
-                        Rectangle {
+                    ClippingRectangle {
+                        x: 9
+                        y: 40
+                        width: 230
+                        height: 134
+                        radius: 10
+                        color: Matus.Theming.surfaceContainerLowest
+
+                        ScreencopyView {
+                            id: preview
+                            anchors.centerIn: parent
+                            readonly property real ratio: card.modelData.info.size[0] / Math.max(1, card.modelData.info.size[1])
+                            width: Math.min(parent.width, parent.height * ratio)
+                            height: Math.min(parent.height, parent.width / ratio)
+                            captureSource: card.modelData.win ?? null
+                            live: picker.expanded
+                        }
+
+                        ShaderEffectSource {
+                            id: cached
+                            readonly property var snapshot: picker.cachedFrame(card.modelData.win)
+                            visible: !preview.hasContent && !!snapshot?.hasContent
+                            sourceItem: visible ? snapshot : null
+                            anchors.fill: preview
+                        }
+
+                        Image {
+                            visible: !preview.hasContent && !cached.visible
+                            anchors.centerIn: parent
+                            anchors.verticalCenterOffset: -12
+                            width: 44
+                            height: 44
+                            source: icon.source
+                        }
+
+                        Matus.MatusText {
+                            visible: !preview.hasContent && !cached.visible
                             anchors.bottom: parent.bottom
-                            width: parent.width
-                            height: 64
-                            gradient: Gradient {
-                                GradientStop { position: 0.0; color: "transparent" }
-                                GradientStop { position: 1.0; color: Qt.rgba(14, 14, 16, 0.92) }
-                            }
-                            
-                            ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: 12
-                                anchors.bottomMargin: 10
-                                spacing: 2
-                                
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 6
-                                    
-                                    Rectangle {
-                                        width: 18; height: 18; radius: 9
-                                        color: Qt.rgba(255, 255, 255, 0.10)
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: workspace
-                                            font.family: "Noto Sans"
-                                            font.pixelSize: 10
-                                            font.weight: Font.Bold
-                                            color: Qt.rgba(255, 255, 255, 0.85)
-                                            renderType: Text.NativeRendering
-                                        }
-                                    }
-
-                                    // App Icon Badge
-                                    IrisIcon {
-                                        Layout.preferredWidth: 16
-                                        Layout.preferredHeight: 16
-                                        icon: iconName
-                                        iconSize: 16
-                                        fallbackSymbol: IconResolver.resolve(iconName, className).fallbackSymbol || "window"
-                                        color: Theme.accent
-                                    }
-
-                                    Text {
-                                        text: className
-                                        color: "#ffffff"
-                                        font.family: "Noto Sans"
-                                        font.pixelSize: 13
-                                        font.weight: Font.DemiBold
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
-                                        renderType: Text.NativeRendering
-                                    }
-                                }
-
-                                Text {
-                                    text: title
-                                    color: Qt.rgba(255, 255, 255, 0.65)
-                                    font.family: "Noto Sans"
-                                    font.pixelSize: 11
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
-                                    renderType: Text.NativeRendering
-                                }
-                            }
+                            anchors.bottomMargin: 20
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: parent.width - 24
+                            horizontalAlignment: Text.AlignHCenter
+                            text: card.modelData.info.title
+                            size: 12
+                            weight: Matus.MatusText.Weight.Regular
+                            color: Matus.Theming.surfaceVariantOn
+                            elide: Text.ElideRight
                         }
                     }
 
                     MouseArea {
+                        id: cardArea
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        onWheel: wheel => picker.cycle(wheel.angleDelta.y < 0 ? 1 : -1)
                         onClicked: {
-                            if (PathView.isCurrentItem) {
-                                winSwitcher.activateSelected();
-                            } else {
-                                windowCarousel.currentIndex = index;
-                            }
+                            picker.selected = card.slotIndex
+                            picker.finish(true)
                         }
                     }
                 }
             }
+        }
 
-            Rectangle {
-                id: rightArrow
-                Layout.preferredWidth: 32; Layout.preferredHeight: 32
-                Layout.alignment: Qt.AlignVCenter
-                radius: 16
-                color: rightArrowMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.12) : Qt.rgba(255, 255, 255, 0.05)
-                border.width: 0
-                Behavior on color { ColorAnimation { duration: 120 } }
+        // Page indicator pills when window count exceeds grid capacity
+        Row {
+            visible: picker.totalPages > 1
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 10
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 6
 
-                Text {
-                    anchors.centerIn: parent
-                    text: "󰅂"
-                    font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 15
-                    color: rightArrowMouse.containsMouse ? "#ffffff" : Qt.rgba(255, 255, 255, 0.65)
-                    renderType: Text.NativeRendering
-                }
-                MouseArea {
-                    id: rightArrowMouse
-                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onClicked: windowCarousel.incrementCurrentIndex()
-                }
-            }
+            Repeater {
+                model: picker.totalPages
+                delegate: Rectangle {
+                    required property int index
+                    readonly property bool activePage: index === picker.page
+                    width: activePage ? 16 : 6
+                    height: 6
+                    radius: 3
+                    color: activePage
+                        ? picker.accentTone.accent
+                        : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.25)
 
-                Text {
-                    anchors.centerIn: parent
-                    text: "󰅂"
-                    font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14
-                    color: rightArrowMouse.containsMouse ? (Theme.colors.accent ?? "#7aa2f7") : (Theme.colors.text_secondary ?? "#565f89")
-                }
-                MouseArea {
-                    id: rightArrowMouse
-                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                    onClicked: windowCarousel.incrementCurrentIndex()
+                    Behavior on width { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                 }
             }
         }

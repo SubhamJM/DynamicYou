@@ -29,17 +29,23 @@ hl.bind(mainMod .. " + N", hl.dsp.global("quickshell:toggleNotificationsNotch"))
 hl.bind(mainMod .. " + SHIFT + N", hl.dsp.global("quickshell:toggleNotesNotch"))
 hl.bind(mainMod .. " + slash", hl.dsp.global("quickshell:toggleCheatsheetNotch"))
 hl.bind(mainMod .. " + U", hl.dsp.global("quickshell:toggleUtilityNotch"))
-hl.bind("ALT + TAB", hl.dsp.global("quickshell:cycleWindowNext"))
-hl.bind("ALT + SHIFT + TAB", hl.dsp.global("quickshell:cycleWindowPrev"))
+-- Keep Alt release independent of the window that held focus at key-down.
+local cyclingWindows = false
+local function cycleWindow(direction)
+    return function()
+        cyclingWindows = true
+        hl.dispatch(hl.dsp.global("quickshell:cycleWindow" .. direction))
+    end
+end
+hl.bind("ALT + TAB", cycleWindow("Next"))
+hl.bind("ALT + SHIFT + TAB", cycleWindow("Prev"))
 hl.bind("ALT + Escape", hl.dsp.global("quickshell:resetNotchToIdle"))
-hl.bind("ALT + Alt_L", hl.dsp.global("quickshell:confirmAltRelease"), { release = true, dont_inhibit = true })
-hl.bind("ALT + Alt_R", hl.dsp.global("quickshell:confirmAltRelease"), { release = true, dont_inhibit = true })
-hl.bind("ALT + SHIFT + Alt_L", hl.dsp.global("quickshell:confirmAltRelease"), { release = true, dont_inhibit = true })
-hl.bind("ALT + SHIFT + Alt_R", hl.dsp.global("quickshell:confirmAltRelease"), { release = true, dont_inhibit = true })
-hl.bind("SHIFT + Alt_L", hl.dsp.global("quickshell:confirmAltRelease"), { release = true, dont_inhibit = true })
-hl.bind("SHIFT + Alt_R", hl.dsp.global("quickshell:confirmAltRelease"), { release = true, dont_inhibit = true })
-hl.bind("Alt_L", hl.dsp.global("quickshell:confirmAltRelease"), { release = true, dont_inhibit = true })
-hl.bind("Alt_R", hl.dsp.global("quickshell:confirmAltRelease"), { release = true, dont_inhibit = true })
+hl.on("input.keyboard.key", function(code, _, state)
+    if cyclingWindows and state == 0 and (code == 64 or code == 108) then
+        cyclingWindows = false
+        hl.dispatch(hl.dsp.global("quickshell:confirmAltRelease"))
+    end
+end)
 hl.bind("Print", hl.dsp.exec_cmd(os.getenv("HOME") .. '/.config/hypr/scripts/screenshot.sh area'))
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd(os.getenv("HOME") .. '/.config/hypr/scripts/screenshot.sh screen'))
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("~/.config/hypr/scripts/lock-screen.sh"))

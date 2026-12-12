@@ -48,7 +48,9 @@ FocusScope {
 
     property real calculatedListHeight: 48
     property var rowRawEntries: []
-    readonly property real targetWidth: 520
+    readonly property real targetWidth: 476
+    property string pinMenuId: ""
+    onVisibleChanged: if (!visible) pinMenuId = ""
     readonly property int panelMargin: 14
     readonly property int sectionGap: 8
     readonly property int searchHeight: 44
@@ -578,6 +580,7 @@ FocusScope {
         }
 
         var rawEntries = [];
+        launcher.pinMenuId = "";
         resultsModel.clear();
         var visibleCount = Math.min(launcher.visibleRowLimit, rows.length);
         var measuredH = 0;
@@ -804,7 +807,7 @@ FocusScope {
                         anchors.left: rowIconSlot.right
                         anchors.leftMargin: 12
                         anchors.right: parent.right
-                        anchors.rightMargin: 12
+                        anchors.rightMargin: pinAction.visible ? pinAction.width + 18 : 12
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 1
                         z: 2
@@ -858,7 +861,40 @@ FocusScope {
                         resultsList.lastPointerPosition = pointer;
                         resultsList.currentIndex = index;
                     }
-                    onClicked: launcher.activateItem(resultsModel.get(index), index)
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: event => {
+                        if (event.button === Qt.RightButton) {
+                            launcher.pinMenuId = model.kind === "app" && launcher.pinMenuId !== model.appId ? model.appId : ""
+                        } else if (launcher.pinMenuId) launcher.pinMenuId = ""
+                        else launcher.activateItem(resultsModel.get(index), index)
+                    }
+                }
+                Rectangle {
+                    id: pinAction
+                    z: 5
+                    visible: launcher.pinMenuId !== "" && model.appId === launcher.pinMenuId
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 32
+                    width: pinLabel.implicitWidth + 24
+                    radius: 11
+                    color: launcher.cAccent
+                    LLabel {
+                        id: pinLabel
+                        anchors.centerIn: parent
+                        text: root.appDock.pinnedIds.includes(model.appId) ? "Unpin from dock" : "Pin to dock"
+                        color: launcher.cOnAccent
+                        font.pixelSize: 13
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.appDock.togglePin(model.appId)
+                            launcher.pinMenuId = ""
+                        }
+                    }
                 }
             }
 
