@@ -2,13 +2,11 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls as Controls
-import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
 import "../"
 import "matusnip" as Matus
-import "matusctrl" as MatusCtrl
 
 Rectangle {
     id: banner
@@ -20,10 +18,15 @@ Rectangle {
     signal historyRequested()
     signal hoverChanged(bool hovered)
 
+    required property bool integrated
+    required property real availableWidth
     property bool expanded: false
     property real blend: active ? 1 : 0
-    readonly property real preferredWidth: 360
-    readonly property bool isHovered: bannerHover.hovered
+    readonly property real detailWidth: Math.min(364, availableWidth)
+    readonly property real preferredWidth: expanded ? detailWidth : Math.min(availableWidth, 320,
+        Math.ceil(compactRow.implicitWidth) + 28)
+    readonly property real preferredHeight: expanded ? contents.implicitHeight + 28 : 40
+    readonly property int count: notification?.recent?.length ?? 1
     readonly property string rawApp: notification?.app || "System"
     readonly property string rawTitle: notification?.summary || rawApp
     readonly property string message: notification?.body || ""
@@ -46,54 +49,49 @@ Rectangle {
     readonly property var actionButtons: Array.from(notification?.actions || [])
         .filter(action => action && action.identifier !== "default" && action.text).slice(0, 2)
 
-    onNotificationChanged: {
-        expanded = false;
-        if (active) replacement.restart();
+    onNotificationChanged: if (active) replacement.restart()
+    onActiveChanged: {
+        if (!active) {
+            expandDelay.stop()
+            collapseDelay.stop()
+            expanded = false
+            hoverChanged(false)
+        }
     }
 
-    radius: 22
-    color: surface
-    border.width: 1
-    border.color: Qt.alpha(isCritical ? Theme.error : ink, isCritical ? 0.55 : 0.09)
-    implicitHeight: contents.implicitHeight + 28
-    height: implicitHeight
+    radius: expanded ? 22 : 20
+    color: integrated ? "transparent" : surface
+    clip: true
     opacity: blend
     visible: blend > 0.001
     enabled: active
-    transformOrigin: Item.Top
-
-    Rectangle {
-        anchors.fill: parent
-        radius: banner.radius
-        color: banner.surface
-        z: -1
-        visible: NotchConfig.shadowEnabled
-        layer.enabled: visible
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowColor: "#000000"
-            shadowOpacity: 0.35
-            shadowBlur: 0.28
-            shadowVerticalOffset: 4
-        }
+    Behavior on blend { NumberAnimation { duration: banner.active ? 200 : 95; easing.type: Easing.OutCubic } }
+    Behavior on width { enabled: !banner.integrated; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+    Behavior on height { enabled: !banner.integrated; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+    Timer {
+        id: expandDelay
+        interval: 145
+        onTriggered: if (banner.active && bannerHover.hovered) banner.expanded = true
     }
-
-    Behavior on blend {
-        NumberAnimation {
-            duration: banner.active ? 280 : 190
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: NotchConfig.curveFloating
-        }
+    Timer {
+        id: collapseDelay
+        interval: 180
+        onTriggered: if (!bannerHover.hovered) banner.expanded = false
     }
-    Behavior on height {
-        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
-    }
-
     HoverHandler {
         id: bannerHover
         blocking: false
         enabled: banner.active
-        onHoveredChanged: banner.hoverChanged(hovered && banner.active)
+        onHoveredChanged: {
+            banner.hoverChanged(hovered && banner.active)
+            if (hovered) {
+                collapseDelay.stop()
+                expandDelay.restart()
+            } else {
+                expandDelay.stop()
+                collapseDelay.restart()
+            }
+        }
     }
 
     Controls.AbstractButton {
@@ -104,17 +102,87 @@ Rectangle {
         onClicked: banner.opened()
     }
 
+    RowLayout {
+        id: compactRow
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        y: 0
+        height: 40
+        spacing: 7
+        opacity: banner.expanded ? 0 : NotchConfig.revealBetween(banner.width / Math.max(1, banner.preferredWidth), 0.55, 0.98)
+        Behavior on opacity { NumberAnimation { duration: 100 } }
+        Item {
+            implicitWidth: 20
+            implicitHeight: 20
+            IconImage {
+                id: compactIcon
+                anchors.fill: parent
+                source: banner.appIconSource
+                visible: status === Image.Ready
+            }
+            Text {
+                anchors.centerIn: parent
+                visible: compactIcon.status !== Image.Ready
+                text: banner.isCritical ? "error" : "notifications"
+                font.family: Theme.fontFamilyIcon
+                font.pixelSize: 19
+                color: banner.accent
+            }
+        }
+        Text {
+            id: compactApp
+            Layout.maximumWidth: 106
+            text: banner.rawApp
+            color: banner.isCritical ? banner.accent : banner.ink
+            font.family: Theme.fontFamilyBody
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+            renderType: Text.NativeRendering
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+        }
+        Text {
+            id: compactTitle
+            visible: text.length > 0
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            text: banner.count > 1 ? banner.count + " notifications"
+                : banner.rawTitle === banner.rawApp ? banner.message : banner.rawTitle
+            color: banner.muted
+            font.family: Theme.fontFamilyBody
+            font.pixelSize: 12
+            renderType: Text.NativeRendering
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+        }
+        Text {
+            Layout.preferredWidth: 20
+            horizontalAlignment: Text.AlignHCenter
+            text: "expand_more"
+            font.family: Theme.fontFamilyIcon
+            font.pixelSize: 16
+            color: banner.accent
+        }
+    }
+
     Item {
-        anchors.fill: parent
-        anchors.margins: 14
-        clip: true
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 14
+        width: Math.max(0, banner.detailWidth - 28)
+        height: contents.implicitHeight
+        enabled: banner.expanded
+        visible: opacity > 0
+        opacity: banner.expanded ? NotchConfig.revealBetween(banner.height / banner.preferredHeight, 0.32, 0.9) : 0
+        Behavior on opacity { NumberAnimation { duration: 95; easing.type: Easing.OutCubic } }
         ColumnLayout {
             id: contents
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: 0
-            spacing: 9
+            spacing: 10
             property real arrival: 1
             opacity: arrival
 
@@ -159,9 +227,9 @@ Rectangle {
                     renderType: Text.NativeRendering
                     font.hintingPreference: Font.PreferVerticalHinting
                     Layout.fillWidth: true
-                    text: banner.rawApp
+                    text: banner.rawApp + (banner.count > 1 ? " · " + banner.count : "")
                     color: banner.isCritical ? banner.accent : banner.muted
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     font.weight: Font.Medium
                     elide: Text.ElideRight
                 }
@@ -174,44 +242,11 @@ Rectangle {
                     font.hintingPreference: Font.PreferVerticalHinting
                     visible: Boolean(banner.notification?.timestamp)
                     text: Qt.formatTime(new Date(banner.notification?.timestamp || Date.now()), "hh:mm")
-                    font.pixelSize: 10
+                    font.pixelSize: 11
                     color: banner.muted
                     font.features: ({"tnum": 1})
                 }
 
-                Repeater {
-                    model: ["expand", "close"]
-                    Rectangle {
-                        id: headerButton
-                        required property string modelData
-                        visible: true
-                        implicitWidth: 32
-                        implicitHeight: 32
-                        radius: 10
-                        color: headerMouse.containsMouse ? Matus.Theming.surfaceContainerHigh : "transparent"
-                        Accessible.role: Accessible.Button
-                        Accessible.name: modelData === "close" ? "Dismiss notification"
-                            : banner.expanded ? "Collapse notification" : "Expand notification and actions"
-                        Text {
-                            anchors.centerIn: parent
-                            text: headerButton.modelData === "close" ? "close"
-                                : banner.expanded ? "expand_less" : "expand_more"
-                            font.family: Theme.fontFamilyIcon
-                            font.pixelSize: 16
-                            color: headerMouse.containsMouse ? banner.ink : banner.muted
-                        }
-                        MouseArea {
-                            id: headerMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (headerButton.modelData === "close") banner.dismissed();
-                                else banner.expanded = !banner.expanded;
-                            }
-                        }
-                    }
-                }
             }
 
             ColumnLayout {
@@ -219,11 +254,11 @@ Rectangle {
                 Layout.minimumWidth: 0
                 spacing: 4
                 Text {
-                color: banner.ink
-                font.family: Theme.fontFamily
-                textFormat: Text.PlainText
-                renderType: Text.NativeRendering
-                font.hintingPreference: Font.PreferVerticalHinting
+                    color: banner.ink
+                    font.family: Theme.fontFamily
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    font.hintingPreference: Font.PreferVerticalHinting
                     Layout.fillWidth: true
                     text: banner.rawTitle
                     font.pixelSize: 15
@@ -233,41 +268,44 @@ Rectangle {
                     elide: Text.ElideRight
                 }
                 Text {
-
-                font.family: Theme.fontFamily
-                textFormat: Text.PlainText
-                renderType: Text.NativeRendering
-                font.hintingPreference: Font.PreferVerticalHinting
-                    id: bodyText
+                    font.family: Theme.fontFamily
+                    textFormat: Text.PlainText
+                    renderType: Text.NativeRendering
+                    font.hintingPreference: Font.PreferVerticalHinting
                     Layout.fillWidth: true
                     visible: banner.message !== ""
                     text: banner.message
                     color: banner.muted
                     font.pixelSize: 12
                     wrapMode: Text.Wrap
-                    maximumLineCount: banner.expanded ? 8 : 2
+                    maximumLineCount: 8
+                    elide: Text.ElideRight
+                }
+                Text {
+                    readonly property var earlier: banner.notification?.recent?.[1]
+                    visible: !!earlier
+                    Layout.fillWidth: true
+                    text: !earlier ? "" : earlier.title === banner.rawTitle
+                        ? earlier.message || earlier.title
+                        : earlier.title + (earlier.message ? " · " + earlier.message : "")
+                    textFormat: Text.PlainText
+                    color: banner.muted
+                    font.family: Theme.fontFamilyBody
+                    font.pixelSize: 12
+                    renderType: Text.NativeRendering
                     elide: Text.ElideRight
                 }
             }
 
             RowLayout {
                 Layout.fillWidth: true
-                visible: banner.expanded && banner.actionButtons.length > 0
+                visible: banner.actionButtons.length > 0
                 spacing: 6
                 Repeater {
                     model: banner.actionButtons
-                    MatusCtrl.MatusExpressiveButton {
+                    NotificationActionButton {
                         required property var modelData
-                        required property int index
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        buttonHeight: 32
-                        fixedRounding: true
-                        fixedRadius: 10
-                        fontSize: 12
-                        fontWeightAxis: 500
-                        active: index === 0
-                        inactiveColor: Matus.Theming.surfaceContainerHigh
+                        Accessible.name: modelData.text
                         text: modelData.text
                         onClicked: {
                             modelData.invoke();
@@ -278,29 +316,18 @@ Rectangle {
             }
             RowLayout {
                 Layout.fillWidth: true
-                visible: banner.expanded
                 spacing: 6
 
                 Repeater {
                     model: [
-                        {id: "open", label: "Open", icon: "open_in_new"},
-                        {id: "history", label: "History", icon: "notifications"},
-                        {id: "dismiss", label: "Dismiss", icon: "close"}
+                        {id: "open", label: "Open"},
+                        {id: "history", label: "History"},
+                        {id: "dismiss", label: "Dismiss"}
                     ]
-                    MatusCtrl.MatusExpressiveButton {
+                    NotificationActionButton {
                         required property var modelData
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        buttonHeight: 32
-                        fixedRounding: true
-                        fixedRadius: 10
-                        horizontalPadding: 8
-                        fontSize: 11
-                        iconSize: 15
                         active: modelData.id === "open"
-                        inactiveColor: Matus.Theming.surfaceContainerHigh
                         text: modelData.label
-                        iconName: modelData.icon
                         Accessible.name: modelData.id === "open" ? "Open notification"
                             : modelData.id === "history" ? "Open notification history" : "Dismiss notification"
                         onClicked: {

@@ -14,21 +14,28 @@ Item {
     readonly property real clamped: Math.max(0, Math.min(1, value))
     readonly property real radiusPx: Math.max(4, Math.min(width, height) / 2 - thickness / 2)
 
+    Rectangle {
+        visible: ring.dialMarks
+        anchors.fill: parent
+        radius: width / 2
+        color: Qt.alpha(ring.progressColor, 0.085)
+    }
+
     Repeater {
-        model: ring.dialMarks ? 12 : 0
+        model: ring.dialMarks ? 60 : 0
 
         Item {
             required property int index
             anchors.fill: parent
-            rotation: index * 30
+            rotation: index * 6
 
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: (ring.height - ring.radiusPx * 2) / 2 + ring.thickness + 4
-                width: 2
-                height: index % 3 === 0 ? 7 : 4
+                width: index % 5 ? 1 : 2
+                height: index % 5 === 0 ? 9 : 3
                 radius: 1
-                color: Qt.alpha(Theme.text, index % 3 === 0 ? 0.34 : 0.14)
+                color: index % 5 ? Qt.alpha(Theme.text, 0.26) : ring.progressColor
             }
         }
     }

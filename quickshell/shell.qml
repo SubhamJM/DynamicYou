@@ -18,6 +18,7 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Shapes
+import QtQuick.Shapes as TimerShapes
 import Qt5Compat.GraphicalEffects
 import Quickshell.Services.Notifications
 import "./modules"
@@ -173,6 +174,7 @@ ShellRoot {
         && !root.settingsOpen
         && !root.notesPinned
         && !root.isScreenshotIslandActive
+        && !root.notificationIsland
 
     Timer {
         id: screenRecordTimer
@@ -291,6 +293,8 @@ ShellRoot {
     property var notificationBanner: null
     property bool isNotifPopupActive: false
     property bool notificationBannerHovered: false
+    readonly property bool notificationIsland: isNotifPopupActive && isDashMode
+        && !isWindowFullscreen && !isScreenshotIslandActive
 
     function notificationPreview(text) {
         return text.replace(/<\/?(?:a|b|br|em|i|img|p|s|span|strong|u)(?:\s[^>]*?)?\s*\/?>/gi, " ")
@@ -444,12 +448,19 @@ ShellRoot {
 
             if (root.isServerReady && !root.dndEnabled && root.activeMode !== "notifications") {
                 const app = root.notificationPreview(appNameText) || "System";
+                const prior = root.isNotifPopupActive && root.notificationBanner?.app === app
+                    ? root.notificationBanner : null;
+                const recent = (prior?.recent ?? []).filter(n => n.id !== record.notificationId);
+                const title = root.notificationPreview(summaryText) || app;
+                const message = root.notificationPreview(bodyText);
+                recent.unshift({ id: record.notificationId, title, message });
                 root.notificationBanner = {
+                    recent,
                     notificationId: record.notificationId, notifObj: notification,
                     timestamp: record.timestamp,
                     desktopId: record.desktopId, appName: appNameText,
-                    summary: root.notificationPreview(summaryText) || app,
-                    body: root.notificationPreview(bodyText),
+                    summary: title,
+                    body: message,
                     app,
                     icon: appIconText || notification.desktopEntry || "",
                     actions: notification.actions || [],
@@ -926,6 +937,7 @@ for f, mtime in files_with_mtime:
     // CENTRALIZED DIMENSIONS RESOLUTION (from NotchConfig)
     // ========================================================
     readonly property int targetWidth: {
+        if (root.notificationIsland) return notificationToast.preferredWidth;
         var calculatedWidth = NotchConfig.modeDimensions["idle"].width;
         if (isDashMode && typeof dashMod !== "undefined" && dashMod !== null) {
             calculatedWidth = dashMod.implicitWidth;
@@ -955,6 +967,7 @@ for f, mtime in files_with_mtime:
     }
     
     readonly property int targetHeight: {
+        if (root.notificationIsland) return notificationToast.preferredHeight;
         var calculatedHeight = NotchConfig.modeDimensions["idle"] ? NotchConfig.modeDimensions["idle"].height : 38;
         if (root.isScreenshotIslandActive && root.isDashMode) {
             calculatedHeight = 44;
@@ -1029,6 +1042,7 @@ for f, mtime in files_with_mtime:
     } 
 
     readonly property int targetRadius: {
+        if (root.notificationIsland) return notificationToast.expanded ? 22 : 20;
         if (root.isWorkspacePeeking) return NotchConfig.modeDimensions.idle.radius;
         if ((dashMod && dashMod.isIslandActive) || (root.isScreenshotIslandActive && root.isDashMode)) {
             return 21;
@@ -1710,6 +1724,8 @@ for f, mtime in files_with_mtime:
                 item: (!root.notchHidden && root.isScreenRecording && recordingBubble.visible) ? recordingBubble : null
             }
 
+            Region { item: !root.notchHidden && timerBubble.timerActive ? timerBubble : null }
+
             Region { item: notificationToast.visible ? notificationToast : null }
 
             Region {
@@ -1776,11 +1792,14 @@ for f, mtime in files_with_mtime:
         NotificationBanner {
             id: notificationToast
             z: 20
-            width: Math.min(preferredWidth, panel.width - 28)
-            x: root.isExpanding
-                ? Math.min(panel.width - width - 14, notchContainer.x + notch.x + notch.width + 12)
+            integrated: root.isDashMode && !root.isScreenshotIslandActive
+            availableWidth: panel.width - 28
+            width: integrated ? notch.width : preferredWidth
+            height: integrated ? notch.height : preferredHeight
+            x: integrated ? notchContainer.x + notch.x
+                : root.isExpanding ? Math.min(panel.width - width - 14, notchContainer.x + notch.x + notch.width + 12)
                 : Math.round((panel.width - width) / 2)
-            y: root.barTopGap + (root.notchHidden ? 0 : NotchConfig.modeDimensions.idle.height + 10) - (1 - blend) * 10
+            y: integrated ? notchContainer.y : root.barTopGap + NotchConfig.modeDimensions.idle.height + 10
             notification: root.notificationBanner
             active: root.isNotifPopupActive && !root.isWindowFullscreen && root.activeMode !== "notifications"
             onHoverChanged: hovered => root.setNotificationBannerHovered(hovered)
@@ -2005,11 +2024,11 @@ for f, mtime in files_with_mtime:
                         target: dashContainer
                         property: "dashHeight"
                         value: root.targetHeight
-                        when: root.isDashMode
+                        when: root.isDashMode && !root.notificationIsland
                         restoreMode: Binding.RestoreNone
                     }
 
-                    property real dashBlend: root.isDashMode ? 1 : 0
+                    property real dashBlend: root.isDashMode && !root.notificationIsland ? 1 : 0
                     readonly property real surfaceReveal: root.barAttached || !root.isDashMode ? 1
                         : Math.min(NotchConfig.revealBetween(root.targetHeight / Math.max(1, notch.height), 0.24, 0.95),
                             NotchConfig.revealBetween(root.targetWidth / Math.max(1, notch.width), 0.52, 0.96))
@@ -2017,7 +2036,7 @@ for f, mtime in files_with_mtime:
                     visible: opacity > 0.01
                     Behavior on dashBlend {
                         NumberAnimation {
-                            duration: root.isDashMode ? NotchConfig.animDashEnter
+                            duration: root.notificationIsland ? 85 : root.isDashMode ? NotchConfig.animDashEnter
                                 : root.barAttached ? NotchConfig.animDashExit : 90
                             easing.type: Easing.OutQuad
                         }
@@ -2496,124 +2515,130 @@ for f, mtime in files_with_mtime:
                     || (tsCountdown !== null)
                     || (typeof TimerService !== "undefined" && TimerService.pomodoroRunning)
 
-                readonly property bool isFinished: (chronoHeadline && chronoHeadline.left <= 0 && chronoHeadline.total > 0)
-                    || (tsCountdown && tsCountdown.notified)
+                readonly property var tone: Theme.toneFor("time")
+                readonly property bool paused: chronoTimerActive && !chronoHeadline.running
+                readonly property bool finished: chronoTimerActive && chronoHeadline.left <= 0
+                readonly property bool pomodoro: chronoTimerActive ? chronoHeadline.kind === "pomodoro" : !tsCountdown
+                readonly property color ink: paused ? Theme.subtext : pomodoro ? tone.accent : "#91bcff"
+                readonly property int seconds: chronoTimerActive ? Math.max(0, Math.ceil(chronoHeadline.left / 1000))
+                    : tsCountdown ? TimerService.countdownSecondsLeft(tsCountdown)
+                    : typeof TimerService !== "undefined" && TimerService.pomodoroRunning ? TimerService.pomodoroSecondsLeft : 0
+                readonly property int minutes: Math.ceil(seconds / 60)
+                readonly property string reading: {
+                    if (!timerActive) return "";
+                    if (seconds < 60) return seconds + " sec";
+                    if (minutes < 60) return minutes + " min";
+                    return Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + minutes % 60 + " min" : "");
+                }
 
-                visible: opacity > 0.001
-                opacity: timerActive ? 1.0 : 0.0
-                scale: timerActive ? 1.0 : 0.75
-                transformOrigin: Item.Center
-
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
-
-                width: timerActive ? ((timerBubbleLoader.item ? timerBubbleLoader.item.contentWidth : 54) + 24) : 0
                 height: bubbleHeight
+                width: timerActive ? Math.ceil(Math.max(timerContentRow.implicitWidth, restingLabel.width + 24)) + 22 : 0
+                opacity: timerActive ? 1 : 0
+                visible: opacity > 0.001
                 clip: true
+                Behavior on opacity { NumberAnimation { duration: 175; easing.type: Easing.OutCubic } }
+                Behavior on width {
+                    NumberAnimation {
+                        duration: 255
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: NotchConfig.curveBarStretch
+                    }
+                }
 
-                Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-
-                Loader {
-                    id: timerBubbleLoader
+                Rectangle {
                     anchors.fill: parent
-                    active: timerBubble.visible
-                    sourceComponent: Item {
-                        anchors.fill: parent
-                        readonly property real contentWidth: timerContentRow.implicitWidth
+                    radius: timerBubble.bubbleRadius
+                    color: Qt.tint(root.notchSurfaceColor, Qt.alpha(timerBubble.ink,
+                        timerMouse.pressed ? 0.18 : timerMouse.containsMouse ? 0.10 : 0))
+                    Behavior on color { ColorAnimation { duration: 140 } }
+                }
 
-                        Rectangle {
-                            id: timerSilhouette
+                TextMetrics {
+                    id: restingLabel
+                    text: timerBubble.reading
+                    font: countdownDigits.font
+                }
+
+                Row {
+                    id: timerContentRow
+                    anchors.centerIn: parent
+                    spacing: 10
+
+                    Item {
+                        width: 14
+                        height: 16
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        Shape {
+                            id: hourglass
                             anchors.fill: parent
-                            radius: timerBubble.bubbleRadius
-                            color: root.notchSurfaceColor
-                            visible: false
-                        }
-
-                        MultiEffect {
-                            anchors.fill: timerSilhouette
-                            source: timerSilhouette
-                            z: -1
-                            shadowEnabled: NotchConfig.shadowEnabled
-                            shadowColor: NotchConfig.shadowColor
-                            shadowOpacity: 0.4
-                            shadowBlur: 10
-                            shadowVerticalOffset: 2
-                        }
-
-                        Rectangle {
-                            id: timerBg
-                            anchors.fill: parent
-                            radius: timerBubble.bubbleRadius
-                            color: root.notchSurfaceColor
-                            border.width: 1
-                            border.color: Qt.rgba(255, 255, 255, 0.12)
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: parent.radius
-                                color: timerMouse.containsMouse
-                                    ? (timerMouse.pressed ? Qt.rgba(251, 191, 36, 0.22) : Qt.rgba(251, 191, 36, 0.14))
-                                    : "transparent"
-                                Behavior on color { ColorAnimation { duration: 120 } }
+                            visible: !timerBubble.paused && !timerBubble.finished
+                            preferredRendererType: Shape.CurveRenderer
+                            ShapePath {
+                                strokeWidth: -1
+                                fillGradient: TimerShapes.LinearGradient {
+                                    x1: 0; y1: 0; x2: 0; y2: 16
+                                    GradientStop { position: 0; color: Qt.darker(timerBubble.ink, 1.22) }
+                                    GradientStop { position: 0.54; color: timerBubble.ink }
+                                    GradientStop { position: 1; color: Qt.tint(timerBubble.ink, "#aaffffff") }
+                                }
+                                startX: 3; startY: 0
+                                PathLine { x: 11; y: 0 }
+                                PathQuad { controlX: 14; controlY: 0; x: 12; y: 4 }
+                                PathLine { x: 8; y: 8 }
+                                PathLine { x: 12; y: 12 }
+                                PathQuad { controlX: 14; controlY: 16; x: 11; y: 16 }
+                                PathLine { x: 3; y: 16 }
+                                PathQuad { controlX: 0; controlY: 16; x: 2; y: 12 }
+                                PathLine { x: 6; y: 8 }
+                                PathLine { x: 2; y: 4 }
+                                PathQuad { controlX: 0; controlY: 0; x: 3; y: 0 }
+                            }
+                            RotationAnimation {
+                                id: flipGlass
+                                target: hourglass
+                                from: 0
+                                to: 180
+                                duration: 460
+                                easing.type: Easing.InOutCubic
+                                onFinished: hourglass.rotation = 0
+                            }
+                            Connections {
+                                target: timerBubble
+                                function onMinutesChanged() {
+                                    if (hourglass.visible && timerBubble.seconds > 0) flipGlass.restart();
+                                }
                             }
                         }
-
-                        Row {
-                            id: timerContentRow
+                        MaterialSymbol {
                             anchors.centerIn: parent
-                            spacing: 6
-
-                            MaterialSymbol {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: timerBubble.isFinished ? "alarm_on" : (timerBubble.chronoHeadline?.kind === "pomodoro" ? "timelapse" : "hourglass_top")
-                                iconSize: 15
-                                color: timerBubble.isFinished
-                                    ? (Theme.colors.warning || "#fbbf24")
-                                    : (Theme.colors.primary || "#25b4e5")
-
-                                SequentialAnimation on opacity {
-                                    running: timerBubble.isFinished
-                                    loops: Animation.Infinite
-                                    NumberAnimation { to: 0.3; duration: 400; easing.type: Easing.InOutQuad }
-                                    NumberAnimation { to: 1.0; duration: 400; easing.type: Easing.InOutQuad }
-                                }
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: {
-                                    if (timerBubble.chronoTimerActive) {
-                                        return Chrono.countdown(timerBubble.chronoHeadline.left);
-                                    }
-                                    if (timerBubble.tsCountdown) {
-                                        return TimerService.formatCountdownDuration(TimerService.countdownSecondsLeft(timerBubble.tsCountdown));
-                                    }
-                                    if (typeof TimerService !== "undefined" && TimerService.pomodoroRunning) {
-                                        return TimerService.formatCountdownDuration(TimerService.pomodoroSecondsLeft);
-                                    }
-                                    return "00:00";
-                                }
-                                color: timerBubble.isFinished
-                                    ? (Theme.colors.warning || "#fbbf24")
-                                    : (Theme.colors.text || "#ffffff")
-                                font.family: "Google Sans Flex"
-                                font.pixelSize: 12
-                                font.weight: Font.Bold
-                                font.features: ({ "tnum": 1 })
-                                renderType: Text.NativeRendering
-                            }
-                        }
-
-                        MouseArea {
-                            id: timerMouse
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            hoverEnabled: true
-                            onClicked: {
-                                root.openClockTab("timer");
-                            }
+                            visible: timerBubble.paused || timerBubble.finished
+                            text: timerBubble.finished ? "done" : "pause"
+                            iconSize: 16
+                            color: timerBubble.ink
                         }
                     }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        id: countdownDigits
+                        text: timerMouse.containsMouse ? Chrono.countdown(timerBubble.seconds * 1000) : timerBubble.reading
+                        color: timerBubble.ink
+                        font.family: Theme.fontFamilyBody
+                        font.pixelSize: 14
+                        font.variableAxes: ({ "wght": 640 })
+                        font.features: ({ "tnum": 1 })
+                        renderType: Text.NativeRendering
+                    }
+                }
+
+                MouseArea {
+                    id: timerMouse
+                    anchors.fill: parent
+                    enabled: timerBubble.timerActive
+                    cursorShape: Qt.PointingHandCursor
+                    hoverEnabled: true
+                    onClicked: root.openClockTab("timer")
                 }
             }
         }

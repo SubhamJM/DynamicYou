@@ -92,7 +92,17 @@ EOF
 
     # Theme changes never touch the wallpaper; use the wallpaper picker to change it.
 
-    command -v hyprctl >/dev/null && hyprctl reload >/dev/null 2>&1 || true
+    # A full reload reapplies the preferred monitor mode and resets the selected Hz.
+    if command -v hyprctl >/dev/null && [[ -f "$ACTIVE_DIR/hypr-colors.lua" ]]; then
+        hyprctl eval '
+            local config = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
+            local colors = dofile(config .. "/active-theme/hypr-colors.lua")
+            hl.config({ general = { col = {
+                active_border = colors.active_border,
+                inactive_border = colors.inactive_border,
+            } } })
+        ' || printf 'Could not refresh Hyprland border colors.\n' >&2
+    fi
     qs ipc call notch reloadTheme >/dev/null 2>&1 &
 
     notify-send "Theme Applied" "Activated $TARGET_THEME" || true

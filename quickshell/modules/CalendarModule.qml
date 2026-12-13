@@ -205,11 +205,7 @@ FocusScope {
                     height: viewport.height
                     host: calRoot
                     visible: calRoot.tabIndex === 0 || calRoot.tabSwitching
-                    onAddRequested: {
-                        calRoot.showTab("calendar");
-                        calendarPage.selectToday();
-                        calendarPage.focusName();
-                    }
+
                 }
 
                 CalCalendar {
