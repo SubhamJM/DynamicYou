@@ -27,6 +27,8 @@ Item {
     property bool halfPicked: false
     property string newRepeat: ""
     property bool composerOpen: false
+    readonly property bool showEditor: composerOpen || dayItems.length === 0
+    onSelectedChanged: if (list) list.contentY = 0
     readonly property bool pm: page.newHour >= 12
     readonly property int shownHour: Prefs.clock24h ? page.newHour : (page.newHour % 12 === 0 ? 12 : page.newHour % 12)
     readonly property bool past: {
@@ -76,9 +78,14 @@ Item {
         page.newMinute = 0;
         page.hourGuessed = false;
         page.halfPicked = false;
-        const next = Loc.now().getHours() + 1;
+        const now = Loc.now();
+        const next = now.getHours() + 1;
         if (page.gone(9, 0) && next < 24 && !page.gone(next, 0)) {
             page.newHour = next;
+            page.hourGuessed = true;
+        } else if (next === 24 && page.isToday()) {
+            page.newHour = 23;
+            page.newMinute = Math.min(59, (Math.floor(now.getMinutes() / 5) + 1) * 5);
             page.hourGuessed = true;
         }
     }
@@ -98,7 +105,8 @@ Item {
 
     function closeComposer() {
         page.composerOpen = false;
-        composerToggle.forceActiveFocus();
+        if (composerToggle.visible) composerToggle.forceActiveFocus();
+        else page.forceActiveFocus();
     }
 
     function submit() {
@@ -170,17 +178,15 @@ Item {
             digit.show();
         }
 
-        width: 25
+        width: 37
         height: 32
         onValueChanged: if (!field.activeFocus) digit.show()
         Component.onCompleted: digit.show()
 
         Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: digit.typing ? 2 : 1
-            color: digit.typing ? page.tone.accent : Qt.alpha(Theme.text, 0.20)
+            anchors.fill: parent
+            radius: 8
+            color: digit.typing ? Qt.alpha(page.tone.accent, 0.18) : Theme.surfaceHighest
         }
 
         TextInput {
@@ -261,13 +267,13 @@ Item {
             }
 
             Rectangle {
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                width: Math.min(parent.width, choice.contentItem.implicitWidth + 8)
-                height: 2
-                radius: 1
-                visible: !choice.segmented && (choice.selected || choice.visualFocus)
-                color: choice.visualFocus ? Theme.text : page.tone.accent
+                anchors.fill: parent
+                radius: 8
+                visible: !choice.segmented
+                color: Qt.alpha(page.tone.accent, choice.selected ? 0.17 : choice.hovered ? 0.09 : 0)
+                border.width: choice.visualFocus ? 1 : 0
+                border.color: page.tone.accent
+                Behavior on color { ColorAnimation { duration: 120 } }
             }
         }
     }
@@ -283,18 +289,17 @@ Item {
         anchors.fill: parent
         spacing: 12
 
-        // Left: Borderless Month Card
+        // Fixed six-week grid keeps the month and agenda aligned.
         Rectangle {
-            Layout.preferredWidth: 312
+            Layout.preferredWidth: 376
             Layout.fillHeight: true
-            color: "transparent"
+            radius: 15
+            color: Theme.surfaceHigh
 
             CalMonth {
                 id: month
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: parent.top
-                anchors.topMargin: 16
-                cell: 36
+                anchors.centerIn: parent
+                cell: 46
                 cellSpacing: 4
                 selected: page.selected
                 onTodayRequested: page.selectToday()
@@ -324,18 +329,18 @@ Item {
                     spacing: 12
 
                     Rectangle {
-                        Layout.preferredWidth: 38
-                        Layout.preferredHeight: 38
+                        Layout.preferredWidth: 46
+                        Layout.preferredHeight: 46
                         radius: 10
-                        color: page.tone.container
+                        color: page.tone.accent
 
                         CalText {
                             anchors.centerIn: parent
                             text: page.selectedDate.toLocaleDateString(I18n.locale, "d")
-                            font.pixelSize: 19
-                            weightAxis: 620
+                            font.pixelSize: 22
+                            font.variableAxes: ({ "wght": 600 })
                             tabular: true
-                            color: page.tone.onContainer
+                            color: page.tone.onAccent
                         }
                     }
 
@@ -346,8 +351,8 @@ Item {
                         CalText {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
-                            font.pixelSize: 16
-                            weightAxis: 620
+                            font.pixelSize: 18
+                            font.variableAxes: ({ "wght": 580 })
                             text: page.selectedDate.toLocaleDateString(I18n.locale, I18n.tr("dddd"))
                         }
 
@@ -364,6 +369,7 @@ Item {
 
                     Controls.AbstractButton {
                         id: composerToggle
+                        visible: page.dayItems.length > 0
                         Layout.preferredHeight: 32
                         Layout.preferredWidth: Math.max(88, toggleContents.implicitWidth + 20)
                         text: page.composerOpen ? I18n.tr("Close") : I18n.tr("Reminder")
@@ -416,8 +422,8 @@ Item {
                     id: list
                     anchors.top: agendaRule.bottom
                     anchors.topMargin: 10
-                    anchors.bottom: page.composerOpen ? form.top : parent.bottom
-                    anchors.bottomMargin: page.composerOpen ? 12 : 0
+                    anchors.bottom: page.showEditor ? form.top : parent.bottom
+                    anchors.bottomMargin: page.showEditor ? 12 : 0
                     width: parent.width
                     contentWidth: width
                     contentHeight: itemsCol.implicitHeight
@@ -501,25 +507,19 @@ Item {
                     }
                 }
 
-                Row {
+                Column {
                     visible: page.dayItems.length === 0
-                    anchors.top: list.top
-                    anchors.left: list.left
-                    width: list.width
-                    height: 32
+                    anchors.centerIn: list
                     spacing: 8
-
                     CalIcon {
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.horizontalCenter: parent.horizontalCenter
                         text: "event_available"
-                        font.pixelSize: 16
+                        font.pixelSize: 30
                         color: page.tone.accent
                     }
-
                     CalText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        font.pixelSize: 12
-                        weightAxis: 430
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        font.pixelSize: 13
                         color: Theme.subtext
                         text: I18n.tr("No reminders scheduled")
                     }
@@ -527,23 +527,23 @@ Item {
 
                 Column {
                     id: form
-                    enabled: page.composerOpen
-                    opacity: page.composerOpen ? 1 : 0
+                    enabled: page.showEditor
+                    opacity: page.showEditor ? 1 : 0
                     visible: opacity > 0
-                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     anchors.bottom: parent.bottom
                     width: parent.width
-                    spacing: 7
+                    spacing: 10
 
-                    Rectangle {
-                        width: form.width
-                        height: 1
-                        color: Qt.alpha(Theme.text, 0.10)
+                    CalText {
+                        text: I18n.tr("New reminder")
+                        font.pixelSize: 14
+                        font.variableAxes: ({ "wght": 570 })
                     }
 
                     Rectangle {
                         width: form.width
-                        height: 33
+                        height: 38
                         radius: 8
                         color: Qt.alpha(Theme.text, nameInput.activeFocus ? 0.075 : 0.05)
                         border.width: 1
@@ -593,7 +593,7 @@ Item {
                     Rectangle {
                         id: repeatTrack
                         width: form.width
-                        height: 32
+                        height: 38
                         radius: 9
                         color: Qt.alpha(Theme.text, 0.055)
 
@@ -687,7 +687,7 @@ Item {
                                     delegate: TextChoice {
                                         required property int index
                                         required property string modelData
-                                        width: 30
+                                        width: 36
                                         text: modelData
                                         selected: page.pm === (index === 1)
                                         onClicked: page.setPm(index === 1)
@@ -708,12 +708,12 @@ Item {
                         buttonHeight: 32
                         fixedRounding: true
                         fixedRadius: 8
-                        inactiveColor: "transparent"
+                        inactiveColor: Theme.surfaceHighest
                         horizontalPadding: 14
                         fontSize: 12
                         fontWeightAxis: 460
                         iconSize: 16
-                        iconName: "add"
+                        iconName: ""
                         text: I18n.tr("Add reminder")
                         active: enabledBtn
                         enabled: enabledBtn

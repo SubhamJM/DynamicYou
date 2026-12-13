@@ -67,7 +67,7 @@ Item {
         }
         month.year = y;
         month.monthIndex = m;
-        slideIn.from = dir * 36;
+        slideIn.from = dir * 20;
         slideIn.restart();
     }
 
@@ -78,7 +78,7 @@ Item {
         const dir = (n.getFullYear() * 12 + n.getMonth()) >= (month.year * 12 + month.monthIndex) ? 1 : -1;
         month.year = n.getFullYear();
         month.monthIndex = n.getMonth();
-        slideIn.from = dir * 36;
+        slideIn.from = dir * 20;
         slideIn.restart();
     }
 
@@ -104,7 +104,7 @@ Item {
         target: month
         property: "slideX"
         to: 0
-        duration: 240
+        duration: 185
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Matus.MatusMotion.curveEmphasizedDecel
     }
@@ -148,7 +148,8 @@ Item {
                     font.pixelSize: 20
                     weightAxis: 670
                     color: Theme.text
-                    text: new Date(month.year, month.monthIndex, 1).toLocaleDateString(Qt.locale(), "MMMM")
+                    font.variableAxes: ({ "wght": 600 })
+                    text: new Date(month.year, month.monthIndex, 1).toLocaleDateString(I18n.locale, "MMMM")
                 }
 
                 CalText {
@@ -243,7 +244,7 @@ Item {
             Row {
                 id: weekRow
                 width: parent.width
-                height: 22
+                height: 36
                 spacing: month.cellSpacing
 
                 Repeater {
@@ -251,13 +252,14 @@ Item {
 
                     CalText {
                         required property var modelData
+                        required property int index
                         width: month.cell
                         height: weekRow.height
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 11
                         weightAxis: 620
-                        color: Theme.subtext
+                        color: (month.mondayFirst ? index >= 5 : index === 0 || index === 6) ? month.tone.accent : Theme.subtext
                         text: modelData
                     }
                 }
@@ -284,11 +286,11 @@ Item {
 
                         Rectangle {
                             anchors.centerIn: parent
-                            width: month.cell - 2
+                            width: month.cell - 6
                             height: width
-                            radius: dayMouse.pressed ? 9 : width / 2
+                            radius: 10
                             color: dayCell.isSelected
-                                ? (dayCell.modelData.today ? "transparent" : month.tone.accent)
+                                ? month.tone.accent
                                 : Qt.alpha(month.tone.accent, dayMouse.containsMouse ? 0.14 : 0)
                             border.width: dayCell.modelData.today && !dayCell.isSelected ? 1 : 0
                             border.color: month.tone.accent
@@ -296,27 +298,12 @@ Item {
 
                             Behavior on color { ColorAnimation { duration: 110 } }
                             Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                            Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                        }
-
-                        Loader {
-                            anchors.centerIn: parent
-                            width: month.cell - 1
-                            height: width
-                            active: dayCell.modelData.today && dayCell.isSelected
-                            scale: dayMouse.pressed ? 0.89 : 1
-                            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-
-                            sourceComponent: Matus.MaterialShape {
-                                shape: dayMouse.pressed ? Matus.MaterialShape.Shape.Circle : Matus.MaterialShape.Shape.Cookie9Sided
-                                color: month.tone.accent
-                            }
                         }
 
                         CalText {
                             anchors.centerIn: parent
                             anchors.verticalCenterOffset: dayCell.modelData.marked ? -3 : 0
-                            font.pixelSize: 15
+                            font.pixelSize: 16
                             weightAxis: dayCell.modelData.today ? 700 : (dayCell.isSelected ? 640 : 520)
                             tabular: true
                             color: dayCell.isSelected ? month.tone.onAccent
@@ -330,7 +317,7 @@ Item {
                             visible: dayCell.modelData.marked
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 3
+                            anchors.bottomMargin: 6
                             width: 4
                             height: 4
                             radius: 2

@@ -1034,7 +1034,7 @@ for f, mtime in files_with_mtime:
                         : NotchConfig.calculateUtilityHeight(root.utilMod.activeSection)))
                 : 400;
         } else if (activeMode === "music") {
-            calculatedHeight = (root.musicMod && root.musicMod.calculatedHeight) ? root.musicMod.calculatedHeight : 504;
+            calculatedHeight = (root.musicMod && root.musicMod.calculatedHeight) ? root.musicMod.calculatedHeight : NotchConfig.modeDimensions.music.height;
         } else if (activeMode === "wallhaven") {
             calculatedHeight = (root.wallhavenMod && root.wallhavenMod.targetHeight > 0) ? root.wallhavenMod.targetHeight : 860;
         } else if (activeMode === "taskmanager") {

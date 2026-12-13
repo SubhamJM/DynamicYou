@@ -231,6 +231,8 @@ Item {
 
     // Broadcast current album art to whole shell Theme
     onEffectiveArtUrlChanged: {
+        coverTone = Theme.m3.surface;
+        coverEdge = Theme.m3.surface;
         if (effectiveIsPlaying && effectiveArtUrl !== "") {
             Theme.currentArtSource = effectiveArtUrl;
         }
@@ -243,7 +245,9 @@ Item {
         }
     }
 
-    // Dynamic Artwork Tinting
+    // Keep artwork colors local to this player, including paused tracks.
+    property color coverTone: Theme.m3.surface
+    property color coverEdge: Theme.m3.surface
     ColorQuantizer {
         id: tintQuantizer
         source: (musicModule.effectiveArtUrl && !musicModule.effectiveArtUrl.startsWith("http")) ? musicModule.effectiveArtUrl : ""
@@ -258,6 +262,16 @@ Item {
                     const score = Math.max(0, c.hslSaturation) * (1 - Math.abs(c.hslLightness - 0.5));
                     if (score > bestScore) { bestScore = score; best = c; }
                 }
+                let edge = best;
+                let contrast = 0;
+                for (const sample of colors) {
+                    const distance = Math.abs(sample.r - best.r) + Math.abs(sample.g - best.g)
+                        + Math.abs(sample.b - best.b);
+                    const score = distance * sample.hslSaturation;
+                    if (score > contrast) { contrast = score; edge = sample; }
+                }
+                musicModule.coverTone = best;
+                musicModule.coverEdge = edge;
                 if (best && best.hslSaturation >= 0.14 && best.hslHue >= 0) {
                     const extracted = Qt.hsla(best.hslHue, Math.max(0.5, best.hslSaturation),
                         Math.max(0.64, Math.min(0.76, best.hslLightness + 0.22)), 1);
@@ -651,7 +665,10 @@ Item {
     property bool choosingShare: false
     onMoreOpenChanged: choosingShare = false
     readonly property int calculatedHeight: subpage ? secondary.height : playback.height
-    readonly property color paper: Theme.m3.surface
+    property color paper: Qt.tint(Theme.m3.surface, Qt.alpha(coverTone, 0.15))
+    property color edge: Qt.tint(Theme.m3.surface, Qt.alpha(coverEdge, 0.25))
+    Behavior on paper { ColorAnimation { duration: 320 } }
+    Behavior on edge { ColorAnimation { duration: 320 } }
     readonly property color white: "#f8f7fa"
     readonly property color quiet: Qt.alpha(white, 0.68)
     readonly property int inset: 14
@@ -722,10 +739,44 @@ Item {
         onWheel: e => musicModule.nudgeVolume(e.angleDelta.y > 0 ? 0.05 : -0.05)
     }
 
+    // Keep the controls sharp. Only the artwork layer is clipped to the shell.
+    ClippingRectangle {
+        anchors.fill: parent
+        radius: 26
+        topLeftRadius: Prefs.barAttached ? 0 : radius
+        topRightRadius: topLeftRadius
+        color: Theme.m3.surface
+        visible: coverImage.status === Image.Ready
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0; color: musicModule.edge }
+                GradientStop { position: musicModule.subpage ? 0.36 : 0.5; color: musicModule.paper }
+                GradientStop { position: 1; color: musicModule.edge }
+            }
+        }
+        Image {
+            anchors.fill: parent
+            source: coverImage.source
+            sourceSize.width: 768
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            opacity: 0.075
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: !musicModule.subpage
+            gradient: Gradient {
+                GradientStop { position: 0.5; color: musicModule.paper }
+                GradientStop { position: 0.68; color: Qt.alpha(musicModule.paper, 0) }
+            }
+        }
+    }
+
     Panel {
         id: playback
         shown: !musicModule.subpage
-        height: 504
+        height: NotchConfig.modeDimensions.music.height
         ClippingRectangle {
             width: parent.width
             height: 228
@@ -760,6 +811,25 @@ Item {
                     GradientStop { position: 1; color: musicModule.paper }
                 }
             }
+            // Shade only the artwork beneath the source mark, inside the cover clip.
+            Canvas {
+                anchors.top: parent.top
+                anchors.right: parent.right
+                width: 116
+                height: 116
+                visible: coverImage.status === Image.Ready
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    const shade = ctx.createRadialGradient(width - 24, 24, 0, width - 24, 24, 90);
+                    shade.addColorStop(0, "rgba(0,0,0,0.72)");
+                    shade.addColorStop(0.32, "rgba(0,0,0,0.52)");
+                    shade.addColorStop(0.72, "rgba(0,0,0,0.10)");
+                    shade.addColorStop(1, "rgba(0,0,0,0)");
+                    ctx.fillStyle = shade;
+                    ctx.fillRect(0, 0, width, height);
+                }
+            }
             MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
@@ -767,20 +837,20 @@ Item {
             }
         }
 
-        Rectangle {
+        Item {
             anchors.right: parent.right
-            anchors.rightMargin: musicModule.inset
-            y: musicModule.inset
-            width: 32
-            height: 32
-            radius: 16
-            color: Qt.rgba(0, 0, 0, sourceMouse.containsMouse ? 0.36 : 0)
+            anchors.rightMargin: 12
+            y: 12
+            width: 44
+            height: 44
             Accessible.name: "Players and app volume"
             IrisIcon {
                 anchors.centerIn: parent
                 icon: musicModule.effectivePlayerIcon === "youtube-music"
                     ? Qt.resolvedUrl("../assets/icons/youtube-music.svg").toString() : musicModule.effectivePlayerIcon
-                iconSize: 25
+                iconSize: 30
+                scale: sourceMouse.pressed ? 0.94 : sourceMouse.containsMouse ? 1.08 : 1
+                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                 isApp: musicModule.hasPlayer
                 fallbackSymbol: "queue_music"
                 color: musicModule.white
@@ -814,7 +884,7 @@ Item {
         IrisScrubber {
             id: timelineScrubber
             x: musicModule.inset
-            y: 280
+            y: 272
             width: parent.width - 2 * x
             seekable: musicModule.hasPlayer && musicModule.activePlayer.canSeek && musicModule.effectiveLength > 0
             value: musicModule.effectiveLength > 0 ? musicModule.effectivePosition / musicModule.effectiveLength : 0
@@ -824,7 +894,7 @@ Item {
             onMoved: next => musicModule.livePosSec = next * musicModule.effectiveLength
         }
         RowLayout {
-            y: 304
+            y: 293
             x: musicModule.inset
             width: parent.width - 2 * x
             MediaLabel {
@@ -847,7 +917,7 @@ Item {
         }
 
         Row {
-            y: 339
+            y: 316
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 30
             SymbolButton { glyph: "skip_previous"; label: "Previous"; size: 25; onClicked: musicModule.previous() }
@@ -861,7 +931,7 @@ Item {
         }
 
         RowLayout {
-            y: 402
+            y: 362
             width: parent.width - 28
             x: 14
             spacing: 4
@@ -894,7 +964,7 @@ Item {
         }
 
         MatusCtrl.MatusExpressiveButton {
-            y: 458
+            y: 406
             anchors.horizontalCenter: parent.horizontalCenter
             buttonHeight: 32
             horizontalPadding: 15
