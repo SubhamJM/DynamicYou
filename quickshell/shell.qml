@@ -541,6 +541,20 @@ ShellRoot {
     property string loadedExpandedMode: ""
     property string requestedUtilitySection: ""
     property string requestedMusicPanel: ""
+    readonly property bool audioSharing: outputMirror.running
+    function stopAudioShare() { outputMirror.running = false; }
+    function shareAudio(source, target) {
+        if (!source || !target || source === target || outputMirror.running) return;
+        outputMirror.command = ["python3", NotchConfig.scriptsDir + "/share_output.py", source, target];
+        outputMirror.running = true;
+    }
+    Process {
+        id: outputMirror
+        onExited: code => {
+            if (code !== 0 && code !== 15 && code !== 143)
+                console.warn("Output sharing stopped", code);
+        }
+    }
     property string pendingSearchQuery: ""
 
     // Persistent caches for instant zero-latency module rendering across the entire shell
@@ -1020,7 +1034,7 @@ for f, mtime in files_with_mtime:
                         : NotchConfig.calculateUtilityHeight(root.utilMod.activeSection)))
                 : 400;
         } else if (activeMode === "music") {
-            calculatedHeight = (root.musicMod && root.musicMod.calculatedHeight) ? root.musicMod.calculatedHeight : 265;
+            calculatedHeight = (root.musicMod && root.musicMod.calculatedHeight) ? root.musicMod.calculatedHeight : 504;
         } else if (activeMode === "wallhaven") {
             calculatedHeight = (root.wallhavenMod && root.wallhavenMod.targetHeight > 0) ? root.wallhavenMod.targetHeight : 860;
         } else if (activeMode === "taskmanager") {

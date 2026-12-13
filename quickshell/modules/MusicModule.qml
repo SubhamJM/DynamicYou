@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
@@ -21,34 +20,6 @@ Item {
 
     property bool playerDropdownOpen: false
     property bool moreOpen: false
-
-    readonly property bool resizingRows: playerDisclosure.resizing || optionsDisclosure.resizing
-
-    component MediaDisclosure: Item {
-        id: disclosure
-        property bool expanded: false
-        readonly property bool resizing: disclosureMotion.running
-        default property alias content: disclosureContent.data
-        width: parent.width
-        height: expanded ? disclosureContent.implicitHeight : 0
-        visible: expanded || height > 0
-        enabled: expanded
-        clip: true
-        opacity: Math.min(1, height / Math.max(1, disclosureContent.implicitHeight * 0.7))
-
-        Behavior on height {
-            NumberAnimation {
-                id: disclosureMotion
-                duration: NotchConfig.animFloatingSwitch
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: NotchConfig.curveFloating
-            }
-        }
-        Column {
-            id: disclosureContent
-            width: parent.width
-        }
-    }
 
     component MediaLabel: Text {
         property int weightAxis: 440
@@ -123,14 +94,14 @@ Item {
     property string pinnedName: ""
     property var manualPlayer: null
     property bool isDraggingAnyStream: false
-    readonly property bool isDraggingSeek: (typeof timelineScrubber !== "undefined" && timelineScrubber.isDragging) || volumeScrubber.isDragging || isDraggingAnyStream
+    property bool outputDragging: false
+    readonly property bool isDraggingSeek: outputDragging || (typeof timelineScrubber !== "undefined" && timelineScrubber.isDragging) || volumeScrubber.isDragging || isDraggingAnyStream
 
     function togglePanel(panelName) {
-        if (panelName === "players" && realPlayers.length > 0) {
-            playerDropdownOpen = !playerDropdownOpen;
-        } else if (panelName === "more") {
-            moreOpen = !moreOpen;
-        }
+        const players = panelName === "players";
+        const open = !(players ? playerDropdownOpen : moreOpen);
+        playerDropdownOpen = players && open;
+        moreOpen = !players && open;
     }
 
     function isRealPlayer(p) {
@@ -435,7 +406,8 @@ Item {
         const s = Math.max(0, Math.floor(sec || 0));
         const m = Math.floor(s / 60);
         const r = s % 60;
-        return m + ":" + (r < 10 ? "0" : "") + r;
+        const hours = Math.floor(m / 60);
+        return (hours ? hours + ":" : "") + String(m % 60).padStart(2, "0") + ":" + String(r).padStart(2, "0");
     }
 
     function togglePlaying() {
@@ -550,7 +522,11 @@ Item {
             onStreamFinished: {
                 try {
                     var data = JSON.parse(this.text.trim());
-                    musicModule.audioSinks = data.sinks || [];
+                    // Keep delegates alive across polls, including during a drag.
+                    const sinks = data.sinks || [];
+                    if (musicModule.outputDragging) return;
+                    if (JSON.stringify(sinks) !== JSON.stringify(musicModule.audioSinks))
+                        musicModule.audioSinks = sinks;
                     for (var i = 0; i < musicModule.audioSinks.length; i++) {
                         if (musicModule.audioSinks[i].isDefault) {
                             musicModule.currentSinkName = musicModule.audioSinks[i].name;
@@ -670,875 +646,622 @@ Item {
     }
 
     // ========================================================
-    // 5. DYNAMIC SNUG HEIGHT CALCULATION
-    // ========================================================
-    readonly property real calculatedHeight: Math.round(mainContent.implicitHeight + 32)
+    readonly property bool subpage: playerDropdownOpen || moreOpen
+    readonly property bool resizingRows: false
+    property bool choosingShare: false
+    onMoreOpenChanged: choosingShare = false
+    readonly property int calculatedHeight: subpage ? secondary.height : playback.height
+    readonly property color paper: Theme.m3.surface
+    readonly property color white: "#f8f7fa"
+    readonly property color quiet: Qt.alpha(white, 0.68)
+    readonly property int inset: 14
 
-    // ========================================================
-    // 6. VISUAL CARD STRUCTURE & MATUSHELL ZENITH STYLING
-    // ========================================================
-
-    // Obsidian tonal container plate
-    Rectangle {
-        anchors.fill: parent
-        topLeftRadius: Prefs.barAttached ? 0 : 22
-        topRightRadius: topLeftRadius
-        bottomLeftRadius: 22
-        bottomRightRadius: 22
-        color: Matus.Theming.surface
-        border.width: 0
-        border.color: "transparent"
+    component SymbolButton: Rectangle {
+        id: control
+        property string glyph
+        property string label
+        property real size: 23
+        property color ink: musicModule.white
+        property bool selected: false
+        signal clicked()
+        width: 40
+        height: 40
+        radius: width / 2
+        color: Qt.alpha(ink, pointer.pressed ? 0.2 : pointer.containsMouse ? 0.10 : 0)
+        opacity: enabled ? 1 : 0.34
+        Accessible.role: Accessible.Button
+        Accessible.name: label
+        Accessible.onPressAction: clicked()
+        Behavior on color { ColorAnimation { duration: 110 } }
+        MaterialSymbol {
+            anchors.centerIn: parent
+            text: control.glyph
+            iconSize: control.size
+            fill: 1
+            color: control.selected ? musicModule.artTint : control.ink
+        }
+        MouseArea {
+            id: pointer
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: control.clicked()
+        }
     }
 
-    // Mouse area over container to allow volume adjustment via wheel
+    component Panel: Item {
+        property bool shown: false
+        width: musicModule.width
+        height: parent.height
+        enabled: shown
+        visible: opacity > 0.001
+        opacity: shown ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    }
+
+    component TrackTitle: MediaLabel {
+        text: musicModule.effectiveTitle
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        weightAxis: 650
+        font.pixelSize: 24
+        color: musicModule.white
+    }
+
+    component Artist: MediaLabel {
+        text: musicModule.effectiveArtist
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        font.pixelSize: 15
+        color: musicModule.quiet
+    }
+
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.NoButton
-        onWheel: (wheel) => {
-            musicModule.nudgeVolume(wheel.angleDelta.y > 0 ? 0.05 : -0.05);
-        }
+        onWheel: e => musicModule.nudgeVolume(e.angleDelta.y > 0 ? 0.05 : -0.05)
     }
 
-    // Main Content Column
-    Column {
-        id: mainContent
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
-        anchors.topMargin: 16
-        spacing: 12
-
-        RowLayout {
+    Panel {
+        id: playback
+        shown: !musicModule.subpage
+        height: 504
+        ClippingRectangle {
             width: parent.width
-            spacing: 12
-
-            Item {
-                id: artWrap
-                Layout.preferredWidth: 72
-                Layout.preferredHeight: 72
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 14
-                    color: musicModule.tileSurface
-                    layer.enabled: artWrap.visible && width > 1 && height > 1
-                    layer.smooth: true
-                    layer.effect: MultiEffect {
-                        shadowEnabled: true
-                        shadowColor: "#000000"
-                        shadowOpacity: 0.36
-                        shadowBlur: 0.36
-                        shadowVerticalOffset: 3
-                        autoPaddingEnabled: true
-                    }
-                }
-
-                ClippingRectangle {
-                    id: artBox
-                    anchors.fill: parent
-                    radius: 14
-                    color: musicModule.tileSurface
-                    clip: true
-
-                    Image {
-                        id: coverImage
-                        anchors.fill: parent
-                        source: musicModule.effectiveArtUrl
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        sourceSize.width: 192
-                        visible: status === Image.Ready
-                        smooth: true
-                        cache: false
-                    }
-
-                    MaterialSymbol {
-                        anchors.centerIn: parent
-                        visible: coverImage.status !== Image.Ready
-                        text: "music_note"
-                        iconSize: 34
-                        fill: 1
-                        color: musicModule.artTint
-                    }
-
-                    // Crisp 1px inner specular frame
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: artBox.radius
-                        color: "transparent"
-                        border.width: 1
-                        border.color: Qt.alpha(Theme.text, 0.14)
-                    }
-
-                    // Dark tactile hover overlay
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: artBox.radius
-                        color: "black"
-                        opacity: artMouse.containsMouse ? 0.42 : 0
-                        Behavior on opacity { NumberAnimation { duration: 150 } }
-                    }
-
-                    MaterialSymbol {
-                        anchors.centerIn: parent
-                        text: (activePlayer && activePlayer.canRaise) ? "open_in_new" : (musicModule.effectiveIsPlaying ? "pause" : "play_arrow")
-                        iconSize: 24
-                        fill: 1
-                        color: "#ffffff"
-                        opacity: artMouse.containsMouse ? 1.0 : 0.0
-                        scale: artMouse.containsMouse ? 1.0 : 0.7
-                        Behavior on opacity { NumberAnimation { duration: 150 } }
-                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
-                    }
-
-                    MouseArea {
-                        id: artMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: musicModule.raisePlayer()
-                        onWheel: (wheel) => {
-                            musicModule.nudgeVolume(wheel.angleDelta.y > 0 ? 0.05 : -0.05);
-                        }
-                    }
+            height: 228
+            bottomLeftRadius: 0
+            bottomRightRadius: 0
+            radius: Prefs.barAttached ? 0 : 26
+            color: musicModule.paper
+            Image {
+                id: coverImage
+                verticalAlignment: Image.AlignTop
+                anchors.fill: parent
+                source: musicModule.effectiveArtUrl
+                sourceSize.width: 768
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: false
+                smooth: true
+                mipmap: true
+            }
+            MaterialSymbol {
+                visible: coverImage.status !== Image.Ready
+                anchors.centerIn: parent
+                iconSize: 82
+                text: "music_note"
+                color: musicModule.artTint
+                fill: 1
+            }
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    GradientStop { position: 0.54; color: Qt.alpha(musicModule.paper, 0) }
+                    GradientStop { position: 1; color: musicModule.paper }
                 }
             }
-
-            Column {
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignVCenter
-                spacing: 2
-                MediaLabel {
-                    width: parent.width
-                    text: musicModule.effectiveTitle
-                    font.pixelSize: 16
-                    weightAxis: 580
-                    maximumLineCount: 2
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideRight
-                }
-                MediaLabel {
-                    width: parent.width
-                    text: musicModule.effectiveArtist
-                    visible: text.length > 0
-                    font.pixelSize: 13
-                    weightAxis: 450
-                    color: Qt.alpha(Theme.text, 0.78)
-                    elide: Text.ElideRight
-                }
-                MediaLabel {
-                    width: parent.width
-                    text: musicModule.effectiveAlbum
-                    visible: text.length > 0
-                    font.pixelSize: 11
-                    weightAxis: 420
-                    color: Qt.alpha(Theme.text, 0.50)
-                    elide: Text.ElideRight
-                }
-            }
-
-            Matus.MatusIconButton {
-                Layout.alignment: Qt.AlignTop
-                buttonSize: 32
-                iconName: musicModule.moreOpen ? "expand_less" : "more_horiz"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Circle
-                Accessible.name: musicModule.moreOpen ? "Hide player options" : "More player options"
-                active: musicModule.moreOpen
-                bgColor: musicModule.moreOpen ? Qt.alpha(musicModule.artTint, 0.20) : musicModule.tileSurface
-                hoverColor: Qt.alpha(musicModule.artTint, 0.24)
-                iconColor: musicModule.moreOpen ? musicModule.artTint : Theme.text
-                hoverIconColor: musicModule.artTint
-                onClicked: {
-                    musicModule.playerDropdownOpen = false;
-                    musicModule.moreOpen = !musicModule.moreOpen;
-                }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: musicModule.raisePlayer()
             }
         }
 
+        Rectangle {
+            anchors.right: parent.right
+            anchors.rightMargin: musicModule.inset
+            y: musicModule.inset
+            width: 32
+            height: 32
+            radius: 16
+            color: Qt.rgba(0, 0, 0, sourceMouse.containsMouse ? 0.36 : 0)
+            Accessible.name: "Players and app volume"
+            IrisIcon {
+                anchors.centerIn: parent
+                icon: musicModule.effectivePlayerIcon === "youtube-music"
+                    ? Qt.resolvedUrl("../assets/icons/youtube-music.svg").toString() : musicModule.effectivePlayerIcon
+                iconSize: 25
+                isApp: musicModule.hasPlayer
+                fallbackSymbol: "queue_music"
+                color: musicModule.white
+            }
+            MouseArea {
+                id: sourceMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: musicModule.togglePanel("players")
+            }
+        }
+
+        Column {
+            y: 219
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 2 * musicModule.inset
+            spacing: 2
+            TrackTitle {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 18
+            }
+            Artist {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+            }
+        }
+
+        IrisScrubber {
+            id: timelineScrubber
+            x: musicModule.inset
+            y: 280
+            width: parent.width - 2 * x
+            seekable: musicModule.hasPlayer && musicModule.activePlayer.canSeek && musicModule.effectiveLength > 0
+            value: musicModule.effectiveLength > 0 ? musicModule.effectivePosition / musicModule.effectiveLength : 0
+            fillColor: musicModule.white
+            trackColor: Qt.alpha(musicModule.white, 0.22)
+            onSeekRequested: next => musicModule.seek(next * musicModule.effectiveLength)
+            onMoved: next => musicModule.livePosSec = next * musicModule.effectiveLength
+        }
         RowLayout {
-            width: parent.width
-            spacing: 6
-            visible: musicModule.hasPlayer
+            y: 304
+            x: musicModule.inset
+            width: parent.width - 2 * x
             MediaLabel {
-                Layout.minimumWidth: 32
-                text: musicModule.fmt(musicModule.effectivePosition)
-                tabular: true
-                font.pixelSize: 11
-                weightAxis: 480
-                color: Qt.alpha(Theme.text, 0.76)
-            }
-            IrisScrubber {
-                id: timelineScrubber
                 Layout.fillWidth: true
-                Layout.preferredHeight: 26
-                height: 26
-                seekable: musicModule.hasPlayer && musicModule.activePlayer.canSeek && musicModule.effectiveLength > 0
-                value: musicModule.effectiveLength > 0 ? Math.max(0, Math.min(1, musicModule.effectivePosition / musicModule.effectiveLength)) : 0
-                fillColor: musicModule.artTint
-                trackColor: Qt.alpha(Theme.text, 0.16)
-                wavy: true
-                wavelength: 38
-                isPlaying: musicModule.effectiveIsPlaying
-                knob: true
-                onSeekRequested: (next) => musicModule.seek(next * musicModule.effectiveLength)
-                onMoved: (next) => { musicModule.livePosSec = next * musicModule.effectiveLength; }
+                tabular: true
+                color: musicModule.quiet
+                text: musicModule.fmt(musicModule.effectivePosition)
             }
-
-            Rectangle {
-                Layout.preferredWidth: timeLbl.implicitWidth + 8
-                Layout.preferredHeight: 20
-                radius: 6
-                color: timeMouse.containsMouse ? Qt.alpha(Theme.text, 0.10) : "transparent"
-                Behavior on color { ColorAnimation { duration: 110 } }
-
-                MediaLabel {
-                    id: timeLbl
-                    anchors.centerIn: parent
-                    text: musicModule.effectiveLength > 0
-                        ? (musicModule.showRemaining ? ("-" + musicModule.fmt(Math.max(0, musicModule.effectiveLength - musicModule.effectivePosition))) : musicModule.fmt(musicModule.effectiveLength))
-                        : "Live"
-                    color: timeMouse.containsMouse ? Theme.text : Qt.alpha(Theme.text, 0.65)
-                    font.pixelSize: 11
-                    weightAxis: 460
-                    tabular: true
-                }
-
+            MediaLabel {
+                tabular: true
+                color: musicModule.quiet
+                text: musicModule.showRemaining ? "−" + musicModule.fmt(musicModule.effectiveLength - musicModule.effectivePosition)
+                    : musicModule.fmt(musicModule.effectiveLength)
                 MouseArea {
-                    id: timeMouse
                     anchors.fill: parent
-                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: musicModule.showRemaining = !musicModule.showRemaining
                 }
             }
         }
 
-        Item {
-            width: parent.width
-            height: 46
-            // Centered Transport Row (MatusIconButton Cookie9Sided leaps + Expressive Play Pill)
-            Row {
-                id: transport
-                anchors.centerIn: parent
-                spacing: 8
-
-                Matus.MatusIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    readonly property bool isShuffle: activePlayer ? (activePlayer.shuffle ?? false) : false
-                    readonly property bool canShuffle: activePlayer ? (activePlayer.shuffleSupported ?? false) : false
-                    enabled: canShuffle
-                    opacity: canShuffle ? 1 : 0.32
-                    buttonSize: 34
-                    iconSize: 18
-                    iconName: "shuffle"
-                    iconFill: isShuffle ? 1 : 0
-                    active: isShuffle
-                    flat: !isShuffle && !hovered
-                    restShape: Matus.MaterialShape.Shape.Circle
-                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                    engage: Matus.MatusIconButton.Engage.Leap
-                    bgColor: isShuffle ? Qt.alpha(musicModule.artTint, 0.20) : "transparent"
-                    hoverColor: isShuffle ? Qt.alpha(musicModule.artTint, 0.28) : Qt.alpha(Theme.text, 0.12)
-                    iconColor: isShuffle ? musicModule.artTint : Qt.alpha(Theme.text, 0.72)
-                    hoverIconColor: isShuffle ? musicModule.artTint : Theme.text
-                    rippleColor: musicModule.artTint
-                    onClicked: {
-                        if (activePlayer) activePlayer.shuffle = !activePlayer.shuffle;
-                    }
-                }
-
-                Matus.MatusIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    buttonSize: 36
-                    iconSize: 20
-                    iconName: "skip_previous"
-                    iconFill: 1
-                    restShape: Matus.MaterialShape.Shape.Circle
-                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                    engage: Matus.MatusIconButton.Engage.Leap
-                    bgColor: musicModule.tileSurface
-                    hoverColor: Qt.alpha(musicModule.artTint, 0.22)
-                    iconColor: Theme.text
-                    hoverIconColor: Theme.text
-                    rippleColor: musicModule.artTint
-                    clickable: musicModule.hasPlayer
-                    onClicked: musicModule.previous()
-                }
-
-                // Tactile Play/Pause Pill (circle when paused -> expressive squircle when playing)
-                Rectangle {
-                    id: playPill
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: musicModule.effectiveIsPlaying ? 52 : 44
-                    height: 42
-                    readonly property real targetRad: playMouse.pressed ? 10 : (musicModule.effectiveIsPlaying ? 14 : 21)
-                    topLeftRadius: targetRad
-                    topRightRadius: targetRad
-                    bottomLeftRadius: targetRad
-                    bottomRightRadius: targetRad
-                    color: musicModule.artTint
-                    opacity: musicModule.hasPlayer ? 1.0 : 0.4
-                    scale: playMouse.pressed ? 0.96 : (playMouse.containsMouse ? 1.02 : 1.0)
-
-                    Behavior on width { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-
-                    Matus.MatusRipple {
-                        id: playRipple
-                        anchors.fill: parent
-                        topLeftRadius: playPill.topLeftRadius
-                        topRightRadius: playPill.topRightRadius
-                        bottomLeftRadius: playPill.bottomLeftRadius
-                        bottomRightRadius: playPill.bottomRightRadius
-                        rippleColor: musicModule.onArtTint
-                    }
-
-                    MaterialSymbol {
-                        anchors.centerIn: parent
-                        text: musicModule.effectiveIsPlaying ? "pause" : "play_arrow"
-                        iconSize: 24
-                        fill: 1
-                        color: musicModule.onArtTint
-                        z: 2
-                    }
-
-                    MouseArea {
-                        id: playMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        enabled: musicModule.hasPlayer
-                        onPressed: (mouse) => playRipple.triggerRipple(mouse.x, mouse.y)
-                        onClicked: musicModule.togglePlaying()
-                    }
-                }
-
-                Matus.MatusIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    buttonSize: 36
-                    iconSize: 20
-                    iconName: "skip_next"
-                    iconFill: 1
-                    restShape: Matus.MaterialShape.Shape.Circle
-                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                    engage: Matus.MatusIconButton.Engage.Leap
-                    bgColor: musicModule.tileSurface
-                    hoverColor: Qt.alpha(musicModule.artTint, 0.22)
-                    iconColor: Theme.text
-                    hoverIconColor: Theme.text
-                    rippleColor: musicModule.artTint
-                    clickable: musicModule.hasPlayer
-                    onClicked: musicModule.next()
-                }
-
-                Matus.MatusIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    readonly property bool canLoop: activePlayer ? (activePlayer.loopSupported ?? false) : false
-                    readonly property int loopState: activePlayer ? (activePlayer.loopState ?? 0) : 0
-                    readonly property bool isLooping: loopState !== MprisLoopState.None
-                    enabled: canLoop
-                    opacity: canLoop ? 1 : 0.32
-                    buttonSize: 34
-                    iconSize: 18
-                    iconName: (loopState === MprisLoopState.Track) ? "repeat_one" : "repeat"
-                    iconFill: isLooping ? 1 : 0
-                    active: isLooping
-                    flat: !isLooping && !hovered
-                    restShape: Matus.MaterialShape.Shape.Circle
-                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                    engage: Matus.MatusIconButton.Engage.Leap
-                    bgColor: isLooping ? Qt.alpha(musicModule.artTint, 0.20) : "transparent"
-                    hoverColor: isLooping ? Qt.alpha(musicModule.artTint, 0.28) : Qt.alpha(Theme.text, 0.12)
-                    iconColor: isLooping ? musicModule.artTint : Qt.alpha(Theme.text, 0.72)
-                    hoverIconColor: isLooping ? musicModule.artTint : Theme.text
-                    rippleColor: musicModule.artTint
-                    onClicked: musicModule.cycleLoop()
-                }
+        Row {
+            y: 339
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 30
+            SymbolButton { glyph: "skip_previous"; label: "Previous"; size: 25; onClicked: musicModule.previous() }
+            SymbolButton {
+                glyph: musicModule.effectiveIsPlaying ? "pause" : "play_arrow"
+                label: musicModule.effectiveIsPlaying ? "Pause" : "Play"
+                size: 33
+                onClicked: musicModule.togglePlaying()
             }
-
+            SymbolButton { glyph: "skip_next"; label: "Next"; size: 25; onClicked: musicModule.next() }
         }
 
-        Rectangle {
-            width: parent.width
-            height: footerContent.implicitHeight + 8
-            radius: 14
-            color: musicModule.tileSurface
-
-            Column {
-                id: footerContent
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 4
-
-                RowLayout {
-                    width: parent.width
-                    height: 34
-                    spacing: 4
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 34
-                        radius: 10
-                        color: musicModule.playerDropdownOpen ? Qt.alpha(musicModule.artTint, 0.14) : sourceMouse.containsMouse ? Qt.alpha(Theme.text, 0.08) : "transparent"
-                        Behavior on color { ColorAnimation { duration: 110 } }
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 8
-                            spacing: 8
-
-                            IrisIcon {
-                                icon: musicModule.effectivePlayerIcon === "youtube-music"
-                                    ? Qt.resolvedUrl("../assets/icons/youtube-music.svg").toString()
-                                    : musicModule.effectivePlayerIcon
-                                iconSize: 17
-                                isApp: musicModule.hasPlayer
-                                color: musicModule.artTint
-                                fallbackSymbol: "queue_music"
-                            }
-                            MediaLabel {
-                                Layout.fillWidth: true
-                                text: musicModule.effectiveSource || "No player"
-                                elide: Text.ElideRight
-                                weightAxis: 520
-                            }
-                            MaterialSymbol {
-                                visible: musicModule.realPlayers.length > 0
-                                text: musicModule.playerDropdownOpen ? "expand_less" : "expand_more"
-                                iconSize: 16
-                                color: Theme.subtext
-                            }
-                        }
-                        MouseArea {
-                            id: sourceMouse
-                            anchors.fill: parent
-                            enabled: musicModule.realPlayers.length > 0
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: musicModule.playerDropdownOpen = !musicModule.playerDropdownOpen
-                        }
-                    }
-
-                    Rectangle { implicitWidth: 1; implicitHeight: 16; color: Qt.alpha(Theme.text, 0.12) }
-                    Matus.MatusIconButton {
-                        buttonSize: 32
-                        iconSize: 17
-                        flat: true
-                        iconName: musicModule.getVolumeGlyph(musicModule.playerVolume)
-                        Accessible.name: "Toggle mute"
-                        onClicked: musicModule.toggleMute()
-                    }
-                    IrisScrubber {
-                        id: volumeScrubber
-                        Layout.preferredWidth: 74
-                        value: musicModule.playerVolume
-                        seekable: !!(musicModule.activePlayer?.volumeSupported || Pipewire.defaultAudioSink?.audio)
-                        fillColor: musicModule.playerVolume <= 0.01 ? Qt.alpha(Theme.text, 0.35) : musicModule.artTint
-                        knob: true
-                        onMoved: value => musicModule.setPlaybackVolume(value)
-                        onSeekRequested: value => musicModule.setPlaybackVolume(value)
-                    }
-                    MediaLabel {
-                        Layout.preferredWidth: 38
-                        Layout.rightMargin: 8
-                        horizontalAlignment: Text.AlignRight
-                        text: Math.round(musicModule.playerVolume * 100) + "%"
-                        color: musicModule.playerVolume <= 0.01 ? Qt.alpha(Theme.text, 0.45) : Theme.text
-                        tabular: true
-                        font.pixelSize: 11
-                    }
-                }
-
-                MediaDisclosure {
-                    id: playerDisclosure
-                    expanded: musicModule.playerDropdownOpen && musicModule.realPlayers.length > 0
-                Column {
-                    id: dropdownCol
-                        spacing: 4
-                        topPadding: 4
-                    width: parent.width
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width - 20
-                        height: 1
-                        color: Qt.alpha(Theme.text, 0.12)
-                    }
-                    Repeater {
-                        model: musicModule.realPlayers
-
-                        delegate: Rectangle {
-                            id: dropItem
-                            required property var modelData
-                            readonly property bool isCurrent: modelData && musicModule.activePlayer && modelData.dbusName === musicModule.activePlayer.dbusName
-                            readonly property bool isPlaying: Boolean(modelData && (modelData.playbackState === MprisPlaybackState.Playing || modelData.isPlaying))
-
-                            width: dropdownCol.width
-                            height: 48
-                            radius: 10
-                            color: dropMouse.containsMouse ? Qt.alpha(Theme.text, 0.09) : Matus.Theming.surfaceContainer
-
-                            Behavior on color { ColorAnimation { duration: 110 } }
-
-                            Matus.MatusRipple {
-                                id: dropRipple
-                                anchors.fill: parent
-                                cornerRadius: dropItem.radius
-                                rippleColor: musicModule.artTint
-                            }
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 10
-                                spacing: 10
-                                z: 2
-
-                                IrisArtwork {
-                                    Layout.preferredWidth: 30
-                                    Layout.preferredHeight: 30
-                                    source: CoverArt.source(MprisController.rawArtUrlFor(dropItem.modelData))
-                                    circular: false
-                                    radius: 5
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 1
-
-                                    MediaLabel {
-                                        Layout.fillWidth: true
-                                        text: String(dropItem.modelData?.identity || dropItem.modelData?.desktopEntry || "Player")
-                                        font.pixelSize: 12
-                                        weightAxis: dropItem.isCurrent ? 480 : 440
-                                        color: dropItem.isCurrent ? musicModule.artTint : Theme.text
-                                        elide: Text.ElideRight
-                                    }
-
-                                    MediaLabel {
-                                        Layout.fillWidth: true
-                                        text: (dropItem.isPlaying ? "Playing" : "Paused") + (dropItem.isCurrent ? " · Current player" : (dropItem.modelData?.trackTitle ? " · " + dropItem.modelData.trackTitle : ""))
-                                        font.pixelSize: 11
-                                        weightAxis: 420
-                                        color: Theme.subtext
-                                        elide: Text.ElideRight
-                                    }
-                                }
-
-                                MaterialSymbol {
-                                    visible: dropItem.isCurrent || dropItem.isPlaying
-                                    text: dropItem.isCurrent ? "check" : "graphic_eq"
-                                    iconSize: 16
-                                    fill: 1
-                                    color: musicModule.artTint
-                                }
-                            }
-
-                            MouseArea {
-                                id: dropMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onPressed: (mouse) => dropRipple.triggerRipple(mouse.x, mouse.y)
-                                onClicked: {
-                                    musicModule.pinnedName = dropItem.modelData?.dbusName ?? "";
-                                    musicModule.playerDropdownOpen = false;
-                                }
-                            }
-                        }
-                    }
-                }
-                }
+        RowLayout {
+            y: 402
+            width: parent.width - 28
+            x: 14
+            spacing: 4
+            SymbolButton {
+                width: 32; height: 32
+                size: 19
+                ink: musicModule.quiet
+                glyph: musicModule.playerVolume <= 0.01 ? "volume_off" : "volume_down"
+                label: "Mute"
+                onClicked: musicModule.toggleMute()
+            }
+            IrisScrubber {
+                id: volumeScrubber
+                Layout.fillWidth: true
+                value: musicModule.playerVolume
+                seekable: !!(musicModule.activePlayer?.volumeSupported || Pipewire.defaultAudioSink?.audio)
+                fillColor: musicModule.white
+                trackColor: Qt.alpha(musicModule.white, 0.22)
+                onMoved: value => musicModule.setPlaybackVolume(value)
+                onSeekRequested: value => musicModule.setPlaybackVolume(value)
+            }
+            SymbolButton {
+                width: 32; height: 32
+                size: 21
+                ink: musicModule.quiet
+                glyph: "volume_up"
+                label: "Volume up"
+                onClicked: musicModule.nudgeVolume(0.05)
             }
         }
 
-        MediaDisclosure {
-            id: optionsDisclosure
-            expanded: musicModule.moreOpen && (musicModule.cleanAudioSinks.length > 0 || musicModule.displayStreams.length > 0)
-        Column {
-            width: parent.width
-            spacing: 3
-
-            // ----------------------------------------------------
-            // AUDIO OUTPUT CARD
-            // ----------------------------------------------------
-            Rectangle {
-                width: parent.width
-                visible: musicModule.cleanAudioSinks.length > 0
-                height: visible ? outputContent.implicitHeight + 28 : 0
-                radius: 16
-                bottomLeftRadius: musicModule.displayStreams.length ? 5 : radius
-                bottomRightRadius: bottomLeftRadius
-                color: musicModule.tileSurface
-
-                Column {
-                    id: outputContent
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 14
-                    spacing: 10
-
-                    MediaLabel {
-                        text: "Audio output"
-                        font.pixelSize: 13
-                        weightAxis: 600
-                        color: Theme.text
-                    }
-
-                    Column {
-                        id: sinkList
-                        width: parent.width
-                        spacing: 6
-
-                        Repeater {
-                            model: musicModule.cleanAudioSinks
-
-                            Rectangle {
-                                id: sinkRow
-                                required property var modelData
-                                readonly property bool isSelected: (modelData.isDefault || String(modelData.name) === String(musicModule.currentSinkName))
-
-                                width: sinkList.width
-                                height: 42
-                                radius: 12
-                                color: isSelected
-                                    ? Qt.alpha(musicModule.artTint, sinkMa.containsMouse ? 0.22 : 0.15)
-                                    : (sinkMa.containsMouse ? Qt.alpha(Theme.text, 0.07) : Matus.Theming.surfaceContainer)
-                                scale: sinkMa.pressed ? 0.985 : 1.0
-
-                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-                                Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-
-                                Matus.MatusRipple {
-                                    id: sinkRipple
-                                    anchors.fill: parent
-                                    topLeftRadius: sinkRow.radius
-                                    topRightRadius: sinkRow.radius
-                                    bottomLeftRadius: sinkRow.radius
-                                    bottomRightRadius: sinkRow.radius
-                                    rippleColor: musicModule.artTint
-                                }
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 6
-                                    anchors.rightMargin: 11
-                                    spacing: 10
-
-                                    Rectangle {
-                                        Layout.alignment: Qt.AlignVCenter
-                                        Layout.preferredWidth: 28
-                                        Layout.preferredHeight: 28
-                                        radius: 14
-                                        color: sinkRow.isSelected
-                                            ? musicModule.artTint
-                                            : Matus.Theming.surfaceContainerHigh
-
-                                        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-
-                                        Matus.MatusIcon {
-                                            anchors.fill: parent
-                                            horizontalAlignment: Text.AlignHCenter
-                                            verticalAlignment: Text.AlignVCenter
-                                            text: musicModule.getSinkIcon(sinkRow.modelData.name, sinkRow.modelData.desc)
-                                            font.pixelSize: 16
-                                            fill: sinkRow.isSelected ? 1 : 0
-                                            color: sinkRow.isSelected ? musicModule.onArtTint : Theme.subtext
-                                        }
-                                    }
-
-                                    MediaLabel {
-                                        Layout.alignment: Qt.AlignVCenter
-                                        Layout.fillWidth: true
-                                        text: musicModule.cleanDeviceName(sinkRow.modelData.name, sinkRow.modelData.desc)
-                                        font.pixelSize: 12
-                                        weightAxis: sinkRow.isSelected ? 560 : 460
-                                        color: sinkRow.isSelected ? Theme.text : Qt.alpha(Theme.text, 0.80)
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Matus.MatusIcon {
-                                        Layout.alignment: Qt.AlignVCenter
-                                        Layout.preferredWidth: 18
-                                        Layout.preferredHeight: 18
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: sinkRow.isSelected ? "check" : ""
-                                        font.pixelSize: 18
-                                        fill: sinkRow.isSelected ? 1 : 0
-                                        color: sinkRow.isSelected ? musicModule.artTint : Qt.alpha(Theme.text, 0.28)
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: sinkMa
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onPressed: (mouse) => sinkRipple.triggerRipple(mouse.x, mouse.y)
-                                    onClicked: musicModule.switchSink(sinkRow.modelData.name)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ----------------------------------------------------
-            // PIPEWIRE APP AUDIO STREAM SLIDERS
-            // ----------------------------------------------------
-            Rectangle {
-                width: parent.width
-                visible: musicModule.displayStreams.length > 0
-                height: visible ? streamContent.implicitHeight + 28 : 0
-                radius: 16
-                topLeftRadius: musicModule.cleanAudioSinks.length ? 5 : radius
-                topRightRadius: topLeftRadius
-                color: musicModule.tileSurface
-
-                Column {
-                    id: streamContent
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 14
-                    spacing: 10
-
-                    MediaLabel {
-                        text: "App volumes"
-                        font.pixelSize: 13
-                        weightAxis: 600
-                        color: Theme.text
-                    }
-
-                    Repeater {
-                        model: musicModule.displayStreams
-
-                        RowLayout {
-                            id: appLevel
-                            required property var modelData
-                            readonly property var nodes: Array.from(appLevel.modelData?.nodes ?? [])
-
-                            PwObjectTracker {
-                                objects: appLevel.nodes
-                            }
-
-                            readonly property bool isMuted: {
-                                if (!appLevel.nodes || appLevel.nodes.length === 0) return false;
-                                for (var i = 0; i < appLevel.nodes.length; i++) {
-                                    if (appLevel.nodes[i]?.audio?.muted) return true;
-                                }
-                                return false;
-                            }
-
-                            readonly property real streamVolume: {
-                                if (!appLevel.nodes || appLevel.nodes.length === 0) return 1.0;
-                                var maxV = 0;
-                                var found = false;
-                                for (var i = 0; i < appLevel.nodes.length; i++) {
-                                    var v = appLevel.nodes[i]?.audio?.volume;
-                                    if (typeof v === "number" && !isNaN(v)) {
-                                        found = true;
-                                        if (v > maxV) maxV = v;
-                                    }
-                                }
-                                return found ? Math.max(0, Math.min(1.0, maxV)) : 1.0;
-                            }
-
-                            width: parent.width
-                            spacing: 10
-
-                            IrisIcon {
-                                Layout.alignment: Qt.AlignVCenter
-                                Layout.preferredWidth: 20
-                                Layout.preferredHeight: 20
-                                icon: {
-                                    const iconName = musicModule.streamIconName(appLevel.nodes[0]);
-                                    if (iconName === "youtube-music")
-                                        return Qt.resolvedUrl("../assets/icons/youtube-music.svg").toString();
-                                    const p = Quickshell.iconPath(iconName, "") || Quickshell.iconPath("audio-x-generic", "");
-                                    return p || "graphic_eq";
-                                }
-                                iconSize: 16
-                                fill: 1
-                                fallbackSymbol: "graphic_eq"
-                                color: Qt.alpha(Theme.text, appLevel.isMuted ? 0.36 : 0.74)
-                                opacity: appLevel.isMuted ? 0.45 : 1.0
-                            }
-
-                            MediaLabel {
-                                Layout.alignment: Qt.AlignVCenter
-                                Layout.preferredWidth: 82
-                                text: appLevel.modelData.name
-                                color: appLevel.isMuted ? Qt.alpha(Theme.text, 0.45) : Theme.text
-                                font.pixelSize: 12
-                                weightAxis: 480
-                                elide: Text.ElideRight
-                            }
-
-                            IrisScrubber {
-                                id: appScrubber
-                                Layout.alignment: Qt.AlignVCenter
-                                Layout.fillWidth: true
-                                seekable: true
-                                wavy: false
-                                knob: true
-                                trackColor: Qt.alpha(Theme.text, 0.16)
-                                fillColor: appLevel.isMuted ? Qt.alpha(Theme.text, 0.35) : musicModule.artTint
-                                value: appLevel.streamVolume
-                                onMoved: (next) => {
-                                    musicModule.isDraggingAnyStream = true;
-                                    musicModule.setAppVolume(appLevel, next);
-                                }
-                                onSeekRequested: (next) => {
-                                    musicModule.isDraggingAnyStream = false;
-                                    musicModule.setAppVolume(appLevel, next);
-                                }
-                            }
-
-                            MediaLabel {
-                                Layout.preferredWidth: 36
-                                horizontalAlignment: Text.AlignRight
-                                text: Math.round(appLevel.streamVolume * 100) + "%"
-                                color: appLevel.isMuted ? Theme.subtext : Theme.text
-                                font.pixelSize: 11
-                                tabular: true
-                            }
-
-                            Matus.MatusIconButton {
-                                Layout.alignment: Qt.AlignVCenter
-                                buttonSize: 32
-                                iconSize: 15
-                                iconName: appLevel.isMuted ? "volume_off" : "volume_up"
-                                iconFill: 1
-                                active: appLevel.isMuted
-                                flat: false
-                                restShape: Matus.MaterialShape.Shape.Circle
-                                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                                engage: Matus.MatusIconButton.Engage.Morph
-                                bgColor: appLevel.isMuted ? Qt.alpha(Theme.error, 0.22) : Matus.Theming.surfaceContainer
-                                hoverColor: appLevel.isMuted ? Qt.alpha(Theme.error, 0.30) : Qt.alpha(Theme.text, 0.14)
-                                iconColor: appLevel.isMuted ? Theme.error : Theme.text
-                                hoverIconColor: appLevel.isMuted ? Theme.error : Theme.text
-                                rippleColor: appLevel.isMuted ? Theme.error : musicModule.artTint
-                                onClicked: musicModule.toggleAppMute(appLevel)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        MatusCtrl.MatusExpressiveButton {
+            y: 458
+            anchors.horizontalCenter: parent.horizontalCenter
+            buttonHeight: 32
+            horizontalPadding: 15
+            inactiveColor: Qt.alpha(musicModule.white, 0.14)
+            iconName: "earbuds"
+            iconSize: 19
+            text: root.audioSharing ? "Sharing audio" : "Media output"
+            onClicked: musicModule.togglePanel("more")
         }
     }
 
+    Panel {
+        shown: musicModule.subpage
+        id: secondary
+        height: deviceScroll.y + deviceScroll.height + musicModule.inset + (musicModule.moreOpen ? 46 : 0)
+        RowLayout {
+            x: musicModule.inset
+            y: musicModule.inset
+            width: parent.width - 2 * x
+            spacing: 10
+            ClippingRectangle {
+                Layout.preferredWidth: 60
+                Layout.preferredHeight: 60
+                radius: 16
+                color: musicModule.tileSurface
+                Image {
+                    anchors.fill: parent
+                    source: musicModule.effectiveArtUrl
+                    sourceSize.width: 180
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectCrop
+                    visible: status === Image.Ready
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: 4
+                TrackTitle { Layout.fillWidth: true; Layout.minimumWidth: 0; font.pixelSize: 16; weightAxis: 540 }
+                Artist { Layout.fillWidth: true; Layout.minimumWidth: 0; font.pixelSize: 13 }
+            }
+            SymbolButton {
+                width: 28; height: 28
+                glyph: "close"; label: "Back to player"; size: 18
+                onClicked: musicModule.togglePanel(musicModule.moreOpen ? "more" : "players")
+            }
+        }
+
+        Flickable {
+            id: deviceScroll
+            x: musicModule.inset
+            width: parent.width - 2 * x
+            y: 88
+            height: Math.min(356, Math.max(48, Math.ceil(contentHeight)))
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentHeight: devices.implicitHeight
+            onVisibleChanged: contentY = 0
+
+            Column {
+                id: devices
+                width: deviceScroll.width
+                spacing: 8
+                MediaLabel {
+                    visible: musicModule.choosingShare
+                    width: parent.width
+                    color: musicModule.quiet
+                    wrapMode: Text.Wrap
+                    text: musicModule.cleanAudioSinks.length > 1 ? "Choose a second output for all system audio" : "Connect another audio device to share"
+                }
+                Repeater {
+                    model: musicModule.moreOpen ? musicModule.cleanAudioSinks : musicModule.realPlayers
+                    delegate: Rectangle {
+                        id: device
+                        required property var modelData
+                        readonly property bool output: musicModule.moreOpen
+                        readonly property bool current: output
+                            ? modelData?.name === musicModule.currentSinkName
+                            : modelData?.dbusName === musicModule.activePlayer?.dbusName
+                        readonly property string title: output ? musicModule.cleanDeviceName(modelData?.name, modelData?.desc)
+                            : String(modelData?.identity || "Media player")
+                        readonly property var sink: output ? Pipewire.nodes.values.find(n =>
+                            n && n.isSink && !n.isStream && String(n.id) === modelData?.name) ?? null : null
+                        PwObjectTracker { objects: device.sink ? [device.sink] : [] }
+                        readonly property var audio: sink?.audio ?? null
+                        readonly property real level: audio && !audio.muted ? audio.volume : 0
+                        width: devices.width
+                        height: 48
+                        radius: 24
+                        color: current ? Qt.alpha(musicModule.white, 0.72) : Qt.alpha(musicModule.white, deviceMouse.containsMouse ? 0.22 : 0.115)
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Item {
+                            visible: device.output
+                            width: Math.round(device.width * Math.min(1, device.level))
+                            height: device.height
+                            clip: true
+                            Rectangle {
+                                width: device.width
+                                height: device.height
+                                radius: device.radius
+                                color: Qt.alpha(musicModule.white, device.current ? 0.78 : 0.18)
+                            }
+                        }
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            spacing: 10
+                            MaterialSymbol {
+                                text: device.output ? musicModule.getSinkIcon(device.modelData?.name, device.modelData?.desc) : "music_note"
+                                iconSize: 20
+                                color: device.current ? "#16151a" : musicModule.white
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 0
+                                MediaLabel {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: device.title
+                                    font.pixelSize: 14
+                                    weightAxis: 550
+                                    elide: Text.ElideRight
+                                    color: device.current ? "#151419" : musicModule.white
+                                }
+                                MediaLabel {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    visible: device.current || !device.output
+                                    text: device.output ? "In use" : String(device.modelData?.trackTitle || "")
+                                    color: device.current ? "#36363b" : musicModule.quiet
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            MediaLabel {
+                                visible: device.output && !!device.audio
+                                text: Math.round(device.level * 100) + "%"
+                                tabular: true
+                                color: device.current ? "#36363b" : musicModule.white
+                            }
+                            MaterialSymbol {
+                                visible: device.current
+                                text: "check_circle"
+                                iconSize: 20
+                                fill: 1
+                                color: "#5d5c62"
+                            }
+                        }
+                        MouseArea {
+                            id: deviceMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            property real startX
+                            property bool sliding: false
+                            onPressed: mouse => {
+                                startX = mouse.x;
+                                sliding = false;
+                            }
+                            onPositionChanged: mouse => {
+                                if (!pressed || !device.audio) return;
+                                if (!sliding && Math.abs(mouse.x - startX) < 5) return;
+                                sliding = true;
+                                musicModule.outputDragging = true;
+                                const level = Math.max(0, Math.min(1, mouse.x / width));
+                                device.audio.volume = level;
+                                if (level > 0 && device.audio.muted) device.audio.muted = false;
+                            }
+                            onReleased: if (sliding) musicModule.outputDragging = false
+                            onCanceled: if (sliding) musicModule.outputDragging = false
+                            onClicked: {
+                                if (sliding) return;
+                                if (!device.output) {
+                                    musicModule.pinnedName = musicModule.pinnedName === device.modelData.dbusName ? "" : device.modelData.dbusName;
+                                    musicModule.playerDropdownOpen = false;
+                                } else if (!device.current && musicModule.choosingShare) {
+                                    root.shareAudio(musicModule.currentSinkName, device.modelData.name);
+                                    musicModule.choosingShare = false;
+                                } else if (!device.current) {
+                                    root.stopAudioShare();
+                                    musicModule.switchSink(device.modelData.name);
+                                }
+                            }
+                        }
+                    }
+                }
+                MediaLabel {
+                    visible: musicModule.moreOpen && !musicModule.cleanAudioSinks.length
+                    text: "No audio outputs available"
+                    color: musicModule.quiet
+                }
+                RowLayout {
+                    visible: musicModule.playerDropdownOpen
+                    width: parent.width
+                    MatusCtrl.MatusExpressiveButton {
+                        Layout.fillWidth: true
+                        text: "Shuffle"
+                        buttonHeight: 32
+                        iconName: "shuffle"
+                        enabled: !!musicModule.activePlayer?.shuffleSupported
+                        active: !!musicModule.activePlayer?.shuffle
+                        onClicked: musicModule.activePlayer.shuffle = !active
+                    }
+                    MatusCtrl.MatusExpressiveButton {
+                        Layout.fillWidth: true
+                        text: "Repeat"
+                        buttonHeight: 32
+                        iconName: musicModule.activePlayer?.loopState === MprisLoopState.Track ? "repeat_one" : "repeat"
+                        enabled: !!musicModule.activePlayer?.loopSupported
+                        active: enabled && musicModule.activePlayer.loopState !== MprisLoopState.None
+                        onClicked: musicModule.cycleLoop()
+                    }
+                }
+                Rectangle {
+                    width: parent.width
+                    visible: musicModule.playerDropdownOpen && musicModule.displayStreams.length > 0
+                    height: visible ? streamContent.implicitHeight + 28 : 0
+                    radius: 16
+                    topLeftRadius: radius
+                    topRightRadius: topLeftRadius
+                    color: musicModule.tileSurface
+
+                    Column {
+                        id: streamContent
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 14
+                        spacing: 10
+
+                        MediaLabel {
+                            text: "App volumes"
+                            font.pixelSize: 13
+                            weightAxis: 600
+                            color: Theme.text
+                        }
+
+                        Repeater {
+                            model: musicModule.displayStreams
+
+                            RowLayout {
+                                id: appLevel
+                                required property var modelData
+                                readonly property var nodes: Array.from(appLevel.modelData?.nodes ?? [])
+
+                                PwObjectTracker {
+                                    objects: appLevel.nodes
+                                }
+
+                                readonly property bool isMuted: {
+                                    if (!appLevel.nodes || appLevel.nodes.length === 0) return false;
+                                    for (var i = 0; i < appLevel.nodes.length; i++) {
+                                        if (appLevel.nodes[i]?.audio?.muted) return true;
+                                    }
+                                    return false;
+                                }
+
+                                readonly property real streamVolume: {
+                                    if (!appLevel.nodes || appLevel.nodes.length === 0) return 1.0;
+                                    var maxV = 0;
+                                    var found = false;
+                                    for (var i = 0; i < appLevel.nodes.length; i++) {
+                                        var v = appLevel.nodes[i]?.audio?.volume;
+                                        if (typeof v === "number" && !isNaN(v)) {
+                                            found = true;
+                                            if (v > maxV) maxV = v;
+                                        }
+                                    }
+                                    return found ? Math.max(0, Math.min(1.0, maxV)) : 1.0;
+                                }
+
+                                width: parent.width
+                                spacing: 10
+
+                                IrisIcon {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredWidth: 20
+                                    Layout.preferredHeight: 20
+                                    icon: {
+                                        const iconName = musicModule.streamIconName(appLevel.nodes[0]);
+                                        if (iconName === "youtube-music")
+                                            return Qt.resolvedUrl("../assets/icons/youtube-music.svg").toString();
+                                        const p = Quickshell.iconPath(iconName, "") || Quickshell.iconPath("audio-x-generic", "");
+                                        return p || "graphic_eq";
+                                    }
+                                    iconSize: 16
+                                    fill: 1
+                                    fallbackSymbol: "graphic_eq"
+                                    color: Qt.alpha(Theme.text, appLevel.isMuted ? 0.36 : 0.74)
+                                    opacity: appLevel.isMuted ? 0.45 : 1.0
+                                }
+
+                                MediaLabel {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredWidth: 64
+                                    text: appLevel.modelData.name
+                                    color: appLevel.isMuted ? Qt.alpha(Theme.text, 0.45) : Theme.text
+                                    font.pixelSize: 12
+                                    weightAxis: 480
+                                    elide: Text.ElideRight
+                                }
+
+                                IrisScrubber {
+                                    id: appScrubber
+                                    Layout.minimumWidth: 32
+                                    Layout.preferredWidth: 56
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.fillWidth: true
+                                    seekable: true
+                                    wavy: false
+                                    knob: true
+                                    trackColor: Qt.alpha(Theme.text, 0.16)
+                                    fillColor: appLevel.isMuted ? Qt.alpha(Theme.text, 0.35) : musicModule.artTint
+                                    value: appLevel.streamVolume
+                                    onIsDraggingChanged: musicModule.isDraggingAnyStream = isDragging
+                                    onMoved: next => musicModule.setAppVolume(appLevel, next)
+                                    onSeekRequested: next => musicModule.setAppVolume(appLevel, next)
+                                }
+
+                                MediaLabel {
+                                    Layout.preferredWidth: 36
+                                    horizontalAlignment: Text.AlignRight
+                                    text: Math.round(appLevel.streamVolume * 100) + "%"
+                                    color: appLevel.isMuted ? Theme.subtext : Theme.text
+                                    font.pixelSize: 11
+                                    tabular: true
+                                }
+
+                                Matus.MatusIconButton {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    buttonSize: 32
+                                    iconSize: 15
+                                    iconName: appLevel.isMuted ? "volume_off" : "volume_up"
+                                    iconFill: 1
+                                    active: appLevel.isMuted
+                                    flat: true
+                                    restShape: Matus.MaterialShape.Shape.Circle
+                                    morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                                    engage: Matus.MatusIconButton.Engage.Morph
+                                    bgColor: appLevel.isMuted ? Qt.alpha(Theme.error, 0.22) : Matus.Theming.surfaceContainer
+                                    hoverColor: appLevel.isMuted ? Qt.alpha(Theme.error, 0.30) : Qt.alpha(Theme.text, 0.14)
+                                    iconColor: appLevel.isMuted ? Theme.error : Theme.text
+                                    hoverIconColor: appLevel.isMuted ? Theme.error : Theme.text
+                                    rippleColor: appLevel.isMuted ? Theme.error : musicModule.artTint
+                                    onClicked: musicModule.toggleAppMute(appLevel)
+                                }
+                            }
+                        }
+                    }
+                }
+
+            }
+        }
+
+        MatusCtrl.MatusExpressiveButton {
+            visible: musicModule.moreOpen
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: deviceScroll.y + deviceScroll.height + musicModule.inset
+            buttonHeight: 32
+            fontSize: 15
+            inactiveColor: "transparent"
+            text: root.audioSharing ? "Stop sharing" : musicModule.choosingShare ? "Cancel" : "Audio sharing"
+            onClicked: {
+                if (root.audioSharing) root.stopAudioShare();
+                else musicModule.choosingShare = !musicModule.choosingShare;
+            }
+        }
+    }
 }
