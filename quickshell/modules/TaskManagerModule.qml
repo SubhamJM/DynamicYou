@@ -8,7 +8,6 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import "../"
 import "matusnip" as Matus
-import "matusctrl" as MatusCtrl
 
 FocusScope {
     id: taskManagerRoot
@@ -17,7 +16,8 @@ FocusScope {
     focus: true
 
     Keys.onEscapePressed: (event) => {
-        root.collapseToIdle();
+        if (expandedResourceIndex >= 0) expandedResourceIndex = -1;
+        else root.collapseToIdle();
         event.accepted = true;
     }
 
@@ -27,7 +27,7 @@ FocusScope {
         font.family: "Google Sans Flex"
         font.pixelSize: 13
         font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
-        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
+        font.variableAxes: ({ "wght": weightAxis })
         font.features: tabular ? ({ "tnum": 1 }) : ({})
         renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
@@ -55,7 +55,7 @@ FocusScope {
     readonly property int cpuWidth: 84
     readonly property int memoryWidth: 94
     readonly property int actionsWidth: 92
-    readonly property int processNameInset: 65
+    readonly property int processNameInset: 72
 
     // System Metrics & State
     property real cpuTotal: 0.0
@@ -111,7 +111,9 @@ FocusScope {
 
     // Clickable Resource Group Expansion (-1 = Overview, 0..3 = Detailed Panel)
     property int expandedResourceIndex: -1
-    readonly property int calculatedHeight: expandedResourceIndex >= 0 ? 790 : 660
+    readonly property int calculatedHeight: 660
+    onActiveTabChanged: expandedResourceIndex = -1
+    onSearchQueryChanged: expandedResourceIndex = -1
 
     // Sparkline Live History Arrays
     property var cpuHistory: []
@@ -196,6 +198,7 @@ FocusScope {
     }
 
     function jumpToProcess(pid) {
+        expandedResourceIndex = -1;
         if (!pid) return;
         for (let i = 0; i < displayProcessModel.count; i++) {
             if (displayProcessModel.get(i).pid === pid) {
@@ -395,6 +398,7 @@ FocusScope {
 
         // If switching tabs or initially empty, populate directly
         if (isInitial || tabChanged) {
+            if (tabChanged && !isInitial) tabFade.restart();
             displayProcessModel.clear();
             for (var j = 0; j < filteredList.length; j++) {
                 displayProcessModel.append(filteredList[j]);
@@ -633,7 +637,7 @@ FocusScope {
 
     readonly property var resources: [
         {
-            name: "Processor", tone: colCpuMetric, level: cpuTotal / 100, icon: "memory", shape: Matus.MaterialShape.Shape.Cookie9Sided,
+            name: "Processor", tone: colCpuMetric, level: cpuTotal / 100, icon: "memory",
             value: Math.round(cpuTotal) + "%", compact: Math.round(cpuTotal) + "%",
             detail: [cpuCount + " threads", cpuTemp >= 0 ? Math.round(cpuTemp) + " °C" : "",
                 cpuMhz > 0 ? (cpuMhz / 1000).toFixed(1) + " GHz" : ""].filter(Boolean).join(" · "),
@@ -641,21 +645,21 @@ FocusScope {
             series: cpuHistory, ceiling: 100, hot: cpuTotal >= 90
         },
         {
-            name: "Memory", tone: colMemory, level: memPercent / 100, icon: "storage", shape: Matus.MaterialShape.Shape.Cookie4Sided,
+            name: "Memory", tone: colMemory, level: memPercent / 100, icon: "storage",
             value: memUsedGb.toFixed(1) + " GB", compact: Math.round(memPercent) + "%",
             detail: "of " + memTotalGb.toFixed(1) + " GB · " + Math.round(memPercent) + "%",
             hint: swapTotalGb > 0 ? "Swap " + swapUsedGb.toFixed(1) + " / " + swapTotalGb.toFixed(1) + " GB" : "No swap configured",
             series: memHistory, ceiling: 100, hot: memPercent >= 90
         },
         {
-            name: "Graphics", tone: colGraphics, level: gpuUsage / 100, icon: "developer_board", shape: Matus.MaterialShape.Shape.Cookie6Sided,
+            name: "Graphics", tone: colGraphics, level: gpuUsage / 100, icon: "developer_board",
             value: Math.round(gpuUsage) + "%", compact: Math.round(gpuUsage) + "%",
             detail: [gpuName !== "Graphics" ? gpuName.replace(" Laptop GPU", "") : "",
                 gpuTemp >= 0 ? Math.round(gpuTemp) + " °C" : ""].filter(Boolean).join(" · "),
             hint: gpuName, series: gpuHistory, ceiling: 100, hot: gpuUsage >= 90
         },
         {
-            name: "Network", tone: colNetwork, level: netRxRate / networkScale, icon: "swap_vert", shape: Matus.MaterialShape.Shape.Clover4Leaf,
+            name: "Network", tone: colNetwork, level: netRxRate / networkScale, icon: "swap_vert",
             value: "↓ " + netRxStr, compact: netRxStr, detail: "↑ " + netTxStr,
             hint: "Disk " + diskUsedGb.toFixed(0) + " / " + diskTotalGb.toFixed(0)
                 + " GB used · " + Math.round(diskPercent) + "%",
@@ -697,7 +701,7 @@ FocusScope {
                 restShape: Matus.MaterialShape.Shape.Circle
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Leap
-                bgColor: Theme.surfaceHigh
+                bgColor: "transparent"
                 hoverColor: Theme.surfaceHighest
                 iconColor: Theme.text
                 hoverIconColor: Theme.accent
@@ -707,813 +711,16 @@ FocusScope {
             TLabel {
                 Layout.fillWidth: true
                 text: "Task Manager"
-                font.pixelSize: 19
-                weightAxis: 500
-            }
-
-            TLabel {
-                text: taskManagerRoot.uptimeStr ? "Up " + taskManagerRoot.uptimeStr : ""
-                color: taskManagerRoot.colSubtext
-                font.pixelSize: 11
-            }
-
-            Matus.MatusIconButton {
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                buttonSize: 32
-                iconSize: 17
-                iconName: "refresh"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Leap
-                bgColor: Theme.surfaceHigh
-                hoverColor: Theme.surfaceHighest
-                iconColor: Theme.subtext
-                hoverIconColor: Theme.accent
-                onClicked: taskManagerRoot.refresh()
-            }
-
-            Matus.MatusIconButton {
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                buttonSize: 32
-                iconSize: 17
-                iconName: "close"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Leap
-                bgColor: Theme.surfaceHigh
-                hoverColor: Theme.surfaceHighest
-                iconColor: Theme.subtext
-                hoverIconColor: Theme.error
-                onClicked: root.collapseToIdle()
-            }
-        }
-
-        GridLayout {
-            id: resourceGrid
-            Layout.fillWidth: true
-            Layout.minimumHeight: 156
-            Layout.preferredHeight: 156
-            Layout.maximumHeight: 156
-            columns: 4
-            rows: 1
-            rowSpacing: 8
-            columnSpacing: 8
-            uniformCellWidths: true
-            uniformCellHeights: true
-
-            Repeater {
-                model: taskManagerRoot.resources.length
-
-                delegate: Rectangle {
-                    id: resourceCard
-                    required property int index
-                    readonly property var resource: taskManagerRoot.resources[index]
-                    readonly property bool isExpanded: taskManagerRoot.expandedResourceIndex === index
-                    readonly property color tone: resource.hot ? Theme.error : (resource.tone || Theme.accent)
-                    readonly property var samples: resource.series || []
-                    readonly property real ceiling: resource.ceiling || 100
-                    readonly property int sampleIndex: samples.length > 1
-                        ? Math.max(0, Math.min(samples.length - 1,
-                            Math.round(chartHover.point.position.x / Math.max(1, chart.width) * (samples.length - 1))))
-                        : -1
-
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Layout.minimumWidth: 0
-                    Layout.minimumHeight: 156
-                    Layout.preferredHeight: 156
-                    radius: 14
-                    color: (isExpanded || resourceCardHover.hovered) ? Theme.surfaceHighest : Theme.surfaceHigh
-                    border.width: 0
-                    Accessible.role: Accessible.Button
-                    Accessible.name: resource.name + " usage details"
-                    Accessible.checkable: true
-                    Accessible.checked: isExpanded
-                    HoverHandler { id: resourceCardHover }
-                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 11
-                        spacing: 3
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 7
-
-                            Item {
-                                Layout.preferredWidth: 24
-                                Layout.preferredHeight: 24
-
-                                Matus.MaterialShape {
-                                    anchors.fill: parent
-                                    shape: resourceCard.resource.shape
-                                    color: Qt.alpha(resourceCard.tone, 0.15)
-                                }
-
-                                MaterialSymbol {
-                                    anchors.centerIn: parent
-                                    text: resourceCard.resource.icon
-                                    color: resourceCard.tone
-                                    iconSize: 14
-                                }
-                            }
-
-                            TLabel {
-                                Layout.fillWidth: true
-                                text: resourceCard.resource.name
-                                color: resourceCard.isExpanded ? resourceCard.tone : Theme.text
-                                font.pixelSize: 12
-                                weightAxis: 480
-                                elide: Text.ElideRight
-                            }
-
-                            MaterialSymbol {
-                                text: resourceCard.isExpanded ? "expand_less" : "expand_more"
-                                iconSize: 15
-                                color: resourceCard.isExpanded ? resourceCard.tone : Theme.subtext
-                                opacity: resourceCard.isExpanded || resourceCardHover.hovered ? 0.95 : 0.45
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            TLabel {
-                                Layout.fillWidth: true
-                                text: taskManagerRoot.snapshotReady ? resourceCard.resource.value : "—"
-                                font.pixelSize: 19
-                                weightAxis: 500
-                                tabular: true
-                                elide: Text.ElideRight
-                            }
-
-                        }
-
-                        TLabel {
-                            Layout.fillWidth: true
-                            text: resourceCard.resource.detail || " "
-                            color: Theme.subtext
-                            font.pixelSize: 10
-                            tabular: true
-                            elide: Text.ElideRight
-                        }
-
-                        Item {
-                            id: resourcePlot
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.minimumHeight: 42
-                            readonly property int samplePosition: resourceCard.sampleIndex
-
-                            Item {
-                                id: chart
-                                anchors.left: parent.left
-                                anchors.right: axis.left
-                                anchors.rightMargin: 6
-                                anchors.top: parent.top
-                                anchors.bottom: parent.bottom
-                                clip: true
-
-                                Repeater {
-                                    model: 3
-                                    delegate: Rectangle {
-                                        required property int index
-                                        width: chart.width
-                                        height: 1
-                                        y: Math.round(2 + index * Math.max(0, chart.height - 4) / 2)
-                                        color: Qt.alpha(Theme.text, 0.11)
-                                    }
-                                }
-
-                                Sparkline {
-                                    anchors.fill: parent
-                                    values: resourceCard.samples
-                                    maximum: resourceCard.ceiling
-                                    strokeColor: resourceCard.tone
-                                    strokeWidth: 1.8
-                                    fillOpacity: 0.27
-                                    showPeakDot: false
-                                }
-
-                                Sparkline {
-                                    anchors.fill: parent
-                                    visible: !!resourceCard.resource.upload
-                                    values: resourceCard.resource.upload || []
-                                    maximum: resourceCard.ceiling
-                                    strokeColor: taskManagerRoot.colUpload
-                                    strokeWidth: 1.3
-                                    showPeakDot: false
-                                    fillArea: false
-                                }
-
-                                HoverHandler { id: chartHover }
-
-                                Rectangle {
-                                    visible: chartHover.hovered && resourceCard.sampleIndex >= 0
-                                    width: 1
-                                    height: parent.height
-                                    x: width / 2 + (parent.width - width)
-                                        * Math.max(0, resourceCard.sampleIndex)
-                                        / Math.max(1, resourceCard.samples.length - 1)
-                                    color: Qt.alpha(resourceCard.tone, 0.55)
-                                }
-                            }
-
-                            Item {
-                                id: axis
-                                anchors.right: parent.right
-                                width: 52
-                                height: parent.height
-
-                                Repeater {
-                                    model: 3
-                                    delegate: TLabel {
-                                        required property int index
-                                        width: axis.width
-                                        y: Math.max(0, axis.height - height) * index / 2
-                                        horizontalAlignment: Text.AlignRight
-                                        text: taskManagerRoot.chartValue(resourceCard.index,
-                                            resourceCard.ceiling * (1 - index / 2))
-                                        color: Theme.subtext
-                                        font.pixelSize: 9
-                                        tabular: true
-                                    }
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 5
-
-                            TLabel {
-                                Layout.fillWidth: true
-                                text: resourceCard.samples.length < 2 ? "Collecting…"
-                                    : chartHover.hovered && resourceCard.sampleIndex >= 0
-                                        ? taskManagerRoot.chartValue(resourceCard.index,
-                                            resourceCard.samples[resourceCard.sampleIndex])
-                                        : resourceCard.samples.length + " samples"
-                                color: Theme.subtext
-                                font.pixelSize: 9
-                                elide: Text.ElideRight
-                            }
-
-                            TLabel {
-                                visible: resourceCard.samples.length > 1
-                                text: "Peak " + taskManagerRoot.chartValue(resourceCard.index,
-                                    Math.max(0, ...resourceCard.samples))
-                                color: resourceCard.tone
-                                font.pixelSize: 9
-                                tabular: true
-                            }
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: taskManagerRoot.toggleResourceDetail(resourceCard.index)
-                    }
-                }
-            }
-        }
-
-        // Expandable Windows-Style Performance Detail Panel
-        Rectangle {
-            id: resourceDetailDrawer
-            readonly property int resIdx: taskManagerRoot.expandedResourceIndex
-            readonly property bool isOpen: resIdx >= 0 && resIdx < taskManagerRoot.resources.length
-            readonly property var activeRes: isOpen ? taskManagerRoot.resources[resIdx] : null
-            readonly property color activeTone: activeRes ? (activeRes.hot ? Theme.error : (activeRes.tone || Theme.accent)) : taskManagerRoot.colCpuMetric
-            readonly property var activeSeries: activeRes ? (activeRes.series || []) : []
-            readonly property real activeCeiling: activeRes ? (activeRes.ceiling || 100) : 100
-            readonly property string hardwareSubtitle: {
-                if (resIdx === 0) return taskManagerRoot.cpuModel;
-                if (resIdx === 1) return taskManagerRoot.memTotalGb.toFixed(1) + " GB System Memory";
-                if (resIdx === 2) return taskManagerRoot.gpuName + (taskManagerRoot.gpuDriver ? (" · Driver " + taskManagerRoot.gpuDriver) : "");
-                if (resIdx === 3) return (taskManagerRoot.netIface || "Network") + (taskManagerRoot.netIp ? (" · " + taskManagerRoot.netIp) : "") + " · Root Disk";
-                return "";
-            }
-            readonly property var specRows: {
-                if (resIdx === 0) return [
-                    { k: "Utilization", v: Math.round(taskManagerRoot.cpuTotal) + "%" },
-                    { k: "Clock speed", v: taskManagerRoot.cpuMhz > 0 ? (taskManagerRoot.cpuMhz / 1000).toFixed(2) + " GHz" : "—" },
-                    { k: "Processes", v: String(taskManagerRoot.tasksTotalCount) },
-                    { k: "Threads", v: String(taskManagerRoot.threadsTotal) },
-                    { k: "Cores / Logical", v: taskManagerRoot.physicalCores + "C / " + taskManagerRoot.cpuCount + "T" },
-                    { k: "Temp / Load", v: (taskManagerRoot.cpuTemp >= 0 ? Math.round(taskManagerRoot.cpuTemp) + " °C · " : "") + taskManagerRoot.load1 }
-                ];
-                if (resIdx === 1) return [
-                    { k: "In use", v: taskManagerRoot.memUsedGb.toFixed(2) + " GB" },
-                    { k: "Available", v: taskManagerRoot.memAvailableGb.toFixed(2) + " GB" },
-                    { k: "Cached", v: taskManagerRoot.memCachedGb.toFixed(2) + " GB" },
-                    { k: "Buffers", v: taskManagerRoot.memBuffersGb.toFixed(2) + " GB" },
-                    { k: "Swap used", v: taskManagerRoot.swapTotalGb > 0 ? (taskManagerRoot.swapUsedGb.toFixed(1) + " / " + taskManagerRoot.swapTotalGb.toFixed(1) + " GB") : "None" },
-                    { k: "Utilization", v: Math.round(taskManagerRoot.memPercent) + "%" }
-                ];
-                if (resIdx === 2) return [
-                    { k: "Utilization", v: Math.round(taskManagerRoot.gpuUsage) + "%" },
-                    { k: "Dedicated VRAM", v: taskManagerRoot.gpuVramTotalMb > 0 ? (taskManagerRoot.gpuVramUsedMb + " / " + taskManagerRoot.gpuVramTotalMb + " MB") : "Shared" },
-                    { k: "Temperature", v: taskManagerRoot.gpuTemp >= 0 ? Math.round(taskManagerRoot.gpuTemp) + " °C" : "—" },
-                    { k: "GPU clock", v: taskManagerRoot.gpuClockMhz > 0 ? taskManagerRoot.gpuClockMhz + " MHz" : "—" },
-                    { k: "Power draw", v: taskManagerRoot.gpuPowerW >= 0 ? taskManagerRoot.gpuPowerW.toFixed(1) + " W" : "—" },
-                    { k: "Driver", v: taskManagerRoot.gpuDriver || "DRM" }
-                ];
-                if (resIdx === 3) return [
-                    { k: "Receive", v: taskManagerRoot.netRxStr },
-                    { k: "Send", v: taskManagerRoot.netTxStr },
-                    { k: "Session RX / TX", v: taskManagerRoot.netRxTotalMb.toFixed(0) + " / " + taskManagerRoot.netTxTotalMb.toFixed(0) + " MB" },
-                    { k: "Disk read / write", v: taskManagerRoot.diskReadStr + " · " + taskManagerRoot.diskWriteStr },
-                    { k: "Storage used", v: taskManagerRoot.diskUsedGb.toFixed(1) + " / " + taskManagerRoot.diskTotalGb.toFixed(0) + " GB" },
-                    { k: "Free space", v: taskManagerRoot.diskFreeGb.toFixed(1) + " GB" }
-                ];
-                return [];
-            }
-
-            Layout.fillWidth: true
-            Layout.preferredHeight: isOpen ? 222 : 0
-            visible: Layout.preferredHeight > 2
-            opacity: isOpen ? 1 : 0
-            clip: true
-            radius: 14
-            color: Theme.surfaceHigh
-            border.width: 0
-
-            Behavior on Layout.preferredHeight {
-                NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
-            }
-            Behavior on opacity {
-                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
-            }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 14
-                visible: resourceDetailDrawer.isOpen
-
-                // Left pane: Title + Large Sparkline + Per-Core / Composition / VRAM / Disk Bar
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 55
-                    Layout.fillHeight: true
-                    spacing: 8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        Item {
-                            Layout.preferredWidth: 26
-                            Layout.preferredHeight: 26
-
-                            Matus.MaterialShape {
-                                anchors.fill: parent
-                                shape: resourceDetailDrawer.activeRes ? resourceDetailDrawer.activeRes.shape : Matus.MaterialShape.Shape.Circle
-                                color: Qt.alpha(resourceDetailDrawer.activeTone, 0.18)
-                            }
-                            MaterialSymbol {
-                                anchors.centerIn: parent
-                                text: resourceDetailDrawer.activeRes ? resourceDetailDrawer.activeRes.icon : "memory"
-                                color: resourceDetailDrawer.activeTone
-                                iconSize: 15
-                            }
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 0
-
-                            TLabel {
-                                Layout.fillWidth: true
-                                text: (resourceDetailDrawer.activeRes ? resourceDetailDrawer.activeRes.name : "") + " Performance"
-                                font.pixelSize: 13
-                                weightAxis: 500
-                                elide: Text.ElideRight
-                            }
-                            TLabel {
-                                Layout.fillWidth: true
-                                text: resourceDetailDrawer.hardwareSubtitle
-                                color: Theme.subtext
-                                font.pixelSize: 11
-                                elide: Text.ElideRight
-                            }
-                        }
-
-                        TLabel {
-                            text: resourceDetailDrawer.activeRes ? resourceDetailDrawer.activeRes.value : ""
-                            color: resourceDetailDrawer.activeTone
-                            font.pixelSize: 18
-                            weightAxis: 500
-                            tabular: true
-                        }
-                    }
-
-                    // Expanded Utilization Chart
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Layout.minimumHeight: 68
-
-                        Item {
-                            id: detailChart
-                            anchors.left: parent.left
-                            anchors.right: detailAxis.left
-                            anchors.rightMargin: 8
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            clip: true
-
-                            Repeater {
-                                model: 5
-                                delegate: Rectangle {
-                                    required property int index
-                                    width: detailChart.width
-                                    height: 1
-                                    y: Math.round(2 + index * Math.max(0, detailChart.height - 4) / 4)
-                                    color: Qt.alpha(Theme.text, index === 0 || index === 4 ? 0.14 : 0.08)
-                                }
-                            }
-
-                            Sparkline {
-                                anchors.fill: parent
-                                values: resourceDetailDrawer.activeSeries
-                                maximum: resourceDetailDrawer.activeCeiling
-                                strokeColor: resourceDetailDrawer.activeTone
-                                strokeWidth: 2.0
-                                fillOpacity: 0.28
-                                showPeakDot: true
-                            }
-
-                            Sparkline {
-                                anchors.fill: parent
-                                visible: !!(resourceDetailDrawer.activeRes && resourceDetailDrawer.activeRes.upload)
-                                values: (resourceDetailDrawer.activeRes && resourceDetailDrawer.activeRes.upload) || []
-                                maximum: resourceDetailDrawer.activeCeiling
-                                strokeColor: taskManagerRoot.colUpload
-                                strokeWidth: 1.5
-                                showPeakDot: false
-                                fillArea: false
-                            }
-                        }
-
-                        Item {
-                            id: detailAxis
-                            anchors.right: parent.right
-                            width: 54
-                            height: parent.height
-
-                            Repeater {
-                                model: 3
-                                delegate: TLabel {
-                                    required property int index
-                                    width: detailAxis.width
-                                    y: Math.max(0, detailAxis.height - height) * index / 2
-                                    horizontalAlignment: Text.AlignRight
-                                    text: resourceDetailDrawer.resIdx >= 0
-                                        ? taskManagerRoot.chartValue(resourceDetailDrawer.resIdx, resourceDetailDrawer.activeCeiling * (1 - index / 2))
-                                        : ""
-                                    color: Theme.subtext
-                                    font.pixelSize: 10
-                                    tabular: true
-                                }
-                            }
-                        }
-                    }
-
-                    // Bottom visual strip tailored per resource (Windows Task Manager style)
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 36
-                        radius: 10
-                        color: Qt.alpha(Theme.bg, 0.45)
-                        border.width: 0
-
-                        // CPU: Per-core live mini bars
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 7
-                            spacing: 4
-                            visible: resourceDetailDrawer.resIdx === 0
-
-                            TLabel {
-                                text: "Cores"
-                                font.pixelSize: 10
-                                color: Theme.subtext
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                spacing: 3
-
-                                Repeater {
-                                    model: taskManagerRoot.cpuPerCore
-                                    delegate: Item {
-                                        id: coreBarItem
-                                        required property real modelData
-                                        required property int index
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-
-                                        Rectangle {
-                                            anchors.fill: parent
-                                            radius: 3
-                                            color: Qt.alpha(Theme.text, 0.08)
-
-                                            Rectangle {
-                                                anchors.left: parent.left
-                                                anchors.right: parent.right
-                                                anchors.bottom: parent.bottom
-                                                radius: 3
-                                                height: Math.max(2, Math.round(parent.height * Math.max(0, Math.min(1, coreBarItem.modelData / 100))))
-                                                color: coreBarItem.modelData >= 80 ? Theme.error : resourceDetailDrawer.activeTone
-                                                Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Memory / GPU / Disk segmented bar
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            anchors.topMargin: 5
-                            anchors.bottomMargin: 5
-                            spacing: 4
-                            visible: resourceDetailDrawer.resIdx > 0
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                TLabel {
-                                    Layout.fillWidth: true
-                                    font.pixelSize: 10
-                                    color: Theme.subtext
-                                    text: resourceDetailDrawer.resIdx === 1
-                                        ? ("In use " + taskManagerRoot.memUsedGb.toFixed(1) + " GB · Cached " + taskManagerRoot.memCachedGb.toFixed(1) + " GB · Avail " + taskManagerRoot.memAvailableGb.toFixed(1) + " GB")
-                                        : resourceDetailDrawer.resIdx === 2
-                                            ? (taskManagerRoot.gpuVramTotalMb > 0 ? ("VRAM " + taskManagerRoot.gpuVramUsedMb + " / " + taskManagerRoot.gpuVramTotalMb + " MB") : "GPU Compute Activity")
-                                            : ("Root / Disk · " + taskManagerRoot.diskUsedGb.toFixed(1) + " / " + taskManagerRoot.diskTotalGb.toFixed(0) + " GB (" + Math.round(taskManagerRoot.diskPercent) + "%)")
-                                    elide: Text.ElideRight
-                                }
-                                TLabel {
-                                    font.pixelSize: 10
-                                    tabular: true
-                                    color: resourceDetailDrawer.activeTone
-                                    text: resourceDetailDrawer.resIdx === 1
-                                        ? Math.round(taskManagerRoot.memPercent) + "%"
-                                        : resourceDetailDrawer.resIdx === 2
-                                            ? (taskManagerRoot.gpuVramTotalMb > 0 ? Math.round(taskManagerRoot.gpuVramUsedMb / taskManagerRoot.gpuVramTotalMb * 100) + "%" : Math.round(taskManagerRoot.gpuUsage) + "%")
-                                            : ("R " + taskManagerRoot.diskReadStr + " · W " + taskManagerRoot.diskWriteStr)
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 6
-                                radius: 3
-                                color: Qt.alpha(Theme.text, 0.10)
-                                clip: true
-
-                                Row {
-                                    anchors.fill: parent
-                                    Rectangle {
-                                        height: parent.height
-                                        width: {
-                                            if (resourceDetailDrawer.resIdx === 1) {
-                                                return parent.width * Math.max(0, Math.min(1, taskManagerRoot.memPercent / 100));
-                                            }
-                                            if (resourceDetailDrawer.resIdx === 2) {
-                                                const vr = taskManagerRoot.gpuVramTotalMb > 0 ? (taskManagerRoot.gpuVramUsedMb / taskManagerRoot.gpuVramTotalMb) : (taskManagerRoot.gpuUsage / 100);
-                                                return parent.width * Math.max(0, Math.min(1, vr));
-                                            }
-                                            return parent.width * Math.max(0, Math.min(1, taskManagerRoot.diskPercent / 100));
-                                        }
-                                        color: resourceDetailDrawer.activeTone
-                                    }
-                                    Rectangle {
-                                        visible: resourceDetailDrawer.resIdx === 1
-                                        height: parent.height
-                                        width: {
-                                            const tot = Math.max(0.1, taskManagerRoot.memTotalGb);
-                                            const frac = Math.max(0, Math.min(1 - (taskManagerRoot.memPercent / 100), taskManagerRoot.memCachedGb / tot));
-                                            return parent.width * frac;
-                                        }
-                                        color: Qt.alpha(resourceDetailDrawer.activeTone, 0.35)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Vertical subtle divider
-                Rectangle {
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: 1
-                    color: Qt.alpha(Theme.text, 0.08)
-                }
-
-                // Right pane: Windows Spec Grid + Top Consumers + Collapse button
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 45
-                    Layout.fillHeight: true
-                    spacing: 8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-
-                        TLabel {
-                            Layout.fillWidth: true
-                            text: "Hardware & Telemetry"
-                            font.pixelSize: 11
-                            weightAxis: 500
-                            color: Theme.subtext
-                        }
-
-                        Matus.MatusIconButton {
-                            Layout.preferredWidth: 26
-                            Layout.preferredHeight: 26
-                            buttonSize: 26
-                            iconSize: 15
-                            iconName: "close"
-                            restShape: Matus.MaterialShape.Shape.Circle
-                            morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                            engage: Matus.MatusIconButton.Engage.Leap
-                            bgColor: Theme.surfaceHigh
-                            hoverColor: Theme.surfaceHighest
-                            iconColor: Theme.subtext
-                            hoverIconColor: resourceDetailDrawer.activeTone
-                            onClicked: taskManagerRoot.expandedResourceIndex = -1
-                        }
-                    }
-
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: 2
-                        rowSpacing: 7
-                        columnSpacing: 10
-                        uniformCellWidths: true
-
-                        Repeater {
-                            model: resourceDetailDrawer.specRows
-                            delegate: ColumnLayout {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                spacing: 1
-
-                                TLabel {
-                                    Layout.fillWidth: true
-                                    text: modelData.k
-                                    font.pixelSize: 10
-                                    color: Theme.subtext
-                                    elide: Text.ElideRight
-                                }
-                                TLabel {
-                                    Layout.fillWidth: true
-                                    text: modelData.v
-                                    font.pixelSize: 12
-                                    weightAxis: 500
-                                    tabular: true
-                                    color: Theme.text
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-                    }
-
-                    Item { Layout.fillHeight: true }
-
-                    // Top Consumers strip (clickable to jump to process below)
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-
-                        TLabel {
-                            text: resourceDetailDrawer.resIdx === 1 ? "Top memory consumers" : "Top CPU consumers"
-                            font.pixelSize: 10
-                            color: Theme.subtext
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            Repeater {
-                                model: taskManagerRoot.topConsumers(resourceDetailDrawer.resIdx === 1 ? "mem" : "cpu", 3)
-                                delegate: Rectangle {
-                                    id: topChip
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    Layout.preferredHeight: 28
-                                    radius: 8
-                                    color: topChipMouse.containsMouse
-                                        ? Theme.surfaceHighest
-                                        : Theme.surfaceHigh
-                                    Behavior on color { ColorAnimation { duration: 110 } }
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 8
-                                        anchors.rightMargin: 8
-                                        spacing: 5
-
-                                        TLabel {
-                                            Layout.fillWidth: true
-                                            text: topChip.modelData.display_name || topChip.modelData.name
-                                            font.pixelSize: 10
-                                            weightAxis: 500
-                                            elide: Text.ElideRight
-                                        }
-
-                                        TLabel {
-                                            font.pixelSize: 10
-                                            tabular: true
-                                            color: resourceDetailDrawer.activeTone
-                                            Layout.minimumWidth: implicitWidth
-                                            text: resourceDetailDrawer.resIdx === 1
-                                                ? taskManagerRoot.memoryText(topChip.modelData.mem_mb || 0)
-                                                : taskManagerRoot.formatCpu(topChip.modelData.cpu, topChip.modelData.cpu_raw)
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: topChipMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: taskManagerRoot.jumpToProcess(topChip.modelData.pid)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
-
-            Rectangle {
-                Layout.preferredWidth: scopeButtons.implicitWidth + 8
-                Layout.preferredHeight: 40
-                radius: 11
-                color: Theme.surfaceHigh
-
-                Row {
-                    id: scopeButtons
-                    anchors.centerIn: parent
-                    spacing: 3
-
-                    Repeater {
-                        model: ["Apps", "Background", "All"]
-
-                        delegate: MatusCtrl.MatusExpressiveButton {
-                            id: scope
-                            required property int index
-                            required property string modelData
-                            readonly property bool selected: taskManagerRoot.activeTab === index
-
-                            text: modelData
-                            width: index === 1 ? 104 : 64
-                            buttonHeight: 32
-                            horizontalPadding: 10
-                            fontSize: 12
-                            fontWeightAxis: selected ? 580 : 480
-                            active: selected
-                            fixedRounding: true
-                            fixedRadius: 8
-                            accentColor: Theme.accent
-                            onAccentColor: Theme.onAccent
-                            inactiveColor: "transparent"
-
-                            onClicked: {
-                                taskManagerRoot.activeTab = index;
-                                taskManagerRoot.applyFilterAndSort(true);
-                                processList.positionViewAtBeginning();
-                                taskManagerRoot.forceSearchFocus();
-                            }
-                        }
-                    }
-                }
+                font.pixelSize: 21
+                weightAxis: 620
             }
 
             Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 40
-                radius: 11
+                Layout.preferredWidth: 350
+                Layout.preferredHeight: 32
+                radius: 16
                 color: searchInput.activeFocus ? Theme.surfaceHighest : Theme.surfaceHigh
+                Behavior on color { ColorAnimation { duration: 155 } }
 
                 RowLayout {
                     anchors.fill: parent
@@ -1546,6 +753,7 @@ FocusScope {
                         }
 
                         Keys.onDownPressed: event => {
+                            taskManagerRoot.expandedResourceIndex = -1;
                             if (processList.count > 0) {
                                 processList.currentIndex = Math.min(processList.count - 1, processList.currentIndex + 1);
                                 processList.positionViewAtIndex(processList.currentIndex, ListView.Contain);
@@ -1554,6 +762,7 @@ FocusScope {
                         }
 
                         Keys.onUpPressed: event => {
+                            taskManagerRoot.expandedResourceIndex = -1;
                             if (processList.count > 0) {
                                 processList.currentIndex = Math.max(0, processList.currentIndex - 1);
                                 processList.positionViewAtIndex(processList.currentIndex, ListView.Contain);
@@ -1563,7 +772,7 @@ FocusScope {
 
                         Keys.onDeletePressed: event => {
                             const index = processList.currentIndex;
-                            if (text === "" && index >= 0 && index < displayProcessModel.count) {
+                            if (!resourceDetailDrawer.isOpen && text === "" && index >= 0 && index < displayProcessModel.count) {
                                 taskManagerRoot.killProcess(displayProcessModel.get(index).pid,
                                     (event.modifiers & Qt.ShiftModifier) !== 0);
                                 event.accepted = true;
@@ -1584,19 +793,277 @@ FocusScope {
                     }
                 }
             }
+
+            TLabel {
+                text: taskManagerRoot.uptimeStr ? "Up " + taskManagerRoot.uptimeStr : ""
+                color: taskManagerRoot.colSubtext
+                font.pixelSize: 11
+            }
+
+            Matus.MatusIconButton {
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                buttonSize: 32
+                iconSize: 17
+                iconName: "refresh"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Leap
+                bgColor: "transparent"
+                hoverColor: Theme.surfaceHighest
+                iconColor: Theme.subtext
+                hoverIconColor: Theme.accent
+                onClicked: taskManagerRoot.refresh()
+            }
+
+            Matus.MatusIconButton {
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                buttonSize: 32
+                iconSize: 17
+                iconName: "close"
+                restShape: Matus.MaterialShape.Shape.Circle
+                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                engage: Matus.MatusIconButton.Engage.Leap
+                bgColor: "transparent"
+                hoverColor: Theme.surfaceHighest
+                iconColor: Theme.subtext
+                hoverIconColor: Theme.error
+                onClicked: root.collapseToIdle()
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 150
+            Layout.minimumHeight: 150
+            Layout.maximumHeight: 150
+            radius: 22
+            color: Theme.surfaceHigh
+
+            Row {
+                anchors.fill: parent
+                anchors.margins: 4
+
+
+                Repeater {
+                    model: taskManagerRoot.resources.length
+
+                    delegate: Rectangle {
+                        id: resourceCard
+                        required property int index
+                        readonly property var resource: taskManagerRoot.resources[index]
+                        readonly property bool isExpanded: taskManagerRoot.expandedResourceIndex === index
+                        readonly property color tone: resource.hot ? Theme.error : (resource.tone || Theme.accent)
+                        readonly property var samples: resource.series || []
+                        readonly property real ceiling: resource.ceiling || 100
+                        readonly property int sampleIndex: samples.length > 1
+                            ? Math.max(0, Math.min(samples.length - 1,
+                                Math.round(chartHover.point.position.x / Math.max(1, chart.width) * (samples.length - 1))))
+                            : -1
+
+                        width: parent.width / 4
+                        height: parent.height
+                        radius: 18
+                        color: "transparent"
+                        Accessible.role: Accessible.Button
+                        Accessible.name: resource.name + " usage details"
+                        Accessible.checkable: true
+                        Accessible.checked: isExpanded
+                        HoverHandler { id: resourceCardHover }
+                        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+                        Rectangle {
+                            visible: resourceCard.index > 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 1
+                            height: parent.height - 30
+                            color: Qt.alpha(Theme.text, 0.09)
+                        }
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 2
+                            RowLayout {
+                                spacing: 6
+                                MaterialSymbol {
+                                    text: resourceCard.resource.icon
+                                    color: resourceCard.tone
+                                    iconSize: 17
+                                }
+                                TLabel {
+                                    Layout.fillWidth: true
+                                    text: resourceCard.resource.name
+                                    color: resourceCard.isExpanded || resourceCardHover.hovered ? resourceCard.tone : Theme.subtext
+                                    Behavior on color { ColorAnimation { duration: 110 } }
+                                    weightAxis: 520
+                                }
+                                MaterialSymbol {
+                                    text: "chevron_right"
+                                    rotation: resourceCard.isExpanded ? 90 : 0
+                                    Behavior on rotation { NumberAnimation { duration: 205; easing.type: Easing.OutCubic } }
+                                    iconSize: 16
+                                    color: Theme.subtext
+                                }
+                            }
+                            TLabel {
+                                Layout.fillWidth: true
+                                text: taskManagerRoot.snapshotReady ? resourceCard.resource.value : "—"
+                                font.pixelSize: 26
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 16
+                                weightAxis: 580
+                                tabular: true
+                            }
+                            TLabel {
+                                Layout.fillWidth: true
+                                text: chartHover.hovered && resourceCard.sampleIndex >= 0
+                                    ? taskManagerRoot.chartValue(resourceCard.index, resourceCard.samples[resourceCard.sampleIndex])
+                                        + "   ·   Peak " + taskManagerRoot.chartValue(resourceCard.index, Math.max(...resourceCard.samples))
+                                    : resourceCard.resource.detail
+                                color: chartHover.hovered ? resourceCard.tone : Theme.subtext
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                            }
+                            Item {
+                                id: chart
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.minimumHeight: 32
+                                clip: true
+                                Sparkline {
+                                    anchors.fill: parent
+                                    values: resourceCard.samples
+                                    maximum: resourceCard.ceiling
+                                    strokeColor: resourceCard.tone
+                                    strokeWidth: 2
+                                    fillOpacity: 0.36
+                                    showPeakDot: false
+                                }
+                                Sparkline {
+                                    anchors.fill: parent
+                                    visible: !!resourceCard.resource.upload
+                                    values: resourceCard.resource.upload || []
+                                    maximum: resourceCard.ceiling
+                                    strokeColor: taskManagerRoot.colUpload
+                                    strokeWidth: 1.4
+                                    showPeakDot: false
+                                    fillArea: false
+                                }
+                                HoverHandler { id: chartHover }
+                                Rectangle {
+                                    visible: chartHover.hovered && resourceCard.sampleIndex >= 0
+                                    x: Math.round(chartHover.point.position.x)
+                                    width: 1
+                                    height: parent.height
+                                    color: resourceCard.tone
+                                }
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: taskManagerRoot.toggleResourceDetail(resourceCard.index)
+                        }
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+
+            Rectangle {
+                Layout.preferredWidth: scopeButtons.implicitWidth + 8
+                Layout.preferredHeight: 40
+                radius: 20
+                color: Theme.surfaceHigh
+
+                Rectangle {
+                    readonly property Item target: tabRepeater.itemAt(taskManagerRoot.activeTab)
+                    x: 4 + (target?.x ?? 0)
+                    y: 4
+                    width: target?.width ?? 72
+                    height: 32
+                    radius: 16
+                    color: Theme.text
+                    Behavior on x { NumberAnimation { duration: 215; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 215; easing.type: Easing.OutCubic } }
+                }
+                Row {
+                    id: scopeButtons
+                    anchors.centerIn: parent
+                    spacing: 3
+                    Repeater {
+                        id: tabRepeater
+                        model: ["Apps", "Background", "All"]
+                        delegate: ToolButton {
+                            id: scope
+                            required property int index
+                            required property string modelData
+                            readonly property bool selected: taskManagerRoot.activeTab === index
+                            width: index === 1 ? 108 : 72
+                            height: 32
+                            text: modelData
+                            Accessible.selected: selected
+                            background: Rectangle {
+                                radius: 16
+                                color: scope.hovered && !scope.selected ? Qt.alpha(Theme.text, 0.08) : "transparent"
+                            }
+                            contentItem: TLabel {
+                                text: scope.text
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                weightAxis: 550
+                                color: scope.selected ? Theme.bg : Theme.text
+                                Behavior on color { ColorAnimation { duration: 155 } }
+                            }
+                            onClicked: {
+                                taskManagerRoot.expandedResourceIndex = -1;
+                                if (selected) return;
+                                taskManagerRoot.activeTab = index;
+                                taskManagerRoot.applyFilterAndSort(true);
+                                processList.positionViewAtBeginning();
+                                taskManagerRoot.forceSearchFocus();
+                            }
+                        }
+                    }
+                }
+            }
+            TLabel {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: taskManagerRoot.statusMessage || (taskManagerRoot.displayCount + " shown · "
+                    + taskManagerRoot.tasksTotalCount + " total")
+                color: taskManagerRoot.statusMessage ? Theme.accent : Theme.subtext
+                font.pixelSize: 12
+                Accessible.role: Accessible.StaticText
+            }
+
+            TLabel {
+                text: taskManagerRoot.distroName + (taskManagerRoot.kernelVer ? " · " + taskManagerRoot.kernelVer : "")
+                color: Theme.subtext
+                font.pixelSize: 12
+            }
         }
 
         Rectangle {
             id: table
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 14
+            radius: 20
             color: Theme.surfaceHigh
             clip: true
 
             ColumnLayout {
+                enabled: !resourceDetailDrawer.isOpen
+                visible: opacity > 0
+                opacity: resourceDetailDrawer.isOpen ? 0 : 1
+                Behavior on opacity { NumberAnimation { duration: 135 } }
                 anchors.fill: parent
-                anchors.margins: 4
+                anchors.margins: 6
                 spacing: 0
 
                 RowLayout {
@@ -1643,6 +1110,20 @@ FocusScope {
 
                 ListView {
                     id: processList
+                    NumberAnimation {
+                        id: tabFade
+                        target: processList
+                        property: "opacity"
+                        from: 0.35; to: 1
+                        duration: 180
+                        easing.type: Easing.OutCubic
+                    }
+                    move: Transition {
+                        NumberAnimation { property: "y"; duration: 190; easing.type: Easing.OutCubic }
+                    }
+                    moveDisplaced: Transition {
+                        NumberAnimation { property: "y"; duration: 190; easing.type: Easing.OutCubic }
+                    }
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
@@ -1690,7 +1171,7 @@ FocusScope {
                             canExpand: processGroup.hasChildren
                             expanded: processGroup.expanded
                             detailExpanded: processGroup.detailExpanded
-                            selected: false
+                            selected: processGroup.ListView.isCurrentItem
                             windowAddress: processGroup.model.address || ""
                             canFocusWindow: !!processGroup.model.has_window
                             onSelectedByUser: {
@@ -1706,7 +1187,7 @@ FocusScope {
                         }
 
                         ProcessDetailDrawer {
-                            visible: processGroup.detailExpanded
+                            open: processGroup.detailExpanded
                             width: processGroup.width
                             pid: processGroup.model.pid
                             cmd: processGroup.model.cmd || processGroup.model.title || processGroup.model.name || ""
@@ -1721,47 +1202,60 @@ FocusScope {
                             windowAddress: processGroup.model.address || ""
                         }
 
-                        Repeater {
-                            model: processGroup.expanded ? processGroup.childrenForProcess : []
+                        Item {
+                            id: childReveal
+                            width: processGroup.width
+                            height: processGroup.expanded ? childRows.implicitHeight : 0
+                            enabled: processGroup.expanded
+                            clip: true
+                            Behavior on height { NumberAnimation { duration: 235; easing.type: Easing.OutCubic } }
+                            Column {
+                                id: childRows
+                                width: parent.width
+                                Repeater {
+                                    // A numeric model keeps delegates alive when readings refresh.
+                                    model: processGroup.expanded || childReveal.height > 0 ? processGroup.childrenForProcess.length : 0
 
-                            delegate: Column {
-                                id: childWrapper
-                                required property var modelData
-                                required property int index
-                                readonly property bool childDetailOpen: !!taskManagerRoot.expandedDetailPids["child:" + modelData.pid]
+                                    delegate: Column {
+                                        id: childWrapper
+                                        readonly property var modelData: processGroup.childrenForProcess[index] ?? ({})
+                                        required property int index
+                                        readonly property bool childDetailOpen: !!taskManagerRoot.expandedDetailPids["child:" + modelData.pid]
 
-                                width: processGroup.width
+                                        width: processGroup.width
 
-                                ProcessLine {
-                                    width: parent.width
-                                    nested: true
-                                    lastChild: childWrapper.index === processGroup.childrenForProcess.length - 1
-                                    title: childWrapper.modelData.title || childWrapper.modelData.name || "Subprocess"
-                                    subtitle: childWrapper.modelData.state ? (childWrapper.modelData.state + (childWrapper.modelData.threads ? " · " + childWrapper.modelData.threads + " thr" : "")) : ""
-                                    glyph: childWrapper.modelData.icon || "subdirectory_arrow_right"
-                                    pid: childWrapper.modelData.pid
-                                    cpu: childWrapper.modelData.cpu
-                                    cpuRaw: childWrapper.modelData.cpu_raw ?? cpu
-                                    memory: childWrapper.modelData.mem_mb || 0
-                                    memoryPercent: childWrapper.modelData.mem_percent ?? -1
-                                    processUser: childWrapper.modelData.user || ""
-                                    detailExpanded: childWrapper.childDetailOpen
-                                    onSelectedByUser: taskManagerRoot.toggleDetail("child:" + childWrapper.modelData.pid)
-                                    onInspectRequested: taskManagerRoot.toggleDetail("child:" + childWrapper.modelData.pid)
-                                }
+                                        ProcessLine {
+                                            width: parent.width
+                                            nested: true
+                                            lastChild: childWrapper.index === processGroup.childrenForProcess.length - 1
+                                            title: childWrapper.modelData.title || childWrapper.modelData.name || "Subprocess"
+                                            subtitle: childWrapper.modelData.state ? (childWrapper.modelData.state + (childWrapper.modelData.threads ? " · " + childWrapper.modelData.threads + " thr" : "")) : ""
+                                            glyph: childWrapper.modelData.icon || "subdirectory_arrow_right"
+                                            pid: childWrapper.modelData.pid
+                                            cpu: childWrapper.modelData.cpu
+                                            cpuRaw: childWrapper.modelData.cpu_raw ?? cpu
+                                            memory: childWrapper.modelData.mem_mb || 0
+                                            memoryPercent: childWrapper.modelData.mem_percent ?? -1
+                                            processUser: childWrapper.modelData.user || ""
+                                            detailExpanded: childWrapper.childDetailOpen
+                                            onSelectedByUser: taskManagerRoot.toggleDetail("child:" + childWrapper.modelData.pid)
+                                            onInspectRequested: taskManagerRoot.toggleDetail("child:" + childWrapper.modelData.pid)
+                                        }
 
-                                ProcessDetailDrawer {
-                                    visible: childWrapper.childDetailOpen
-                                    width: parent.width
-                                    nested: true
-                                    pid: childWrapper.modelData.pid
-                                    cmd: childWrapper.modelData.cmd || childWrapper.modelData.name || ""
-                                    user: childWrapper.modelData.user || ""
-                                    stateText: childWrapper.modelData.state || "Running"
-                                    threads: childWrapper.modelData.threads || 1
-                                    uptime: childWrapper.modelData.uptime || ""
-                                    memoryMb: childWrapper.modelData.mem_mb || 0
-                                    pssMb: childWrapper.modelData.pss_mb || childWrapper.modelData.mem_mb || 0
+                                        ProcessDetailDrawer {
+                                            open: childWrapper.childDetailOpen
+                                            width: parent.width
+                                            nested: true
+                                            pid: childWrapper.modelData.pid
+                                            cmd: childWrapper.modelData.cmd || childWrapper.modelData.name || ""
+                                            user: childWrapper.modelData.user || ""
+                                            stateText: childWrapper.modelData.state || "Running"
+                                            threads: childWrapper.modelData.threads || 1
+                                            uptime: childWrapper.modelData.uptime || ""
+                                            memoryMb: childWrapper.modelData.mem_mb || 0
+                                            pssMb: childWrapper.modelData.pss_mb || childWrapper.modelData.mem_mb || 0
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1776,30 +1270,474 @@ FocusScope {
                     }
                 }
             }
+
+            // Expanded performance details
+            Rectangle {
+                id: resourceDetailDrawer
+                readonly property int requested: taskManagerRoot.expandedResourceIndex
+                readonly property bool isOpen: requested >= 0 && requested < taskManagerRoot.resources.length
+                // Keep the last graph mounted until the closing animation finishes.
+                property int resIdx: -1
+                onRequestedChanged: if (requested >= 0) resIdx = requested
+                readonly property var activeRes: resIdx >= 0 && resIdx < taskManagerRoot.resources.length ? taskManagerRoot.resources[resIdx] : null
+                readonly property color activeTone: activeRes ? (activeRes.hot ? Theme.error : (activeRes.tone || Theme.accent)) : taskManagerRoot.colCpuMetric
+                readonly property var activeSeries: activeRes ? (activeRes.series || []) : []
+                readonly property real activeCeiling: activeRes ? (activeRes.ceiling || 100) : 100
+                readonly property string hardwareSubtitle: {
+                    if (resIdx === 0) return taskManagerRoot.cpuModel;
+                    if (resIdx === 1) return taskManagerRoot.memTotalGb.toFixed(1) + " GB System Memory";
+                    if (resIdx === 2) return taskManagerRoot.gpuName + (taskManagerRoot.gpuDriver ? (" · Driver " + taskManagerRoot.gpuDriver) : "");
+                    if (resIdx === 3) return (taskManagerRoot.netIface || "Network") + (taskManagerRoot.netIp ? (" · " + taskManagerRoot.netIp) : "") + " · Root Disk";
+                    return "";
+                }
+                readonly property var specRows: {
+                    if (resIdx === 0) return [
+                        { k: "Utilization", v: Math.round(taskManagerRoot.cpuTotal) + "%" },
+                        { k: "Clock speed", v: taskManagerRoot.cpuMhz > 0 ? (taskManagerRoot.cpuMhz / 1000).toFixed(2) + " GHz" : "—" },
+                        { k: "Processes", v: String(taskManagerRoot.tasksTotalCount) },
+                        { k: "Threads", v: String(taskManagerRoot.threadsTotal) },
+                        { k: "Cores / Logical", v: taskManagerRoot.physicalCores + "C / " + taskManagerRoot.cpuCount + "T" },
+                        { k: "Temp / Load", v: (taskManagerRoot.cpuTemp >= 0 ? Math.round(taskManagerRoot.cpuTemp) + " °C · " : "") + taskManagerRoot.load1 }
+                    ];
+                    if (resIdx === 1) return [
+                        { k: "In use", v: taskManagerRoot.memUsedGb.toFixed(2) + " GB" },
+                        { k: "Available", v: taskManagerRoot.memAvailableGb.toFixed(2) + " GB" },
+                        { k: "Cached", v: taskManagerRoot.memCachedGb.toFixed(2) + " GB" },
+                        { k: "Buffers", v: taskManagerRoot.memBuffersGb.toFixed(2) + " GB" },
+                        { k: "Swap used", v: taskManagerRoot.swapTotalGb > 0 ? (taskManagerRoot.swapUsedGb.toFixed(1) + " / " + taskManagerRoot.swapTotalGb.toFixed(1) + " GB") : "None" },
+                        { k: "Utilization", v: Math.round(taskManagerRoot.memPercent) + "%" }
+                    ];
+                    if (resIdx === 2) return [
+                        { k: "Utilization", v: Math.round(taskManagerRoot.gpuUsage) + "%" },
+                        { k: "Dedicated VRAM", v: taskManagerRoot.gpuVramTotalMb > 0 ? (taskManagerRoot.gpuVramUsedMb + " / " + taskManagerRoot.gpuVramTotalMb + " MB") : "Shared" },
+                        { k: "Temperature", v: taskManagerRoot.gpuTemp >= 0 ? Math.round(taskManagerRoot.gpuTemp) + " °C" : "—" },
+                        { k: "GPU clock", v: taskManagerRoot.gpuClockMhz > 0 ? taskManagerRoot.gpuClockMhz + " MHz" : "—" },
+                        { k: "Power draw", v: taskManagerRoot.gpuPowerW >= 0 ? taskManagerRoot.gpuPowerW.toFixed(1) + " W" : "—" },
+                        { k: "Driver", v: taskManagerRoot.gpuDriver || "DRM" }
+                    ];
+                    if (resIdx === 3) return [
+                        { k: "Receive", v: taskManagerRoot.netRxStr },
+                        { k: "Send", v: taskManagerRoot.netTxStr },
+                        { k: "Session RX / TX", v: taskManagerRoot.netRxTotalMb.toFixed(0) + " / " + taskManagerRoot.netTxTotalMb.toFixed(0) + " MB" },
+                        { k: "Disk read / write", v: taskManagerRoot.diskReadStr + " · " + taskManagerRoot.diskWriteStr },
+                        { k: "Storage used", v: taskManagerRoot.diskUsedGb.toFixed(1) + " / " + taskManagerRoot.diskTotalGb.toFixed(0) + " GB" },
+                        { k: "Free space", v: taskManagerRoot.diskFreeGb.toFixed(1) + " GB" }
+                    ];
+                    return [];
+                }
+
+                anchors.fill: parent
+                visible: opacity > 0
+                enabled: isOpen
+                opacity: isOpen ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 135 } }
+                color: "transparent"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 14
+
+                    // Left pane: Title + Large Sparkline + Per-Core / Composition / VRAM / Disk Bar
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 55
+                        Layout.fillHeight: true
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Item {
+                                Layout.preferredWidth: 26
+                                Layout.preferredHeight: 26
+
+                                MaterialSymbol {
+                                    anchors.centerIn: parent
+                                    text: resourceDetailDrawer.activeRes ? resourceDetailDrawer.activeRes.icon : "memory"
+                                    color: resourceDetailDrawer.activeTone
+                                    iconSize: 21
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+
+                                TLabel {
+                                    Layout.fillWidth: true
+                                    text: (resourceDetailDrawer.activeRes ? resourceDetailDrawer.activeRes.name : "") + " Performance"
+                                    font.pixelSize: 13
+                                    weightAxis: 500
+                                    elide: Text.ElideRight
+                                }
+                                TLabel {
+                                    Layout.fillWidth: true
+                                    text: resourceDetailDrawer.hardwareSubtitle
+                                    color: Theme.subtext
+                                    font.pixelSize: 11
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            TLabel {
+                                text: resourceDetailDrawer.activeRes ? resourceDetailDrawer.activeRes.value : ""
+                                color: resourceDetailDrawer.activeTone
+                                font.pixelSize: 18
+                                weightAxis: 500
+                                tabular: true
+                            }
+                        }
+
+                        // Expanded Utilization Chart
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.minimumHeight: 68
+
+                            Item {
+                                id: detailChart
+                                anchors.left: parent.left
+                                anchors.right: detailAxis.left
+                                anchors.rightMargin: 8
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                clip: true
+
+                                Repeater {
+                                    model: 5
+                                    delegate: Rectangle {
+                                        required property int index
+                                        width: detailChart.width
+                                        height: 1
+                                        y: Math.round(2 + index * Math.max(0, detailChart.height - 4) / 4)
+                                        color: Qt.alpha(Theme.text, index === 0 || index === 4 ? 0.14 : 0.08)
+                                    }
+                                }
+
+                                Sparkline {
+                                    anchors.fill: parent
+                                    values: resourceDetailDrawer.activeSeries
+                                    maximum: resourceDetailDrawer.activeCeiling
+                                    strokeColor: resourceDetailDrawer.activeTone
+                                    strokeWidth: 2.0
+                                    fillOpacity: 0.28
+                                    showPeakDot: true
+                                }
+
+                                Sparkline {
+                                    anchors.fill: parent
+                                    visible: !!(resourceDetailDrawer.activeRes && resourceDetailDrawer.activeRes.upload)
+                                    values: (resourceDetailDrawer.activeRes && resourceDetailDrawer.activeRes.upload) || []
+                                    maximum: resourceDetailDrawer.activeCeiling
+                                    strokeColor: taskManagerRoot.colUpload
+                                    strokeWidth: 1.5
+                                    showPeakDot: false
+                                    fillArea: false
+                                }
+                            }
+
+                            Item {
+                                id: detailAxis
+                                anchors.right: parent.right
+                                width: 54
+                                height: parent.height
+
+                                Repeater {
+                                    model: 3
+                                    delegate: TLabel {
+                                        required property int index
+                                        width: detailAxis.width
+                                        y: Math.max(0, detailAxis.height - height) * index / 2
+                                        horizontalAlignment: Text.AlignRight
+                                        text: resourceDetailDrawer.resIdx >= 0
+                                            ? taskManagerRoot.chartValue(resourceDetailDrawer.resIdx, resourceDetailDrawer.activeCeiling * (1 - index / 2))
+                                            : ""
+                                        color: Theme.subtext
+                                        font.pixelSize: 10
+                                        tabular: true
+                                    }
+                                }
+                            }
+                        }
+
+                        // Bottom visual strip tailored per resource (Windows Task Manager style)
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 36
+                            radius: 10
+                            color: Qt.alpha(Theme.bg, 0.45)
+                            border.width: 0
+
+                            // CPU: Per-core live mini bars
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 7
+                                spacing: 4
+                                visible: resourceDetailDrawer.resIdx === 0
+
+                                TLabel {
+                                    text: "Cores"
+                                    font.pixelSize: 10
+                                    color: Theme.subtext
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    spacing: 3
+
+                                    Repeater {
+                                        model: taskManagerRoot.cpuPerCore
+                                        delegate: Item {
+                                            id: coreBarItem
+                                            required property real modelData
+                                            required property int index
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                radius: 3
+                                                color: Qt.alpha(Theme.text, 0.08)
+
+                                                Rectangle {
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.bottom: parent.bottom
+                                                    radius: 3
+                                                    height: Math.max(2, Math.round(parent.height * Math.max(0, Math.min(1, coreBarItem.modelData / 100))))
+                                                    color: coreBarItem.modelData >= 80 ? Theme.error : resourceDetailDrawer.activeTone
+                                                    Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Memory / GPU / Disk segmented bar
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                anchors.topMargin: 5
+                                anchors.bottomMargin: 5
+                                spacing: 4
+                                visible: resourceDetailDrawer.resIdx > 0
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    TLabel {
+                                        Layout.fillWidth: true
+                                        font.pixelSize: 10
+                                        color: Theme.subtext
+                                        text: resourceDetailDrawer.resIdx === 1
+                                            ? ("In use " + taskManagerRoot.memUsedGb.toFixed(1) + " GB · Cached " + taskManagerRoot.memCachedGb.toFixed(1) + " GB · Avail " + taskManagerRoot.memAvailableGb.toFixed(1) + " GB")
+                                            : resourceDetailDrawer.resIdx === 2
+                                                ? (taskManagerRoot.gpuVramTotalMb > 0 ? ("VRAM " + taskManagerRoot.gpuVramUsedMb + " / " + taskManagerRoot.gpuVramTotalMb + " MB") : "GPU Compute Activity")
+                                                : ("Root / Disk · " + taskManagerRoot.diskUsedGb.toFixed(1) + " / " + taskManagerRoot.diskTotalGb.toFixed(0) + " GB (" + Math.round(taskManagerRoot.diskPercent) + "%)")
+                                        elide: Text.ElideRight
+                                    }
+                                    TLabel {
+                                        font.pixelSize: 10
+                                        tabular: true
+                                        color: resourceDetailDrawer.activeTone
+                                        text: resourceDetailDrawer.resIdx === 1
+                                            ? Math.round(taskManagerRoot.memPercent) + "%"
+                                            : resourceDetailDrawer.resIdx === 2
+                                                ? (taskManagerRoot.gpuVramTotalMb > 0 ? Math.round(taskManagerRoot.gpuVramUsedMb / taskManagerRoot.gpuVramTotalMb * 100) + "%" : Math.round(taskManagerRoot.gpuUsage) + "%")
+                                                : ("R " + taskManagerRoot.diskReadStr + " · W " + taskManagerRoot.diskWriteStr)
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 6
+                                    radius: 3
+                                    color: Qt.alpha(Theme.text, 0.10)
+                                    clip: true
+
+                                    Row {
+                                        anchors.fill: parent
+                                        Rectangle {
+                                            height: parent.height
+                                            width: {
+                                                if (resourceDetailDrawer.resIdx === 1) {
+                                                    return parent.width * Math.max(0, Math.min(1, taskManagerRoot.memPercent / 100));
+                                                }
+                                                if (resourceDetailDrawer.resIdx === 2) {
+                                                    const vr = taskManagerRoot.gpuVramTotalMb > 0 ? (taskManagerRoot.gpuVramUsedMb / taskManagerRoot.gpuVramTotalMb) : (taskManagerRoot.gpuUsage / 100);
+                                                    return parent.width * Math.max(0, Math.min(1, vr));
+                                                }
+                                                return parent.width * Math.max(0, Math.min(1, taskManagerRoot.diskPercent / 100));
+                                            }
+                                            color: resourceDetailDrawer.activeTone
+                                        }
+                                        Rectangle {
+                                            visible: resourceDetailDrawer.resIdx === 1
+                                            height: parent.height
+                                            width: {
+                                                const tot = Math.max(0.1, taskManagerRoot.memTotalGb);
+                                                const frac = Math.max(0, Math.min(1 - (taskManagerRoot.memPercent / 100), taskManagerRoot.memCachedGb / tot));
+                                                return parent.width * frac;
+                                            }
+                                            color: Qt.alpha(resourceDetailDrawer.activeTone, 0.35)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Vertical subtle divider
+                    Rectangle {
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: 1
+                        color: Qt.alpha(Theme.text, 0.08)
+                    }
+
+                    // Right pane: Windows Spec Grid + Top Consumers + Collapse button
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 45
+                        Layout.fillHeight: true
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            TLabel {
+                                Layout.fillWidth: true
+                                text: "Hardware details"
+                                font.pixelSize: 15
+                                weightAxis: 500
+                                color: Theme.subtext
+                            }
+
+                            Matus.MatusIconButton {
+                                Layout.preferredWidth: 26
+                                Layout.preferredHeight: 26
+                                buttonSize: 26
+                                iconSize: 15
+                                iconName: "close"
+                                restShape: Matus.MaterialShape.Shape.Circle
+                                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+                                engage: Matus.MatusIconButton.Engage.Leap
+                                bgColor: Theme.surfaceHigh
+                                hoverColor: Theme.surfaceHighest
+                                iconColor: Theme.subtext
+                                hoverIconColor: resourceDetailDrawer.activeTone
+                                onClicked: taskManagerRoot.expandedResourceIndex = -1
+                            }
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            columns: 2
+                            rowSpacing: 18
+                            columnSpacing: 10
+                            uniformCellWidths: true
+
+                            Repeater {
+                                model: resourceDetailDrawer.specRows
+                                delegate: ColumnLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 1
+
+                                    TLabel {
+                                        Layout.fillWidth: true
+                                        text: modelData.k
+                                        font.pixelSize: 12
+                                        color: Theme.subtext
+                                        elide: Text.ElideRight
+                                    }
+                                    TLabel {
+                                        Layout.fillWidth: true
+                                        text: modelData.v
+                                        font.pixelSize: 16
+                                        weightAxis: 550
+                                        tabular: true
+                                        color: Theme.text
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+                        }
+
+                        // Top Consumers strip (clickable to jump to process below)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            TLabel {
+                                text: resourceDetailDrawer.resIdx === 1 ? "Top memory consumers" : "Top CPU consumers"
+                                font.pixelSize: 10
+                                color: Theme.subtext
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Repeater {
+                                    model: taskManagerRoot.topConsumers(resourceDetailDrawer.resIdx === 1 ? "mem" : "cpu", 3)
+                                    delegate: Rectangle {
+                                        id: topChip
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        Layout.preferredHeight: 28
+                                        radius: 8
+                                        color: topChipMouse.containsMouse
+                                            ? Theme.surfaceHighest
+                                            : Theme.surfaceHigh
+                                        Behavior on color { ColorAnimation { duration: 110 } }
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 8
+                                            spacing: 5
+
+                                            TLabel {
+                                                Layout.fillWidth: true
+                                                text: topChip.modelData.display_name || topChip.modelData.name
+                                                font.pixelSize: 10
+                                                weightAxis: 500
+                                                elide: Text.ElideRight
+                                            }
+
+                                            TLabel {
+                                                font.pixelSize: 10
+                                                tabular: true
+                                                color: resourceDetailDrawer.activeTone
+                                                Layout.minimumWidth: implicitWidth
+                                                text: resourceDetailDrawer.resIdx === 1
+                                                    ? taskManagerRoot.memoryText(topChip.modelData.mem_mb || 0)
+                                                    : taskManagerRoot.formatCpu(topChip.modelData.cpu, topChip.modelData.cpu_raw)
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: topChipMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: taskManagerRoot.jumpToProcess(topChip.modelData.pid)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 4
-            Layout.rightMargin: 4
-            Layout.preferredHeight: 18
-
-            TLabel {
-                Layout.fillWidth: true
-                elide: Text.ElideRight
-                text: taskManagerRoot.statusMessage || (taskManagerRoot.displayCount + " shown · "
-                    + taskManagerRoot.tasksTotalCount + " total")
-                color: taskManagerRoot.statusMessage ? Theme.accent : Theme.subtext
-                font.pixelSize: 11
-                Accessible.role: Accessible.StaticText
-            }
-
-            TLabel {
-                text: taskManagerRoot.distroName + (taskManagerRoot.kernelVer ? " · " + taskManagerRoot.kernelVer : "")
-                color: Theme.subtext
-                font.pixelSize: 11
-            }
-        }
     }
 
     component SortHeader: ToolButton {
@@ -1821,7 +1759,7 @@ FocusScope {
 
         contentItem: TLabel {
             text: header.title + (header.sorted ? (taskManagerRoot.sortAsc ? "  ↑" : "  ↓") : "")
-            horizontalAlignment: header.alignLeft ? Text.AlignLeft : Text.AlignRight
+            horizontalAlignment: header.alignLeft ? Text.AlignLeft : Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 11
             weightAxis: 480
@@ -1844,131 +1782,89 @@ FocusScope {
         property string windowAddress: ""
         property bool nested: false
 
-        implicitHeight: visible ? drawerCard.implicitHeight + 8 : 0
+        required property bool open
+        height: open ? drawerCard.implicitHeight + 8 : 0
+        visible: height > 0
+        enabled: open
+        clip: true
+        Behavior on height { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
 
-        Rectangle {
+        ColumnLayout {
             id: drawerCard
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: drawer.nested ? (taskManagerRoot.tableInset + 42) : (taskManagerRoot.tableInset + 32)
+            anchors.leftMargin: taskManagerRoot.tableInset + (drawer.nested ? 42 : 32)
             anchors.rightMargin: taskManagerRoot.tableInset
-            anchors.top: parent.top
-            anchors.topMargin: 2
-            implicitHeight: drawerCol.implicitHeight + 18
-            radius: 12
-            color: Qt.alpha(Theme.bg, 0.55)
-            border.width: 0
+            y: 4
+            spacing: 10
 
-            ColumnLayout {
-                id: drawerCol
-                anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                anchors.topMargin: 10
-                anchors.bottomMargin: 10
-                spacing: 8
-
-                // Telemetry chips row
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-
-                    Repeater {
-                        model: {
-                            var chips = [
-                                { k: "State", v: drawer.stateText },
-                                { k: "Threads", v: String(drawer.threads) },
-                                { k: "RSS", v: taskManagerRoot.memoryText(drawer.memoryMb) }
-                            ];
-                            if (drawer.user) chips.push({ k: "User", v: drawer.user });
-                            if (drawer.uptime) chips.push({ k: "Elapsed", v: drawer.uptime });
-                            if (drawer.workspace) chips.push({ k: "Workspace", v: drawer.workspace });
-                            return chips;
-                        }
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: chipRow.implicitWidth + 12
-                            height: 22
-                            radius: 7
-                            color: Theme.surfaceHighest
-
-                            RowLayout {
-                                id: chipRow
-                                anchors.centerIn: parent
-                                spacing: 4
-                                TLabel {
-                                    text: modelData.k + ":"
-                                    font.pixelSize: 10
-                                    color: Theme.subtext
-                                }
-                                TLabel {
-                                    text: modelData.v
-                                    font.pixelSize: 10
-                                    weightAxis: 500
-                                    tabular: true
-                                    color: Theme.text
-                                }
-                            }
-                        }
-                    }
-
-                    Item { Layout.fillWidth: true }
-                }
-
-                // Command line + Solid MatusExpressiveButton actions
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    TLabel {
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                Repeater {
+                    model: ["State", "Threads", "RSS", "User", "Elapsed", "Workspace"]
+                    delegate: Column {
+                        required property int index
+                        required property string modelData
+                        readonly property string reading: [drawer.stateText, String(drawer.threads),
+                            taskManagerRoot.memoryText(drawer.memoryMb), drawer.user, drawer.uptime, drawer.workspace][index]
+                        visible: reading !== ""
                         Layout.fillWidth: true
-                        text: drawer.cmd || ("PID " + drawer.pid)
-                        textFormat: Text.PlainText
-                        font.pixelSize: 11
-                        color: Theme.subtext
-                        elide: Text.ElideMiddle
+                        Layout.preferredWidth: 1
+                        spacing: 3
+                        TLabel { text: parent.modelData; color: Theme.subtext; font.pixelSize: 11 }
+                        TLabel {
+                            width: parent.width
+                            text: parent.reading
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            weightAxis: 550
+                            tabular: true
+                        }
                     }
-
-                    RowLayout {
-                        spacing: 6
-
-                        Repeater {
-                            model: {
-                                var acts = [];
-                                if (drawer.canFocusWindow) acts.push({ id: "focus", label: "Focus", icon: "open_in_new", danger: false, primary: true });
-                                acts.push({ id: "copy", label: "Copy PID", icon: "content_copy", danger: false, primary: false });
-                                acts.push({ id: "end", label: "End Task", icon: "stop_circle", danger: true, primary: false });
-                                acts.push({ id: "kill", label: "Force", icon: "dangerous", danger: true, primary: true });
-                                return acts;
-                            }
-                            delegate: MatusCtrl.MatusExpressiveButton {
-                                id: actBtn
-                                required property var modelData
-                                text: modelData.label
-                                iconName: modelData.icon
-                                iconSize: 14
-                                fontSize: 11
-                                fontWeightAxis: 520
-                                buttonHeight: 30
-                                horizontalPadding: 11
-                                fixedRounding: true
-                                fixedRadius: 9
-                                active: true
-                                accentColor: modelData.danger
-                                    ? (modelData.primary ? Theme.error : Theme.surfaceHighest)
-                                    : (modelData.primary ? Theme.accent : Theme.surfaceHighest)
-                                onAccentColor: modelData.danger
-                                    ? (modelData.primary ? (Theme.onError ?? "#1a0a0a") : Theme.error)
-                                    : (modelData.primary ? Theme.onAccent : Theme.text)
-                                inactiveColor: Theme.surfaceHighest
-
-                                onClicked: {
-                                    if (actBtn.modelData.id === "focus") taskManagerRoot.focusWindow(drawer.windowAddress, drawer.pid);
-                                    else if (actBtn.modelData.id === "copy") taskManagerRoot.copyPidToClipboard(drawer.pid);
-                                    else if (actBtn.modelData.id === "end") taskManagerRoot.killProcess(drawer.pid, false);
-                                    else if (actBtn.modelData.id === "kill") taskManagerRoot.killProcess(drawer.pid, true);
-                                }
-                            }
+                }
+            }
+            TLabel {
+                Layout.fillWidth: true
+                text: drawer.cmd || ("PID " + drawer.pid)
+                textFormat: Text.PlainText
+                font.pixelSize: 11
+                color: Theme.subtext
+                elide: Text.ElideMiddle
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Repeater {
+                    model: ["Focus", "Copy PID", "End task", "Force quit"]
+                    delegate: Button {
+                        id: actionButton
+                        required property int index
+                        required property string modelData
+                        visible: index !== 0 || drawer.canFocusWindow
+                        enabled: index < 2 || !taskKiller.running
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 32
+                        text: modelData
+                        background: Rectangle {
+                            radius: 16
+                            color: actionButton.index === 0 ? Theme.text
+                                : actionButton.index === 3 ? Qt.alpha(Theme.error, 0.14) : Theme.surfaceHighest
+                            opacity: actionButton.down ? 0.58 : actionButton.hovered ? 1 : 0.84
+                            Behavior on opacity { NumberAnimation { duration: 100 } }
+                        }
+                        contentItem: TLabel {
+                            text: actionButton.text
+                            weightAxis: 540
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            color: actionButton.index === 0 ? Theme.bg : actionButton.index >= 2 ? Theme.error : Theme.text
+                        }
+                        onClicked: {
+                            if (index === 0) taskManagerRoot.focusWindow(drawer.windowAddress, drawer.pid);
+                            else if (index === 1) taskManagerRoot.copyPidToClipboard(drawer.pid);
+                            else taskManagerRoot.killProcess(drawer.pid, index === 3);
                         }
                     }
                 }
@@ -2002,9 +1898,10 @@ FocusScope {
         signal selectedByUser()
         signal inspectRequested()
 
-        height: nested ? 36 : 45
-        radius: 8
-        color: lineHover.hovered ? Qt.alpha(Theme.text, 0.055)
+        height: nested ? 37 : 48
+        radius: nested ? 0 : 15
+        color: selected || detailExpanded ? Qt.alpha(Theme.accent, 0.12)
+            : lineHover.hovered ? Qt.alpha(Theme.text, 0.065)
             : nested ? Qt.alpha(Theme.bg, 0.36)
             : expanded ? Qt.alpha(Theme.text, 0.035) : "transparent"
         Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
@@ -2037,7 +1934,9 @@ FocusScope {
                     IconAction {
                         anchors.centerIn: parent
                         visible: line.canExpand
-                        glyph: line.expanded ? "expand_more" : "chevron_right"
+                        glyph: "chevron_right"
+                        rotation: line.expanded ? 90 : 0
+                        Behavior on rotation { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                         hint: line.expanded ? "Collapse group" : "Expand group"
                         onTriggered: line.selectedByUser()
                     }
@@ -2073,11 +1972,11 @@ FocusScope {
                 }
 
                 IrisIcon {
-                    Layout.preferredWidth: 21
-                    Layout.preferredHeight: 22
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
                     icon: line.appIcon || line.glyph
                     isApp: line.appIcon !== ""
-                    iconSize: 20
+                    iconSize: line.nested ? 18 : 26
                     color: Theme.subtext
                     fallbackSymbol: line.glyph
                 }
@@ -2099,8 +1998,8 @@ FocusScope {
                             text: line.title
                             textFormat: Text.PlainText
                             color: line.selected || line.detailExpanded ? Theme.accent : Theme.text
-                            weightAxis: line.nested ? 430 : 480
-                            font.pixelSize: line.nested ? 12 : 13
+                            weightAxis: line.nested ? 430 : 550
+                            font.pixelSize: line.nested ? 12 : 14
                             elide: Text.ElideRight
                         }
 
@@ -2114,6 +2013,7 @@ FocusScope {
                             height: 16
                             radius: 8
                             color: line.expanded ? Qt.alpha(Theme.accent, 0.22) : Qt.alpha(Theme.text, 0.08)
+                            Behavior on color { ColorAnimation { duration: 160 } }
 
                             TLabel {
                                 id: badgeLbl
@@ -2166,7 +2066,7 @@ FocusScope {
                     height: 28
                     glyph: "info"
                     hint: line.detailExpanded ? "Hide process details" : "Inspect process details"
-                    opacity: line.showActions ? 1 : 0.25
+                    opacity: line.showActions ? 1 : 0.48
                     onTriggered: line.inspectRequested()
                 }
 
@@ -2206,39 +2106,42 @@ FocusScope {
         Layout.preferredWidth: cellWidth
         Layout.fillHeight: true
 
-        Column {
-            anchors.right: parent.right
+        Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 4
+            width: parent.width
+            height: 28
+            radius: 14
+            visible: cell.fraction >= 0
+            color: Qt.alpha(Theme.text, 0.055)
 
-            TLabel {
-                anchors.right: parent.right
-                text: cell.text
-                color: cell.textColor
-                font.pixelSize: 12
-                weightAxis: 470
-                tabular: true
-            }
-
-            Rectangle {
-                visible: cell.fraction >= 0
-                anchors.right: parent.right
-                width: 44
-                height: 2.5
-                radius: 1.25
-                color: Qt.alpha(Theme.text, 0.11)
-
+            Item {
+                width: Math.round(parent.width * Math.min(1, Math.max(0, cell.fraction)))
+                Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                height: parent.height
+                clip: true
                 Rectangle {
-                    width: cell.fraction > 0.005 ? Math.max(3, parent.width * Math.min(1, cell.fraction)) : 0
+                    width: cell.width
                     height: parent.height
-                    radius: parent.radius
-                    color: Qt.alpha(Theme.text, 0.55)
+                    radius: 14
+                    color: Qt.alpha(cell.cellWidth === taskManagerRoot.cpuWidth
+                        ? taskManagerRoot.colCpuMetric : taskManagerRoot.colMemory, 0.32)
                 }
             }
+        }
+        TLabel {
+            anchors.right: parent.right
+            anchors.rightMargin: cell.cellWidth === taskManagerRoot.pidWidth ? 0 : 11
+            anchors.verticalCenter: parent.verticalCenter
+            text: cell.text
+            color: cell.textColor
+            font.pixelSize: 12
+            weightAxis: 500
+            tabular: true
         }
     }
 
     component IconAction: Rectangle {
+        Behavior on opacity { NumberAnimation { duration: 135 } }
         id: action
         required property string glyph
         required property string hint
@@ -2249,10 +2152,9 @@ FocusScope {
         height: 32
         implicitWidth: width
         implicitHeight: height
-        radius: 8
+        radius: width / 2
         opacity: enabled ? 1 : 0.35
-        color: pointer.containsMouse
-            ? Qt.alpha(destructive ? Theme.error : Theme.accent, pointer.pressed ? 0.24 : 0.12) : "transparent"
+        color: "transparent"
         Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
         Accessible.role: Accessible.Button
         Accessible.name: hint
@@ -2260,6 +2162,8 @@ FocusScope {
 
         MaterialSymbol {
             anchors.centerIn: parent
+            scale: pointer.pressed ? 0.9 : pointer.containsMouse ? 1.12 : 1
+            Behavior on scale { NumberAnimation { duration: 105 } }
             text: action.glyph
             iconSize: 17
             color: pointer.containsMouse

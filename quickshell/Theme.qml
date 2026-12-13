@@ -21,6 +21,21 @@ QtObject {
         }
     }
 
+    // Obsidian neutral surfaces stay fixed while preset accents and foregrounds change.
+    readonly property var obsidianSurfaces: ({
+        "surface": "#0b0c0e",
+        "bar_surface": "#0b0c0e",
+        "background": "#0b0c0e",
+        "surface_dim": "#0b0c0e",
+        "surface_bright": "#282a2f",
+        "surface_variant": "#191a1e",
+        "surface_container_lowest": "#09090b",
+        "surface_container_low": "#191a1e",
+        "surface_container": "#202126",
+        "surface_container_high": "#282a2f",
+        "surface_container_highest": "#383a3f"
+    })
+
     property var rawThemeColors: ({})
     readonly property bool useRoleAccents: rawThemeColors.role_accents === true || rawThemeColors.control_role_accents === true
     readonly property var moduleRoles: ({
@@ -48,9 +63,9 @@ QtObject {
         var activeAcc = theme.accent;
         var raw = theme.rawThemeColors || {};
         theme.colors = {
-            "bg": raw.bg || "#0c0d11",
-            "card_bg": raw.card_bg || "#14161c",
-            "hover_bg": raw.hover_bg || "#1d2028",
+            "bg": theme.obsidianSurfaces.surface,
+            "card_bg": theme.obsidianSurfaces.surface_container_low,
+            "hover_bg": theme.obsidianSurfaces.surface_container_high,
             "border": "transparent",
             "border_hover": raw.border_hover || activeAcc,
             "text_primary": raw.text_primary || "#f4f6fa",
@@ -66,9 +81,9 @@ QtObject {
 
     // Material 3 Palette with clean borderless surfaces and reactive accent
     property var colors: ({
-        "bg": "#000000",
-        "card_bg": "#1c1b1f",
-        "hover_bg": "#2b2930",
+        "bg": theme.obsidianSurfaces.surface,
+        "card_bg": theme.obsidianSurfaces.surface_container_low,
+        "hover_bg": theme.obsidianSurfaces.surface_container_high,
         "border": "transparent",
         "border_hover": "transparent",
         "text_primary": "#f0dfd7",
@@ -122,7 +137,7 @@ QtObject {
     property string currentThemeName: "default"
     property string activeTransition: "simple"
 
-    property var m3: ({
+    property var m3: Object.assign({
         "primary": "#00e5ff",
         "on_primary": "#101014",
         "primary_container": "#064a62",
@@ -135,23 +150,13 @@ QtObject {
         "on_tertiary": "#101014",
         "tertiary_container": "#0b4567",
         "on_tertiary_container": "#e0f8ff",
-        "surface": "#030a16",
         "on_surface": "#e0f8ff",
-        "surface_variant": "#08162e",
         "on_surface_variant": "#67e8f9",
-        "surface_dim": "#030a16",
-        "surface_bright": "#0e2246",
-        "surface_container_lowest": "#030913",
-        "surface_container_low": "#08162e",
-        "surface_container": "#0b1b39",
-        "surface_container_high": "#0e2246",
-        "surface_container_highest": "#1f3355",
         "outline": "#163a70",
         "outline_variant": "#0f2950",
         "inverse_surface": "#e0f8ff",
         "inverse_on_surface": "#030a16",
         "inverse_primary": "#00e5ff",
-        "background": "#030a16",
         "on_background": "#e0f8ff",
         "shadow": "#000000",
         "scrim": "#000000",
@@ -160,7 +165,7 @@ QtObject {
         "on_error": "#390005",
         "error_container": "#93000a",
         "on_error_container": "#ffdad6"
-    })
+    }, theme.obsidianSurfaces)
 
     signal themeReloaded()
     signal presetApplyFinished(bool success)
@@ -203,7 +208,7 @@ QtObject {
                 if (!this.text || this.text.trim() === "") return;
                 try {
                     var parsed = JSON.parse(this.text);
-                    theme.m3 = Object.assign({}, theme.m3, parsed);
+                    theme.m3 = Object.assign({}, theme.m3, parsed, theme.obsidianSurfaces);
                     theme.themeReloaded();
                 } catch(e) {
                     console.warn("[Quickshell Theme] Failed to parse material.json:", e);
