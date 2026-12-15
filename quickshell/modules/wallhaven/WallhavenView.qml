@@ -1,4 +1,5 @@
 import QtQuick
+import "./navigation"
 import QtQuick.Controls
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
@@ -26,12 +27,9 @@ Item {
     property string downloadPath: Quickshell.env("HOME") + "/Pictures/Wallpapers"
     property string nsfwPath: Quickshell.env("HOME") + "/Pictures/Wallpapers"
     property string commandPrefix: "/"
-    property real scrollOnNewResponse: 100
     property int tagSuggestionDelay: 210
     property var suggestionQuery: ""
     property var suggestionList: []
-    property var bookmark: null
-    property bool restoring: false
     property int selectedDiscoveryIndex: 0
     property int selectedCommonsIndex: 0
     property int selectedRankingIndex: 0
@@ -299,33 +297,6 @@ Item {
         }
     }
 
-    property bool pullLoading: false
-    property int pullLoadingGap: 80
-    property real normalizedPullDistance: Math.max(0, (1 - Math.exp(-wallhavenResponseListView.verticalOvershoot / 50)) * wallhavenResponseListView.dragging)
-    property int _pendingScrollToPage: -1
-    property string _pendingScrollTagsKey: ""
-
-    function _tryScrollToPendingPage() {
-        if (root._pendingScrollToPage <= 0)
-            return
-        for (let i = 0; i < root.responses.length; ++i) {
-            const r = root.responses[i]
-            if (!r || r.provider !== root.activeProviderId)
-                continue
-            if (parseInt(r.page) !== root._pendingScrollToPage)
-                continue
-            if (root._tagsKey(r.tags) !== root._pendingScrollTagsKey)
-                continue
-
-            Qt.callLater(() => {
-                wallhavenResponseListView.positionViewAtIndex(i, ListView.Beginning)
-            })
-            root._pendingScrollToPage = -1
-            root._pendingScrollTagsKey = ""
-            break
-        }
-    }
-
     function _tagsKey(tags) {
         return (tags || []).join(" ")
     }
@@ -436,8 +407,7 @@ Item {
             }
         }
         function onResponseFinished() {
-            pullLoading = false
-            root._tryScrollToPendingPage()
+            wallhavenResponseListView.finishRequest()
         }
     }
 
@@ -461,11 +431,7 @@ Item {
             root.matchThemeColor = saved.matchThemeColor
             tagInputField.text = saved.inputText
             root.fitMode = saved.fitMode ?? "any"
-            if (saved.generation === Wallhaven.searchGeneration && saved.bookmark && root.responses.length) {
-                root.bookmark = saved.bookmark
-                root.restoring = true
-                Qt.callLater(wallhavenResponseListView.resume)
-            }
+            wallhavenResponseListView.restore(saved.bookmark)
         } else if (Wallhaven.responses.length === 0 && Wallhaven.runningRequests === 0) {
             initialProvider.start()
         }
@@ -481,8 +447,7 @@ Item {
             matchThemeColor: root.matchThemeColor,
             inputText: tagInputField.text,
             fitMode: root.fitMode,
-            generation: Wallhaven.searchGeneration,
-            bookmark: root.bookmark
+            bookmark: wallhavenResponseListView.snapshot()
         }
     }
 
@@ -499,11 +464,14 @@ Item {
             name: "next",
             description: "Get the next page of results",
             execute: () => {
-                const lastResponse = [...root.responses].reverse().find(response =>
-                    response && response.provider === root.activeProviderId && response.page > 0)
-                if (lastResponse) root.handleInput(`${lastResponse.tags.join(" ")} ${parseInt(lastResponse.page) + 1}`)
+                if (root.responses.length) wallhavenResponseListView.adjacent(1)
                 else root.handleInput("")
             }
+        },
+        {
+            name: "prev",
+            description: "Go to the previous results page",
+            execute: () => wallhavenResponseListView.adjacent(-1)
         },
         { name: "safe", description: "Disable NSFW content", execute: () => { Persistent.states.booru.allowNsfw = false; } },
         { name: "lewd", description: "Allow NSFW content", execute: () => { Persistent.states.booru.allowNsfw = true; } },
@@ -586,10 +554,10 @@ Item {
         tagInputField.forceActiveFocus()
         if (event.modifiers === Qt.NoModifier) {
             if (event.key === Qt.Key_PageUp && !wallhavenResponseListView.atYBeginning) {
-                wallhavenResponseListView.contentY = Math.max(0, wallhavenResponseListView.contentY - root.pageKeyScrollAmount)
+                wallhavenResponseListView.scrollByDistance(-root.pageKeyScrollAmount)
                 event.accepted = true
             } else if (event.key === Qt.Key_PageDown && !wallhavenResponseListView.atYEnd) {
-                wallhavenResponseListView.contentY = Math.min(wallhavenResponseListView.contentHeight, wallhavenResponseListView.contentY + root.pageKeyScrollAmount)
+                wallhavenResponseListView.scrollByDistance(root.pageKeyScrollAmount)
                 event.accepted = true
             }
         }
@@ -966,13 +934,14 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            ListView {
+            GalleryList {
                 id: wallhavenResponseListView
-                z: 0
                 anchors.fill: parent
-                spacing: 12
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
+                pages: root.responses
+                generation: Wallhaven.searchGeneration
+                busy: Wallhaven.runningRequests > 0
+                onFetchPage: (tags, number) => root.requestWallpapers(
+                    tags, number, false, Wallhaven.activeSearchCategory, root.activeProviderId)
 
                 ScrollBar.vertical: ScrollBar {
                     width: 4
@@ -985,82 +954,6 @@ Item {
 
                 footer: Item { implicitHeight: 8 }
                 footerPositioning: ListView.InlineFooter
-
-                // ListView can change its origin when it recycles variable-height pages.
-                // Keep the visible response and an offset relative to that delegate.
-                function remember() {
-                    if (root.restoring || width <= 0 || height <= 0 || !count) return
-                    const item = itemAt(1, contentY + spacing + 1)
-                    if (!item || !item.responseData || item.height <= 0) return
-                    root.bookmark = { response: item.responseData, offset: contentY - item.y }
-                }
-
-                function resume() {
-                    if (!root.restoring || width <= 0 || height <= 0 || !count) return
-                    const index = root.responses.indexOf(root.bookmark.response)
-                    if (index >= 0) {
-                        forceLayout()
-                        positionViewAtIndex(index, ListView.Beginning)
-                        settle.restart()
-                    } else {
-                        root.restoring = false
-                    }
-                }
-
-                // Wait for the delegate heights and ListView origin to settle after the jump.
-                Timer {
-                    id: settle
-                    interval: 50
-                    onTriggered: {
-                        if (!root.restoring) return
-                        const view = wallhavenResponseListView
-                        view.forceLayout()
-                        const index = root.responses.indexOf(root.bookmark.response)
-                        const item = index >= 0 ? view.itemAtIndex(index) : null
-                        if (item) {
-                            view.contentY = item.y + root.bookmark.offset
-                            view.returnToBounds()
-                        }
-                        root.restoring = false
-                    }
-                }
-
-                onContentYChanged: Qt.callLater(remember)
-                onHeightChanged: if (root.restoring) Qt.callLater(resume)
-                onWidthChanged: if (root.restoring) Qt.callLater(resume)
-                onContentHeightChanged: {
-                    if (root.restoring) Qt.callLater(resume)
-                    if (root._pendingScrollToPage > 0)
-                        Qt.callLater(() => root._tryScrollToPendingPage())
-                }
-
-                property int lastResponseLength: 0
-                property bool userIsScrolling: false
-
-                onMovingChanged: {
-                    userIsScrolling = moving
-                    if (moving) root.restoring = false
-                }
-
-                Connections {
-                    target: root
-                    function onResponsesChanged() {
-                        const nextLength = root.responses.length
-                        if (nextLength === 0) {
-                            root.restoring = false
-                            root.bookmark = null
-                            wallhavenResponseListView.lastResponseLength = 0
-                            return
-                        }
-                        if (nextLength >= wallhavenResponseListView.lastResponseLength) {
-                            if (!wallhavenResponseListView.userIsScrolling && wallhavenResponseListView.lastResponseLength > 0) {
-                                wallhavenResponseListView.contentY += root.scrollOnNewResponse
-                            }
-                            root._tryScrollToPendingPage()
-                        }
-                        wallhavenResponseListView.lastResponseLength = nextLength
-                    }
-                }
 
                 model: ScriptModel {
                     values: root.responses
@@ -1078,21 +971,8 @@ Item {
                     imageSpacing: 9
                     responsePadding: 0
 
-                    onNextPageRequested: (resp) => {
-                        if (!resp) return
-                        root._pendingScrollToPage = parseInt(resp.page) + 1
-                        root._pendingScrollTagsKey = root._tagsKey(resp.tags)
-                        Qt.callLater(() => root._tryScrollToPendingPage())
-                    }
+                    onPageRequested: number => wallhavenResponseListView.navigate(responseData, number)
                     onClearRequested: () => Wallhaven.beginSearch()
-                }
-
-                onDragEnded: {
-                    const gap = wallhavenResponseListView.verticalOvershoot
-                    if (gap > root.pullLoadingGap) {
-                        root.pullLoading = true
-                        root.handleInput(`${root.commandPrefix}next`)
-                    }
                 }
             }
 
@@ -1100,7 +980,7 @@ Item {
                 id: placeholderHost
                 z: 2
                 readonly property bool hasNetwork: !Network.ready || Network.wifi || Network.ethernet || Network.wifiConnected || Network.wiredConnected
-                shown: root.responses.length === 0 && !root.pullLoading && Wallhaven.runningRequests === 0
+                shown: root.responses.length === 0 && Wallhaven.runningRequests === 0
                 anchors.centerIn: parent
                 maximumWidth: 420
                 icon: hasNetwork ? "image_search" : "cloud_off"
@@ -1120,7 +1000,7 @@ Item {
             Rectangle {
                 id: loadingBadge
                 z: 4
-                visible: root.pullLoading || Wallhaven.runningRequests > 0
+                visible: Wallhaven.runningRequests > 0
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 14
@@ -1141,7 +1021,8 @@ Item {
                     }
                     WLabel {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Loading wallpapers…"
+                        text: wallhavenResponseListView.requestedPage > 0
+                            ? "Loading page " + wallhavenResponseListView.requestedPage + "…" : "Loading wallpapers…"
                         color: Theme.text
                         font.pixelSize: 12
                         weightAxis: 440

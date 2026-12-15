@@ -12,7 +12,7 @@ Rectangle {
     property var responseData
     property var tagInputField
 
-    property var onNextPageRequested
+    signal pageRequested(int number)
     property var onClearRequested
 
     property string previewDownloadPath
@@ -94,50 +94,17 @@ Rectangle {
             }
         }
 
-        RowLayout {
+        GalleryPager {
             Layout.fillWidth: true
             Layout.topMargin: 5
-            spacing: 8
-            visible: root.showPagingButtons && Number(root.responseData?.page ?? 0) > 0
-
-            Text {
-                text: "Page " + (root.responseData?.page ?? "")
-                color: Theme.text
-                font.family: "Google Sans Flex"
-                font.pixelSize: 13
-                font.weight: Font.Medium
-            }
-            Text {
-                Layout.fillWidth: true
-                text: "·  " + gallery.images.length + (gallery.images.length === 1 ? " wallpaper" : " wallpapers")
-                color: Theme.subtext
-                font.family: "Google Sans Flex"
-                font.pixelSize: 12
-            }
-            GalleryButton {
-                text: "Clear results"
-                quiet: true
-                onClicked: {
-                    if (root.tagInputField) root.tagInputField.clear()
-                    if (root.onClearRequested) root.onClearRequested(root.responseData)
-                    else Wallhaven.clearResponses()
-                }
-            }
-            GalleryButton {
-                text: "Next page"
-                iconName: "arrow_forward"
-                trailing: true
-                primary: true
-                enabled: !cooldown.running && Wallhaven.runningRequests === 0
-                Timer { id: cooldown; interval: 500 }
-                onClicked: {
-                    cooldown.restart()
-                    if (root.onNextPageRequested) root.onNextPageRequested(root.responseData)
-                    if (root.tagInputField) {
-                        root.tagInputField.text = `${root.responseData.tags.join(" ")} ${parseInt(root.responseData.page) + 1}`
-                        root.tagInputField.accept()
-                    }
-                }
+            response: root.responseData
+            busy: Wallhaven.runningRequests > 0
+            visible: root.showPagingButtons && page > 0
+            onRequested: number => root.pageRequested(number)
+            onCleared: {
+                if (root.tagInputField) root.tagInputField.clear()
+                if (root.onClearRequested) root.onClearRequested(root.responseData)
+                else Wallhaven.clearResponses()
             }
         }
     }
