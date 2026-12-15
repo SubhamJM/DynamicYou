@@ -54,12 +54,7 @@ Item {
         anchors.fill: parent
         radius: root.imageRadius
         color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-        border.width: 1
-        border.color: Qt.rgba(255, 255, 255, 0.10)
-        scale: imgMa.pressed ? 0.992 : (imgMa.containsMouse ? 1.006 : 1.0)
-        transformOrigin: Item.Center
-
-        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        clip: true
 
         Item {
             anchors.fill: parent
@@ -70,10 +65,15 @@ Item {
                 fillMode: root.aspectCrop ? Image.PreserveAspectCrop : Image.PreserveAspectFit
                 asynchronous: true
                 smooth: true
-                cache: false
-                source: root.imageData?.preview_url ?? ""
-                sourceSize.width: Math.max(1, Math.round(root.implicitWidth * 1.2))
-                sourceSize.height: Math.max(1, Math.round(root.implicitHeight * 1.2))
+                cache: true
+                opacity: status === Image.Ready ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 160 } }
+                scale: imgMa.containsMouse ? 1.045 : 1
+                Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                source: root.width > 360 && root.imageData?.sample_url
+                    ? root.imageData.sample_url : (root.imageData?.preview_url ?? "")
+                sourceSize.width: Math.max(1, Math.round(root.width * 1.2))
+                sourceSize.height: Math.max(1, Math.round(root.height * 1.2))
             }
 
             // Sleek hover overlay: bottom obsidian gradient + resolution + concise curated tags
@@ -176,16 +176,6 @@ Item {
             }
         }
 
-        // Subtle accent ring on hover
-        Rectangle {
-            anchors.fill: parent
-            radius: root.imageRadius
-            color: "transparent"
-            border.width: 1.5
-            border.color: Qt.alpha(Theme.accent, 0.78)
-            opacity: imgMa.containsMouse ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-        }
     }
 
     MouseArea {

@@ -40,13 +40,6 @@ RowLayout {
         }
         return root.activeNetSignal;
     }
-    readonly property string networkGlyph: {
-        if (!root.isNetConnected) return "android_cell_5_bar_off";
-        if (root.ethernetConnected) return "lan";
-        if (root.wifiSignalPct >= 0 && root.wifiSignalPct < 50) return "android_cell_4_bar";
-        return "android_cell_5_bar";
-    }
-
     // 1. Clock glance (Matushell textForm: ddd, MMM d • h:mm)
     Row {
         id: clockGlance
@@ -84,6 +77,7 @@ RowLayout {
 
         IrisClock {
             id: clockFigure
+            transform: Translate { y: 1 }
             pixelSize: 13
             family: "Google Sans Flex"
             weight: Font.Medium
@@ -100,11 +94,34 @@ RowLayout {
         }
     }
 
-    // 2. Network glance (Matushell IslandNetwork: cell bars / lan)
+    // Four rising signal bars, dimming from the right as reception drops.
+    Row {
+        visible: root.wifiConnected && !root.ethernetConnected
+        Layout.alignment: Qt.AlignVCenter
+        Layout.bottomMargin: 2
+        spacing: 1.5
+        Accessible.role: Accessible.StaticText
+        Accessible.name: "Wi-Fi " + Math.round(root.wifiSignalPct) + "%"
+        Repeater {
+            model: 4
+            Rectangle {
+                required property int index
+                anchors.bottom: parent.bottom
+                width: 3
+                height: 5 + index * 2.75
+                radius: 1.5
+                color: root.fgPrimary
+                opacity: index === 0 || root.wifiSignalPct >= index * 25 ? 1 : 0.28
+                Behavior on opacity { NumberAnimation { duration: 150 } }
+            }
+        }
+    }
+
     Text {
         id: networkIcon
         Layout.alignment: Qt.AlignVCenter
-        text: root.networkGlyph
+        visible: !root.wifiConnected || root.ethernetConnected
+        text: root.ethernetConnected ? "lan" : "android_cell_5_bar_off"
         color: root.isNetConnected ? root.accentColor : Qt.alpha(root.fgPrimary, 0.5)
         font.family: Theme.fontFamilyIcon
         font.pixelSize: 16
@@ -125,7 +142,7 @@ RowLayout {
         }
     }
 
-    // 3. Material Battery glance (shared capsule + embedded dual-contrast percentage)
+    // 3. Theme-colored battery with embedded percentage
     MatusBatteryCapsule {
         Layout.alignment: Qt.AlignVCenter
     }

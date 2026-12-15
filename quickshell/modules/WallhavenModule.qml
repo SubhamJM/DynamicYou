@@ -7,7 +7,6 @@ import qs
 import qs.services
 import "../"
 import "./wallhaven"
-import "./matusnip" as Matus
 
 FocusScope {
     id: wallhavenModule
@@ -15,58 +14,9 @@ FocusScope {
     anchors.fill: parent
 
     readonly property real targetWidth: 820
-    readonly property real targetHeight: 860
+    readonly property real targetHeight: Math.min(690, (displayScreen?.height ?? 900) - 84)
     readonly property var displayScreen: Quickshell.screens.find(screen => screen.name === Hyprland.focusedMonitor?.name)
         ?? (Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
-
-    readonly property color cTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-
-    component HeaderIconButton: Rectangle {
-        id: hbtn
-        property string iconName: ""
-        property string tooltip: ""
-        signal clicked()
-        implicitWidth: 34
-        implicitHeight: 34
-        radius: 17
-        color: hbtnHover.containsMouse ? Qt.alpha(Theme.accent, 0.16) : wallhavenModule.cTileBg
-        border.width: 1
-        border.color: Qt.rgba(255, 255, 255, 0.10)
-        Behavior on color { ColorAnimation { duration: 120 } }
-
-        Text {
-            anchors.centerIn: parent
-            text: hbtn.iconName
-            font.family: Theme.fontFamilyIcon
-            font.pixelSize: 17
-            font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 480 })
-            renderType: Text.CurveRendering
-            font.hintingPreference: Font.PreferNoHinting
-            color: hbtnHover.containsMouse ? Theme.text : Theme.subtext
-        }
-        MouseArea {
-            id: hbtnHover
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: hbtn.clicked()
-        }
-        WToolTip {
-            visible: hbtnHover.containsMouse && hbtn.tooltip.length > 0
-            text: hbtn.tooltip
-        }
-    }
-
-    component HLabel: Text {
-        property int weightAxis: 430
-        font.family: "Google Sans Flex"
-        font.pixelSize: 13
-        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
-        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
-        renderType: Text.NativeRendering
-        font.hintingPreference: Font.PreferNoHinting
-        color: Theme.text
-    }
 
     Component.onCompleted: {
         if (typeof Wallhaven !== "undefined") {
@@ -100,72 +50,14 @@ FocusScope {
         event.accepted = true;
     }
 
-    ColumnLayout {
+    WallhavenView {
+        id: wallhavenView
         anchors.fill: parent
-        anchors.margins: 18
-        spacing: 14
-
-        // Unified Matushell + Zenith Top Header
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            spacing: 10
-
-            HeaderIconButton {
-                Layout.alignment: Qt.AlignVCenter
-                iconName: "arrow_back"
-                tooltip: "Back"
-                onClicked: {
-                    if (typeof root !== "undefined" && typeof root.switchMode === "function") {
-                        const backTo = (root.previousExpandedMode === "wallpaper") ? "wallpaper" : "launcher";
-                        root.switchMode(backTo, true);
-                    }
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                spacing: 0
-
-                HLabel {
-                    Layout.fillWidth: true
-                    text: "Wallhaven"
-                    font.pixelSize: 15
-                    weightAxis: 480
-                    elide: Text.ElideRight
-                }
-
-                HLabel {
-                    Layout.fillWidth: true
-                    text: "Online wallpaper discovery · wallhaven.cc"
-                    color: Theme.subtext
-                    font.pixelSize: 11
-                    weightAxis: 420
-                    elide: Text.ElideRight
-                }
-            }
-
-            HeaderIconButton {
-                Layout.alignment: Qt.AlignVCenter
-                iconName: "close"
-                tooltip: "Close"
-                onClicked: {
-                    if (typeof root !== "undefined" && typeof root.collapseToIdle === "function") {
-                        root.collapseToIdle();
-                    }
-                }
-            }
-        }
-
-        // Main Wallhaven view
-        WallhavenView {
-            id: wallhavenView
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            screenWidth: Hyprland.focusedMonitor?.width ?? (wallhavenModule.displayScreen ? wallhavenModule.displayScreen.width : 1920)
-            screenHeight: Hyprland.focusedMonitor?.height ?? (wallhavenModule.displayScreen ? wallhavenModule.displayScreen.height : 1080)
-            panelScreen: wallhavenModule.displayScreen
-        }
+        anchors.margins: 14
+        onBackRequested: root.switchMode(root.previousExpandedMode === "wallpaper" ? "wallpaper" : "launcher", true)
+        onCloseRequested: root.collapseToIdle()
+        screenWidth: Hyprland.focusedMonitor?.width ?? (wallhavenModule.displayScreen ? wallhavenModule.displayScreen.width : 1920)
+        screenHeight: Hyprland.focusedMonitor?.height ?? (wallhavenModule.displayScreen ? wallhavenModule.displayScreen.height : 1080)
+        panelScreen: wallhavenModule.displayScreen
     }
 }

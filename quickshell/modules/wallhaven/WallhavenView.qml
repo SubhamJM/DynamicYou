@@ -10,10 +10,11 @@ import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
 import "../matusnip" as Matus
-import "../matusctrl" as MatusCtrl
 
 Item {
     id: root
+    signal backRequested()
+    signal closeRequested()
     property int screenWidth: 1920
     property int screenHeight: 1080
     property var panelScreen: null
@@ -22,20 +23,18 @@ Item {
     property var inputField: tagInputField
     readonly property var responses: Wallhaven.responses
     property string previewDownloadPath: (typeof Directories !== "undefined" && Directories.booruPreviews) ? Directories.booruPreviews : ((Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/quickshell/media/boorus")
-    property string downloadPath: Quickshell.env("HOME") + "/Pictures/Wallpapers/Wallhaven"
-    property string nsfwPath: Quickshell.env("HOME") + "/Pictures/Wallpapers/Wallhaven"
+    property string downloadPath: Quickshell.env("HOME") + "/Pictures/Wallpapers"
+    property string nsfwPath: Quickshell.env("HOME") + "/Pictures/Wallpapers"
     property string commandPrefix: "/"
     property real scrollOnNewResponse: 100
     property int tagSuggestionDelay: 210
     property var suggestionQuery: ""
     property var suggestionList: []
-    property bool discoveryAutoHidden: false
-    property real previousListContentY: 0
-    property real restoreContentY: -1
+    property var bookmark: null
+    property bool restoring: false
     property int selectedDiscoveryIndex: 0
     property int selectedCommonsIndex: 0
     property int selectedRankingIndex: 0
-    property real lastScrollDelta: 0
     readonly property var activeSearchTags: Wallhaven.activeSearchTags
     readonly property var providerOptions: [
         { id: "wallhaven", label: "Wallhaven", url: "https://wallhaven.cc", group: "wallpapers", groupLabel: "Wallpapers", summary: "Best fit for desktop, ricing and weekly discovery", searchable: true, suggestions: true, supportsNsfw: true }
@@ -46,52 +45,10 @@ Item {
     property bool topicsOpen: false
     property bool showTagsOnHover: true
     property bool matchThemeColor: false
-    property bool saveToThemeFolder: true
-    property bool saveThemePickerOpen: false
-    property var savedInPreviewFolders: ({})
     property bool actionBusy: false
     property bool applyAfterDownload: false
     property string pendingDownloadPath: ""
-    property string pendingTargetFolderLabel: ""
     property string actionStatus: ""
-
-    property var themeDestinations: [
-        { name: "Abyss", color: "#7aa2f7", isGeneral: false },
-        { name: "Afterglow", color: "#a78bfa", isGeneral: false },
-        { name: "Crimson", color: "#fb7185", isGeneral: false },
-        { name: "Frost", color: "#f8fafc", isGeneral: false },
-        { name: "Solstice", color: "#d09c60", isGeneral: false },
-        { name: "Verdant", color: "#34d399", isGeneral: false },
-        { name: "Wallhaven", color: "", isGeneral: true }
-    ]
-
-    Process {
-        id: themeDiscoveryProc
-        command: ["bash", "-c",
-            "for d in \"$HOME/.config/themes\"/*; do " +
-            "  [ -d \"$d\" ] || continue; " +
-            "  n=$(basename \"$d\"); " +
-            "  acc=$(sed -n 's/.*\"accent\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p' \"$d/quickshell-colors.json\" 2>/dev/null | head -n1); " +
-            "  printf '%s\\t%s\\n' \"$n\" \"${acc:-#7aa2f7}\"; " +
-            "done"
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const lines = (this.text || "").trim().split("\n").filter(l => l.trim().length > 0)
-                if (lines.length === 0) return
-                const list = []
-                for (let i = 0; i < lines.length; ++i) {
-                    const parts = lines[i].split("\t")
-                    const name = (parts[0] || "").trim()
-                    const col = (parts[1] || "#7aa2f7").trim()
-                    if (name.length > 0)
-                        list.push({ name: name, color: col, isGeneral: false })
-                }
-                list.push({ name: "Wallhaven", color: "", isGeneral: true })
-                root.themeDestinations = list
-            }
-        }
-    }
 
     // Unified Obsidian Matushell + Zenith Palette
     readonly property color cSurface: Theme.colors.bg
@@ -143,20 +100,6 @@ Item {
         return best;
     }
 
-    function defaultTargetFolderLabel(): string {
-        if (root.saveToThemeFolder && root.resolvedThemeName !== "")
-            return root.resolvedThemeName
-        return "Wallhaven"
-    }
-
-    function targetSaveDirectory(explicitFolder): string {
-        const base = Quickshell.env("HOME") + "/Pictures/Wallpapers"
-        const folder = (explicitFolder && String(explicitFolder).trim() !== "")
-            ? String(explicitFolder).trim()
-            : root.defaultTargetFolderLabel()
-        return base + "/" + folder
-    }
-
     component WIcon: Text {
         property bool filled: false
         property int weightAxis: 480
@@ -188,49 +131,8 @@ Item {
         color: Theme.text
     }
 
-    component PillIconButton: Rectangle {
-        id: pib
-        property string iconName: ""
-        property string tooltip: ""
-        property bool accent: false
-        property bool pibEnabled: true
-        signal clicked()
-        implicitWidth: 32
-        implicitHeight: 32
-        radius: implicitHeight / 2
-        color: {
-            if (!pibEnabled) return Qt.alpha(Theme.text, 0.06)
-            if (accent) return pibHover.containsMouse ? Qt.lighter(Theme.accent, 1.08) : Theme.accent
-            return pibHover.containsMouse ? Qt.alpha(Theme.accent, 0.16) : root.cTileBg
-        }
-        border.width: 1
-        border.color: pibHover.containsMouse ? Qt.alpha(Theme.accent, 0.35) : Qt.rgba(255, 255, 255, 0.10)
-        Behavior on color { ColorAnimation { duration: 120 } }
-        Behavior on border.color { ColorAnimation { duration: 120 } }
-
-        WIcon {
-            anchors.centerIn: parent
-            text: pib.iconName
-            font.pixelSize: 16
-            filled: pib.accent
-            color: {
-                if (!pibEnabled) return Qt.alpha(Theme.subtext, 0.5)
-                if (pib.accent) return Theme.onAccent
-                return pibHover.containsMouse ? Theme.text : Theme.subtext
-            }
-        }
-
-        MouseArea {
-            id: pibHover
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: pib.clicked()
-        }
-        WToolTip {
-            visible: pibHover.containsMouse && pib.tooltip.length > 0
-            text: pib.tooltip
-        }
+    component ToolButton: GalleryButton {
+        quiet: true
     }
 
     component SegmentedBar: RowLayout {
@@ -248,28 +150,19 @@ Item {
 
         Repeater {
             model: segBar.items
-            delegate: MatusCtrl.MatusExpressiveButton {
+            delegate: GalleryButton {
                 required property var modelData
                 required property int index
                 Layout.fillWidth: true
                 Layout.preferredHeight: segBar.barHeight
-                buttonHeight: segBar.barHeight
-                squareRadius: 16
-                pressedRadius: 12
-                horizontalPadding: 10
-                fontSize: 12
-                fontWeightAxis: active ? 500 : 430
                 text: typeof modelData === "string" ? modelData : (modelData.label ?? "")
                 active: segBar.currentIndex === index
-                accentColor: Theme.accent
-                onAccentColor: Theme.onAccent
-                inactiveColor: root.cTileBg
                 onClicked: segBar.selected(index)
             }
         }
     }
 
-    function startPreviewAction(applyWallpaper, explicitFolder) {
+    function startPreviewAction(applyWallpaper) {
         if (root.actionBusy || !Wallhaven.activePreview)
             return
         const preview = Wallhaven.activePreview
@@ -280,18 +173,13 @@ Item {
         }
         const id = String(preview.id ?? "wallpaper").replace(/[^a-zA-Z0-9_-]/g, "")
         const extension = String(preview.file_ext ?? "jpg").replace(/[^a-zA-Z0-9]/g, "") || "jpg"
-        const folderLabel = (explicitFolder && String(explicitFolder).trim() !== "")
-            ? String(explicitFolder).trim()
-            : root.defaultTargetFolderLabel()
-        const directory = root.targetSaveDirectory(folderLabel)
-        root.pendingDownloadPath = directory + "/wallhaven-" + id + "." + extension
-        root.pendingTargetFolderLabel = folderLabel
+        root.pendingDownloadPath = root.downloadPath + "/wallhaven-" + id + "." + extension
         root.applyAfterDownload = applyWallpaper
         root.actionBusy = true
-        root.actionStatus = applyWallpaper ? ("Downloading & applying (" + folderLabel + ")…") : ("Saving to " + folderLabel + "…")
+        root.actionStatus = applyWallpaper ? "Downloading and applying…" : "Downloading…"
         imageDownload.command = ["bash", "-c",
             "trap 'rm -f \"$2.part\"' EXIT; mkdir -p \"$1\" && curl --fail --location --silent --show-error --max-time 120 --output \"$2.part\" \"$3\" && mv -f \"$2.part\" \"$2\"",
-            "wallhaven", directory, root.pendingDownloadPath, url]
+            "wallhaven", root.downloadPath, root.pendingDownloadPath, url]
         imageDownload.running = true
     }
 
@@ -303,15 +191,12 @@ Item {
                 root.actionBusy = false
                 return
             }
-            const nextSaved = Object.assign({}, root.savedInPreviewFolders)
-            nextSaved[root.pendingTargetFolderLabel || "Wallhaven"] = true
-            root.savedInPreviewFolders = nextSaved
             if (root.applyAfterDownload) {
                 const trans = (Theme.activeTransition && Theme.activeTransition.trim()) || "simple"
                 wallpaperApply.command = ["bash", Quickshell.env("HOME") + "/.config/quickshell/scripts/apply_wallpaper.sh", root.pendingDownloadPath, trans]
                 wallpaperApply.running = true
             } else {
-                root.actionStatus = "Saved to " + (root.pendingTargetFolderLabel || "Wallhaven")
+                root.actionStatus = "Saved to Pictures/Wallpapers"
                 root.actionBusy = false
             }
         }
@@ -320,7 +205,7 @@ Item {
     Process {
         id: wallpaperApply
         onExited: (exitCode, exitStatus) => {
-            root.actionStatus = exitCode === 0 ? ("Wallpaper applied (" + (root.pendingTargetFolderLabel || "Wallhaven") + ")") : "Could not apply wallpaper"
+            root.actionStatus = exitCode === 0 ? "Saved and applied" : "Saved, but could not apply"
             root.actionBusy = false
         }
     }
@@ -546,8 +431,6 @@ Item {
         target: Wallhaven
         function onActivePreviewChanged() {
             root.actionStatus = ""
-            root.saveThemePickerOpen = false
-            root.savedInPreviewFolders = ({})
             if (Wallhaven.activePreview?.id && !Wallhaven.activePreview?.tags) {
                 Wallhaven.ensureWallpaperTags(Wallhaven.activePreview.id)
             }
@@ -568,7 +451,6 @@ Item {
 
     Component.onCompleted: {
         root.syncSelectionsFromService()
-        themeDiscoveryProc.running = true
         const saved = Wallhaven.viewState
         if (saved !== null) {
             root.selectedDiscoveryIndex = saved.discoveryIndex
@@ -577,10 +459,13 @@ Item {
             root.filtersOpen = saved.filtersOpen
             root.showTagsOnHover = saved.showTagsOnHover
             root.matchThemeColor = saved.matchThemeColor
-            root.saveToThemeFolder = saved.saveToThemeFolder
             tagInputField.text = saved.inputText
-            root.restoreContentY = saved.contentY
-            restoreScroll.start()
+            root.fitMode = saved.fitMode ?? "any"
+            if (saved.generation === Wallhaven.searchGeneration && saved.bookmark && root.responses.length) {
+                root.bookmark = saved.bookmark
+                root.restoring = true
+                Qt.callLater(wallhavenResponseListView.resume)
+            }
         } else if (Wallhaven.responses.length === 0 && Wallhaven.runningRequests === 0) {
             initialProvider.start()
         }
@@ -594,23 +479,10 @@ Item {
             filtersOpen: root.filtersOpen,
             showTagsOnHover: root.showTagsOnHover,
             matchThemeColor: root.matchThemeColor,
-            saveToThemeFolder: root.saveToThemeFolder,
             inputText: tagInputField.text,
-            contentY: wallhavenResponseListView.contentY,
-            topicX: topicStrip.contentX
-        }
-    }
-
-    Timer {
-        id: restoreScroll
-        interval: 60
-        repeat: false
-        onTriggered: {
-            const saved = Wallhaven.viewState
-            if (saved === null) return
-            if (wallhavenResponseListView.contentHeight > 0)
-                wallhavenResponseListView.contentY = Math.max(0, Math.min(root.restoreContentY, Math.max(0, wallhavenResponseListView.contentHeight - wallhavenResponseListView.height)))
-            topicStrip.contentX = Math.max(0, Math.min(saved.topicX ?? 0, Math.max(0, topicStrip.contentWidth - topicStrip.width)))
+            fitMode: root.fitMode,
+            generation: Wallhaven.searchGeneration,
+            bookmark: root.bookmark
         }
     }
 
@@ -731,148 +603,151 @@ Item {
         }
         spacing: 8
 
-        // ── 1. Search Wallhaven ───────────────────────────
-        Rectangle {
-            id: tagInputContainer
+        RowLayout {
             Layout.fillWidth: true
-            implicitHeight: Math.max(42, inputRow.implicitHeight + 8)
-            radius: 16
-            color: tagInputField.activeFocus ? root.cTileHover : root.cCardBg
-            border.width: 1
-            border.color: tagInputField.activeFocus ? Qt.alpha(Theme.accent, 0.38) : Qt.rgba(255, 255, 255, 0.10)
-            Behavior on color { ColorAnimation { duration: 120 } }
-            Behavior on border.color { ColorAnimation { duration: 120 } }
+            spacing: 12
+            ToolButton { iconName: "arrow_back"; tooltip: "Back"; onClicked: root.backRequested() }
+            WLabel { text: "Wallhaven"; font.pixelSize: 18; weightAxis: 500 }
+            Rectangle {
+                id: tagInputContainer
+                Layout.fillWidth: true
+                Layout.leftMargin: 8
+                implicitHeight: Math.max(36, inputRow.implicitHeight + 4)
+                radius: 11
+                color: root.cCardBg
+                RowLayout {
+                    id: inputRow
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    spacing: 8
 
-            RowLayout {
-                id: inputRow
-                anchors.fill: parent
-                anchors.leftMargin: 14
-                anchors.rightMargin: 14
-                spacing: 8
-
-                WIcon {
-                    text: "search"
-                    font.pixelSize: 18
-                    filled: tagInputField.activeFocus
-                    color: tagInputField.activeFocus ? Theme.accent : Theme.subtext
-                }
-
-                TextArea {
-                    id: tagInputField
-                    Layout.fillWidth: true
-                    wrapMode: TextArea.Wrap
-                    padding: 6
-                    color: Theme.text
-                    selectionColor: Theme.accent
-                    selectedTextColor: Theme.onAccent
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 13
-                    font.weight: Font.Normal
-                    renderType: Text.QtRendering
-                    font.hintingPreference: Font.PreferNoHinting
-                    placeholderText: "Search Wallhaven tags, or '/' for commands…"
-                    placeholderTextColor: Qt.alpha(Theme.text, 0.40)
-                    background: null
-
-                    property Timer searchTimer: Timer {
-                        interval: root.tagSuggestionDelay
-                        repeat: false
-                        onTriggered: {
-                            const trimmed = (tagInputField.text || "").trim()
-                            if (trimmed.length === 0 || trimmed.startsWith("id:")) return
-                            const hashIdx = trimmed.lastIndexOf("#")
-                            let q = hashIdx !== -1
-                                ? trimmed.substring(hashIdx + 1).trim()
-                                : (trimmed.split(/\s+/).pop() || "")
-                            if (q.length < 2) return
-                            Wallhaven.triggerTagSearch(q, undefined, root.activeProviderId)
-                        }
+                    WIcon {
+                        text: "search"
+                        font.pixelSize: 18
+                        filled: tagInputField.activeFocus
+                        color: tagInputField.activeFocus ? Theme.accent : Theme.subtext
                     }
 
-                    onTextChanged: {
-                        if (tagInputField.text.length === 0) {
-                            root.suggestionQuery = ""
-                            root.suggestionList = []
-                            searchTimer.stop()
-                            return
-                        }
-                        if (tagInputField.text.startsWith(root.commandPrefix)) {
-                            root.suggestionQuery = tagInputField.text
-                            root.suggestionList = root.allCommands
-                                .filter(cmd => cmd.name.startsWith(tagInputField.text.substring(1)))
-                                .map(cmd => ({ name: `${root.commandPrefix}${cmd.name}`, description: `${cmd.description}` }))
-                            searchTimer.stop()
-                            return
-                        }
-                        searchTimer.restart()
-                    }
+                    TextArea {
+                        id: tagInputField
+                        Layout.fillWidth: true
+                        wrapMode: TextArea.Wrap
+                        padding: 6
+                        color: Theme.text
+                        selectionColor: Theme.accent
+                        selectedTextColor: Theme.onAccent
+                        font.family: "Google Sans Flex"
+                        font.pixelSize: 13
+                        font.weight: Font.Normal
+                        renderType: Text.QtRendering
+                        font.hintingPreference: Font.PreferNoHinting
+                        placeholderText: "Search wallpapers…"
+                        placeholderTextColor: Qt.alpha(Theme.text, 0.40)
+                        background: null
 
-                    function accept() {
-                        root.handleInput(text)
-                        text = ""
-                    }
+                        property Timer searchTimer: Timer {
+                            interval: root.tagSuggestionDelay
+                            repeat: false
+                            onTriggered: {
+                                const trimmed = (tagInputField.text || "").trim()
+                                if (trimmed.length === 0 || trimmed.startsWith("id:")) return
+                                const hashIdx = trimmed.lastIndexOf("#")
+                                let q = hashIdx !== -1
+                                    ? trimmed.substring(hashIdx + 1).trim()
+                                    : (trimmed.split(/\s+/).pop() || "")
+                                if (q.length < 2) return
+                                Wallhaven.triggerTagSearch(q, undefined, root.activeProviderId)
+                            }
+                        }
 
-                    Keys.onPressed: (event) => {
-                        if (event.key === Qt.Key_Tab) {
-                            if (!tagInputField.text.startsWith(root.commandPrefix) && root.suggestionList.length > 0)
-                                tagSuggestions.acceptSelectedTag()
-                            else
-                                commandSuggestions.acceptSelectedCommand()
-                            event.accepted = true
-                        } else if (event.key === Qt.Key_Up) {
-                            if (!tagInputField.text.startsWith(root.commandPrefix) && root.suggestionList.length > 0)
-                                tagSuggestions.selectedIndex = Math.max(0, tagSuggestions.selectedIndex - 1)
-                            else
-                                commandSuggestions.selectedIndex = Math.max(0, commandSuggestions.selectedIndex - 1)
-                            event.accepted = true
-                        } else if (event.key === Qt.Key_Down) {
-                            if (!tagInputField.text.startsWith(root.commandPrefix) && root.suggestionList.length > 0)
-                                tagSuggestions.selectedIndex = Math.min(tagSuggestionRepeater.count - 1, tagSuggestions.selectedIndex + 1)
-                            else
-                                commandSuggestions.selectedIndex = Math.min(commandSuggestionRepeater.count - 1, commandSuggestions.selectedIndex + 1)
-                            event.accepted = true
-                        } else if (event.key === Qt.Key_Enter || event.key === Qt.Key_Return) {
-                            if (event.modifiers & Qt.ShiftModifier) {
-                                tagInputField.insert(tagInputField.cursorPosition, "\n")
+                        onTextChanged: {
+                            if (tagInputField.text.length === 0) {
+                                root.suggestionQuery = ""
+                                root.suggestionList = []
+                                searchTimer.stop()
+                                return
+                            }
+                            if (tagInputField.text.startsWith(root.commandPrefix)) {
+                                root.suggestionQuery = tagInputField.text
+                                root.suggestionList = root.allCommands
+                                    .filter(cmd => cmd.name.startsWith(tagInputField.text.substring(1)))
+                                    .map(cmd => ({ name: `${root.commandPrefix}${cmd.name}`, description: `${cmd.description}` }))
+                                searchTimer.stop()
+                                return
+                            }
+                            searchTimer.restart()
+                        }
+
+                        function accept() {
+                            root.handleInput(text)
+                            text = ""
+                        }
+
+                        Keys.onPressed: (event) => {
+                            if (event.key === Qt.Key_Tab) {
+                                if (!tagInputField.text.startsWith(root.commandPrefix) && root.suggestionList.length > 0)
+                                    tagSuggestions.acceptSelectedTag()
+                                else
+                                    commandSuggestions.acceptSelectedCommand()
                                 event.accepted = true
-                            } else {
-                                const inputText = tagInputField.text
-                                root.handleInput(inputText)
-                                tagInputField.clear()
+                            } else if (event.key === Qt.Key_Up) {
+                                if (!tagInputField.text.startsWith(root.commandPrefix) && root.suggestionList.length > 0)
+                                    tagSuggestions.selectedIndex = Math.max(0, tagSuggestions.selectedIndex - 1)
+                                else
+                                    commandSuggestions.selectedIndex = Math.max(0, commandSuggestions.selectedIndex - 1)
                                 event.accepted = true
+                            } else if (event.key === Qt.Key_Down) {
+                                if (!tagInputField.text.startsWith(root.commandPrefix) && root.suggestionList.length > 0)
+                                    tagSuggestions.selectedIndex = Math.min(tagSuggestionRepeater.count - 1, tagSuggestions.selectedIndex + 1)
+                                else
+                                    commandSuggestions.selectedIndex = Math.min(commandSuggestionRepeater.count - 1, commandSuggestions.selectedIndex + 1)
+                                event.accepted = true
+                            } else if (event.key === Qt.Key_Enter || event.key === Qt.Key_Return) {
+                                if (event.modifiers & Qt.ShiftModifier) {
+                                    tagInputField.insert(tagInputField.cursorPosition, "\n")
+                                    event.accepted = true
+                                } else {
+                                    const inputText = tagInputField.text
+                                    root.handleInput(inputText)
+                                    tagInputField.clear()
+                                    event.accepted = true
+                                }
                             }
                         }
                     }
-                }
 
-                PillIconButton {
-                    visible: tagInputField.text.length > 0
-                    Layout.preferredWidth: 30
-                    Layout.preferredHeight: 30
-                    Layout.alignment: Qt.AlignVCenter
-                    iconName: "close"
-                    tooltip: "Clear search"
-                    onClicked: {
-                        tagInputField.clear()
-                        tagInputField.forceActiveFocus()
+                    ToolButton {
+                        visible: tagInputField.text.length > 0
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
+                        Layout.alignment: Qt.AlignVCenter
+                        iconName: "close"
+                        tooltip: "Clear search"
+                        onClicked: {
+                            tagInputField.clear()
+                            tagInputField.forceActiveFocus()
+                        }
                     }
-                }
 
-                PillIconButton {
-                    Layout.preferredWidth: 30
-                    Layout.preferredHeight: 30
-                    Layout.alignment: Qt.AlignVCenter
-                    iconName: "arrow_upward"
-                    tooltip: "Search or run command"
-                    accent: tagInputField.text.length > 0
-                    pibEnabled: tagInputField.text.length > 0
-                    onClicked: {
-                        const inputText = tagInputField.text
-                        root.handleInput(inputText)
-                        tagInputField.clear()
+                    ToolButton {
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
+                        Layout.alignment: Qt.AlignVCenter
+                        iconName: "arrow_forward"
+                        tooltip: "Search or run command"
+                        primary: tagInputField.text.length > 0
+                        visible: tagInputField.text.length > 0
+                        onClicked: {
+                            const inputText = tagInputField.text
+                            root.handleInput(inputText)
+                            tagInputField.clear()
+                        }
                     }
                 }
             }
+
+            ToolButton { iconName: "close"; tooltip: "Close"; onClicked: root.closeRequested() }
         }
 
         DescriptionBox {
@@ -966,393 +841,126 @@ Item {
             }
         }
 
-
-        // ── 2. Unified Controls & Discovery Header ───────────────
-        Item {
-            id: discoveryPanel
+        RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: implicitHeight
-            implicitHeight: root.discoveryAutoHidden ? 0 : discoveryContent.implicitHeight
-            opacity: root.discoveryAutoHidden ? 0 : 1
-            visible: opacity > 0
-            enabled: !root.discoveryAutoHidden
-            clip: true
-
-            Behavior on implicitHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: 140 } }
-
-            ColumnLayout {
-                id: discoveryContent
-                anchors.left: parent.left
-                anchors.right: parent.right
-                spacing: 7
-
-                // Borderless Controls Strip (Status + Theme Match + NSFW + Filters)
-                Rectangle {
-                    id: contextBar
-                    Layout.fillWidth: true
-                    implicitHeight: 44
-                    radius: 16
-                    color: root.cCardBg
-                    border.width: 1
-                    border.color: Qt.rgba(255, 255, 255, 0.10)
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 14
-                        spacing: 8
-
-                        // Clickable status strip -> toggles Filters drawer
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            RowLayout {
-                                anchors.fill: parent
-                                spacing: 8
-
-                                WIcon {
-                                    text: "filter_vintage"
-                                    font.pixelSize: 17
-                                    filled: true
-                                    color: Theme.accent
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 0
-                                    WLabel {
-                                        Layout.fillWidth: true
-                                        text: "Discover wallpapers"
-                                        font.pixelSize: 12
-                                        weightAxis: 500
-                                        elide: Text.ElideRight
-                                    }
-                                    WLabel {
-                                        Layout.fillWidth: true
-                                        text: root.statusSummaryText
-                                        font.pixelSize: 11
-                                        weightAxis: 430
-                                        color: Theme.subtext
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                            }
-
-                            WToolTip {
-                                visible: statusSummaryMa.containsMouse
-                                text: root.filtersOpen ? "Hide filters & options" : "Show filters & sort"
-                            }
-
-                            MouseArea {
-                                id: statusSummaryMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.filtersOpen = !root.filtersOpen
-                                    if (root.filtersOpen) {
-                                        root.providerPickerOpen = false
-                                        root.topicsOpen = false
-                                    }
-                                }
-                            }
-                        }
-
-                        MatusCtrl.MatusExpressiveButton {
-                            Layout.preferredHeight: 32
-                            buttonHeight: 32
-                            squareRadius: 8
-                            horizontalPadding: 10
-                            fontSize: 11
-                            iconSize: 15
-                            iconName: "sell"
-                            text: "Topics"
-                            active: root.topicsOpen
-                            accentColor: Theme.accent
-                            onAccentColor: Theme.onAccent
-                            inactiveColor: root.cTileBg
-                            onClicked: {
-                                root.topicsOpen = !root.topicsOpen
-                                if (root.topicsOpen) root.filtersOpen = false
-                            }
-                        }
-
-                        // Expressive Theme-Match Color Filter Toggle
-                        MatusCtrl.MatusExpressiveButton {
-                            Layout.preferredHeight: 32
-                            Layout.alignment: Qt.AlignVCenter
-                            buttonHeight: 32
-                            squareRadius: 15
-                            pressedRadius: 11
-                            horizontalPadding: 11
-                            fontSize: 12
-                            fontWeightAxis: root.matchThemeColor ? 480 : 440
-                            iconSize: 14
-                            iconName: "palette"
-                            text: root.resolvedThemeName !== "" ? ("Match " + root.resolvedThemeName) : "Match color"
-                            active: root.matchThemeColor
-                            accentColor: Theme.accent
-                            onAccentColor: Theme.onAccent
-                            inactiveColor: root.cTileBg
-                            WToolTip {
-                                visible: parent.isHovered
-                                text: root.matchThemeColor ? "Showing color-matched walls" : "Filter near theme accent"
-                            }
-                            onClicked: root.toggleThemeMatch()
-                        }
-
-                        PillIconButton {
-                            visible: root.providerSupportsNsfw
-                            Layout.preferredWidth: 30
-                            Layout.preferredHeight: 30
-                            Layout.alignment: Qt.AlignVCenter
-                            iconName: "18_up_rating"
-                            tooltip: Persistent.states.booru.allowNsfw ? "18+ NSFW enabled" : "Safe mode only"
-                            accent: Persistent.states.booru.allowNsfw
-                            onClicked: {
-                                Persistent.states.booru.allowNsfw = !Persistent.states.booru.allowNsfw
-                                root.requestWallpapers(root.activeSearchTags, 1, true,
-                                    Wallhaven.activeSearchCategory, root.activeProviderId)
-                            }
-                        }
-
-                        PillIconButton {
-                            Layout.preferredWidth: 30
-                            Layout.preferredHeight: 30
-                            Layout.alignment: Qt.AlignVCenter
-                            iconName: "tune"
-                            tooltip: root.filtersOpen ? "Hide filters" : "Filters & sort"
-                            accent: root.filtersOpen
-                            onClicked: {
-                                root.filtersOpen = !root.filtersOpen
-                                if (root.filtersOpen) {
-                                    root.providerPickerOpen = false
-                                    root.topicsOpen = false
-                                }
-                            }
-                        }
+            spacing: 6
+            Repeater {
+                model: ["This week", "This month", "Latest", "Shuffle"]
+                delegate: Item {
+                    required property int index
+                    required property string modelData
+                    readonly property bool selected: root.selectedRankingIndex === index
+                    implicitWidth: tabText.implicitWidth + 20
+                    implicitHeight: 38
+                    WLabel {
+                        id: tabText
+                        anchors.centerIn: parent
+                        text: parent.modelData
+                        font.pixelSize: 13
+                        weightAxis: 500
+                        color: parent.selected ? Theme.accent : tabMouse.containsMouse ? Theme.text : Theme.subtext
                     }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: root.topicsOpen ? 44 : 0
-                    opacity: root.topicsOpen ? 1 : 0
-                    visible: height > 0.5 || opacity > 0.01
-                    enabled: root.topicsOpen
-                    clip: true
-                    radius: 16
-                    color: root.cCardBg
-                    border.width: 1
-                    border.color: Qt.rgba(255, 255, 255, 0.10)
-
-                    Behavior on Layout.preferredHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                    Behavior on opacity { NumberAnimation { duration: 130 } }
-
-                    Flickable {
-                        id: topicStrip
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 14
-                        contentWidth: topicButtons.implicitWidth
-                        contentHeight: height
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        flickableDirection: Flickable.HorizontalFlick
-
-                        WheelHandler {
-                            onWheel: event => {
-                                const step = event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y
-                                topicStrip.contentX = Math.max(0, Math.min(
-                                    topicStrip.contentWidth - topicStrip.width,
-                                    topicStrip.contentX - step))
-                                event.accepted = true
-                            }
-                        }
-
-                        Row {
-                            id: topicButtons
-                            height: parent.height
-                            spacing: 5
-                            Repeater {
-                                model: root.discoveryOptions
-                                delegate: MatusCtrl.MatusExpressiveButton {
-                                    required property var modelData
-                                    required property int index
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: modelData.label
-                                    active: index === root.selectedDiscoveryIndex
-                                    buttonHeight: 32
-                                    squareRadius: 8
-                                    pressedRadius: 6
-                                    fontSize: 11
-                                    fontWeightAxis: active ? 500 : 430
-                                    horizontalPadding: 9
-                                    accentColor: Theme.accent
-                                    onAccentColor: Theme.onAccent
-                                    inactiveColor: root.cTileBg
-                                    onClicked: root.selectDiscovery(index)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Expandable Expressive Filters Panel
-                Item {
-                    id: filtersDrawer
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: root.filtersOpen ? filtersCard.implicitHeight : 0
-                    implicitHeight: Layout.preferredHeight
-                    opacity: root.filtersOpen ? 1 : 0
-                    visible: Layout.preferredHeight > 0.5 || opacity > 0.01
-                    enabled: root.filtersOpen
-                    clip: true
-
-                    Behavior on Layout.preferredHeight { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-
                     Rectangle {
-                        id: filtersCard
-                        anchors { left: parent.left; right: parent.right; top: parent.top }
-                        implicitHeight: filtersCol.implicitHeight + 28
-                        radius: 18
-                        color: root.cCardBg
-                        border.width: 1
-                        border.color: Qt.rgba(255, 255, 255, 0.10)
-
-                        ColumnLayout {
-                            id: filtersCol
-                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
-                            spacing: 12
-
-                        // Display Fit Segmented Bar (Any default)
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                WLabel {
-                                    text: "Resolution & aspect filter"
-                                    color: Theme.subtext
-                                    font.pixelSize: 11
-                                    weightAxis: 460
-                                }
-                                Item { Layout.fillWidth: true }
-                                WLabel {
-                                    text: root.fitMode === "any" ? "All sizes" : (root.screenWidth + "×" + root.screenHeight + " · " + root.monitorRatioLabel)
-                                    color: Theme.accent
-                                    font.pixelSize: 11
-                                    weightAxis: 450
-                                    tabular: true
-                                }
-                            }
-
-                            SegmentedBar {
-                                items: root.fitOptions
-                                currentIndex: root.fitModeIndex
-                                barHeight: 32
-                                onSelected: (idx) => root.selectFitMode(root.fitModeIds[idx])
-                            }
-                        }
-
-                        // Sort + Results Count Row
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 12
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 320
-                                Layout.preferredWidth: 500
-                                spacing: 6
-
-                                WLabel {
-                                    text: "Sort"
-                                    color: Theme.subtext
-                                    font.pixelSize: 11
-                                    weightAxis: 460
-                                }
-
-                                SegmentedBar {
-                                    items: root.rankingOptions
-                                    currentIndex: Math.max(0, root.selectedRankingIndex)
-                                    barHeight: 32
-                                    onSelected: (idx) => root.selectRanking(idx)
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: false
-                                Layout.minimumWidth: 186
-                                Layout.preferredWidth: 192
-                                Layout.maximumWidth: 196
-                                spacing: 6
-
-                                WLabel {
-                                    text: "Results"
-                                    color: Theme.subtext
-                                    font.pixelSize: 11
-                                    weightAxis: 460
-                                }
-
-                                SegmentedBar {
-                                    items: root.resultCountOptions.map(n => String(n))
-                                    currentIndex: Math.max(0, root.resultCountOptions.indexOf(root.resultCount))
-                                    barHeight: 32
-                                    onSelected: (idx) => root.selectResultCount(root.resultCountOptions[idx])
-                                }
-                            }
-                        }
-
-                        // Compact controls use the same state and motion as the control center.
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-
-                            MatusCtrl.MatusExpressiveButton {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 32
-                                buttonHeight: 32
-                                squareRadius: 16
-                                pressedRadius: 11
-                                iconName: "sell"
-                                iconSize: 15
-                                text: "Tags on hover"
-                                fontSize: 12
-                                active: root.showTagsOnHover
-                                accentColor: Theme.accent
-                                onAccentColor: Theme.onAccent
-                                inactiveColor: root.cTileBg
-                                onClicked: root.showTagsOnHover = !root.showTagsOnHover
-                            }
-
-                            MatusCtrl.MatusExpressiveButton {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 32
-                                buttonHeight: 32
-                                squareRadius: 16
-                                pressedRadius: 11
-                                iconName: "folder_special"
-                                iconSize: 15
-                                text: root.resolvedThemeName !== "" ? ("Save in " + root.resolvedThemeName) : "Save in Wallhaven"
-                                fontSize: 12
-                                active: root.saveToThemeFolder
-                                accentColor: Theme.accent
-                                onAccentColor: Theme.onAccent
-                                inactiveColor: root.cTileBg
-                                onClicked: root.saveToThemeFolder = !root.saveToThemeFolder
-                            }
-                        }
-                        }
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        height: 3
+                        radius: 2
+                        width: parent.selected ? tabText.width : 0
+                        color: Theme.accent
+                        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    }
+                    MouseArea {
+                        id: tabMouse
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        hoverEnabled: true
+                        onClicked: root.selectRanking(parent.index)
                     }
                 }
             }
+            Item { Layout.fillWidth: true }
+            GalleryButton {
+                text: root.selectedDiscoveryIndex === 0 ? "Topics" : root.currentDiscoveryLabel.slice(0, 18)
+                trailing: true
+                iconName: root.topicsOpen ? "expand_less" : "expand_more"
+                active: root.topicsOpen || root.selectedDiscoveryIndex !== 0
+                onClicked: { root.filtersOpen = false; root.topicsOpen = !root.topicsOpen }
+            }
+            GalleryButton {
+                text: "Filters"
+                iconName: "tune"
+                active: root.filtersOpen || root.fitMode !== "any" || root.matchThemeColor
+                onClicked: { root.topicsOpen = false; root.filtersOpen = !root.filtersOpen }
+            }
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: (root.filtersOpen || root.topicsOpen) ? drawer.implicitHeight + 24 : 0
+            visible: implicitHeight > 0
+            clip: true
+            radius: 14
+            color: root.cCardBg
+            ColumnLayout {
+                id: drawer
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: 14
+                y: 12
+                spacing: 10
+                Flow {
+                    Layout.fillWidth: true
+                    visible: root.topicsOpen
+                    spacing: 6
+                    Repeater {
+                        model: root.discoveryOptions
+                        delegate: GalleryButton {
+                            required property var modelData
+                            required property int index
+                            text: modelData.label
+                            active: root.selectedDiscoveryIndex === index
+                            onClicked: root.selectDiscovery(index)
+                        }
+                    }
+                }
+                RowLayout {
+                    visible: root.filtersOpen
+                    Layout.fillWidth: true
+                    spacing: 10
+                    WLabel { text: "Display fit" }
+                    SegmentedBar {
+                        items: root.fitOptions
+                        currentIndex: root.fitModeIndex
+                        onSelected: idx => root.selectFitMode(root.fitModeIds[idx])
+                    }
+                    WLabel { text: "Per page"; Layout.leftMargin: 12 }
+                    SegmentedBar {
+                        items: root.resultCountOptions.map(String)
+                        currentIndex: root.resultCountOptions.indexOf(root.resultCount)
+                        onSelected: idx => root.selectResultCount(root.resultCountOptions[idx])
+                    }
+                }
+                RowLayout {
+                    visible: root.filtersOpen
+                    Layout.fillWidth: true
+                    spacing: 8
+                    GalleryButton {
+                        Layout.fillWidth: true
+                        text: "Match theme color"
+                        iconName: "palette"
+                        active: root.matchThemeColor
+                        onClicked: root.toggleThemeMatch()
+                    }
+                    GalleryButton {
+                        Layout.fillWidth: true
+                        text: "Tags on hover"
+                        active: root.showTagsOnHover
+                        onClicked: root.showTagsOnHover = !root.showTagsOnHover
+                    }
+
+                }
+            }
+        }
 
         Item {
             Layout.fillWidth: true
@@ -1378,44 +986,60 @@ Item {
                 footer: Item { implicitHeight: 8 }
                 footerPositioning: ListView.InlineFooter
 
+                // ListView can change its origin when it recycles variable-height pages.
+                // Keep the visible response and an offset relative to that delegate.
+                function remember() {
+                    if (root.restoring || width <= 0 || height <= 0 || !count) return
+                    const item = itemAt(1, contentY + spacing + 1)
+                    if (!item || !item.responseData || item.height <= 0) return
+                    root.bookmark = { response: item.responseData, offset: contentY - item.y }
+                }
+
+                function resume() {
+                    if (!root.restoring || width <= 0 || height <= 0 || !count) return
+                    const index = root.responses.indexOf(root.bookmark.response)
+                    if (index >= 0) {
+                        forceLayout()
+                        positionViewAtIndex(index, ListView.Beginning)
+                        settle.restart()
+                    } else {
+                        root.restoring = false
+                    }
+                }
+
+                // Wait for the delegate heights and ListView origin to settle after the jump.
+                Timer {
+                    id: settle
+                    interval: 50
+                    onTriggered: {
+                        if (!root.restoring) return
+                        const view = wallhavenResponseListView
+                        view.forceLayout()
+                        const index = root.responses.indexOf(root.bookmark.response)
+                        const item = index >= 0 ? view.itemAtIndex(index) : null
+                        if (item) {
+                            view.contentY = item.y + root.bookmark.offset
+                            view.returnToBounds()
+                        }
+                        root.restoring = false
+                    }
+                }
+
+                onContentYChanged: Qt.callLater(remember)
+                onHeightChanged: if (root.restoring) Qt.callLater(resume)
+                onWidthChanged: if (root.restoring) Qt.callLater(resume)
                 onContentHeightChanged: {
+                    if (root.restoring) Qt.callLater(resume)
                     if (root._pendingScrollToPage > 0)
                         Qt.callLater(() => root._tryScrollToPendingPage())
-                    if (root.restoreContentY >= 0 && contentHeight > height) {
-                        contentY = Math.max(0, Math.min(root.restoreContentY, contentHeight - height))
-                        if (contentHeight >= root.restoreContentY + height)
-                            root.restoreContentY = -1
-                    }
                 }
 
                 property int lastResponseLength: 0
                 property bool userIsScrolling: false
 
-                onContentYChanged: {
-                    const delta = contentY - root.previousListContentY
-                    root.lastScrollDelta = delta
-                    if (atYBeginning || contentY <= 1) {
-                        root.discoveryAutoHidden = false
-                    } else if ((dragging || flicking) && delta > 12) {
-                        root.providerPickerOpen = false
-                        root.filtersOpen = false
-                        root.topicsOpen = false
-                        root.discoveryAutoHidden = true
-                    }
-                    root.previousListContentY = contentY
-                }
-
                 onMovingChanged: {
-                    if (moving) userIsScrolling = true
-                    else {
-                        userIsScrolling = false
-                        if (root.lastScrollDelta < -4) root.discoveryAutoHidden = false
-                    }
-                }
-
-                onDraggingChanged: {
-                    if (dragging) userIsScrolling = true
-                    else Qt.callLater(() => { userIsScrolling = false })
+                    userIsScrolling = moving
+                    if (moving) root.restoring = false
                 }
 
                 Connections {
@@ -1423,6 +1047,8 @@ Item {
                     function onResponsesChanged() {
                         const nextLength = root.responses.length
                         if (nextLength === 0) {
+                            root.restoring = false
+                            root.bookmark = null
                             wallhavenResponseListView.lastResponseLength = 0
                             return
                         }
@@ -1449,9 +1075,7 @@ Item {
                     cleanLayout: true
                     showPagingButtons: true
                     showTagsOnHover: root.showTagsOnHover
-                    rowTooShortThreshold: 165
-                    rowMaxHeight: 300
-                    imageSpacing: 6
+                    imageSpacing: 9
                     responsePadding: 0
 
                     onNextPageRequested: (resp) => {
@@ -1526,8 +1150,6 @@ Item {
             }
         }
 
-
-
     }
 
     // ── 4. Obsidian Lightbox Preview Overlay ────────────────────────────────
@@ -1558,7 +1180,7 @@ Item {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 12
+            anchors.margins: 0
             spacing: 10
 
             RowLayout {
@@ -1639,22 +1261,12 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
-                MatusCtrl.MatusExpressiveButton {
-                    Layout.preferredHeight: 30
-                    buttonHeight: 30
-                    fixedRounding: true
-                    fixedRadius: 15
-                    horizontalPadding: 13
-                    fontSize: 12
-                    fontWeightAxis: 450
-                    iconSize: 15
+                GalleryButton {
+                    Layout.preferredHeight: 32
                     iconName: "arrow_back"
                     text: "Gallery"
-                    accentColor: Theme.accent
-                    onAccentColor: Theme.onAccent
-                    inactiveColor: root.cTileBg
                     WToolTip {
-                        visible: parent.isHovered
+                        visible: parent.hovered
                         text: "Return to gallery (Esc)"
                     }
                     onClicked: Wallhaven.activePreview = null
@@ -1772,236 +1384,38 @@ Item {
                 }
             }
 
-            // Expandable "Save to Any Theme" Destination Strip
-            Item {
-                id: themeSaveDrawer
-                Layout.fillWidth: true
-                Layout.preferredHeight: root.saveThemePickerOpen ? themeSaveCard.implicitHeight : 0
-                implicitHeight: Layout.preferredHeight
-                opacity: root.saveThemePickerOpen ? 1 : 0
-                visible: Layout.preferredHeight > 0.5 || opacity > 0.01
-                enabled: root.saveThemePickerOpen
-                clip: true
-
-                Behavior on Layout.preferredHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: 130 } }
-
-                Rectangle {
-                    id: themeSaveCard
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                    implicitHeight: themeSaveCol.implicitHeight + 28
-                    radius: 18
-                    color: root.cCardBg
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {}
-                    }
-
-                    ColumnLayout {
-                        id: themeSaveCol
-                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
-                        spacing: 10
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            WIcon {
-                                text: "folder_copy"
-                                font.pixelSize: 15
-                                filled: true
-                                color: Theme.accent
-                            }
-                            WLabel {
-                                text: "Save copy to any theme folder"
-                                font.pixelSize: 12
-                                weightAxis: 470
-                                color: Theme.text
-                            }
-                            WLabel {
-                                Layout.fillWidth: true
-                                text: "~/Pictures/Wallpapers/<Theme>/"
-                                font.pixelSize: 11
-                                color: Theme.subtext
-                                elide: Text.ElideLeft
-                            }
-                            Matus.MatusIconButton {
-                                Layout.preferredWidth: 24
-                                Layout.preferredHeight: 24
-                                buttonSize: 24
-                                iconSize: 14
-                                iconName: "close"
-                                restShape: Matus.MaterialShape.Shape.Circle
-                                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                                engage: Matus.MatusIconButton.Engage.Leap
-                                bgColor: root.cTileBg
-                                hoverColor: Qt.alpha(Theme.accent, 0.20)
-                                iconColor: Theme.subtext
-                                hoverIconColor: Theme.text
-                                rippleColor: Theme.accent
-                                onClicked: root.saveThemePickerOpen = false
-                            }
-                        }
-
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            Repeater {
-                                model: root.themeDestinations
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property bool isSaved: !!root.savedInPreviewFolders[modelData.name]
-                                    readonly property bool isActiveTheme: !modelData.isGeneral && root.resolvedThemeName.toLowerCase() === modelData.name.toLowerCase()
-
-                                    implicitHeight: 32
-                                    implicitWidth: destRow.implicitWidth + 20
-                                    radius: 16
-                                    clip: true
-                                    color: isSaved
-                                        ? Theme.accent
-                                        : (destMa.containsMouse ? root.cTileHover : root.cTileBg)
-                                    opacity: root.actionBusy ? 0.55 : 1.0
-                                    scale: destMa.pressed ? 0.96 : 1.0
-
-                                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-                                    Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-
-                                    Matus.MatusRipple {
-                                        id: destRipple
-                                        anchors.fill: parent
-                                        cornerRadius: 16
-                                        rippleColor: isSaved ? Theme.onAccent : Theme.accent
-                                    }
-
-                                    RowLayout {
-                                        id: destRow
-                                        anchors.centerIn: parent
-                                        spacing: 7
-                                        z: 2
-
-                                        Rectangle {
-                                            visible: !modelData.isGeneral && !isSaved
-                                            Layout.preferredWidth: 9
-                                            Layout.preferredHeight: 9
-                                            radius: 4.5
-                                            color: modelData.color || Theme.accent
-                                        }
-
-                                        WIcon {
-                                            visible: isSaved || modelData.isGeneral
-                                            text: isSaved ? "check" : "folder"
-                                            font.pixelSize: 14
-                                            filled: isSaved
-                                            color: isSaved ? Theme.onAccent : Theme.subtext
-                                        }
-
-                                        WLabel {
-                                            text: modelData.name + (isActiveTheme ? " · active" : "")
-                                            font.pixelSize: 12
-                                            weightAxis: (isSaved || isActiveTheme) ? 470 : 430
-                                            color: isSaved ? Theme.onAccent : Theme.text
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: destMa
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        enabled: !root.actionBusy
-                                        cursorShape: Qt.PointingHandCursor
-                                        onPressed: (mouse) => destRipple.triggerRipple(mouse.x, mouse.y)
-                                        onClicked: root.startPreviewAction(false, modelData.name)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             // Bottom Expressive Action Buttons
             RowLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 32
                 spacing: 8
 
-                Item { Layout.fillWidth: true }
-
-                MatusCtrl.MatusExpressiveButton {
+                GalleryButton {
+                    Layout.fillWidth: true
                     Layout.preferredHeight: 32
-                    buttonHeight: 32
-                    fixedRounding: true
-                    fixedRadius: 11
-                    horizontalPadding: 16
-                    fontSize: 12
-                    fontWeightAxis: 480
-                    iconSize: 16
                     iconName: "wallpaper"
-                    text: "Set as Wallpaper"
-                    active: true
+                    text: "Set wallpaper"
+                    tooltip: "Save to ~/Pictures/Wallpapers and apply"
+                    primary: true
                     enabled: !root.actionBusy
-                    accentColor: Theme.accent
-                    onAccentColor: Theme.onAccent
                     onClicked: root.startPreviewAction(true)
                 }
 
-                MatusCtrl.MatusExpressiveButton {
+                GalleryButton {
+                    Layout.fillWidth: true
                     Layout.preferredHeight: 32
-                    buttonHeight: 32
-                    fixedRounding: true
-                    fixedRadius: 11
-                    horizontalPadding: 15
-                    fontSize: 12
-                    fontWeightAxis: 450
-                    iconSize: 16
                     iconName: "download"
-                    text: "Save to " + root.defaultTargetFolderLabel()
+                    text: "Download"
+                    tooltip: "Save to ~/Pictures/Wallpapers without applying"
                     enabled: !root.actionBusy
-                    accentColor: Theme.accent
-                    onAccentColor: Theme.onAccent
-                    inactiveColor: root.cTileBg
                     onClicked: root.startPreviewAction(false)
                 }
 
-                MatusCtrl.MatusExpressiveButton {
+                GalleryButton {
+                    Layout.fillWidth: true
                     Layout.preferredHeight: 32
-                    buttonHeight: 32
-                    fixedRounding: true
-                    fixedRadius: 11
-                    horizontalPadding: 15
-                    fontSize: 12
-                    fontWeightAxis: 460
-                    iconSize: 16
-                    iconName: "folder_copy"
-                    text: "Save to theme"
-                    active: root.saveThemePickerOpen
-                    enabled: !root.actionBusy
-                    accentColor: Theme.accent
-                    onAccentColor: Theme.onAccent
-                    inactiveColor: root.cTileBg
-                    WToolTip {
-                        visible: parent.isHovered
-                        text: "Pick any theme folder to save a copy"
-                    }
-                    onClicked: root.saveThemePickerOpen = !root.saveThemePickerOpen
-                }
-
-                MatusCtrl.MatusExpressiveButton {
-                    Layout.preferredHeight: 32
-                    buttonHeight: 32
-                    fixedRounding: true
-                    fixedRadius: 11
-                    horizontalPadding: 14
-                    fontSize: 12
-                    fontWeightAxis: 450
-                    iconSize: 16
                     iconName: "open_in_new"
-                    text: "Open Link"
-                    accentColor: Theme.accent
-                    onAccentColor: Theme.onAccent
-                    inactiveColor: root.cTileBg
+                    text: "Open link"
                     onClicked: {
                         if (!Wallhaven.activePreview) return
                         const url = Wallhaven.activePreview.source || Wallhaven.activePreview.file_url || ("https://wallhaven.cc/w/" + Wallhaven.activePreview.id)
@@ -2009,7 +1423,6 @@ Item {
                     }
                 }
 
-                Item { Layout.fillWidth: true }
             }
         }
     }

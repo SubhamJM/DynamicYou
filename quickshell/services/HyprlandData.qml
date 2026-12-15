@@ -134,16 +134,19 @@ Singleton {
         const activeId = Number(monitor.activeWorkspace?.id ?? NaN);
         const specialName = String(monitor.specialWorkspace?.name ?? "");
 
-        for (let i = 0; i < root.windowList.length; i++) {
-            const w = root.windowList[i];
-            if (!w || w.hidden) continue;
+        // A video can stay fullscreen behind a newly focused window.
+        // Keep the workspace fallback for monitors without keyboard focus.
+        let hasFullscreen = false;
+        for (const w of root.windowList) {
+            if (!w?.mapped || w.hidden || w.monitor !== monitor.id) continue;
             const onMonitor = (specialName !== "" && w.workspace?.name === specialName)
                 || (isFinite(activeId) && root.sameWorkspace(Number(w.workspace?.id ?? NaN), activeId));
-            if (onMonitor && (w.fullscreen === 2 || w.fullscreenClient === 2)) {
-                return true;
-            }
+            if (!onMonitor) continue;
+            const fullscreen = w.fullscreen === 2;
+            if (w.focusHistoryID === 0) return fullscreen;
+            if (fullscreen) hasFullscreen = true;
         }
-        return false;
+        return hasFullscreen;
     }
 
     function monitorHasWindow(monitorName) {

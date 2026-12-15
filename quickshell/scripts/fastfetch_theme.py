@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Generate a Dynamic You themed fastfetch config from the active theme palette."""
+"""Generate a consistent Fastfetch layout across Dynamic You presets."""
 import json
 import sys
 from pathlib import Path
 
-# Kirito (Sword Art Online) braille portrait, gradient-colored from the theme.
+# Kirito (Sword Art Online) braille portrait, shaded from the active preset.
 LOGO = [
     "\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2880\u2840\u2800\u2800\u2800\u2800\u2800\u2800\u2820\u2816\u281B\u2809\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u28C0\u2840\u2800\u2809\u2809\u2809\u281B\u2833\u2804\u2800",
     "\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2880\u2854\u2861\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u2800\u283A\u283B\u28E6\u2800\u2800\u2800\u2800\u2800\u2800\u2800",
@@ -29,16 +29,9 @@ LOGO = [
 ]
 
 
-def hex_to_rgb(value: str):
-    h = (value or "").strip().lstrip("#")
-    if len(h) != 6:
-        return (255, 255, 255)
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
-
-
-def seq(rgb, bold=False):
+def seq(rgb):
     r, g, b = rgb
-    return f"\x1b[{'1;' if bold else ''}38;2;{r};{g};{b}m"
+    return f"\x1b[38;2;{r};{g};{b}m"
 
 
 def interp(stops, pos):
@@ -62,94 +55,90 @@ def build_logo(stops):
     return "\n".join(lines)
 
 
-def build_config(colors: dict, theme_name: str) -> str:
-    accent = hex_to_rgb(colors.get("accent", "#96afc2"))
-    secondary = hex_to_rgb(colors.get("secondary_accent", "#a3b0bd"))
-    tertiary = hex_to_rgb(colors.get("tertiary_accent", "#a0acbf"))
-    border = hex_to_rgb(colors.get("border", "#465665"))
-    fg = hex_to_rgb(colors.get("text_primary", "#dbe3ea"))
-    sub = hex_to_rgb(colors.get("text_secondary", "#aab9c9"))
+def build_config(colors: dict) -> str:
+    def rgb(name):
+        return tuple(bytes.fromhex(colors[name].lstrip("#")))
 
-    def col(rgb):
-        return f"{{#38;2;{rgb[0]};{rgb[1]};{rgb[2]}}}"
+    def ink(color):
+        return "38;2;%d;%d;%d" % color
 
-    def key(icon: str, icon_rgb, label: str) -> str:
-        return f"{col(icon_rgb)}{icon}  {col(sub)}{label}"
+    accent = rgb("accent")
+    muted = rgb("text_secondary")
+    gradient = [
+        interp([accent, rgb("text_primary")], 0.68),
+        accent,
+        interp([accent, rgb("border")], 0.38),
+        interp([rgb("secondary_accent"), rgb("bg")], 0.48),
+    ]
 
-    def divider(label: str) -> str:
-        head = f"  \u2500\u2500 {col(sub)}{label} "
-        tail = "\u2500" * max(3, 30 - len(label))
-        return f"{col(border)}{head}{col(border)}{tail}"
+    def key(icon, label):
+        return f"{{#{ink(accent)}}}{icon}  {{#{ink(muted)}}}{label}"
 
-    title_fmt = (
-        f"{col(accent)}{{user-name}}"
-        f"{col(border)}@{col(fg)}{{host-name}}"
-    )
     config = {
         "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
         "logo": {
             "type": "data-raw",
-            "source": build_logo([accent, secondary, tertiary]),
-            "padding": {"top": 1, "left": 3, "right": 5},
+            "source": build_logo(gradient),
+            "padding": {"top": 1, "left": 2, "right": 4},
             "printRemaining": True,
         },
         "display": {
             "separator": "  ",
             "brightColor": False,
-            "key": {"width": 12},
+            "key": {"width": 14},
             "size": {"ndigits": 1},
             "color": {
-                "keys": f"38;2;{sub[0]};{sub[1]};{sub[2]}",
-                "title": f"38;2;{fg[0]};{fg[1]};{fg[2]}",
-                "separator": f"38;2;{border[0]};{border[1]};{border[2]}",
-                "output": f"38;2;{fg[0]};{fg[1]};{fg[2]}",
+                "keys": ink(muted),
+                "title": ink(accent),
+                "separator": ink(muted),
             },
         },
         "modules": [
-            {"type": "title", "key": " ", "format": title_fmt},
-            {"type": "custom", "format": divider("system")},
-            {"type": "os", "key": key("\U000f08c7", accent, "os"), "format": "{name}"},
-            {"type": "kernel", "key": key("\uf013", secondary, "kernel"), "format": "{release}"},
-            {"type": "wm", "key": key("\uf488", tertiary, "wm"), "format": "{pretty-name}"},
-            {"type": "shell", "key": key("\uf489", accent, "shell"), "format": "{pretty-name}"},
-            {"type": "terminal", "key": key("\ue795", secondary, "term"), "format": "{pretty-name}"},
-            {"type": "packages", "key": key("\U000f03d6", tertiary, "pkgs"), "format": "{all}"},
+            "break",
+            {"type": "title", "key": " ", "format": f"{{#{ink(accent)}}}✦  {{user-name}}{{#{ink(muted)}}} @ {{host-name}}"},
+            "break",
+            {"type": "os", "key": key("󰣇", "os"), "format": "{name}"},
+            {"type": "kernel", "key": key("", "kernel"), "format": "{release}"},
+            {"type": "wm", "key": key("", "wm"), "format": "{pretty-name}"},
+            {"type": "shell", "key": key("", "shell"), "format": "{pretty-name}"},
+            {"type": "terminal", "key": key("", "term"), "format": "{pretty-name}"},
+            {"type": "packages", "key": key("󰏖", "pkgs"), "format": "{all}"},
             {
                 "type": "uptime",
-                "key": key("\U000f0150", accent, "uptime"),
-                "format": "{?days}{days}d {?}{hours}h {minutes}m",
+                "key": key("󰅐", "uptime"),
+                "format": "{?days}{days}d {?}{?hours}{hours}h {?}{minutes}m",
             },
-            {"type": "custom", "format": divider("hardware")},
-            {"type": "host", "key": key("\U000f0322", secondary, "host"), "format": "{name}"},
-            {"type": "cpu", "key": key("\uf4bc", tertiary, "cpu"), "format": "{name}"},
+            "break",
+            {"type": "host", "key": key("󰌢", "host"), "format": "{name}"},
+            {"type": "cpu", "key": key("", "cpu"), "format": "{name}"},
             {
                 "type": "gpu",
-                "key": key("\U000f0fb2", accent, "gpu"),
+                "key": key("󰾲", "gpu"),
                 "format": "{name}",
                 "hideType": "integrated",
             },
             {
                 "type": "display",
-                "key": key("\U000f0379", secondary, "display"),
+                "key": key("󰍹", "display"),
                 "format": "{width}x{height} @ {refresh-rate} Hz",
             },
             {
                 "type": "memory",
-                "key": key("\U000f035b", tertiary, "memory"),
+                "key": key("󰍛", "memory"),
                 "format": "{used} / {total}",
             },
             {
                 "type": "disk",
-                "key": key("\uf0a0", accent, "disk"),
+                "key": key("", "disk"),
                 "format": "{size-used} / {size-total}",
                 "folders": "/",
             },
             {
                 "type": "battery",
-                "key": key("\uf242", secondary, "power"),
+                "key": key("", "power"),
                 "format": "{capacity} \u2022 {status}",
             },
-            {"type": "custom", "format": divider("palette")},
+            "break",
             {"type": "colors", "symbol": "circle"},
         ],
     }
@@ -164,11 +153,8 @@ def main() -> int:
         )
         return 2
 
-    colors_path, output_path = map(Path, sys.argv[1:3])
-    theme_name = sys.argv[3] if len(sys.argv) > 3 else colors_path.parent.name
-
-    colors = json.loads(colors_path.read_text())
-    rendered = build_config(colors, theme_name)
+    output_path = Path(sys.argv[2])
+    rendered = build_config(json.loads(Path(sys.argv[1]).read_text()))
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = output_path.with_name(output_path.name + ".tmp")

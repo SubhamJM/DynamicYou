@@ -6,7 +6,6 @@ import Quickshell
 import qs
 import qs.services
 import "../matusnip" as Matus
-import "../matusctrl" as MatusCtrl
 
 Rectangle {
     id: root
@@ -22,9 +21,6 @@ Rectangle {
 
     readonly property bool isWallhaven: root.responseData != null && root.responseData.provider === "wallhaven"
 
-    readonly property real availableWidth: width
-    property real rowTooShortThreshold: 190
-    property real rowMaxHeight: 350
     property real imageSpacing: 6
     property real responsePadding: 6
     property bool cleanLayout: false
@@ -61,162 +57,86 @@ Rectangle {
             onLinkActivated: (link) => Qt.openUrlExternally(link)
         }
 
-        Repeater {
-            model: ScriptModel {
-                values: {
-                    let i = 0;
-                    let rows = [];
-                    const responseList = root.responseData?.images ?? [];
-                    const minRowHeight = rowTooShortThreshold;
-                    const paddingOffset = root.cleanLayout ? 0 : (responsePadding * 2);
-                    const availableImageWidth = availableWidth - paddingOffset;
+        Item {
+            id: gallery
+            Layout.fillWidth: true
+            readonly property var images: root.responseData?.images ?? []
+            readonly property bool featured: images.length >= 3 && Number(root.responseData?.page ?? 1) === 1
+            readonly property int gap: root.imageSpacing
+            readonly property int cellWidth: Math.floor((width - gap * 2) / 3)
+            readonly property int cellHeight: Math.round(cellWidth * 9 / 16)
+            readonly property int rows: Math.ceil(images.length / 3) + (featured ? 1 : 0)
+            implicitHeight: Math.max(0, rows * (cellHeight + gap) - gap)
 
-                    while (i < responseList.length) {
-                        let row = { height: 0, images: [] };
-                        let j = i;
-                        let combinedAspect = 0;
-                        let rowHeight = 0;
-
-                        while (j < responseList.length) {
-                            combinedAspect += responseList[j].aspect_ratio;
-                            let imagesInRow = j - i + 1;
-                            let totalSpacing = root.imageSpacing * (imagesInRow - 1);
-                            let rowAvailableWidth = availableImageWidth - totalSpacing;
-                            rowHeight = rowAvailableWidth / combinedAspect;
-                            if (rowHeight < minRowHeight) {
-                                combinedAspect -= responseList[j].aspect_ratio;
-                                imagesInRow -= 1;
-                                totalSpacing = root.imageSpacing * (imagesInRow - 1);
-                                rowAvailableWidth = availableImageWidth - totalSpacing;
-                                rowHeight = rowAvailableWidth / combinedAspect;
-                                break;
-                            }
-                            j++;
-                        }
-
-                        if (j === i) {
-                            row.images.push(responseList[i]);
-                            row.height = Math.min(rowMaxHeight, availableImageWidth / responseList[i].aspect_ratio);
-                            rows.push(row);
-                            i++;
-                        } else {
-                            for (let k = i; k < j; k++) row.images.push(responseList[k]);
-                            let imagesInRow = j - i;
-                            let totalSpacing = root.imageSpacing * (imagesInRow - 1);
-                            let rowAvailableWidth = availableImageWidth - totalSpacing;
-                            row.height = Math.min(rowMaxHeight, rowAvailableWidth / combinedAspect);
-                            rows.push(row);
-                            i = j;
-                        }
-                    }
-                    return rows;
-                }
-            }
-            delegate: RowLayout {
-                id: imageRow
-                required property var modelData
-                property var rowHeight: modelData.height
-                spacing: root.imageSpacing
-                Layout.alignment: Qt.AlignHCenter
-
-                Repeater {
-                    model: modelData.images
-                    delegate: BooruImage {
-                        required property var modelData
-                        imageData: modelData
-                        fallbackTags: root.responseData?.tags ?? []
-                        aspectCrop: root.cleanLayout || root.responseData?.provider === "wallhaven"
-                        lazyTagFetch: root.responseData?.provider === "wallhaven"
-                        rowHeight: imageRow.rowHeight
-                        imageRadius: 14
-                        showBackground: !root.cleanLayout
-                        enableTooltip: root.showTagsOnHover
-                        previewDownloadPath: root.previewDownloadPath
-                        downloadPath: root.downloadPath
-                        nsfwPath: root.nsfwPath
-                    }
+            Repeater {
+                model: gallery.images
+                delegate: BooruImage {
+                    required property var modelData
+                    required property int index
+                    readonly property bool lead: gallery.featured && index === 0
+                    readonly property bool side: gallery.featured && (index === 1 || index === 2)
+                    readonly property int col: side ? 2 : index % 3
+                    readonly property int row: side ? index - 1 : Math.floor(index / 3) + (gallery.featured && !lead ? 1 : 0)
+                    x: col * (gallery.cellWidth + gallery.gap)
+                    y: row * (gallery.cellHeight + gallery.gap)
+                    width: lead ? gallery.cellWidth * 2 + gallery.gap : col === 2 ? gallery.width - x : gallery.cellWidth
+                    height: lead ? gallery.cellHeight * 2 + gallery.gap : gallery.cellHeight
+                    imageData: modelData
+                    fallbackTags: root.responseData?.tags ?? []
+                    aspectCrop: true
+                    lazyTagFetch: root.isWallhaven && root.showTagsOnHover
+                    imageRadius: 12
+                    enableTooltip: root.showTagsOnHover
+                    previewDownloadPath: root.previewDownloadPath
+                    downloadPath: root.downloadPath
+                    nsfwPath: root.nsfwPath
                 }
             }
         }
 
-        // Expressive Pill Paging Controls
         RowLayout {
-            id: pagingButtonsRow
             Layout.fillWidth: true
-            Layout.leftMargin: 14
-            Layout.rightMargin: 14
-            Layout.topMargin: 10
-            Layout.bottomMargin: 14
+            Layout.topMargin: 5
             spacing: 8
-            visible: root.showPagingButtons && (root.responseData?.page ?? "") != "" && (root.responseData?.page ?? 0) > 0
+            visible: root.showPagingButtons && Number(root.responseData?.page ?? 0) > 0
 
-            Item { Layout.fillWidth: true }
-
-            MatusCtrl.MatusExpressiveButton {
-                id: clearButton
-                property bool clickHandled: false
-                Layout.preferredHeight: 32
-                buttonHeight: 32
-                squareRadius: 9
-                pressedRadius: 6
-                horizontalPadding: 11
-                fontSize: 12
-                fontWeightAxis: 450
-                iconSize: 15
-                iconName: "clear_all"
-                text: "Clear"
-                accentColor: Theme.accent
-                onAccentColor: Theme.onAccent
+            Text {
+                text: "Page " + (root.responseData?.page ?? "")
+                color: Theme.text
+                font.family: "Google Sans Flex"
+                font.pixelSize: 13
+                font.weight: Font.Medium
+            }
+            Text {
+                Layout.fillWidth: true
+                text: "·  " + gallery.images.length + (gallery.images.length === 1 ? " wallpaper" : " wallpapers")
+                color: Theme.subtext
+                font.family: "Google Sans Flex"
+                font.pixelSize: 12
+            }
+            GalleryButton {
+                text: "Clear results"
+                quiet: true
                 onClicked: {
-                    if (clickHandled) return;
-                    clickHandled = true;
-                    clearClickResetTimer.restart();
-                    if (root.tagInputField) root.tagInputField.text = "";
-                    if (root.onClearRequested) {
-                        root.onClearRequested(root.responseData);
-                    } else if (root.responseData.provider === "wallhaven") {
-                        Wallhaven.clearResponses();
-                    }
-                }
-                Timer {
-                    id: clearClickResetTimer
-                    interval: 500
-                    onTriggered: clearButton.clickHandled = false
+                    if (root.tagInputField) root.tagInputField.clear()
+                    if (root.onClearRequested) root.onClearRequested(root.responseData)
+                    else Wallhaven.clearResponses()
                 }
             }
-
-            MatusCtrl.MatusExpressiveButton {
-                id: nextButton
-                property bool clickHandled: false
-                Layout.preferredHeight: 32
-                buttonHeight: 32
-                squareRadius: 9
-                pressedRadius: 6
-                horizontalPadding: 11
-                fontSize: 12
-                fontWeightAxis: 470
-                iconSize: 16
-                iconName: "arrow_forward"
+            GalleryButton {
                 text: "Next page"
-                active: true
-                accentColor: Theme.accent
-                onAccentColor: Theme.onAccent
+                iconName: "arrow_forward"
+                trailing: true
+                primary: true
+                enabled: !cooldown.running && Wallhaven.runningRequests === 0
+                Timer { id: cooldown; interval: 500 }
                 onClicked: {
-                    if (clickHandled) return;
-                    clickHandled = true;
-                    clickResetTimer.restart();
-                    if (root.onNextPageRequested) {
-                        root.onNextPageRequested(root.responseData);
-                    }
+                    cooldown.restart()
+                    if (root.onNextPageRequested) root.onNextPageRequested(root.responseData)
                     if (root.tagInputField) {
-                        root.tagInputField.text = `${root.responseData.tags.join(" ")} ${parseInt(root.responseData.page) + 1}`;
-                        root.tagInputField.accept();
+                        root.tagInputField.text = `${root.responseData.tags.join(" ")} ${parseInt(root.responseData.page) + 1}`
+                        root.tagInputField.accept()
                     }
-                }
-                Timer {
-                    id: clickResetTimer
-                    interval: 500
-                    onTriggered: nextButton.clickHandled = false
                 }
             }
         }
