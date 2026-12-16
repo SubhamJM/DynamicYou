@@ -2,10 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import "matusctrl" as MatusCtrl
 import Quickshell
 import Quickshell.Io
-import Quickshell.Widgets
+import QtQuick.Controls
 import Quickshell.Services.UPower
 import "../"
 import "matusnip" as Matus
@@ -17,7 +16,7 @@ Item {
     focus: true
 
     readonly property var tone: Theme.toneFor("battery")
-    readonly property color paper: Theme.m3.surface
+    readonly property color paper: Theme.colors.bg
     readonly property color white: Theme.text
     readonly property color quiet: Theme.subtext
     readonly property color tileSurface: Matus.Theming.mix(
@@ -30,11 +29,7 @@ Item {
     property bool activityOpen: false
     readonly property bool subpage: activityOpen
 
-    readonly property int calculatedHeight: {
-        const base = subpage ? Math.ceil(secondaryCol.implicitHeight + 2 * inset)
-            : Math.ceil(mainCol.implicitHeight + mainCol.y + inset);
-        return subpage ? Math.max(320, base) : base;
-    }
+    readonly property int calculatedHeight: Math.ceil(mainCol.implicitHeight + 2 * inset)
 
     onVisibleChanged: {
         if (!visible && root.activeMode !== "battery") {
@@ -59,7 +54,7 @@ Item {
 
     property bool telemetryReady: false
     property bool telemetryHasBattery: false
-    property int rawBatteryLevel: 98
+    property int rawBatteryLevel: 0
     property bool rawIsCharging: false
     property bool rawIsFull: false
 
@@ -81,16 +76,14 @@ Item {
         ? Theme.error
         : batteryModule.tone.accent
 
-    readonly property color onLevelColor: hasBatteryLevel && batteryLevel <= 15 && !isCharging && !isOnAC
-        ? (Theme.m3.on_error ?? "#101014")
-        : batteryModule.tone.onAccent
-
     // Hardware Telemetry
     property real currentPowerW: 0.0
-    property real voltageV: 12.0
-    property real currentEnergyWh: 37.7
-    property real fullEnergyWh: 38.9
-    property int healthPercentage: 87
+    property real voltageV: 0
+    property real currentEnergyWh: 0
+    property real fullEnergyWh: 0
+    property int healthPercentage: -1
+    property int cycles: -1
+    property real designWh: 0
     property string timeRemainingStr: "Calculating..."
     property int chargeThreshold: 100
     property bool chargeThresholdSupported: false
@@ -98,11 +91,30 @@ Item {
     property string chargeLimitMessage: ""
     property string pendingAction: ""
     property int refreshRate: 144
-    property int kbdBacklight: 0
     property bool refreshRateSupported: false
-    property bool kbdBacklightSupported: false
     property string activeProfile: ""
     property var topDrainers: []
+    property int uptime: -1
+    property int awake: -1
+
+    // Keep the displayed split consistent with the total uptime.
+    readonly property int suspended: uptime - awake
+    readonly property int displaySuspended: awake < 60 || suspended < 60 ? suspended
+        : (Math.floor(uptime / 60) - Math.floor(awake / 60)) * 60
+
+    function duration(seconds) {
+        if (uptime < 0 || seconds < 0) return "—";
+        if (seconds < 60) return seconds + "s";
+        const hours = Math.floor(seconds / 3600);
+        return (hours ? hours + "h " : "") + Math.floor(seconds / 60) % 60 + "m";
+    }
+
+    component Readout: BatteryLabel {
+        font.family: Theme.fontFamilyNerd
+        font.pixelSize: 12
+        weightAxis: 550
+        tabular: true
+    }
 
     // ========================================================
     // BACKEND PROCESSES & ON-DEMAND POLLING
@@ -178,10 +190,6 @@ Item {
         runTelemetryAction(["toggle_hz"]);
     }
 
-    function toggleKbdBacklight() {
-        runTelemetryAction(["toggle_kbd"]);
-    }
-
     function toggleChargeThreshold() {
         if (!chargeThresholdSupported || chargeLimitPending || actionRunner.running) return;
         const next = (batteryModule.chargeThreshold === 80) ? 100 : 80;
@@ -203,7 +211,9 @@ Item {
         if (data.isFull !== undefined) batteryModule.rawIsFull = !!data.isFull;
         if (data.powerW !== undefined) batteryModule.currentPowerW = data.powerW;
         if (data.voltageV !== undefined) batteryModule.voltageV = data.voltageV;
-        if (data.health !== undefined) batteryModule.healthPercentage = Math.min(100, Math.max(0, data.health));
+        if (data.health !== undefined) batteryModule.healthPercentage = Math.min(100, Math.max(-1, data.health));
+        batteryModule.cycles = data.cycles ?? -1;
+        batteryModule.designWh = data.designWh ?? 0;
         if (data.currentEnergyWh !== undefined) batteryModule.currentEnergyWh = data.currentEnergyWh;
         if (data.fullEnergyWh !== undefined) batteryModule.fullEnergyWh = data.fullEnergyWh;
         if (data.timeStr !== undefined) batteryModule.timeRemainingStr = data.timeStr;
@@ -211,9 +221,9 @@ Item {
         if (data.chargeThresholdSupported !== undefined) batteryModule.chargeThresholdSupported = !!data.chargeThresholdSupported;
         if (data.refreshRate !== undefined) batteryModule.refreshRate = data.refreshRate;
         if (data.refreshRateSupported !== undefined) batteryModule.refreshRateSupported = !!data.refreshRateSupported;
-        if (data.kbdBacklight !== undefined) batteryModule.kbdBacklight = data.kbdBacklight;
-        if (data.kbdBacklightSupported !== undefined) batteryModule.kbdBacklightSupported = !!data.kbdBacklightSupported;
         if (Array.isArray(data.topDrainers)) batteryModule.topDrainers = data.topDrainers;
+        uptime = data.uptimeSeconds ?? -1;
+        awake = data.awakeSeconds ?? -1;
         telemetryReady = true;
     }
 
@@ -259,9 +269,9 @@ Item {
                 const targetWh = fullEnergyWh * chargeThreshold / 100;
                 const minutes = Math.max(1, Math.ceil(60 * (targetWh - currentEnergyWh) / currentPowerW));
                 const hours = Math.floor(minutes / 60);
-                return (hours > 0 ? hours + "h " : "") + minutes % 60 + "m to 80% cap";
+                return (hours > 0 ? hours + "h " : "") + minutes % 60 + "m to " + chargeThreshold + "%";
             }
-            return "Charging to 80% limit";
+            return "Charging to " + chargeThreshold + "%";
         }
         if (isFull) return "Connected to power";
         if (isOnAC) {
@@ -271,12 +281,6 @@ Item {
         }
         if (/until full|remaining/.test(timeRemainingStr)) return timeRemainingStr;
         return currentPowerW > 0.2 ? currentPowerW.toFixed(1) + " W draw" : "Estimating available time";
-    }
-
-    readonly property string stateGlyph: {
-        if (!hasBatteryLevel || isOnAC) return isCharging ? "bolt" : "power";
-        if (activeProfile === "power-saver") return "eco";
-        return "battery_std";
     }
 
     function drainerGlyph(name) {
@@ -319,370 +323,547 @@ Item {
         Accessible.name: label
     }
 
-    component Panel: Item {
-        property bool shown: false
-        width: batteryModule.width
-        height: parent.height
-        enabled: shown
-        visible: opacity > 0.001
-        opacity: shown ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    property int hours: 6
+    property var history: []
+    property double now: Date.now() / 1000
+    readonly property bool measured: telemetryReady && hasBatteryLevel
+    readonly property bool hasHistory: hasBatteryLevel && history.length > 0 && history.some(point => point[1] !== null)
+    readonly property int columns: 60
+    readonly property var levels: {
+        const result = [];
+        let index = 0, value = -1;
+        for (let i = 0; i < columns; i++) {
+            const at = sampleTime(i);
+            while (index < history.length && history[index][0] <= at) {
+                value = history[index][1] ?? -1;
+                index++;
+            }
+            // Do not connect separate UPower sessions.
+            if (index < history.length && history[index][1] === null) value = -1;
+            result.push(i === columns - 1 ? batteryLevel : value);
+        }
+        return result;
+    }
+    function sampleTime(index) {
+        return now - hours * 3600 * (1 - index / (columns - 1));
+    }
+    function clockText(index) {
+        return Qt.formatTime(new Date(sampleTime(index) * 1000), "h:mm AP");
+    }
+    Process {
+        id: historyReader
+        command: ["python3", batteryModule.scriptPath, "history"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!this.text.trim()) return;
+                try {
+                    batteryModule.history = JSON.parse(this.text);
+                    batteryModule.now = Date.now() / 1000;
+                } catch (error) {
+                    console.warn("Battery history unavailable", error);
+                }
+            }
+        }
+    }
+    Timer {
+        running: root.activeMode === "battery"
+        triggeredOnStart: true
+        repeat: true
+        interval: 60000
+        onTriggered: if (!historyReader.running) historyReader.running = true
     }
 
-    component MetricRow: RowLayout {
-        id: metric
-        required property string title
+    component Stat: ColumnLayout {
+        id: stat
+        required property string caption
+        property string detail: ""
+        HoverHandler { id: infoHover }
+        ToolTip.visible: infoHover.hovered && detail !== ""
+        ToolTip.delay: 300
+        ToolTip.text: detail
         required property string value
         Layout.fillWidth: true
-        spacing: 4
+        Layout.preferredWidth: 1
+        spacing: 3
         BatteryLabel {
             Layout.fillWidth: true
-            text: metric.title
-            color: batteryModule.quiet
-            font.pixelSize: 11
-        }
-        BatteryLabel {
-            text: metric.value
-            font.pixelSize: 12
+            horizontalAlignment: Text.AlignHCenter
+            text: stat.value
+            font.pixelSize: 15
+            weightAxis: 570
             tabular: true
-            weightAxis: 580
         }
-    }
-
-    component HardwareTile: MatusCtrl.MatusQuickTile {
-        required property string explanation
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        Layout.preferredWidth: 1
-        Layout.preferredHeight: 50
-        splitAction: false
-        squareRadius: 11
-        pressedRadius: 9
-        hoverScale: 1
-        nudgeY: 0
-        opacity: enabled ? 1 : 0.5
-        Accessible.role: Accessible.Button
-        Accessible.name: title + ", " + subtitle
-        Accessible.description: explanation
-        Accessible.onPressAction: if (enabled) clicked()
-    }
-
-    Panel {
-        id: primaryPanel
-        shown: !batteryModule.subpage
-
-        CircleAction {
-            x: batteryModule.inset
-            y: batteryModule.inset
-            glyph: "arrow_back"
-            label: "Back to Control Center"
-            onClicked: root.switchMode("utility", true)
-        }
-
         BatteryLabel {
-            x: batteryModule.inset + 42
-            y: batteryModule.inset
-            height: 32
-            verticalAlignment: Text.AlignVCenter
-            text: "Power & battery"
-            font.pixelSize: 17
-            weightAxis: 590
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: stat.caption
+            font.pixelSize: 11
+            color: batteryModule.quiet
         }
+    }
 
-        MatusCtrl.MatusExpressiveButton {
-            anchors.right: parent.right
-            anchors.rightMargin: batteryModule.inset
-            y: batteryModule.inset
-            buttonHeight: 32
-            fixedRounding: true
-            fixedRadius: 10
-            iconName: "monitoring"
-            text: "Activity"
-            Accessible.name: "Power activity"
-            onClicked: batteryModule.activityOpen = true
+    component Setting: AbstractButton {
+        id: setting
+        required property string glyph
+        required property string value
+        Layout.fillWidth: true
+        Layout.preferredHeight: 40
+        hoverEnabled: true
+        padding: 0
+        opacity: enabled ? 1 : 0.48
+        Accessible.name: text + ", " + value
+        HoverHandler { cursorShape: setting.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        background: Rectangle {
+            radius: 10
+            color: Qt.alpha(Theme.text, setting.down ? 0.12 : setting.hovered || setting.visualFocus ? 0.06 : 0)
+            Behavior on color { ColorAnimation { duration: 110 } }
         }
-
-        // Main structured layout
-        ColumnLayout {
-            id: mainCol
-            x: batteryModule.inset
-            y: 59
-            width: parent.width - 2 * batteryModule.inset
-            spacing: 12
-
-            // Horizontal ColorOS 17 Hero: Battery Vessel (Left) + Info Readout (Right)
+        contentItem: Item {
             RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 10
+                MaterialSymbol { text: setting.glyph; iconSize: 17; color: batteryModule.quiet }
+                BatteryLabel { text: setting.text; Layout.fillWidth: true; font.pixelSize: 13 }
+                BatteryLabel { text: setting.value; color: batteryModule.tone.accent; tabular: true; weightAxis: 540 }
+                MaterialSymbol { text: "swap_horiz"; iconSize: 15; color: batteryModule.quiet }
+            }
+        }
+    }
+
+    ColumnLayout {
+        id: mainCol
+        x: batteryModule.inset
+        y: batteryModule.inset
+        width: parent.width - 2 * batteryModule.inset
+        spacing: 10
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            CircleAction {
+                glyph: "arrow_back"
+                label: batteryModule.activityOpen ? "Back to battery" : "Back to Control Center"
+                onClicked: {
+                    if (batteryModule.activityOpen) batteryModule.activityOpen = false;
+                    else root.switchMode("utility", true);
+                }
+            }
+            BatteryLabel {
                 Layout.fillWidth: true
-                Layout.leftMargin: 4
-                Layout.rightMargin: 4
-                spacing: 12
-
-                // Left: Upright Frosted Battery Vessel
-                Item {
-                    id: vesselContainer
-                    Layout.preferredWidth: 50
-                    Layout.preferredHeight: 74
-                    Layout.alignment: Qt.AlignVCenter
-
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.top: parent.top
-                        width: 18
-                        height: 4
-                        radius: 2
-                        color: Qt.alpha(batteryModule.white, 0.30)
-                    }
-
-                    Rectangle {
-                        id: vesselBody
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        width: 48
-                        height: 68
-                        radius: 9
-                        color: Qt.alpha(batteryModule.white, 0.08)
-                        border.width: 1
-                        border.color: Qt.alpha(batteryModule.white, 0.16)
-
-                        readonly property real fillLevel: batteryModule.hasBatteryLevel
-                            ? Math.max(0, Math.min(1, batteryModule.batteryLevel / 100))
-                            : 1.0
-
-                        ClippingRectangle {
-                            id: vesselInner
-                            anchors.fill: parent
-                            anchors.margins: 4
-                            radius: 5
-                            color: Qt.alpha(batteryModule.paper, 0.45)
-
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
+                text: batteryModule.activityOpen ? "Battery activity" : "Power & battery"
+                font.pixelSize: 17
+                weightAxis: 580
+            }
+            AbstractButton {
+                id: activityButton
+                visible: !batteryModule.activityOpen
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                padding: 0
+                hoverEnabled: true
+                Accessible.name: "Battery activity"
+                ToolTip.text: "Battery activity"
+                ToolTip.visible: hovered && !down
+                ToolTip.delay: 450
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                onClicked: batteryModule.activityOpen = true
+                background: Rectangle {
+                    radius: 16
+                    color: activityButton.hovered || activityButton.visualFocus
+                        ? Qt.alpha(batteryModule.tone.accent, 0.22) : batteryModule.tileSurface
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                }
+                contentItem: Item {
+                    Row {
+                        anchors.centerIn: parent
+                        height: 14
+                        spacing: 2
+                        scale: activityButton.down ? 0.88 : 1
+                        Behavior on scale { NumberAnimation { duration: 100 } }
+                        Repeater {
+                            model: 3
+                            delegate: Rectangle {
+                                required property int index
                                 anchors.bottom: parent.bottom
-                                height: Math.round(vesselInner.height * vesselBody.fillLevel)
-                                color: batteryModule.levelColor
-                                Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                            }
-
-                            Rectangle {
-                                visible: batteryModule.hasBatteryLevel && batteryModule.chargeThresholdSupported && batteryModule.chargeThreshold < 100 && batteryModule.batteryLevel !== batteryModule.chargeThreshold
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                y: Math.round(vesselInner.height * (1 - batteryModule.chargeThreshold / 100))
-                                height: 1.5
-                                color: Qt.alpha(batteryModule.white, 0.42)
+                                width: 3
+                                height: activityButton.hovered ? [11, 7, 14][index] : [6, 14, 10][index]
+                                radius: 1.5
+                                color: batteryModule.tone.accent
+                                Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                             }
                         }
-
-                        Matus.MatusIcon {
-                            anchors.centerIn: parent
-                            anchors.verticalCenterOffset: 2
-                            text: batteryModule.stateGlyph
-                            font.pixelSize: 20
-                            fill: 1
-                            color: vesselBody.fillLevel >= 0.46
-                                ? batteryModule.onLevelColor
-                                : batteryModule.white
-                        }
-                    }
-                }
-
-                // Charge and status
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.alignment: Qt.AlignVCenter
-                    spacing: 2
-
-                    BatteryLabel {
-                        Layout.fillWidth: true
-                        text: batteryModule.hasBatteryLevel ? batteryModule.batteryLevel + "%" : "AC"
-                        font.pixelSize: 42
-                        weightAxis: 680
-                        tabular: true
-                        font.letterSpacing: -1.2
-                    }
-
-                    BatteryLabel {
-                        Layout.fillWidth: true
-                        text: batteryModule.powerState
-                        font.pixelSize: 15
-                        weightAxis: 580
-                        color: batteryModule.white
-                        elide: Text.ElideRight
-                    }
-
-                    BatteryLabel {
-                        Layout.fillWidth: true
-                        text: batteryModule.batteryStatus
-                        font.pixelSize: 12
-                        weightAxis: 430
-                        color: batteryModule.quiet
-                        wrapMode: Text.WordWrap
-                    }
-                }
-
-                Rectangle {
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 72
-                    color: Qt.alpha(batteryModule.white, 0.12)
-                }
-                ColumnLayout {
-                    Layout.preferredWidth: 137
-                    Layout.minimumWidth: 137
-                    spacing: 6
-                    readonly property bool ready: batteryModule.hasBatteryLevel && batteryModule.telemetryReady
-                    MetricRow {
-                        title: "Health"
-                        value: parent.ready ? batteryModule.healthPercentage + "% · "
-                            + (batteryModule.healthPercentage >= 80 ? "Good" : "Worn") : "—"
-                    }
-                    MetricRow {
-                        title: batteryModule.isCharging ? "Charge rate" : "Power draw"
-                        value: parent.ready ? Math.max(0, batteryModule.currentPowerW).toFixed(1) + " W" : "—"
-                    }
-                    MetricRow {
-                        title: "Voltage"
-                        value: parent.ready ? batteryModule.voltageV.toFixed(1) + " V" : "—"
-                    }
-                    MetricRow {
-                        title: "Capacity"
-                        value: parent.ready && batteryModule.fullEnergyWh > 0
-                            ? batteryModule.fullEnergyWh.toFixed(1) + " Wh" : "—"
                     }
                 }
             }
+        }
 
-            // Sleek Energy Capacity Bar + Wh Endpoints
+        Rectangle {
+            Layout.fillWidth: true
+            visible: !batteryModule.activityOpen
+            Layout.preferredHeight: batteryModule.hasBatteryLevel || !batteryModule.telemetryReady ? 206 : 132
+            color: Theme.bgTile
+            radius: 16
+
             ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 6
-
-                Rectangle {
-                    id: energyTrack
-                    Layout.fillWidth: true
-                    implicitHeight: 7
-                    radius: 3.5
-                    color: Qt.alpha(batteryModule.white, 0.14)
-                    Accessible.role: Accessible.ProgressBar
-                    Accessible.name: "Battery capacity"
-                    Accessible.description: batteryModule.hasBatteryLevel ? batteryModule.batteryLevel + "%" : batteryModule.powerState
-
-                    readonly property real ratio: batteryModule.hasBatteryLevel
-                        ? Math.max(0, Math.min(1, batteryModule.batteryLevel / 100))
-                        : 0
-
-                    Rectangle {
-                        width: Math.round(energyTrack.width * energyTrack.ratio)
-                        height: energyTrack.height
-                        radius: energyTrack.radius
-                        color: batteryModule.levelColor
-                        Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-                    }
-
-                    Rectangle {
-                        visible: batteryModule.hasBatteryLevel && batteryModule.chargeThresholdSupported
-                            && batteryModule.chargeThreshold < 100 && batteryModule.batteryLevel !== batteryModule.chargeThreshold
-                        x: Math.round(energyTrack.width * batteryModule.chargeThreshold / 100) - width / 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 2
-                        height: 14
-                        radius: 1
-                        color: Qt.alpha(batteryModule.white, 0.72)
-                    }
-                }
-
+                anchors.fill: parent
+                anchors.margins: 14
+                spacing: 8
                 RowLayout {
                     Layout.fillWidth: true
+                    spacing: 12
                     BatteryLabel {
+                        text: batteryModule.hasBatteryLevel ? batteryModule.batteryLevel + "%" : "AC"
+                        font.pixelSize: 38
+                        weightAxis: 595
+                        color: batteryModule.levelColor
+                    }
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        tabular: true
-                        font.pixelSize: 11
-                        weightAxis: 450
-                        color: batteryModule.quiet
-                        text: batteryModule.hasBatteryLevel && batteryModule.telemetryReady
-                            ? batteryModule.currentEnergyWh.toFixed(1) + " Wh stored"
-                            : "Stored"
+                        spacing: 1
+                        BatteryLabel {
+                            text: batteryModule.powerState
+                            font.pixelSize: 14
+                            weightAxis: 560
+                        }
+                        BatteryLabel {
+                            Layout.fillWidth: true
+                            text: batteryModule.batteryStatus
+                            color: batteryModule.quiet
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                        }
+                    }
+                    Rectangle {
+                        visible: batteryModule.hasHistory
+                        Layout.preferredWidth: 84
+                        Layout.preferredHeight: 32
+                        radius: 11
+                        color: batteryModule.paper
+                        Rectangle {
+                            x: batteryModule.hours === 6 ? 3 : 42
+                            y: 3
+                            width: 39
+                            height: 26
+                            radius: 8
+                            color: batteryModule.tileSurface
+                            Behavior on x { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                        }
+                        Row {
+                            anchors.centerIn: parent
+                            Repeater {
+                                model: [6, 24]
+                                delegate: AbstractButton {
+                                    id: period
+                                    required property int modelData
+                                    width: 39
+                                    height: 32
+                                    padding: 0
+                                    Accessible.name: "Last " + modelData + " hours"
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                    background: null
+                                    contentItem: BatteryLabel {
+                                        text: period.modelData + "h"
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        color: batteryModule.hours === period.modelData ? batteryModule.white : batteryModule.quiet
+                                        weightAxis: 500
+                                        font.pixelSize: 11
+                                    }
+                                    onClicked: batteryModule.hours = modelData
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: batteryModule.hasBatteryLevel && !batteryModule.hasHistory
+                    spacing: 6
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 10
+                        radius: 5
+                        color: batteryModule.tileSurface
+                        Rectangle {
+                            height: parent.height
+                            width: parent.width * batteryModule.batteryLevel / 100
+                            radius: 5
+                            color: batteryModule.levelColor
+                        }
                     }
                     BatteryLabel {
-                        tabular: true
-                        font.pixelSize: 11
-                        weightAxis: 450
+                        text: historyReader.running ? "Reading charge history…" : "Charge history unavailable"
                         color: batteryModule.quiet
-                        text: batteryModule.telemetryReady && batteryModule.fullEnergyWh > 0
-                            ? batteryModule.fullEnergyWh.toFixed(1) + " Wh max"
-                            : "Capacity"
+                    }
+                }
+                Item {
+                    id: chart
+                    visible: batteryModule.hasHistory
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    readonly property int selected: pointer.containsMouse
+                        ? Math.min(batteryModule.columns - 1, Math.max(0, Math.floor(pointer.mouseX / width * batteryModule.columns))) : -1
+                    Repeater {
+                        model: batteryModule.columns
+                        delegate: Rectangle {
+                            required property int index
+                            readonly property real step: chart.width / batteryModule.columns
+                            readonly property int level: batteryModule.levels[index] ?? -1
+                            x: Math.round(index * step)
+                            width: Math.max(2, Math.round((index + 1) * step) - x - 2)
+                            height: level < 0 ? 2 : Math.max(3, Math.round((chart.height - 18) * level / 100))
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 18
+                            radius: 2
+                            color: chart.selected === index ? batteryModule.white : level < 0
+                                ? batteryModule.tileSurface : level <= 15 ? Theme.error : batteryModule.tone.accent
+                            opacity: chart.selected < 0 || chart.selected === index ? 1 : 0.48
+                            Behavior on opacity { NumberAnimation { duration: 100 } }
+                        }
+                    }
+                    RowLayout {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        Repeater {
+                            model: 5
+                            delegate: BatteryLabel {
+                                required property int index
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                horizontalAlignment: index === 0 ? Text.AlignLeft : index === 4 ? Text.AlignRight : Text.AlignHCenter
+                                text: index === 4 ? "Now" : batteryModule.clockText(index * (batteryModule.columns - 1) / 4)
+                                font.pixelSize: 10
+                                color: batteryModule.quiet
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: pointer
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.NoButton
+                    }
+                    Rectangle {
+                        visible: chart.selected >= 0
+                        x: Math.max(0, Math.min(chart.width - width, pointer.mouseX - width / 2))
+                        width: reading.implicitWidth + 16
+                        height: 23
+                        radius: 7
+                        color: batteryModule.white
+                        BatteryLabel {
+                            id: reading
+                            anchors.centerIn: parent
+                            text: batteryModule.clockText(chart.selected) + "   " + (batteryModule.levels[chart.selected] >= 0 ? batteryModule.levels[chart.selected] + "%" : "No data")
+                            font.pixelSize: 11
+                            color: batteryModule.paper
+                            tabular: true
+                        }
+                    }
+                }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Qt.alpha(Theme.text, 0.09) }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    Stat { caption: "Health"; value: batteryModule.measured && batteryModule.healthPercentage >= 0 ? batteryModule.healthPercentage + "%" : "—" }
+                    Stat { caption: batteryModule.isCharging ? "Charge rate" : "Power draw"; value: batteryModule.measured ? batteryModule.currentPowerW.toFixed(1) + " W" : "—" }
+                    Stat {
+                        caption: "Stored"
+                        value: batteryModule.measured ? batteryModule.currentEnergyWh.toFixed(1) + " Wh" : "—"
+                        detail: !batteryModule.measured ? "" : "Full capacity  " + batteryModule.fullEnergyWh.toFixed(1) + " Wh"
+                            + (batteryModule.designWh > 0 ? "\nDesign capacity  " + batteryModule.designWh.toFixed(1) + " Wh" : "")
+                            + "\nVoltage  " + batteryModule.voltageV.toFixed(1) + " V"
+                    }
+                    Stat { caption: "Cycles"; value: batteryModule.measured && batteryModule.cycles >= 0 ? String(batteryModule.cycles) : "—" }
+                }
+            }
+        }
+
+        ColumnLayout {
+            visible: !batteryModule.activityOpen
+            Layout.fillWidth: true
+            spacing: 8
+            BatteryLabel { text: "Power mode"; color: batteryModule.quiet; weightAxis: 500 }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 40
+                radius: 13
+                color: Theme.bgTile
+                readonly property var profiles: ["power-saver", "balanced", "performance"]
+                readonly property int selection: profiles.indexOf(batteryModule.activeProfile)
+                id: modes
+                Rectangle {
+                    visible: modes.selection >= 0
+                    width: (parent.width - 8) / 3
+                    height: 32
+                    x: 4 + Math.max(0, modes.selection) * width
+                    y: 4
+                    radius: 10
+                    color: batteryModule.tone.accent
+                    Behavior on x { enabled: modes.visible; Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                }
+                Row {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    Repeater {
+                        model: modes.profiles
+                        delegate: AbstractButton {
+                            id: mode
+                            required property string modelData
+                            required property int index
+                            readonly property color ink: index === modes.selection ? batteryModule.tone.onAccent : batteryModule.white
+                            width: (modes.width - 8) / 3
+                            height: 32
+                            padding: 0
+                            hoverEnabled: true
+                            Accessible.name: ["Saver", "Balanced", "Performance"][index]
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.checked: index === modes.selection
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            background: Rectangle {
+                                radius: 10
+                                color: Qt.alpha(Theme.text, mode.hovered && mode.index !== modes.selection ? 0.07 : 0)
+                            }
+                            contentItem: Item {
+                                RowLayout {
+                                    anchors.centerIn: parent
+                                    spacing: 5
+                                    MaterialSymbol {
+                                        text: ["eco", "waves", "rocket_launch"][mode.index]
+                                        iconSize: 15
+                                        color: mode.ink
+                                    }
+                                    BatteryLabel { text: mode.Accessible.name; color: mode.ink; weightAxis: 490 }
+                                }
+                            }
+                            onClicked: if (index !== modes.selection) batteryModule.setPowerProfile(modelData)
+                        }
                     }
                 }
             }
+        }
 
+        ColumnLayout {
+            visible: batteryModule.activityOpen
+            Layout.fillWidth: true
+            spacing: 10
             RowLayout {
                 Layout.fillWidth: true
-                uniformCellSizes: true
-                spacing: 8
+                BatteryLabel { text: "Since boot"; color: batteryModule.quiet; Layout.fillWidth: true }
+                Readout { text: batteryModule.duration(batteryModule.uptime) }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 7
+                radius: 2
+                color: batteryModule.tileSurface
+                Rectangle {
+                    width: Math.round(parent.width * batteryModule.awake / Math.max(1, batteryModule.uptime))
+                    height: parent.height
+                    radius: 2
+                    color: batteryModule.tone.accent
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 20
                 Repeater {
-                    model: ["power-saver", "balanced", "performance"]
-                    delegate: MatusCtrl.MatusExpressiveButton {
+                    model: ["Awake", "Suspended"]
+                    delegate: RowLayout {
                         required property int index
                         required property string modelData
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        buttonHeight: 32
-                        fixedRounding: true
-                        fixedRadius: 10
-                        text: ["Saver", "Balanced", "Performance"][index]
-                        active: batteryModule.activeProfile === modelData
-                        inactiveColor: Theme.surfaceHigh
-                        Accessible.role: Accessible.RadioButton
-                        Accessible.name: text
-                        Accessible.checked: active
-                        onClicked: if (!active) batteryModule.setPowerProfile(modelData)
+                        spacing: 7
+                        MaterialSymbol {
+                            text: index ? "bedtime" : "light_mode"
+                            iconSize: 15
+                            color: index ? batteryModule.quiet : batteryModule.tone.accent
+                        }
+                        BatteryLabel {
+                            Layout.fillWidth: true
+                            text: modelData
+                            color: batteryModule.quiet
+                        }
+                        Readout {
+                            text: batteryModule.duration(index ? batteryModule.displaySuspended : batteryModule.awake)
+                        }
                     }
                 }
             }
-
-            // 3 Symmetric Expressive Hardware Quick Tiles
+            Rectangle {
+                Layout.topMargin: 5
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Qt.alpha(Theme.text, 0.12)
+            }
             RowLayout {
                 Layout.fillWidth: true
-                uniformCellSizes: true
-                spacing: 8
-
-                HardwareTile {
-                    icon: "battery_saver"
-                    title: "Limit"
-                    subtitle: batteryModule.chargeLimitPending ? "Applying…"
-                        : !batteryModule.chargeThresholdSupported ? "N/A"
-                        : batteryModule.chargeThreshold === 80 ? "80%" : "100%"
-                    active: batteryModule.chargeThresholdSupported && batteryModule.chargeThreshold === 80
-                    enabled: batteryModule.chargeThresholdSupported && !actionRunner.running
-                    explanation: "Toggle between an 80% longevity limit and a full 100% charge"
-                    onClicked: batteryModule.toggleChargeThreshold()
+                BatteryLabel { text: "Process"; Layout.fillWidth: true; color: batteryModule.quiet }
+                BatteryLabel { text: "Avg. CPU"; color: batteryModule.quiet }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                Repeater {
+                    model: batteryModule.activityOpen ? batteryModule.topDrainers : []
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 32
+                        spacing: 10
+                        MaterialSymbol {
+                            text: batteryModule.drainerGlyph(modelData.name)
+                            iconSize: 16
+                            color: batteryModule.tone.accent
+                        }
+                        BatteryLabel {
+                            text: modelData.name
+                            textFormat: Text.PlainText
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            font.pixelSize: 13
+                        }
+                        Readout {
+                            text: modelData.cpu
+                            color: batteryModule.tone.accent
+                        }
+                    }
                 }
-
-                HardwareTile {
-                    icon: "speed"
-                    title: "Refresh"
-                    subtitle: batteryModule.refreshRateSupported ? batteryModule.refreshRate + " Hz" : "N/A"
-                    active: batteryModule.refreshRateSupported && batteryModule.refreshRate <= 60
-                    chipLit: batteryModule.refreshRateSupported && batteryModule.refreshRate > 60
-                    enabled: batteryModule.refreshRateSupported && !actionRunner.running
-                    explanation: "Switch between power-saving and high display refresh rate"
-                    onClicked: batteryModule.toggleRefreshRate()
-                }
-
-                HardwareTile {
-                    icon: "keyboard"
-                    title: "Backlight"
-                    subtitle: batteryModule.kbdBacklightSupported
-                        ? (batteryModule.kbdBacklight > 0 ? "On" : "Off")
-                        : "N/A"
-                    active: batteryModule.kbdBacklightSupported && batteryModule.kbdBacklight > 0
-                    enabled: batteryModule.kbdBacklightSupported && !actionRunner.running
-                    explanation: "Toggle keyboard backlight"
-                    onClicked: batteryModule.toggleKbdBacklight()
+                BatteryLabel {
+                    visible: !batteryModule.topDrainers.length
+                    Layout.preferredHeight: 32
+                    text: batteryModule.telemetryReady ? "No processes reported" : "Reading processes…"
+                    color: batteryModule.quiet
                 }
             }
-
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 88
+                color: Theme.bgTile
+                radius: 14
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    spacing: 0
+                    Setting {
+                        glyph: "battery_charging_80"
+                        text: "Charge limit"
+                        value: batteryModule.chargeLimitPending ? "Applying…" : batteryModule.chargeThresholdSupported ? batteryModule.chargeThreshold + "%" : "Unavailable"
+                        enabled: batteryModule.chargeThresholdSupported && !actionRunner.running
+                        onClicked: batteryModule.toggleChargeThreshold()
+                    }
+                    Setting {
+                        glyph: "speed"
+                        text: "Display refresh rate"
+                        value: batteryModule.refreshRateSupported ? batteryModule.refreshRate + " Hz" : "Unavailable"
+                        enabled: batteryModule.refreshRateSupported && !actionRunner.running
+                        onClicked: batteryModule.toggleRefreshRate()
+                    }
+                }
+            }
             BatteryLabel {
                 Layout.fillWidth: true
                 visible: text !== ""
@@ -690,216 +871,6 @@ Item {
                 color: Theme.error
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-            }
-        }
-    }
-
-    // ========================================================
-    // PANEL 2: POWER ACTIVITY & TOP DRAINERS SUBPAGE
-    // ========================================================
-    Panel {
-        id: secondaryPanel
-        shown: batteryModule.subpage
-
-        ColumnLayout {
-            id: secondaryCol
-            x: batteryModule.inset
-            y: batteryModule.inset
-            width: parent.width - 2 * batteryModule.inset
-            spacing: 14
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-
-                Rectangle {
-                    Layout.preferredWidth: 54
-                    Layout.preferredHeight: 54
-                    radius: 10
-                    color: Qt.alpha(batteryModule.levelColor, 0.18)
-
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 0
-
-                        Matus.MatusIcon {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: batteryModule.stateGlyph
-                            font.pixelSize: 20
-                            fill: 1
-                            color: batteryModule.levelColor
-                        }
-                        BatteryLabel {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: batteryModule.hasBatteryLevel ? batteryModule.batteryLevel + "%" : "AC"
-                            font.pixelSize: 12
-                            weightAxis: 640
-                            tabular: true
-                            color: batteryModule.levelColor
-                        }
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    BatteryLabel {
-                        Layout.fillWidth: true
-                        text: "Power activity"
-                        font.pixelSize: 16
-                        weightAxis: 580
-                    }
-                    BatteryLabel {
-                        Layout.fillWidth: true
-                        text: batteryModule.powerState + (batteryModule.hasBatteryLevel
-                            ? " · " + Math.max(0, batteryModule.currentPowerW).toFixed(1) + " W"
-                            : "")
-                        font.pixelSize: 13
-                        color: batteryModule.quiet
-                        tabular: true
-                        elide: Text.ElideRight
-                    }
-                }
-
-                CircleAction {
-                    buttonSize: 28
-                    glyph: "close"
-                    label: "Back to battery"
-                    onClicked: batteryModule.activityOpen = false
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                BatteryLabel {
-                    text: "Active power consumers"
-                    font.pixelSize: 13
-                    weightAxis: 560
-                    color: batteryModule.quiet
-                }
-
-                Repeater {
-                    model: batteryModule.topDrainers
-                    delegate: Rectangle {
-                        id: drainerRow
-                        required property var modelData
-                        readonly property real cpuRatio: Math.max(0.05, Math.min(1, Number(modelData?.cpuNum || 0) / 100))
-
-                        Layout.fillWidth: true
-                        height: 48
-                        radius: 11
-                        color: batteryModule.tileSurface
-                        clip: true
-
-                        Item {
-                            width: Math.round(drainerRow.width * drainerRow.cpuRatio)
-                            height: drainerRow.height
-                            clip: true
-                            Rectangle {
-                                width: drainerRow.width
-                                height: drainerRow.height
-                                radius: drainerRow.radius
-                                color: Qt.alpha(batteryModule.levelColor, 0.20)
-                            }
-                        }
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 14
-                            anchors.rightMargin: 14
-                            spacing: 10
-
-                            Matus.MatusIcon {
-                                text: batteryModule.drainerGlyph(drainerRow.modelData?.name)
-                                font.pixelSize: 19
-                                fill: 1
-                                color: batteryModule.levelColor
-                            }
-
-                            BatteryLabel {
-                                Layout.fillWidth: true
-                                text: String(drainerRow.modelData?.name || "Process")
-                                font.pixelSize: 14
-                                weightAxis: 550
-                                elide: Text.ElideRight
-                            }
-
-                            BatteryLabel {
-                                text: String(drainerRow.modelData?.cpu || "0%")
-                                font.pixelSize: 12
-                                weightAxis: 580
-                                tabular: true
-                                color: batteryModule.quiet
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    visible: !batteryModule.topDrainers || batteryModule.topDrainers.length === 0
-                    Layout.fillWidth: true
-                    height: 48
-                    radius: 11
-                    color: batteryModule.tileSurface
-
-                    BatteryLabel {
-                        anchors.centerIn: parent
-                        text: "No heavy background consumers"
-                        color: batteryModule.quiet
-                        font.pixelSize: 12
-                    }
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: detailCol.implicitHeight + 24
-                radius: 12
-                color: batteryModule.tileSurface
-
-                ColumnLayout {
-                    id: detailCol
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        BatteryLabel {
-                            Layout.fillWidth: true
-                            text: "Stored energy"
-                            color: batteryModule.quiet
-                            font.pixelSize: 12
-                        }
-                        BatteryLabel {
-                            text: batteryModule.telemetryReady
-                                ? batteryModule.currentEnergyWh.toFixed(1) + " / " + batteryModule.fullEnergyWh.toFixed(1) + " Wh"
-                                : "—"
-                            tabular: true
-                            weightAxis: 580
-                            font.pixelSize: 12
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        BatteryLabel {
-                            Layout.fillWidth: true
-                            text: "Battery care limit"
-                            color: batteryModule.quiet
-                            font.pixelSize: 12
-                        }
-                        BatteryLabel {
-                            text: !batteryModule.chargeThresholdSupported ? "Unsupported"
-                                : batteryModule.chargeThreshold === 80 ? "Capped at 80%" : "Full 100%"
-                            weightAxis: 580
-                            font.pixelSize: 12
-                            color: batteryModule.chargeThreshold === 80 ? batteryModule.levelColor : batteryModule.white
-                        }
-                    }
-                }
             }
         }
     }

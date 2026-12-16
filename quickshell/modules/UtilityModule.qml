@@ -99,7 +99,6 @@ Item {
     readonly property color colCardActive: Qt.alpha(Theme.accent, 0.24)
     readonly property color colAccent: Theme.accent
     readonly property var connectivityTone: Theme.toneFor("connectivity")
-    readonly property var microphoneTone: Theme.toneFor("microphone")
     readonly property var displayTone: Theme.toneFor("display")
     readonly property var notificationTone: Theme.toneFor("notifications")
     readonly property int feedbackDuration: 120
@@ -1574,30 +1573,132 @@ Item {
     }
 
     // 6. Compact Header Quick Action MatusIconButton (Circle <-> Cookie9Sided morph + spring leap + ripple)
-    component HeaderQuickBtn: Matus.MatusIconButton {
-        id: hbtn
-        property string glyph: ""
+    // Keep each shortcut’s full column clickable, including the inset around its highlight.
+    component ControlGroup: Item {
+        default property alias buttons: controls.data
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.fillHeight: true
+
+        children: [
+            RowLayout {
+                id: controls
+                anchors.fill: parent
+                uniformCellSizes: true
+                spacing: 0
+            },
+            Repeater {
+                model: 2
+                delegate: Rectangle {
+                    required property int index
+                    x: Math.round(parent.width * (index + 1) / 3)
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 1
+                    height: 16
+                    color: Qt.alpha(utilModule.colText, 0.12)
+                }
+            }
+        ]
+    }
+
+    component ControlTile: AbstractButton {
+        id: tile
+        required property string glyph
+        property bool lit: false
         property string hint: ""
-        property color hoverBg: Qt.alpha(utilModule.colAccent, 0.22)
-        property color customBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+        property color tint: utilModule.colAccent
+        property color onTint: Theme.onAccent
+        readonly property color ink: lit ? onTint : Matus.Theming.surfaceOn
+        signal secondary()
 
-        iconName: glyph
-        buttonSize: 28
-        iconSize: 15
-        flat: false
-        restShape: Matus.MaterialShape.Shape.Circle
-        morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-        engage: Matus.MatusIconButton.Engage.Leap
-        bgColor: customBg
-        hoverColor: hoverBg
-        iconColor: utilModule.colSubtext
-        hoverIconColor: utilModule.colText
-        rippleColor: utilModule.colAccent
-        nudgeOnHover: true
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.minimumWidth: 0
+        Layout.preferredHeight: 42
+        padding: 0
+        hoverEnabled: true
+        Accessible.name: text
+        Accessible.description: hint
+        ToolTip.visible: hovered && !down
+        ToolTip.delay: 550
+        ToolTip.text: text + (hint ? " · " + hint : "")
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: tile.secondary()
+        }
+        onPressed: ripple.triggerRipple(Math.max(0, Math.min(face.width, pressX - face.x)),
+                                        Math.max(0, Math.min(face.height, pressY - face.y)))
 
-        Layout.preferredWidth: 28
-        Layout.preferredHeight: 28
+        background: Item {
+            Rectangle {
+                id: face
+                anchors.fill: parent
+                anchors.margins: 4
+                radius: 11
+                color: tile.lit ? tile.tint : Qt.alpha(tile.ink, tile.down ? 0.14 : tile.hovered || tile.visualFocus ? 0.085 : 0)
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Matus.MatusRipple {
+                    id: ripple
+                    anchors.fill: parent
+                    cornerRadius: face.radius
+                    rippleColor: tile.lit ? tile.onTint : tile.tint
+                }
+            }
+        }
+        contentItem: CrispIcon {
+            iconSize: 20
+            text: tile.glyph
+            fill: tile.lit || tile.hovered ? 1 : 0
+            color: tile.ink
+            scale: tile.down ? 0.88 : 1
+            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on fill { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+        }
+    }
+
+    component HeaderQuickBtn: AbstractButton {
+        id: hbtn
+        required property string glyph
+        required property string hint
+        property bool active: false
+        property color accent: utilModule.colAccent
+        property color ink: Matus.Theming.surfaceOn
+        readonly property bool engaged: hovered || visualFocus
+        Layout.preferredWidth: 30
+        Layout.preferredHeight: 32
+        padding: 0
+        hoverEnabled: true
         Accessible.name: hint
+        ToolTip.visible: hovered && !down
+        ToolTip.delay: 550
+        ToolTip.text: hint
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+        background: Item {
+            Rectangle {
+                anchors.centerIn: parent
+                width: 26
+                height: 26
+                radius: 10
+                color: Qt.alpha(hbtn.accent, hbtn.down ? 0.26 : hbtn.engaged ? 0.14 : 0)
+                Behavior on color { ColorAnimation { duration: 120 } }
+            }
+        }
+        contentItem: CrispIcon {
+            iconSize: 17
+            text: hbtn.glyph
+            color: hbtn.active || hbtn.engaged ? hbtn.accent : hbtn.ink
+            fill: hbtn.active || hbtn.engaged ? 1 : 0
+            scale: hbtn.down ? 0.88 : 1
+            rotation: !hbtn.engaged ? 0 : hbtn.glyph === "settings" ? 60
+                : hbtn.glyph === "palette" ? -18 : hbtn.glyph === "sticky_note_2" ? -8 : 0
+            Behavior on rotation { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on fill { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+        }
     }
 
     component QuickSettingSwitch: Switch {
@@ -1804,65 +1905,76 @@ Item {
             }
 
             // Quick shortcuts and system actions
-            RowLayout {
-                spacing: 3
+            Rectangle {
+                Layout.preferredWidth: shortcuts.implicitWidth + 6
+                Layout.preferredHeight: 32
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 visible: utilModule.activeSection === ""
+                radius: 13
+                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
 
-                HeaderQuickBtn {
-                    glyph: "lyrics"
-                    hint: Config.options.bar.showMediaLyrics ? "Hide bar lyrics" : "Show bar lyrics"
-                    active: Config.options.bar.showMediaLyrics
-                    iconFill: active ? 1 : 0
-                    iconColor: active ? utilModule.colAccent : utilModule.colSubtext
-                    hoverIconColor: utilModule.colAccent
-                    Accessible.role: Accessible.Button
-                    Accessible.checkable: true
-                    Accessible.checked: active
-                    onClicked: Config.options.bar.showMediaLyrics = !Config.options.bar.showMediaLyrics
-                }
-
-                HeaderQuickBtn {
-                    glyph: "travel_explore"
-                    hint: "Wallhaven"
-                    onClicked: root.switchMode("wallhaven", false)
-                }
-
-                HeaderQuickBtn {
-                    glyph: "colorize"
-                    hint: "Color Picker"
-                    onClicked: utilModule.triggerColorPicker()
-                }
-
-                HeaderQuickBtn {
-                    glyph: "monitoring"
-                    hint: "Task Manager"
-                    onClicked: root.switchMode("taskmanager", false)
-                }
-
-                HeaderQuickBtn {
-                    glyph: "settings"
-                    hint: "Quick Settings"
-                    onClicked: utilModule.activeSection = "settings"
-                }
-
-                HeaderQuickBtn {
-                    glyph: "lock"
-                    hint: "Lock Screen"
-                    onClicked: {
-                        root.collapseToIdle();
-                        Quickshell.execDetached(["sh", "-c", "qs ipc call lock lock >/dev/null 2>&1 || pidof hyprlock || hyprlock"]);
+                RowLayout {
+                    id: shortcuts
+                    anchors.centerIn: parent
+                    spacing: 0
+                    HeaderQuickBtn {
+                        glyph: "lyrics"
+                        hint: Config.options.bar.showMediaLyrics ? "Hide bar lyrics" : "Show bar lyrics"
+                        active: Config.options.bar.showMediaLyrics
+                        Accessible.role: Accessible.Button
+                        Accessible.checkable: true
+                        Accessible.checked: active
+                        onClicked: Config.options.bar.showMediaLyrics = !Config.options.bar.showMediaLyrics
                     }
-                }
 
-                HeaderQuickBtn {
-                    glyph: "power_settings_new"
-                    hint: "Power Menu"
-                    iconColor: Theme.colors.error ?? "#ffb4ab"
-                    hoverIconColor: Theme.colors.error ?? "#ffb4ab"
-                    hoverBg: Qt.rgba(1, 0.33, 0.29, 0.22)
-                    rippleColor: Theme.colors.error ?? "#ffb4ab"
-                    onClicked: root.switchMode("powermenu", false)
+                    HeaderQuickBtn {
+                        glyph: "sticky_note_2"
+                        hint: "Notepad"
+                        onClicked: root.switchMode("notes", false)
+                    }
+
+                    HeaderQuickBtn {
+                        glyph: "palette"
+                        hint: "Color Picker"
+                        onClicked: utilModule.triggerColorPicker()
+                    }
+
+                    HeaderQuickBtn {
+                        glyph: "equalizer"
+                        hint: "Task Manager"
+                        onClicked: root.switchMode("taskmanager", false)
+                    }
+
+                    HeaderQuickBtn {
+                        glyph: "settings"
+                        hint: "Quick Settings"
+                        onClicked: utilModule.activeSection = "settings"
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 14
+                        Layout.leftMargin: 2
+                        Layout.rightMargin: 2
+                        color: Qt.alpha(utilModule.colText, 0.16)
+                    }
+
+                    HeaderQuickBtn {
+                        glyph: "lock"
+                        hint: "Lock Screen"
+                        onClicked: {
+                            root.collapseToIdle();
+                            Quickshell.execDetached(["sh", "-c", "qs ipc call lock lock >/dev/null 2>&1 || pidof hyprlock || hyprlock"]);
+                        }
+                    }
+
+                    HeaderQuickBtn {
+                        glyph: "power_settings_new"
+                        hint: "Power Menu"
+                        accent: Theme.colors.error ?? "#ffb4ab"
+                        ink: accent
+                        onClicked: root.switchMode("powermenu", false)
+                    }
                 }
             }
 
@@ -1940,8 +2052,6 @@ Item {
                     cornerRadius: 15
                     showEndDot: false
                     value: utilModule.displayBrightness
-                    accentColor: utilModule.displayTone.accent
-                    onAccentColor: utilModule.displayTone.onAccent
                     valueReady: utilModule.brightnessReady
                     icon: "light_mode"
                     percentText: Math.round(utilModule.displayBrightness * 100) + "%"
@@ -1963,8 +2073,6 @@ Item {
                     cornerRadius: 15
                     showEndDot: false
                     value: utilModule.audioMicVolume
-                    accentColor: utilModule.microphoneTone.accent
-                    onAccentColor: utilModule.microphoneTone.onAccent
                     valueReady: utilModule.microphoneReady
                     icon: utilModule.audioMicMuted ? "mic_off" : "mic"
                     percentText: utilModule.audioMicMuted ? "Muted" : (Math.round(utilModule.audioMicVolume * 100) + "%")
@@ -2027,71 +2135,77 @@ Item {
                 }
             }
 
-            // ROW 4: Connected Pill-to-Squircle Toggle Row (MatusConnectedButton physics + Zenith Row 3)
-            MatusCtrl.MatusConnectedToggleRow {
+            Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 48
-                buttonHeight: 48
-                spacing: 8
-                centerContent: true
-                fixedRounding: true
-                fixedRadius: 15
-                model: [
-                    {
-                        id: "hotspot",
-                        text: "Hotspot",
-                        icon: "wifi_tethering",
-                        active: typeof root !== "undefined" && root.hotspot ? root.hotspot.active : false,
-                        iconOnly: false,
-                        tooltip: "Hotspot (Right-click for settings)",
-                        tint: utilModule.colAccent,
-                        onTint: Theme.onAccent
-                    },
-                    {
-                        id: "nightlight",
-                        text: "Night Light",
-                        icon: utilModule.nightLightAuto ? "night_sight_auto" : "bedtime",
-                        active: utilModule.nightLightActive,
-                        iconOnly: false,
-                        tooltip: utilModule.nightLightActive
-                            ? ("Night Light (" + utilModule.nightLightTemp + "K) · Right-click to adjust")
-                            : "Night Light · Right-click to adjust",
-                        tint: utilModule.displayTone.accent,
-                        onTint: utilModule.displayTone.onAccent
-                    },
-                    {
-                        id: "dnd",
-                        text: "DND",
-                        icon: (typeof root !== "undefined" && root.dndEnabled) ? "notifications_paused" : "notifications_off",
-                        active: typeof root !== "undefined" && root.dndEnabled,
-                        iconOnly: true,
-                        tooltip: (typeof root !== "undefined" && root.dndEnabled) ? "Do Not Disturb: On" : "Do Not Disturb: Off",
-                        tint: utilModule.notificationTone.accent,
-                        onTint: utilModule.notificationTone.onAccent
-                    },
-                    {
-                        id: "caffeine",
-                        text: "Caffeine",
-                        icon: "coffee",
-                        active: utilModule.caffeineActive,
-                        iconOnly: true,
-                        tooltip: utilModule.caffeineActive ? "Caffeine: Active" : "Caffeine: Off",
-                        tint: utilModule.colAccent,
-                        onTint: Theme.onAccent
-                    }
-                ]
-                onToggled: (idx) => {
-                    if (idx === 0) root.hotspot.request("toggle");
-                    else if (idx === 1) utilModule.toggleNightLight();
-                    else if (idx === 2) utilModule.toggleDnd();
-                    else if (idx === 3) utilModule.toggleCaffeine();
+                Layout.preferredHeight: 42
+                radius: 15
+                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 1
+                    height: 16
+                    color: Qt.alpha(utilModule.colText, 0.12)
                 }
-                onContextRequested: (idx) => {
-                    if (idx === 0) {
-                        root.switchMode("wifi", true);
-                        if (root.wifiMod) root.wifiMod.activeTab = "hotspot";
-                    } else if (idx === 1) {
-                        utilModule.activeSection = "nightlight";
+
+                // Preserve the same two columns and gutter as the wide tiles.
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 8
+
+                    ControlGroup {
+                        ControlTile {
+                            text: "Hotspot"
+                            glyph: "wifi_tethering"
+                            lit: root.hotspot.active
+                            hint: "Right-click for hotspot settings"
+                            onClicked: root.hotspot.request("toggle")
+                            onSecondary: {
+                                root.switchMode("wifi", true)
+                                if (root.wifiMod) root.wifiMod.activeTab = "hotspot"
+                            }
+                        }
+                        ControlTile {
+                            text: "Night Light"
+                            glyph: utilModule.nightLightAuto ? "night_sight_auto" : "bedtime"
+                            lit: utilModule.nightLightActive
+                            tint: utilModule.displayTone.accent
+                            onTint: utilModule.displayTone.onAccent
+                            hint: (lit ? utilModule.nightLightTemp + " K · " : "") + "Right-click to adjust"
+                            onClicked: utilModule.toggleNightLight()
+                            onSecondary: utilModule.activeSection = "nightlight"
+                        }
+                        ControlTile {
+                            text: "Wallhaven"
+                            glyph: "landscape"
+                            hint: "Right-click for Pixiv"
+                            onSecondary: root.switchMode("pixiv", false)
+                            onClicked: root.switchMode("wallhaven", false)
+                        }
+                    }
+
+                    ControlGroup {
+                        ControlTile {
+                            text: "Anime"
+                            glyph: "live_tv"
+                            hint: "Watchlist and episode schedule"
+                            onClicked: root.switchMode("anime", false)
+                        }
+                        ControlTile {
+                            text: "Do not disturb"
+                            glyph: lit ? "notifications_paused" : "notifications_off"
+                            lit: root.dndEnabled
+                            tint: utilModule.notificationTone.accent
+                            onTint: utilModule.notificationTone.onAccent
+                            onClicked: utilModule.toggleDnd()
+                        }
+                        ControlTile {
+                            text: "Caffeine"
+                            glyph: "coffee"
+                            lit: utilModule.caffeineActive
+                            hint: "Keep the screen awake"
+                            onClicked: utilModule.toggleCaffeine()
+                        }
                     }
                 }
             }

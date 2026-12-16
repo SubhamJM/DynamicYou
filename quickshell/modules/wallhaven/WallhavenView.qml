@@ -15,6 +15,7 @@ import "../matusnip" as Matus
 Item {
     id: root
     signal backRequested()
+    signal pixivRequested()
     signal closeRequested()
     property int screenWidth: 1920
     property int screenHeight: 1080
@@ -576,6 +577,12 @@ Item {
             spacing: 12
             ToolButton { iconName: "arrow_back"; tooltip: "Back"; onClicked: root.backRequested() }
             WLabel { text: "Wallhaven"; font.pixelSize: 18; weightAxis: 500 }
+            GalleryButton {
+                iconName: "swap_horiz"
+                text: "Pixiv"
+                tooltip: "Switch to Pixiv"
+                onClicked: root.pixivRequested()
+            }
             Rectangle {
                 id: tagInputContainer
                 Layout.fillWidth: true

@@ -1,283 +1,333 @@
 #!/usr/bin/env python3
-import sys
+"""Local clipboard actions. Clipboard contents travel over stdin/stdout only."""
+
+import base64
+import hashlib
+import html
+import json
 import os
 import re
-import json
 import subprocess
-import urllib.parse
-import hashlib
-import tempfile
+import sys
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
-CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "dynamic-you")
-THUMB_DIR = os.path.join(CACHE_DIR, "clipboard-thumbnails")
-THUMB_LIMIT = 64
-PINS_FILE = os.path.join(CACHE_DIR, "clipboard_pins.json")
+os.umask(0o077)
+DATA = (
+    Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share")
+    / "dynamic-you/clipboard"
+)
+CACHE = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache") / "dynamic-you"
+OLD = CACHE / "clipboard_pins.json"
+PAUSE = DATA / "paused"
+LIMIT = 100000
 
-os.makedirs(CACHE_DIR, exist_ok=True)
-os.makedirs(THUMB_DIR, mode=0o700, exist_ok=True)
 
-IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".avif", ".bmp"}
+def run(*args, data=None, timeout=8):
+    return subprocess.run(
+        args,
+        input=data,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        timeout=timeout,
+        check=True,
+    ).stdout
 
-def get_pinned_items():
-    if os.path.exists(PINS_FILE):
-        try:
-            with open(PINS_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, list):
-                    return set(data)
-        except Exception:
-            pass
-    return set()
 
-def save_pinned_items(pins_set):
-    try:
-        with open(PINS_FILE, "w", encoding="utf-8") as f:
-            json.dump(list(pins_set), f, indent=2, ensure_ascii=False)
-    except OSError as error:
-        sys.stderr.write(f"Failed to save pins: {error}\n")
-        sys.exit(1)
-
-def cmd_thumbnail(clip_id, descriptor):
-    if not clip_id.isascii() or not clip_id.isdecimal():
+def store():
+    if PAUSE.exists() or os.getenv("CLIPBOARD_STATE", "data") != "data":
         return
-    key = hashlib.sha256(f"v2:{clip_id}:{descriptor}".encode()).hexdigest()[:20]
-    target = os.path.join(THUMB_DIR, f"{key}.png")
-    if os.path.isfile(target):
-        os.utime(target, None)
-        print(target)
-        return
-
     try:
-        with tempfile.TemporaryFile(dir=THUMB_DIR) as raw:
-            subprocess.run(["cliphist", "decode", clip_id], stdout=raw,
-                           stderr=subprocess.DEVNULL, check=True, timeout=4)
-            raw.seek(0)
-            with tempfile.NamedTemporaryFile(dir=THUMB_DIR, delete=False) as output:
-                try:
-                    try:
-                        from PIL import Image
-                        resample = getattr(Image, "Resampling", Image).LANCZOS
-                        with Image.open(raw) as image:
-                            image.thumbnail((960, 560), resample)
-                            image.convert("RGBA").save(output, format="PNG")
-                    except ImportError:
-                        # QML still decodes to the display size when Pillow is unavailable.
-                        from shutil import copyfileobj
-                        copyfileobj(raw, output)
-                    if output.tell() == 0:
-                        return
-                    output.flush()
-                    os.replace(output.name, target)
-                finally:
-                    if os.path.exists(output.name):
-                        os.unlink(output.name)
+        win = json.loads(run("hyprctl", "activewindow", "-j", timeout=1))
+        if re.search(
+            r"keepass|bitwarden|1password|proton.?pass|passwordsafe|org.gnome.World.Secrets|enpass|dashlane",
+            str(win.get("class", "")) + " " + str(win.get("initialClass", "")),
+            re.IGNORECASE,
+        ):
+            return
     except (OSError, ValueError, subprocess.SubprocessError):
         return
+    os.execvp("cliphist", ["cliphist", "-max-dedupe-search", "750", "store"])
 
-    entries = []
-    for entry in os.scandir(THUMB_DIR):
-        if entry.name.endswith(".png"):
-            try:
-                entries.append((entry.stat().st_mtime, entry.path))
-            except FileNotFoundError:
-                pass
-    for _, path in sorted(entries, reverse=True)[THUMB_LIMIT:]:
+
+def history():
+    p = subprocess.run(["cliphist", "list"], capture_output=True, check=False)
+    if p.returncode and b"please store something first" not in p.stderr:
+        raise ValueError("History unavailable")
+    return dict(
+        line.split("\t", 1)
+        for line in p.stdout.decode(errors="replace").splitlines()
+        if "\t" in line and line.split("\t")[0].isdecimal()
+    )
+
+
+def pin_path(key):
+    if not re.fullmatch("p[a-f0-9]{64}", key):
+        raise ValueError()
+    return DATA / key
+
+
+def decode(key):
+    if key.isdecimal():
+        return run("cliphist", "decode", key)
+    return pin_path(key).read_bytes()
+
+
+def write_pin(raw, group, source=""):
+    if not raw.strip():
+        raise ValueError()
+    key = "p" + hashlib.sha256(raw).hexdigest()
+    path = pin_path(key)
+    if not source and path.with_suffix(".json").exists():
+        source = json.loads(path.with_suffix(".json").read_text()).get("source", "")
+    path.write_bytes(raw)
+    path.with_suffix(".json").write_text(
+        json.dumps(
+            {
+                "group": group.strip()[:32] or "Favorites",
+                "source": source,
+                "preview": history().get(source) if source else None,
+            }
+        )
+    )
+    return key
+
+
+def image_paths(text):
+    lines = text.strip().splitlines()
+    paths = [unquote(s[7:]) if s.startswith("file://") else s for s in lines]
+    if paths and all(
+        p.startswith("/")
+        and Path(p).suffix.lower()
+        in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif")
+        and Path(p).is_file()
+        for p in paths
+    ):
+        return paths
+    return []
+
+
+def classify(desc):
+    text = desc.strip()
+    if text.startswith("[[ binary data"):
+        return "image"
+    if text.startswith(("/", "file://")):
+        return "image" if image_paths(text) else "file"
+    if re.match(r"https?://", text, re.IGNORECASE):
+        return "link"
+    if re.fullmatch(r"#(?:[\da-fA-F]{3}|[\da-fA-F]{6}|[\da-fA-F]{8})", text):
+        return "color"
+    if re.fullmatch(r"\d{10}(?:\d{3})?", text):
+        return "time"
+    if re.search(
+        r"^(?:[\[{]|#!|#include|(?:def|class|const|let|var|fn|import|from|function|return|sudo|git|docker|curl|npm|cargo|ssh|python3?|pacman|yay|cd|ls|systemctl|echo|nvim|cat|mv|cp)\s)|=>|::|;\s*$",
+        text,
+    ):
+        return "code"
+    return "text"
+
+
+def entry(key, desc, group=""):
+    kind = classify(desc)
+    title = " ".join(desc.split())[:180]
+    if kind == "image" and desc.startswith("[["):
+        title = desc[2:-2].strip().removeprefix("binary data ").strip() or "Image"
+    elif kind == "time":
+        title = human_time(desc.strip())
+    return {"key": key, "kind": kind, "title": title, "group": group}
+
+
+def human_time(value):
+    stamp = int(value) / (1000 if len(value) == 13 else 1)
+    return datetime.fromtimestamp(stamp).strftime("%d %b %Y · %H:%M:%S")
+
+
+def scan():
+    entries = history()
+    rows = []
+    sources = set()
+    old = set(json.loads(OLD.read_text())) if OLD.exists() else set()
+    for path in sorted(
+        DATA.glob("p*.json"), key=lambda f: f.stat().st_mtime, reverse=True
+    ):
+        key = path.stem
+        if not pin_path(key).exists():
+            continue
+        info = json.loads(path.read_text())
+        source = info.get("source", "")
+        if source in entries and info.get("preview") == entries[source]:
+            sources.add(source)
+        with pin_path(key).open("rb") as f:
+            desc = f.read(1024).decode(errors="replace")
+        if "\0" in desc or "\ufffd" in desc[:-1]:
+            desc = "[[ binary data Pinned image ]]"
+        rows.append(entry(key, desc, info["group"]))
+    for key, desc in entries.items():
+        if key not in sources:
+            rows.append(
+                entry(key, desc, "Legacy" if key in old or desc.strip() in old else "")
+            )
+    return {"rows": rows, "paused": PAUSE.exists()}
+
+
+def picture(raw):
+    from io import BytesIO
+
+    from PIL import Image
+
+    with Image.open(BytesIO(raw)) as im:
+        size = f"{im.width} × {im.height}"
+        im.thumbnail((960, 650))
+        out = BytesIO()
+        im.convert("RGBA").save(out, "PNG")
+        return {
+            "image": "data:image/png;base64,"
+            + base64.b64encode(out.getvalue()).decode(),
+            "info": size,
+        }
+
+
+def highlight(text):
+    from pygments import lex
+    from pygments.lexers import JsonLexer, guess_lexer
+    from pygments.token import Comment, Keyword, Name, Number, String
+
+    lexer = (
+        JsonLexer()
+        if text.lstrip().startswith(("{", "["))
+        else guess_lexer(text[:2000])
+    )
+    colors = [
+        (Keyword, "#c5acfa"),
+        (Name.Function, "#8acaf4"),
+        (String, "#9edbb9"),
+        (Number, "#ffcc88"),
+        (Comment, "#999eaf"),
+    ]
+    output = []
+    for token, word in lex(text, lexer):
+        color = next((v for k, v in colors if token in k), None)
+        safe = html.escape(word)
+        output.append(f'<font color="{color}">{safe}</font>' if color else safe)
+    return "<pre>" + "".join(output) + "</pre>"
+
+
+def preview(raw, index, ocr=False):
+    try:
+        text = raw.decode()
+        if "\0" in text:
+            raise ValueError()
+    except ValueError:
+        text = None
+    paths = image_paths(text) if text and len(text) < 16000 else []
+    if paths or text is None:
+        source = Path(paths[index]).read_bytes() if paths else raw
+        if not ocr:
+            return dict(**picture(source), count=len(paths) or 1)
+        text = (
+            run("tesseract", "stdin", "stdout", "--psm", "6", data=source, timeout=25)
+            .decode()
+            .strip()
+        )
+        if not text:
+            return {"error": "No readable text found"}
+    kind = classify(text[:LIMIT])
+    out = {
+        "text": text[:LIMIT],
+        "truncated": len(text) > LIMIT,
+        "info": f"{len(text):,} characters",
+    }
+    if kind == "time":
+        out["info"] = human_time(text.strip())
+    if kind == "link":
+        out["info"] = urlsplit(text).hostname or "Link"
+    if kind == "code" and len(text) < 16000:
         try:
-            os.unlink(path)
-        except FileNotFoundError:
+            out["rich"] = highlight(text)
+        except (ImportError, ValueError):
             pass
-    print(target)
+    return out
 
 
-def cmd_scan():
-    pinned_items = get_pinned_items()
-
-    try:
-        p = subprocess.run(["cliphist", "list"], capture_output=True)
-        if p.returncode == 1 and p.stderr.strip() == b"opening db: please store something first":
-            print("[]")
-            return
-        p.check_returncode()
-        raw = p.stdout.decode("utf-8", errors="ignore")
-    except (OSError, subprocess.SubprocessError) as error:
-        sys.stderr.write(f"Could not read clipboard history: {error}\n")
-        sys.exit(1)
-
-    lines = [l for l in raw.splitlines() if l.strip()][:140]
-    clips = []
-    seen_texts = set()
-
-    for line in lines:
-        parts = line.split("\t", 1)
-        if len(parts) < 2:
-            continue
-        c_id = parts[0].strip()
-        c_desc = parts[1].strip()
-
-        norm = c_desc.strip()
-        is_binary_image = c_desc.startswith("[[ binary data")
-        if not norm or (not is_binary_image and norm in seen_texts):
-            continue
-        if not is_binary_image:
-            seen_texts.add(norm)
-
-        # Skip incremental typing prefixes of recent items
-        if clips and not clips[-1]["isImage"] and not is_binary_image:
-            prev_desc = clips[-1]["description"].strip()
-            if prev_desc.startswith(norm) and len(prev_desc) > len(norm):
-                continue
-
-        img_path = ""
-        img_width = 0
-        img_height = 0
-        image_count = 0
-        title = ""
-        subtitle = ""
-        clip_type = "text"
-        icon_name = "notes"
-
-        if is_binary_image:
-            clip_type = "image"
-            icon_name = "image"
-            image_count = 1
-            m = re.search(r"binary data\s+([^\s]+(?:\s+[KMGTPE]?i?B)?)\s+(\w+)\s+(\d+)x(\d+)", c_desc)
-            if m:
-                img_width = int(m.group(3))
-                img_height = int(m.group(4))
-                title = f"{m.group(2).upper()} image"
-                subtitle = f"{img_width}×{img_height} · {m.group(1)}"
-            else:
-                title = "Image"
-                subtitle = "Clipboard image"
+def handle(req):
+    action = req["action"]
+    key = req.get("key", "")
+    DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if action == "scan":
+        return scan()
+    if action == "pause":
+        if PAUSE.exists():
+            PAUSE.unlink()
         else:
-            raw_lines = [ln.strip() for ln in c_desc.splitlines() if ln.strip()]
-            parsed_paths = []
-            for ln in raw_lines:
-                if ln.startswith("file://"):
-                    parsed_paths.append(urllib.parse.unquote(ln[7:]))
-                elif ln.startswith("/"):
-                    parsed_paths.append(ln)
+            PAUSE.touch()
+        return scan()
+    if action == "clear":
+        if OLD.exists():
+            old = set(json.loads(OLD.read_text()))
+            for ident, desc in history().items():
+                if ident in old or desc.strip() in old:
+                    write_pin(decode(ident), "Legacy")
+            OLD.unlink()
+        for meta in DATA.glob("p*.json"):
+            info = json.loads(meta.read_text())
+            if info.get("source"):
+                meta.write_text(json.dumps(dict(info, source="", preview=None)))
+        run("cliphist", "wipe")
+        for file in (CACHE / "clipboard-thumbnails").glob("*.png"):
+            file.unlink()
+        return scan()
+    if action == "delete":
+        if key.startswith("p"):
+            path = pin_path(key)
+            path.unlink()
+            path.with_suffix(".json").unlink(missing_ok=True)
+        else:
+            desc = history()[key]
+            run("cliphist", "delete", data=f"{key}\t{desc}".encode())
+        return scan()
+    raw = req["text"].encode() if "text" in req else decode(key)
+    if action == "pin":
+        saved = write_pin(
+            raw, req["group"], key if key.isdecimal() and "text" not in req else ""
+        )
+        return dict(**scan(), selected=saved)
+    if action == "copy":
+        subprocess.run(
+            ["wl-copy"],
+            input=raw,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=6,
+            check=True,
+        )
+        return {"copied": True}
+    if action == "qr":
+        if len(raw) > 1800:
+            return {"error": "QR codes support up to 1,800 bytes here"}
+        return picture(run("qrencode", "-o", "-", "-s", "6", data=raw))
+    if action == "format":
+        return preview(
+            json.dumps(json.loads(raw), indent=2, ensure_ascii=False).encode(), 0
+        )
+    if action in ("preview", "ocr"):
+        return preview(raw, req.get("index", 0), action == "ocr")
+    raise ValueError()
 
-            all_file_candidates = bool(raw_lines) and len(parsed_paths) == len(raw_lines)
-            first_path = parsed_paths[0] if all_file_candidates else c_desc
-            ext = os.path.splitext(first_path)[1].lower() if first_path else ""
-
-            if all_file_candidates and (os.path.exists(first_path) or "/" in first_path):
-                all_images = all(
-                    os.path.splitext(p)[1].lower() in IMAGE_EXTENSIONS and os.path.exists(p)
-                    for p in parsed_paths
-                )
-                bname = os.path.basename(first_path)
-                dname = os.path.dirname(first_path).replace(os.path.expanduser("~"), "~")
-                if all_images:
-                    clip_type = "image"
-                    icon_name = "image"
-                    image_count = len(parsed_paths)
-                    img_path = first_path
-                    title = bname if image_count == 1 else f"{bname} (+{image_count - 1})"
-                    try:
-                        from PIL import Image
-                        with Image.open(first_path) as im:
-                            img_width, img_height = im.size
-                    except Exception:
-                        pass
-                    subtitle = f"{img_width}×{img_height} · {dname}" if img_width > 0 and img_height > 0 else dname
-                else:
-                    clip_type = "file"
-                    icon_name = "folder_open" if os.path.isdir(first_path) else "description"
-                    title = (bname if bname else first_path) + (f" (+{len(parsed_paths) - 1})" if len(parsed_paths) > 1 else "")
-                    subtitle = dname
-            elif re.match(r"^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", norm):
-                clip_type = "color"
-                icon_name = "palette"
-                title = norm
-                subtitle = ""
-            elif re.match(r"^https?://", norm):
-                clip_type = "url"
-                icon_name = "link"
-                title = norm
-                domain_m = re.search(r"^https?://([^/]+)", norm)
-                subtitle = domain_m.group(1) if domain_m else ""
-            elif (norm.startswith("{") and norm.endswith("}")) or (norm.startswith("[") and norm.endswith("]")):
-                clip_type = "code"
-                icon_name = "data_object"
-                title = norm.replace("\n", " ").strip()
-                subtitle = ""
-            elif any(norm.startswith(cmd) for cmd in ("sudo ", "git ", "pacman ", "yay ", "curl ", "wget ", "systemctl ", "cargo ", "npm ", "docker ", "kill ", "mv ", "cp ", "ssh ", "echo ", "cat ", "nvim ", "nano ", "ls ")):
-                clip_type = "cmd"
-                icon_name = "terminal"
-                title = norm.replace("\n", " ").strip()
-                subtitle = ""
-            elif any(kw in norm for kw in ("function ", "const ", "let ", "import ", "export ", "class ", "def ", "return ", "#include", "int ", "void ", "public:", "namespace ")):
-                clip_type = "code"
-                icon_name = "code"
-                title = norm.replace("\n", " ").strip()
-                subtitle = ""
-            else:
-                clip_type = "text"
-                icon_name = "notes"
-                lines_list = c_desc.splitlines()
-                title = lines_list[0].strip() if lines_list else norm
-                subtitle = f"{len(lines_list)} lines" if len(lines_list) > 1 else ""
-
-        is_pinned = (c_desc in pinned_items) or (c_id in pinned_items)
-
-        clips.append({
-            "clipId": c_id,
-            "type": clip_type,
-            "icon": icon_name,
-            "isImage": (clip_type == "image"),
-            "imgPath": img_path,
-            "imgWidth": img_width,
-            "imgHeight": img_height,
-            "imageCount": image_count,
-            "title": title,
-            "subtitle": subtitle,
-            "description": c_desc,
-            "isPinned": is_pinned,
-            "binary": is_binary_image
-        })
-
-    clips.sort(key=lambda x: 0 if x["isPinned"] else 1)
-    print(json.dumps(clips))
-
-def cmd_delete(clip_id):
-    result = subprocess.run(["cliphist", "list"], stdout=subprocess.PIPE, check=True)
-    for line in result.stdout.splitlines():
-        if line.startswith(clip_id.encode() + b"\t"):
-            subprocess.run(["cliphist", "delete"], input=line, check=True)
-            break
-
-def cmd_pin(c_id, c_desc):
-    pinned = get_pinned_items()
-    target = c_id if c_desc.startswith("[[ binary data") else (c_desc or c_id)
-    if target in pinned or c_id in pinned or c_desc in pinned:
-        pinned.discard(target)
-        pinned.discard(c_id)
-        pinned.discard(c_desc)
-    else:
-        pinned.add(target)
-    save_pinned_items(pinned)
-
-def cmd_wipe():
-    subprocess.run(["cliphist", "wipe"], check=True)
-    try:
-        for f in os.listdir(THUMB_DIR):
-            fp = os.path.join(THUMB_DIR, f)
-            if os.path.isfile(fp):
-                os.remove(fp)
-    except Exception:
-        pass
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] == "scan":
-        cmd_scan()
-    elif sys.argv[1] == "thumbnail" and len(sys.argv) >= 4:
-        cmd_thumbnail(sys.argv[2], sys.argv[3])
-    elif sys.argv[1] == "delete" and len(sys.argv) >= 3:
-        cmd_delete(sys.argv[2])
-    elif sys.argv[1] == "pin" and len(sys.argv) >= 3:
-        desc = sys.argv[3] if len(sys.argv) >= 4 else ""
-        cmd_pin(sys.argv[2], desc)
-    elif sys.argv[1] == "wipe":
-        cmd_wipe()
+    if sys.argv[1:] == ["store"]:
+        store()
+    else:
+        try:
+            result = handle(json.loads(sys.stdin.readline()))
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            IndexError,
+            ImportError,
+            subprocess.SubprocessError,
+        ):
+            result = {"error": "Action unavailable. Refresh history and try again."}
+        print(json.dumps(result))

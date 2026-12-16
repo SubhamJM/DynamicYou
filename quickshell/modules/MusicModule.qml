@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
+import Qt5Compat.GraphicalEffects as FX
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
@@ -18,7 +20,7 @@ Item {
     Layout.fillHeight: true
     focus: true
 
-    property bool playerDropdownOpen: false
+    property bool subpage: false
     property bool moreOpen: false
 
     component MediaLabel: Text {
@@ -37,16 +39,13 @@ Item {
     // Keep the outgoing layout intact until its fade has finished.
     onVisibleChanged: {
         if (!visible && root.activeMode !== "music") {
-            musicModule.playerDropdownOpen = false;
-            musicModule.moreOpen = false;
+            musicModule.subpage = false;
         }
     }
 
     Keys.onEscapePressed: (event) => {
-        if (musicModule.playerDropdownOpen) {
-            musicModule.playerDropdownOpen = false;
-        } else if (musicModule.moreOpen) {
-            musicModule.moreOpen = false;
+        if (musicModule.subpage) {
+            musicModule.subpage = false;
         } else {
             root.collapseToIdle();
         }
@@ -97,11 +96,36 @@ Item {
     property bool outputDragging: false
     readonly property bool isDraggingSeek: outputDragging || (typeof timelineScrubber !== "undefined" && timelineScrubber.isDragging) || volumeScrubber.isDragging || isDraggingAnyStream
 
+    // Keep the last tab mounted during the return to playback.
+    property bool targetOutputs: false
     function togglePanel(panelName) {
-        const players = panelName === "players";
-        const open = !(players ? playerDropdownOpen : moreOpen);
-        playerDropdownOpen = players && open;
-        moreOpen = !players && open;
+        const outputs = panelName !== "players";
+        if (!subpage) {
+            switchTab.stop();
+            deviceScroll.opacity = 1;
+            targetOutputs = moreOpen = outputs;
+            subpage = true;
+        } else if (targetOutputs === outputs) {
+            subpage = false;
+        } else {
+            selectTab(outputs);
+        }
+    }
+
+    function selectTab(outputs) {
+        if (targetOutputs === outputs) return;
+        targetOutputs = outputs;
+        switchTab.restart();
+    }
+
+    SequentialAnimation {
+        id: switchTab
+        NumberAnimation { target: deviceScroll; property: "opacity"; to: 0; duration: 85; easing.type: Easing.InQuad }
+        ScriptAction { script: {
+            musicModule.moreOpen = musicModule.targetOutputs;
+            deviceScroll.contentY = 0;
+        } }
+        NumberAnimation { target: deviceScroll; property: "opacity"; to: 1; duration: 205; easing.type: Easing.InOutQuad }
     }
 
     function isRealPlayer(p) {
@@ -660,11 +684,18 @@ Item {
     }
 
     // ========================================================
-    readonly property bool subpage: playerDropdownOpen || moreOpen
-    readonly property bool resizingRows: false
+    property real sheetProgress: subpage ? 1 : 0
+    Behavior on sheetProgress { NumberAnimation { duration: 345; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0, 0.14, 1, 1, 1] } }
+    // Drive the background and the notch from the same height on every frame.
+    readonly property bool resizingRows: subpage || sheetProgress > 0
+    property real panelHeight: secondary.height
+    Behavior on panelHeight {
+        enabled: musicModule.sheetProgress > 0
+        NumberAnimation { duration: 245; easing.type: Easing.OutCubic }
+    }
     property bool choosingShare: false
     onMoreOpenChanged: choosingShare = false
-    readonly property int calculatedHeight: subpage ? secondary.height : playback.height
+    readonly property int calculatedHeight: Math.round(playback.height + (panelHeight - playback.height) * sheetProgress)
     property color paper: Qt.tint(Theme.m3.surface, Qt.alpha(coverTone, 0.15))
     property color edge: Qt.tint(Theme.m3.surface, Qt.alpha(coverEdge, 0.25))
     Behavior on paper { ColorAnimation { duration: 320 } }
@@ -710,10 +741,11 @@ Item {
         property bool shown: false
         width: musicModule.width
         height: parent.height
-        enabled: shown
+        enabled: shown && reveal > 0.8
         visible: opacity > 0.001
-        opacity: shown ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        property real reveal: 0
+        opacity: Math.max(0, (reveal - 0.48) / 0.52)
+        y: Math.round(12 * (1 - opacity))
     }
 
     component TrackTitle: MediaLabel {
@@ -751,99 +783,124 @@ Item {
             anchors.fill: parent
             gradient: Gradient {
                 GradientStop { position: 0; color: musicModule.edge }
-                GradientStop { position: musicModule.subpage ? 0.36 : 0.5; color: musicModule.paper }
+                GradientStop { position: 0.5 - 0.14 * musicModule.sheetProgress; color: musicModule.paper }
                 GradientStop { position: 1; color: musicModule.edge }
             }
         }
+        // Soften only the background copy, keeping the cover and controls crisp.
         Image {
-            anchors.fill: parent
+            id: backdropArt
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: -32
+            width: parent.width + 64
+            height: 552 + 64
             source: coverImage.source
-            sourceSize.width: 768
+            sourceSize: Qt.size(128, 128)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            opacity: 0.075
+            visible: false
+        }
+        MultiEffect {
+            anchors.fill: backdropArt
+            source: backdropArt
+            visible: backdropArt.status === Image.Ready
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blurMax: 48
+            blur: 0.9
+            opacity: 0.48 - 0.26 * musicModule.sheetProgress
         }
         Rectangle {
             anchors.fill: parent
-            visible: !musicModule.subpage
             gradient: Gradient {
-                GradientStop { position: 0.5; color: musicModule.paper }
-                GradientStop { position: 0.68; color: Qt.alpha(musicModule.paper, 0) }
+                GradientStop { position: 0; color: "#44000000" }
+                GradientStop { position: 0.56; color: "#99060a10" }
+                GradientStop { position: 1; color: "#aa09090c" }
             }
+        }
+    }
+
+    // A single cover travels into the header so it never fades through a duplicate.
+    ClippingRectangle {
+        id: artwork
+        readonly property real t: musicModule.sheetProgress
+        readonly property real ratio: coverImage.implicitWidth / Math.max(1, coverImage.implicitHeight)
+        readonly property real heroHeight: Math.min(284, Math.max(226, musicModule.width / (ratio || 1)))
+        width: musicModule.width + (60 - musicModule.width) * t
+        height: heroHeight + (60 - heroHeight) * t
+        x: musicModule.inset * t
+        y: x
+        radius: 26 - 12 * t
+        topLeftRadius: Prefs.barAttached ? 14 * t : radius
+        topRightRadius: topLeftRadius
+        color: "transparent"
+        // Fade the cover directly into the live blurred copy under the labels.
+        Rectangle {
+            id: coverMask
+            width: 2
+            height: 256
+            visible: false
+            gradient: Gradient {
+                GradientStop { position: 0.50; color: "white" }
+                GradientStop { position: 0.66; color: Qt.alpha("white", 0.84 + 0.16 * artwork.t) }
+                GradientStop { position: 0.81; color: Qt.alpha("white", 0.22 + 0.78 * artwork.t) }
+                GradientStop { position: 1; color: Qt.alpha("white", artwork.t) }
+            }
+        }
+        Image {
+            id: coverImage
+            layer.enabled: true
+            layer.textureSize: Qt.size(448, 368)
+            layer.effect: FX.OpacityMask { maskSource: coverMask }
+            anchors.fill: parent
+            source: musicModule.effectiveArtUrl
+            sourceSize.width: 768
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            retainWhileLoading: true
+            smooth: true
+            mipmap: true
+        }
+        FX.RadialGradient {
+            anchors.right: parent.right
+            width: 68
+            height: 68
+            horizontalRadius: 34
+            verticalRadius: 34
+            opacity: 1 - artwork.t
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#a0000000" }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
+        MaterialSymbol {
+            visible: coverImage.status !== Image.Ready
+            anchors.centerIn: parent
+            iconSize: Math.round(parent.height * 0.4)
+            text: "music_note"
+            color: musicModule.artTint
+            fill: 1
+        }
+        MouseArea {
+            anchors.fill: parent
+            enabled: !musicModule.subpage
+            cursorShape: Qt.PointingHandCursor
+            onClicked: musicModule.raisePlayer()
         }
     }
 
     Panel {
         id: playback
         shown: !musicModule.subpage
+        reveal: 1 - musicModule.sheetProgress
         height: NotchConfig.modeDimensions.music.height
-        ClippingRectangle {
-            width: parent.width
-            height: 228
-            bottomLeftRadius: 0
-            bottomRightRadius: 0
-            radius: Prefs.barAttached ? 0 : 26
-            color: musicModule.paper
-            Image {
-                id: coverImage
-                verticalAlignment: Image.AlignTop
-                anchors.fill: parent
-                source: musicModule.effectiveArtUrl
-                sourceSize.width: 768
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                cache: false
-                smooth: true
-                mipmap: true
-            }
-            MaterialSymbol {
-                visible: coverImage.status !== Image.Ready
-                anchors.centerIn: parent
-                iconSize: 82
-                text: "music_note"
-                color: musicModule.artTint
-                fill: 1
-            }
-            Rectangle {
-                anchors.fill: parent
-                gradient: Gradient {
-                    GradientStop { position: 0.54; color: Qt.alpha(musicModule.paper, 0) }
-                    GradientStop { position: 1; color: musicModule.paper }
-                }
-            }
-            // Shade only the artwork beneath the source mark, inside the cover clip.
-            Canvas {
-                anchors.top: parent.top
-                anchors.right: parent.right
-                width: 116
-                height: 116
-                visible: coverImage.status === Image.Ready
-                onPaint: {
-                    const ctx = getContext("2d");
-                    ctx.clearRect(0, 0, width, height);
-                    const shade = ctx.createRadialGradient(width - 24, 24, 0, width - 24, 24, 90);
-                    shade.addColorStop(0, "rgba(0,0,0,0.72)");
-                    shade.addColorStop(0.32, "rgba(0,0,0,0.52)");
-                    shade.addColorStop(0.72, "rgba(0,0,0,0.10)");
-                    shade.addColorStop(1, "rgba(0,0,0,0)");
-                    ctx.fillStyle = shade;
-                    ctx.fillRect(0, 0, width, height);
-                }
-            }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: musicModule.raisePlayer()
-            }
-        }
-
         Item {
             anchors.right: parent.right
             anchors.rightMargin: 12
             y: 12
             width: 44
             height: 44
-            Accessible.name: "Players and app volume"
+            Accessible.name: "Players, app volume and audio output"
             IrisIcon {
                 anchors.centerIn: parent
                 icon: musicModule.effectivePlayerIcon === "youtube-music"
@@ -860,7 +917,7 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: musicModule.togglePanel("players")
+                onClicked: musicModule.subpage = true
             }
         }
 
@@ -888,8 +945,39 @@ Item {
             width: parent.width - 2 * x
             seekable: musicModule.hasPlayer && musicModule.activePlayer.canSeek && musicModule.effectiveLength > 0
             value: musicModule.effectiveLength > 0 ? musicModule.effectivePosition / musicModule.effectiveLength : 0
-            fillColor: musicModule.white
-            trackColor: Qt.alpha(musicModule.white, 0.22)
+            fillColor: "transparent"
+            trackColor: Qt.alpha(musicModule.white, 0.19)
+            readonly property color trailColor: coverImage.status === Image.Ready
+                ? Qt.tint(musicModule.white, Qt.alpha(musicModule.coverTone, 0.48)) : musicModule.artTint
+
+            // Both layers follow the same clamped position, including while dragging.
+            Rectangle {
+                id: played
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width * timelineScrubber.shownValue
+                height: timelineScrubber.engaged ? 6 : 4
+                radius: height / 2
+                Behavior on height { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: timelineScrubber.trailColor }
+                    GradientStop { position: Math.max(0, 1 - 58 / Math.max(1, played.width)); color: timelineScrubber.trailColor }
+                    GradientStop { position: 1; color: "#ffffff" }
+                }
+                FX.RadialGradient {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.right: parent.right
+                    width: Math.min(56, played.width)
+                    height: 18
+                    horizontalRadius: Math.max(1, width / 2)
+                    verticalRadius: 9
+                    opacity: Math.min(1, played.width / 56)
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: Qt.alpha(timelineScrubber.trailColor, 0.48) }
+                        GradientStop { position: 1; color: Qt.alpha(timelineScrubber.trailColor, 0) }
+                    }
+                }
+            }
             onSeekRequested: next => musicModule.seek(next * musicModule.effectiveLength)
             onMoved: next => musicModule.livePosSec = next * musicModule.effectiveLength
         }
@@ -962,44 +1050,24 @@ Item {
                 onClicked: musicModule.nudgeVolume(0.05)
             }
         }
-
-        MatusCtrl.MatusExpressiveButton {
-            y: 406
-            anchors.horizontalCenter: parent.horizontalCenter
-            buttonHeight: 32
-            horizontalPadding: 15
-            inactiveColor: Qt.alpha(musicModule.white, 0.14)
-            iconName: "earbuds"
-            iconSize: 19
-            text: root.audioSharing ? "Sharing audio" : "Media output"
-            onClicked: musicModule.togglePanel("more")
-        }
     }
 
     Panel {
         shown: musicModule.subpage
+        reveal: Math.max(0, (musicModule.sheetProgress - 0.46) / 0.54)
         id: secondary
-        height: deviceScroll.y + deviceScroll.height + musicModule.inset + (musicModule.moreOpen ? 46 : 0)
+        height: deviceScroll.y + deviceScroll.listHeight + musicModule.inset + (musicModule.moreOpen ? 46 : 0)
         RowLayout {
             x: musicModule.inset
             y: musicModule.inset
             width: parent.width - 2 * x
             spacing: 10
-            ClippingRectangle {
+            Item {
                 Layout.preferredWidth: 60
                 Layout.preferredHeight: 60
-                radius: 16
-                color: musicModule.tileSurface
-                Image {
-                    anchors.fill: parent
-                    source: musicModule.effectiveArtUrl
-                    sourceSize.width: 180
-                    asynchronous: true
-                    fillMode: Image.PreserveAspectCrop
-                    visible: status === Image.Ready
-                }
             }
             ColumnLayout {
+                opacity: Math.max(0, (musicModule.sheetProgress - 0.93) / 0.07)
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 spacing: 4
@@ -1009,16 +1077,61 @@ Item {
             SymbolButton {
                 width: 28; height: 28
                 glyph: "close"; label: "Back to player"; size: 18
-                onClicked: musicModule.togglePanel(musicModule.moreOpen ? "more" : "players")
+                onClicked: musicModule.subpage = false
+            }
+        }
+
+        Rectangle {
+            id: tabs
+            x: musicModule.inset
+            y: 88
+            width: parent.width - 2 * x
+            height: 38
+            radius: 15
+            color: Qt.alpha(musicModule.white, 0.09)
+            Rectangle {
+                x: 3 + (musicModule.targetOutputs ? width : 0)
+                y: 3
+                width: (parent.width - 6) / 2
+                height: 32
+                radius: 12
+                color: Qt.alpha(musicModule.white, 0.17)
+                Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            }
+            Repeater {
+                model: ["Players", "Audio output"]
+                delegate: MediaLabel {
+                    required property int index
+                    required property string modelData
+                    x: 3 + index * width
+                    width: (tabs.width - 6) / 2
+                    height: tabs.height
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: index && root.audioSharing ? "Sharing audio" : modelData
+                    weightAxis: 550
+                    color: musicModule.targetOutputs === (index === 1) ? musicModule.white : musicModule.quiet
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: text
+                    Accessible.onPressAction: musicModule.selectTab(index === 1)
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: musicModule.selectTab(index === 1)
+                    }
+                }
             }
         }
 
         Flickable {
             id: deviceScroll
+            enabled: !switchTab.running
             x: musicModule.inset
             width: parent.width - 2 * x
-            y: 88
-            height: Math.min(356, Math.max(48, Math.ceil(contentHeight)))
+            y: tabs.y + tabs.height + 10
+            readonly property real listHeight: Math.min(356, Math.max(48, Math.ceil(contentHeight)))
+            height: Math.min(listHeight, Math.max(0, musicModule.calculatedHeight - y - musicModule.inset))
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             contentHeight: devices.implicitHeight
@@ -1140,7 +1253,7 @@ Item {
                                 if (sliding) return;
                                 if (!device.output) {
                                     musicModule.pinnedName = musicModule.pinnedName === device.modelData.dbusName ? "" : device.modelData.dbusName;
-                                    musicModule.playerDropdownOpen = false;
+                                    musicModule.subpage = false;
                                 } else if (!device.current && musicModule.choosingShare) {
                                     root.shareAudio(musicModule.currentSinkName, device.modelData.name);
                                     musicModule.choosingShare = false;
@@ -1158,7 +1271,7 @@ Item {
                     color: musicModule.quiet
                 }
                 RowLayout {
-                    visible: musicModule.playerDropdownOpen
+                    visible: !musicModule.moreOpen
                     width: parent.width
                     MatusCtrl.MatusExpressiveButton {
                         Layout.fillWidth: true
@@ -1181,8 +1294,9 @@ Item {
                 }
                 Rectangle {
                     width: parent.width
-                    visible: musicModule.playerDropdownOpen && musicModule.displayStreams.length > 0
-                    height: visible ? streamContent.implicitHeight + 28 : 0
+                    visible: !musicModule.moreOpen && musicModule.displayStreams.length > 0
+                    // Column skips hidden rows. Keep the natural height while the panel fades.
+                    height: streamContent.implicitHeight + 28
                     radius: 16
                     topLeftRadius: radius
                     topRightRadius: topLeftRadius
@@ -1322,8 +1436,9 @@ Item {
 
         MatusCtrl.MatusExpressiveButton {
             visible: musicModule.moreOpen
+            opacity: deviceScroll.opacity * Math.max(0, Math.min(1, (musicModule.calculatedHeight - y - height) / musicModule.inset))
             anchors.horizontalCenter: parent.horizontalCenter
-            y: deviceScroll.y + deviceScroll.height + musicModule.inset
+            y: deviceScroll.y + deviceScroll.listHeight + musicModule.inset
             buttonHeight: 32
             fontSize: 15
             inactiveColor: "transparent"

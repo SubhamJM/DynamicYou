@@ -55,6 +55,7 @@ FocusScope {
         anchors.fill: parent
         anchors.margins: 14
         onBackRequested: root.switchMode(root.previousExpandedMode === "wallpaper" ? "wallpaper" : "launcher", true)
+        onPixivRequested: root.switchMode("pixiv", true)
         onCloseRequested: root.collapseToIdle()
         screenWidth: Hyprland.focusedMonitor?.width ?? (wallhavenModule.displayScreen ? wallhavenModule.displayScreen.width : 1920)
         screenHeight: Hyprland.focusedMonitor?.height ?? (wallhavenModule.displayScreen ? wallhavenModule.displayScreen.height : 1080)

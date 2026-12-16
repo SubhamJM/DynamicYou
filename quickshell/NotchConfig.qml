@@ -107,14 +107,19 @@ QtObject {
         "battery":       { width: 440, height: 320, radius: 18 },
         "powermenu":     { width: 536, height: 164, radius: 24 },
         "calendar":      { width: 740, height: 504, radius: 26 },
+        "deviceHub":     { width: 462, height: 332, radius: 24 },
+        "anime":         { width: 526, height: 526, radius: 24 },
+        "activities":    { width: 428, height: 148, radius: 24 },
+        "shelf":         { width: 650, height: 362, radius: 24 },
         "clipboard":     { width: 480, height: 500, radius: 24 },
         "translate":     { width: 680, height: 395, radius: 24 },
         "imageText":     { width: 480, height: 335, radius: 24 },
-        "utility":       { width: 408, height: 414, radius: 28 },
-        "music":         { width: 344, height: 452, radius: 26 },
+        "utility":       { width: 408, height: 408, radius: 28 },
+        "music":         { width: 344, height: 410, radius: 26 },
         "notes":         { width: 680, height: 480, radius: 22 },
         "cheatsheet":    { width: 800, height: 440, radius: 22 },
         "notifications": { width: 440, height: 380, radius: 22 },
+        "pixiv":         { width: 820, height: 700, radius: 24 },
         "wallhaven":     { width: 820, height: 860, radius: 24 },
         "taskmanager":   { width: 900, height: 660, radius: 22 }
     })
@@ -156,7 +161,7 @@ QtObject {
         if (activeSection === "audio") return 400;
         if (activeSection === "vpn") return 300;
         if (activeSection === "nightlight") return 448;
-        return 414;
+        return modeDimensions.utility.height;
     }
 
     // ==========================================

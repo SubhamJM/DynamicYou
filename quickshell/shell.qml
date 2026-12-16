@@ -414,8 +414,24 @@ ShellRoot {
     }
 
     property bool dndEnabled: false
+    readonly property alias activityStatus: liveStatus
 
-
+    function transferProgress(n) {
+        const value = n.hints?.value
+        if (typeof value !== "number" || value < 0 || value >= 100 || n.urgency === NotificationUrgency.Critical) return -1
+        const label = [n.hints?.category, n.summary, n.appName].join(" ")
+        return /download|upload|transfer|copying|moving files|sending files|receiving files/i.test(label) ? value / 100 : -1
+    }
+    // Expire silent progress sources even if the sender leaves its notification in history.
+    property var transferRecords: []
+    readonly property var liveNotices: transferRecords.filter(t => t.record.notifObj
+        && transferProgress(t.record.notifObj) >= 0)
+    Timer {
+        running: root.transferRecords.length > 0
+        interval: 5000
+        repeat: true
+        onTriggered: root.transferRecords = root.liveNotices.filter(t => Date.now() - t.record.timestamp < 90000)
+    }
 
     // Native D-Bus Notification Server
     NotificationServer {
@@ -438,6 +454,15 @@ ShellRoot {
                 timestamp: Date.now(),
                 notifObj: notification
             };
+            const progress = root.transferProgress(notification)
+            if (progress >= 0 || root.transferRecords.length) {
+                const others = root.transferRecords.filter(t => t.record.notificationId !== notification.id)
+                if (progress >= 0) others.push({
+                    mode: "notification", glyph: "sync", title: root.notificationPreview(summaryText) || appNameText,
+                    info: appNameText, value: Math.round(progress * 100) + "%", progress, record
+                })
+                root.transferRecords = others
+            }
             for (let i = 0; i < globalNotifModel.count; ++i) {
                 if (globalNotifModel.get(i).notificationId === notification.id) {
                     globalNotifModel.remove(i);
@@ -446,7 +471,7 @@ ShellRoot {
             }
             globalNotifModel.insert(0, record);
 
-            if (root.isServerReady && !root.dndEnabled && root.activeMode !== "notifications") {
+            if (root.isServerReady && !root.dndEnabled && root.activeMode !== "notifications" && progress < 0) {
                 const app = root.notificationPreview(appNameText) || "System";
                 const prior = root.isNotifPopupActive && root.notificationBanner?.app === app
                     ? root.notificationBanner : null;
@@ -538,6 +563,20 @@ ShellRoot {
     }
 
     // Dynamic Module Lazy Loader & State
+    property var shelfFiles: []
+    function addShelfFiles(urls) {
+        const incoming = []
+        for (const url of urls) {
+            const value = url.toString()
+            if (!value.startsWith("file:///") || /[\r\n]/.test(value)) continue
+            try { decodeURIComponent(value) } catch (_) { continue }
+            incoming.push(value)
+        }
+        if (!incoming.length) return false
+        shelfFiles = [...new Set(incoming.concat(shelfFiles))]
+        if (activeMode !== "shelf") switchMode("shelf", true)
+        return true
+    }
     property string loadedExpandedMode: ""
     property string requestedUtilitySection: ""
     property string requestedMusicPanel: ""
@@ -802,18 +841,23 @@ for f, mtime in files_with_mtime:
             case "wallsort":      return Qt.resolvedUrl("modules/WallpaperSorterModule.qml");
             case "lockscreen":     return Qt.resolvedUrl("modules/ThemeWallpaperSelector.qml");
             case "transition":    return Qt.resolvedUrl("modules/TransitionSelector.qml");
+            case "deviceHub":     return Qt.resolvedUrl("modules/DeviceHub.qml");
+            case "anime":         return Qt.resolvedUrl("modules/AnimeTracker.qml");
             case "bluetooth":     return Qt.resolvedUrl("modules/BluetoothModule.qml");
             case "wifi":          return Qt.resolvedUrl("modules/WifiModule.qml");
             case "recorder":      return Qt.resolvedUrl("modules/RecorderModule.qml");
             case "battery":       return Qt.resolvedUrl("modules/BatteryModule.qml");
             case "powermenu":     return Qt.resolvedUrl("modules/PowerMenu.qml");
             case "calendar":      return Qt.resolvedUrl("modules/CalendarModule.qml");
+            case "shelf":         return Qt.resolvedUrl("modules/FileShelf.qml");
+            case "activities":    return Qt.resolvedUrl("modules/ActivityPanel.qml");
             case "clipboard":     return Qt.resolvedUrl("modules/ClipboardModule.qml");
             case "notifications": return Qt.resolvedUrl("modules/NotificationModule.qml");
             case "utility":       return Qt.resolvedUrl("modules/UtilityModule.qml");
             case "music":         return Qt.resolvedUrl("modules/MusicModule.qml");
             case "notes":         return Qt.resolvedUrl("modules/NotesModule.qml");
             case "cheatsheet":    return Qt.resolvedUrl("modules/KeybindsModule.qml");
+            case "pixiv":         return Qt.resolvedUrl("modules/PixivModule.qml");
             case "wallhaven":     return Qt.resolvedUrl("modules/WallhavenModule.qml");
             case "translate":     return Qt.resolvedUrl("modules/TranslateModule.qml");
             case "imageText":     return Qt.resolvedUrl("modules/ImageTextModule.qml");
@@ -841,6 +885,7 @@ for f, mtime in files_with_mtime:
     readonly property var musicMod:      (root.loadedExpandedMode === "music") ? moduleLoader.item : null
     readonly property var notesMod:      (root.loadedExpandedMode === "notes") ? moduleLoader.item : null
     readonly property var cheatsheetMod: (root.loadedExpandedMode === "cheatsheet") ? moduleLoader.item : null
+    property var pixivSession: null
     readonly property var wallhavenMod:  (root.loadedExpandedMode === "wallhaven") ? moduleLoader.item : null
     readonly property var taskMgrMod:    (root.loadedExpandedMode === "taskmanager") ? moduleLoader.item : null
 
@@ -1013,6 +1058,10 @@ for f, mtime in files_with_mtime:
             calculatedHeight = (root.clipMod && root.clipMod.calculatedHeight > 0)
                 ? root.clipMod.calculatedHeight
                 : NotchConfig.calculateClipboardHeight(root.clipMod ? root.clipMod.calculatedCount : 0);
+        } else if (activeMode === "deviceHub") {
+            calculatedHeight = root.loadedExpandedMode === "deviceHub" ? (moduleLoader.item?.targetHeight ?? 332) : 332;
+        } else if (activeMode === "activities") {
+            calculatedHeight = root.loadedExpandedMode === "activities" ? (moduleLoader.item?.targetHeight ?? 148) : 148;
         } else if (activeMode === "recorder") {
             calculatedHeight = root.recMod 
                 ? root.recMod.calculatedHeight
@@ -1035,6 +1084,8 @@ for f, mtime in files_with_mtime:
                 : 400;
         } else if (activeMode === "music") {
             calculatedHeight = (root.musicMod && root.musicMod.calculatedHeight) ? root.musicMod.calculatedHeight : NotchConfig.modeDimensions.music.height;
+        } else if (activeMode === "pixiv") {
+            calculatedHeight = root.loadedExpandedMode === "pixiv" ? (moduleLoader.item?.targetHeight ?? 700) : 700;
         } else if (activeMode === "wallhaven") {
             calculatedHeight = (root.wallhavenMod && root.wallhavenMod.targetHeight > 0) ? root.wallhavenMod.targetHeight : 860;
         } else if (activeMode === "taskmanager") {
@@ -1177,12 +1228,15 @@ for f, mtime in files_with_mtime:
     }
     GlobalShortcut { name: "toggleLockscreenNotch"; onPressed: root.switchMode("lockscreen", true) }
     GlobalShortcut { name: "toggleThemeNotch"; onPressed: root.switchMode("theme", true) }
+    GlobalShortcut { name: "togglePixivNotch"; onPressed: root.switchMode("pixiv", true) }
     GlobalShortcut { name: "toggleWallpaperNotch"; onPressed: root.switchMode("wallpaper", true) }
     GlobalShortcut { name: "toggleTransitionNotch"; onPressed: root.switchMode("transition", true) }
     GlobalShortcut { name: "resetNotchToIdle"; onPressed: { altTab.finish(false); root.collapseToIdle() } }
     GlobalShortcut { name: "toggleBatteryNotch"; onPressed: root.switchMode("battery", true) }
     GlobalShortcut { name: "togglePowerMenuNotch"; onPressed: root.switchMode("powermenu", true) }
     GlobalShortcut { name: "toggleCalendarNotch"; onPressed: root.switchMode("calendar", true) }
+    GlobalShortcut { name: "toggleDeviceHub"; onPressed: root.switchMode("deviceHub", true) }
+    GlobalShortcut { name: "toggleShelfNotch"; onPressed: root.switchMode("shelf", true) }
     GlobalShortcut { name: "toggleClipboardNotch"; onPressed: root.switchMode("clipboard", true) }
     GlobalShortcut { name: "toggleNotificationsNotch"; onPressed: root.switchMode("notifications", true) }
     GlobalShortcut { name: "toggleDndNotch"; onPressed: root.dndEnabled = !root.dndEnabled }
@@ -1720,7 +1774,7 @@ for f, mtime in files_with_mtime:
                 if (root.settingsOpen) {
                     return fullMaskArea;
                 }
-                if (root.notesPinned) return notchContainer;
+                if (root.notesPinned || root.activeMode === "shelf") return notchContainer;
                 if (root.wallSortMod && root.wallSortMod.browsingFolder) return notchContainer;
                 if (root.activeMode !== "idle" && root.activeMode !== "hover" && root.activeMode !== "osd") {
                     return fullMaskArea;
@@ -1738,8 +1792,10 @@ for f, mtime in files_with_mtime:
                 item: (!root.notchHidden && root.isScreenRecording && recordingBubble.visible) ? recordingBubble : null
             }
 
-            Region { item: !root.notchHidden && timerBubble.timerActive ? timerBubble : null }
+            Region { item: floatingRightBubbles.visible && timerBubble.timerActive ? timerBubble : null }
+            Region { item: floatingRightBubbles.visible && stopwatchBubble.swActive ? stopwatchBubble : null }
 
+            Region { item: liveStatus.enabled ? liveStatus : null }
             Region { item: notificationToast.visible ? notificationToast : null }
 
             Region {
@@ -1747,11 +1803,46 @@ for f, mtime in files_with_mtime:
             }
         }
 
-        WlrLayershell.keyboardFocus: root.notesPinned && !root.settingsOpen ? WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: (root.notesPinned || root.activeMode === "shelf") && !root.settingsOpen ? WlrKeyboardFocus.OnDemand
             : (root.wallSortMod && root.wallSortMod.browsingFolder) ? WlrKeyboardFocus.None
             : (root.settingsOpen || (root.activeMode !== "idle" && root.activeMode !== "hover" && root.activeMode !== "compact" && root.activeMode !== "workspace_peek" && root.activeMode !== "dashboard_peek" && root.activeMode !== "osd" && root.activeMode !== "switcher"))
             ? WlrKeyboardFocus.Exclusive
             : WlrKeyboardFocus.None
+
+        // The top edge remains a drop target even when the bar is dodging a window.
+        DropArea {
+            id: shelfDrop
+            enabled: !root.settingsOpen && (root.isDashMode || root.activeMode === "shelf")
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: root.notchHidden ? topHoverSensorArea.width : notch.width
+            height: root.notchHidden ? topHoverSensorArea.height : notch.height + root.barTopGap
+            z: 8
+            keys: ["text/uri-list"]
+            onEntered: drag => {
+                if (!(drag.supportedActions & Qt.CopyAction)) drag.accepted = false
+                else drag.accept(Qt.CopyAction)
+            }
+            onDropped: drop => {
+                if (root.addShelfFiles(drop.urls)) drop.accept(Qt.CopyAction)
+                else drop.accepted = false
+            }
+            Rectangle {
+                visible: shelfDrop.containsDrag && root.activeMode !== "shelf"
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: root.barTopGap
+                width: Math.max(200, notch.width)
+                height: notch.height
+                radius: height / 2
+                color: Theme.accent
+                Text {
+                    anchors.centerIn: parent
+                    text: "Drop on File Shelf"
+                    font.family: "Google Sans Flex"
+                    font.pixelSize: 14
+                    color: Theme.onAccent
+                }
+            }
+        }
 
         // Top hover sensor disabled in fullscreen so shell disappears completely
         MouseArea {
@@ -1786,7 +1877,7 @@ for f, mtime in files_with_mtime:
                 && root.activeMode !== "osd"
                 && !root.settingsOpen && !root.notesPinned
                 && !root.wallSortMod?.browsingFolder
-                && !popupHoverBuffer.hovered
+                && !liveStatus.hovered && !popupHoverBuffer.hovered
                 && !topHoverSensorMouse.containsMouse
                 && !notchHoverArea.containsMouse
                 && !notchHoverHandler.hovered
@@ -2077,7 +2168,7 @@ for f, mtime in files_with_mtime:
                 Item {
                     id: modulesContainer
                     property size layoutSize: Qt.size(0, 0)
-                    readonly property bool fullBleed: ["switcher", "music", "battery", "launcher", "theme", "wallpaper", "utility", "powermenu", "calendar", "clipboard", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
+                    readonly property bool fullBleed: ["switcher", "music", "battery", "launcher", "theme", "wallpaper", "utility", "powermenu", "calendar", "activities", "anime", "deviceHub", "clipboard", "shelf", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
                     readonly property int inset: fullBleed ? 0 : ["wifi", "bluetooth"].includes(root.loadedExpandedMode) ? 14 : 12
                     readonly property real revealProgress: root.barAttached
                         ? NotchConfig.popupReveal(root.loadedExpandedMode,
@@ -2232,7 +2323,7 @@ for f, mtime in files_with_mtime:
                     interval: NotchConfig.timerAutoCollapse
                     repeat: false
                     onTriggered: {
-                        if (!Prefs.barAutoHide && root.activeMode === "hover" && !root.openedViaShortcut && !popupHoverBuffer.hovered && !notchHoverHandler.hovered && !notchHoverArea.containsMouse) {
+                        if (!Prefs.barAutoHide && root.activeMode === "hover" && !root.openedViaShortcut && !liveStatus.hovered && !popupHoverBuffer.hovered && !notchHoverHandler.hovered && !notchHoverArea.containsMouse) {
                             root.collapseToIdle();
                         }
                     }
@@ -2258,6 +2349,26 @@ for f, mtime in files_with_mtime:
             }
         }
 
+        ActivityStatus {
+            id: liveStatus
+            z: 3
+            x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
+            y: root.barTopGap + 4
+            shown: root.isDashMode && !root.notchHidden && !root.notificationIsland && !root.dashMod?.isIslandActive
+            onHoveredChanged: {
+                if (hovered) autoCollapseTimer.stop()
+                else if (root.activeMode === "hover") autoCollapseTimer.restart()
+            }
+            notices: root.liveNotices ?? []
+            stopwatchActive: stopwatchBubble.swActive
+            stopwatchRunning: stopwatchBubble.swRunning
+            stopwatchTime: Chrono.swActive ? Chrono.clock(Chrono.swElapsed, false)
+                : Chrono.clock(TimerService.stopwatchTime * 10, false)
+            legacyTimer: timerBubble.timerActive && !timerBubble.chronoTimerActive
+            legacyTime: timerBubble.reading
+        }
+
+
         // Inir-style Floating Activity Island Bubbles (Detached stadium pills floating next to the notch bar)
         Row {
             id: floatingRightBubbles
@@ -2266,7 +2377,7 @@ for f, mtime in files_with_mtime:
             anchors.top: parent.top
             anchors.topMargin: root.notchHidden ? -50 : root.barTopGap + 4
             spacing: 6
-            opacity: root.notchHidden ? 0.0 : 1.0
+            opacity: root.notchHidden || liveStatus.grouped ? 0.0 : 1.0
             visible: opacity > 0.001
 
             Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }

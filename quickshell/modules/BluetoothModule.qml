@@ -1,4 +1,5 @@
 import QtQuick
+import "./wallhaven"
 import Quickshell
 import "../"
 import "lucidbt" as Lucid
@@ -44,13 +45,23 @@ FocusScope {
         event.accepted = true;
     }
 
+    GalleryButton {
+        id: hubButton
+        anchors.right: parent.right
+        anchors.verticalCenter: header.verticalCenter
+        iconName: "devices"
+        tooltip: "Device Hub · Super + Shift + D"
+        onClicked: bt.navigate("switchMode", ["deviceHub"])
+    }
+
     ConnectivityHeader {
         id: header
         tone: bt.tone
 
         anchors.top: parent.top
         anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.right: hubButton.left
+        anchors.rightMargin: 10
         height: implicitHeight
         title: Lucid.I18n.tr("Bluetooth")
         status: panel.label

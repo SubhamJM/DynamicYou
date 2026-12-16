@@ -30,6 +30,14 @@ def display_modes():
 
 
 def get_telemetry():
+    data = battery_readings()
+    # CLOCK_BOOTTIME includes suspend; CLOCK_MONOTONIC excludes it.
+    data['awakeSeconds'] = int(time.monotonic())
+    data['uptimeSeconds'] = int(time.clock_gettime(time.CLOCK_BOOTTIME))
+    return data
+
+
+def battery_readings():
     bats = battery_paths()
     if not bats:
         return {
@@ -201,7 +209,10 @@ def get_telemetry():
         'isFull': is_full,
         'powerW': power_w,
         'voltageV': voltage_v,
-        'health': health,
+        'health': health if c_design and c_full else -1,
+        'cycles': int(read_num('cycle_count')) if read_str('cycle_count').isdigit() else -1,
+        'designWh': round(c_design / 1e6 if has_energy else
+                          c_design * read_num('voltage_min_design') / 1e12, 1),
         'currentEnergyWh': current_energy_wh,
         'fullEnergyWh': full_energy_wh,
         'timeStr': time_str,
@@ -396,6 +407,27 @@ def restore_charge_threshold():
         time.sleep(1)
     raise RuntimeError('No supported battery charge control became available')
 
+def charge_history():
+    """Read recent UPower changes without writing a second history database."""
+    batteries = battery_paths()
+    if not batteries:
+        return []
+    name = os.path.basename(batteries[0])
+    device = '/org/freedesktop/UPower/devices/battery_' + name
+    try:
+        result = subprocess.check_output([
+            'busctl', '--system', '--json=short', 'call', 'org.freedesktop.UPower',
+            device, 'org.freedesktop.UPower.Device', 'GetHistory', 'suu',
+            'charge', '86400', '1440'
+        ], timeout=3, stderr=subprocess.DEVNULL)
+        records = json.loads(result)['data'][0]
+        # Unknown states mark breaks in logging, not a discharge to zero.
+        return [[int(t), round(level) if state else None]
+                      for t, level, state in reversed(records) if 0 <= level <= 100]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError):
+        return []
+
+
 def main():
     if len(sys.argv) > 1:
         cmd = sys.argv[1]
@@ -407,6 +439,8 @@ def main():
             sys.exit(set_charge_threshold(sys.argv[2]))
         elif cmd == 'restore_threshold':
             restore_charge_threshold()
+        elif cmd == 'history':
+            print(json.dumps(charge_history()))
         elif cmd == 'telemetry':
             print(json.dumps(get_telemetry()))
         else:

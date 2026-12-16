@@ -168,10 +168,10 @@ FocusScope {
 
     function activateSelected(): bool {
         var raw = searchInputField.text.trim().toLowerCase();
-        if (raw === "wallhaven" || raw === ">wallhaven") {
+        if (["wallhaven", ">wallhaven", "pixiv", ">pixiv"].includes(raw)) {
             searchInputField.clear();
             if (typeof root !== "undefined" && typeof root.switchMode === "function") {
-                root.switchMode("wallhaven", true);
+                root.switchMode(raw.replace(/^>/, ""), true);
                 return true;
             }
         }
@@ -208,10 +208,10 @@ FocusScope {
             ]);
         } else if (k === "web") {
             Qt.openUrlExternally(String(row.payload));
-        } else if (k === "wallhaven") {
+        } else if (k === "wallhaven" || k === "pixiv") {
             searchInputField.clear();
             if (typeof root !== "undefined" && typeof root.switchMode === "function") {
-                root.switchMode("wallhaven", true);
+                root.switchMode(k, true);
             }
             return true;
         } else if (k === "cmd") {
@@ -402,6 +402,14 @@ FocusScope {
                 glyph: "calculate",
                 actionText: "Copy",
                 rawEntry: null
+            });
+        }
+
+        if (q === "pix" || q === "pixi" || q === "pixiv") {
+            rows.push({
+                kind: "pixiv", title: "Pixiv", subtitle: "Browse illustrations and wallpapers",
+                payload: "pixiv", exec: "", iconName: "", glyph: "palette",
+                actionText: "Open", rawEntry: null
             });
         }
 
