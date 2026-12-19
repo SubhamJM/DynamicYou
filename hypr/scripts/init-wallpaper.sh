@@ -25,14 +25,4 @@ if [[ -z "$wallpaper" ]]; then
 fi
 [[ -n "$wallpaper" ]] || exit 0
 
-if ! awww query >/dev/null 2>&1 && ! pgrep -x awww-daemon >/dev/null; then
-    awww-daemon >/dev/null 2>&1 &
-fi
-for ((attempt = 0; attempt < 30; attempt++)); do
-    if awww query >/dev/null 2>&1; then
-        exec bash "$config/quickshell/scripts/apply_wallpaper.sh" "$wallpaper" none
-    fi
-    sleep 0.1
-done
-printf 'Wallpaper daemon did not become ready.\n' >&2
-exit 1
+exec bash "$config/quickshell/scripts/apply_wallpaper.sh" "$wallpaper" none

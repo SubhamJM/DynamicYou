@@ -433,10 +433,10 @@ Item {
         utilModule.caffeineActive = targetState;
         if (targetState) {
             caffeineInhibitor.running = true;
-            Quickshell.execDetached(["sh", "-c", "touch /tmp/quickshell_keep_awake; pkill -9 -x hypridle 2>/dev/null; notify-send -a 'Caffeine' -i coffee 'Keep awake enabled' 'Automatic sleep and idle lock are paused.'"]);
+            Quickshell.execDetached(["sh", "-c", "touch /tmp/quickshell_keep_awake; pkill -9 -x hypridle 2>/dev/null; notify-send -a 'Caffeine' 'Keep awake enabled' 'Automatic sleep and idle lock are paused.'"]);
         } else {
             caffeineInhibitor.running = false;
-            Quickshell.execDetached(["sh", "-c", "rm -f /tmp/quickshell_keep_awake; pgrep -x hypridle >/dev/null || (hypridle &); notify-send -a 'Caffeine' -i coffee 'Keep awake disabled' 'Automatic sleep and idle lock are back on.'"]);
+            Quickshell.execDetached(["sh", "-c", "rm -f /tmp/quickshell_keep_awake; pgrep -x hypridle >/dev/null || (hypridle &); notify-send -a 'Caffeine' 'Keep awake disabled' 'Automatic sleep and idle lock are back on.'"]);
         }
         caffeineCheckTimer.restart();
     }
@@ -446,6 +446,7 @@ Item {
         if (typeof root !== "undefined") {
             root.dndEnabled = !root.dndEnabled;
             var isDnd = root.dndEnabled;
+            if (isDnd) root.allowDndNoticeUntil = Date.now() + 2500;
             Quickshell.execDetached(["notify-send", "-a", "Do Not Disturb", "-i", isDnd ? "notifications-disabled" : "notifications", isDnd ? "Do Not Disturb On" : "Do Not Disturb Off", isDnd ? "Notifications and alerts are silenced" : "Notifications resumed"]);
         }
     }
@@ -2082,7 +2083,7 @@ Item {
                     subtitle: {
                         if (!utilModule.btEnabled) return "Off";
                         if (utilModule.activeBtName) return utilModule.activeBtName;
-                        return "Ready";
+                        return "";
                     }
                     active: utilModule.btEnabled && utilModule.activeBtName !== ""
                     chipLit: utilModule.btEnabled

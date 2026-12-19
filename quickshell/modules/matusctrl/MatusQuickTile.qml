@@ -314,7 +314,7 @@ Rectangle {
         anchors.fill: parent
         spacing: 3
 
-        readonly property real restOuterR: root.active ? 16 : (root.chipLit ? 20 : height / 2)
+        readonly property real restOuterR: root.active ? 16 : (root.chipLit ? root.squareRadius : height / 2)
 
         // 1. Left Power Toggle Cap
         Rectangle {
@@ -403,8 +403,10 @@ Rectangle {
             color: root.active
                 ? Matus.Theming.mix(root.accentColor, root.inactiveColor, 0.90)
                 : (root.chipLit
-                    ? Matus.Theming.mix(root.accentColor, root.inactiveColor, 0.14)
+                    ? Matus.Theming.mix(root.accentColor, root.inactiveColor, 0.06)
                     : root.inactiveColor)
+            border.width: (root.chipLit && !root.active) ? 1 : 0
+            border.color: Matus.Theming.withAlpha(root.accentColor, 0.18)
 
             scale: bodyPressed ? 0.985 : 1.0
             transformOrigin: Item.Center
@@ -453,9 +455,9 @@ Rectangle {
                     Matus.MatusText {
                         Layout.fillWidth: true
                         text: root.title
-                        size: 13
+                        size: root.subtitle === "" ? 14 : 13
                         weight: Matus.MatusText.Weight.Regular
-                        axes: ({ "wght": 600, "wdth": 96 })
+                        axes: ({ "wght": root.subtitle === "" ? 580 : 600, "wdth": 96 })
                         color: root.active ? root.onAccentColor : Matus.Theming.surfaceOn
                         elide: Text.ElideMiddle
                         maximumLineCount: 1

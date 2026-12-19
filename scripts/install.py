@@ -148,6 +148,9 @@ def install_plan(deps=False, shell_scale=None):
     icon_fonts = ROOT / "quickshell/assets/fonts"
     if (icon_fonts / "MaterialSymbolsRounded.ttf").is_file():
         changes.append(Change(SHELL_FONTS, icon_fonts, "install"))
+    pixel_cursor = ROOT / "icons/yami-75a868"
+    if (pixel_cursor / "cursors").is_dir():
+        changes.append(Change(DATA / "icons/yami-75a868", pixel_cursor, "install"))
     changes.extend((Change(CONFIG / "active-theme", None, "initialize"),
                     Change(SETTINGS, None, "save app choices")))
     if shell_scale is not None:
@@ -343,6 +346,24 @@ def prepare(changes, stage, prefs, backup, browser, shell_scale=None):
                                env=env, text=True, capture_output=True)
         if check.returncode != 0:
             raise ValueError("Staged Hyprland configuration failed validation:\n" + check.stdout + check.stderr)
+    # Seed the theme-tinted pixel cursor and GTK cursor settings atomically so fresh installs match out of the box.
+    cursor_source = ROOT / "icons/yami-75a868/cursors"
+    active_stage = next((payload for dest, payload in prepared if dest == CONFIG / "active-theme"), None)
+    if cursor_source.is_dir() and active_stage and (active_stage / "material.json").is_file():
+        cursor_mod = runpy.run_path(str(ROOT / "hypr/scripts/apply-pixel-cursor.py"))
+        accent = json.loads((active_stage / "material.json").read_text()).get("primary", "")
+        if re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
+            cursor_stage = stage / "cursor-icons"
+            dy_name = cursor_mod["generate"](accent, source_dir=cursor_source, icons_dir=cursor_stage, stage_only=True)
+            prepared.append((DATA / "icons" / dy_name, cursor_stage / dy_name))
+            default_stage = stage / "cursor-default"
+            default_stage.mkdir(parents=True, exist_ok=True)
+            (default_stage / "index.theme").write_text(f"[Icon Theme]\nName=default\nInherits={dy_name}\n")
+            prepared.append((DATA / "icons/default", default_stage))
+            for gtk_dir in (CONFIG / "gtk-3.0", CONFIG / "gtk-4.0"):
+                gtk_stage = next((payload for dest, payload in prepared if dest == gtk_dir), None)
+                if gtk_stage:
+                    cursor_mod["update_gtk_settings"](gtk_stage / "settings.ini", dy_name, "28")
     return prepared
 
 
@@ -362,7 +383,7 @@ def install_deps(selected, browser):
             "awww imagemagick wl-clipboard cliphist grim slurp swappy ffmpeg qt6-5compat qt6-multimedia qt6-multimedia-ffmpeg wf-recorder "
             "kitty yazi playerctl brightnessctl pamixer cava upower networkmanager iw bluez bluez-utils "
             "pipewire pipewire-pulse wireplumber power-profiles-daemon gnome-keyring libsecret dnsmasq iptables "
-            "curl dbus jq socat libnotify python python-dbus python-gobject python-pillow qrencode translate-shell "
+            "curl dbus jq socat libnotify python python-dbus python-gobject python-pillow python-pygments python-pyudev qrencode translate-shell "
             "tesseract tesseract-data-eng "
             "papirus-icon-theme noto-fonts noto-fonts-emoji ttf-jetbrains-mono-nerd inter-font fastfetch fish "
             "neovim eza git zsh zsh-autosuggestions zsh-syntax-highlighting direnv zoxide lazygit").split()

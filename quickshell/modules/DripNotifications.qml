@@ -247,28 +247,90 @@ Item {
         return Theme.accent ?? "#8ab4f8";
     }
 
+    function semanticVisual(record) {
+        const kind = classifyKind(record);
+        const app = String(record?.appName || record?.app || "").trim().toLowerCase();
+        const title = String(record?.summary || "").toLowerCase();
+        const body = String(record?.body || "").toLowerCase();
+        if (app === "caffeine") {
+            const disabled = /\b(disabled|off)\b/.test(title) || /\bback on\b/.test(body);
+            const activeColor = Theme.accent ?? "#8ab4f8";
+            const mutedBg = Matus.Theming.surfaceContainerHighest ?? "#2c3038";
+            const mutedFg = Matus.Theming.surfaceOn ?? "#e6e8ee";
+            return {
+                kind,
+                glyph: disabled ? "bedtime" : "coffee",
+                glyphFill: 1,
+                discColor: disabled ? mutedBg : activeColor,
+                glyphColor: disabled ? mutedFg : "",
+                ringColor: disabled ? Qt.alpha(mutedFg, 0.55) : activeColor
+            };
+        }
+        if (app === "do not disturb") {
+            const off = /\b(off|disabled)\b/.test(title) || /\bresumed\b/.test(body);
+            const toneAccent = Theme.toneFor("notifications")?.accent ?? (Theme.accent ?? "#8ab4f8");
+            const mutedBg = Matus.Theming.surfaceContainerHighest ?? "#2c3038";
+            const mutedFg = Matus.Theming.surfaceOn ?? "#e6e8ee";
+            return {
+                kind,
+                glyph: off ? "notifications_active" : "notifications_off",
+                glyphFill: 1,
+                discColor: off ? mutedBg : toneAccent,
+                glyphColor: off ? mutedFg : "",
+                ringColor: off ? Qt.alpha(mutedFg, 0.55) : toneAccent
+            };
+        }
+        const c = accentForKind(kind);
+        return {
+            kind,
+            glyph: glyphForKind(kind, app),
+            glyphFill: 1,
+            discColor: c,
+            glyphColor: "",
+            ringColor: c
+        };
+    }
+
     function glyphForKind(kind, app) {
         const a = (app || "").toLowerCase();
         if (a === "caffeine") return "coffee";
+        if (a === "do not disturb") return "notifications_off";
         if (kind === "critical") return "priority_high";
         if (kind === "warn") return "warning";
         if (kind === "ok") return "check";
         return "notifications";
     }
 
+    function isValidIconUrl(url) {
+        if (!url) return false;
+        if (url.startsWith("image://icon/")) {
+            let name = "";
+            try { name = decodeURIComponent(url.slice("image://icon/".length)).split("?")[0]; }
+            catch (err) { name = url.slice("image://icon/".length).split("?")[0]; }
+            if (!name || name === "system") return false;
+            const clean = name.toLowerCase().replace(/\s+/g, "-").replace(/\.desktop$/, "");
+            return Quickshell.hasThemeIcon(name) || (clean !== "" && Quickshell.hasThemeIcon(clean));
+        }
+        return true;
+    }
+
     function resolveIcon(record) {
         if (!record) return "";
         const appRaw = String(record.appName || "").trim().toLowerCase();
+        if (appRaw === "caffeine" || appRaw === "do not disturb")
+            return "";
         const explicitIcon = String(record.icon || "").trim();
         const img = String(record.notifObj?.image || "").trim();
-        if (img) return img;
+        if (img && isValidIconUrl(img)) return img;
         // For generic system/CLI notifications without an explicit icon, prefer drip's crisp semantic disc
-        if (!explicitIcon && (appRaw === "" || appRaw === "system" || appRaw === "notify-send" || appRaw === "caffeine"))
+        if (!explicitIcon && (appRaw === "" || appRaw === "system" || appRaw === "notify-send"))
             return "";
         let hint = explicitIcon || String(record.desktopId || "");
         if (!hint) return "";
-        if (hint.startsWith("image://icon/"))
-            hint = decodeURIComponent(hint.slice("image://icon/".length));
+        if (hint.startsWith("image://icon/")) {
+            try { hint = decodeURIComponent(hint.slice("image://icon/".length)).split("?")[0]; }
+            catch (err) { hint = hint.slice("image://icon/".length).split("?")[0]; }
+        }
         if (hint.startsWith("/") || hint.startsWith("file://") || hint.startsWith("data:"))
             return hint.startsWith("/") ? "file://" + hint : hint;
         const name = hint.toLowerCase().replace(/\s+/g, "-").replace(/\.desktop$/, "");
@@ -286,7 +348,11 @@ Item {
         const app = record.app || record.appName || "System";
         const title = record.summary || app;
         const body = record.body || "";
-        const detail = (title === app) ? body : (body ? (app + " · " + body) : app);
+        const titleLow = title.toLowerCase();
+        const appLow = app.toLowerCase();
+        const redundantApp = titleLow === appLow || titleLow.startsWith(appLow + " ");
+        const detail = redundantApp ? body : (body ? (app + " · " + body) : app);
+        const visual = semanticVisual(record);
         const actions = extractActions(record);
         const hasActions = actions.length > 0;
 
@@ -321,7 +387,12 @@ Item {
 
         return {
             title, detail, app, actions,
-            kind: classifyKind(record),
+            kind: visual.kind,
+            glyph: visual.glyph,
+            glyphFill: visual.glyphFill,
+            discColor: visual.discColor,
+            glyphColor: visual.glyphColor,
+            ringColor: visual.ringColor,
             iconSource: resolveIcon(record),
             w: Math.round(cardW),
             h: Math.round(cardH),
@@ -1091,6 +1162,8 @@ Item {
         readonly property var meta: dripRoot._slotData[slotIndex]
         readonly property var geom: dripRoot._slotGeom[slotIndex]
         readonly property color kindAccent: dripRoot.accentForKind(meta?.kind || "info")
+        readonly property color discColor: meta?.discColor ?? kindAccent
+        readonly property color ringColor: meta?.ringColor ?? kindAccent
         readonly property bool hasActions: (meta?.actions?.length || 0) > 0
 
         x: geom.x
@@ -1138,7 +1211,7 @@ Item {
                     anchors.fill: parent
                     radius: 14
                     opacity: cardHover.hovered ? 0 : 1
-                    color: appIconImg.status === Image.Ready ? "transparent" : slotItem.kindAccent
+                    color: appIconImg.status === Image.Ready ? "transparent" : slotItem.discColor
                     Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
                     IconImage {
@@ -1150,14 +1223,14 @@ Item {
                     }
 
                     Matus.MatusIcon {
-                        readonly property real discLum: 0.299 * slotItem.kindAccent.r + 0.587 * slotItem.kindAccent.g + 0.114 * slotItem.kindAccent.b
+                        readonly property real discLum: 0.299 * slotItem.discColor.r + 0.587 * slotItem.discColor.g + 0.114 * slotItem.discColor.b
                         anchors.centerIn: parent
                         anchors.verticalCenterOffset: slotItem.meta?.kind === "warn" ? -1 : 0
                         visible: appIconImg.status !== Image.Ready
-                        text: dripRoot.glyphForKind(slotItem.meta?.kind || "info", slotItem.meta?.app || "")
-                        fill: 1
+                        text: slotItem.meta?.glyph || dripRoot.glyphForKind(slotItem.meta?.kind || "info", slotItem.meta?.app || "")
+                        fill: slotItem.meta?.glyphFill ?? 1
                         font.pixelSize: 16
-                        color: discLum > 0.58 ? "#0b0c0e" : "#ffffff"
+                        color: slotItem.meta?.glyphColor ? slotItem.meta.glyphColor : (discLum > 0.58 ? "#0b0c0e" : "#ffffff")
                     }
                 }
 
@@ -1312,7 +1385,7 @@ Item {
                     // Active draining countdown arc
                     ShapePath {
                         fillColor: "transparent"
-                        strokeColor: slotItem.kindAccent
+                        strokeColor: slotItem.ringColor
                         strokeWidth: 2.4
                         capStyle: ShapePath.RoundCap
                         PathAngleArc {
@@ -1329,7 +1402,7 @@ Item {
                     opacity: slotItem.geom.showOpenHint ? 0.92 : 0
                     text: "arrow_outward"
                     font.pixelSize: 16
-                    color: slotItem.kindAccent
+                    color: slotItem.ringColor
                     Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                 }
             }

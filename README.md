@@ -2,7 +2,7 @@
 
 A Hyprland desktop built around a Quickshell bar. Open the bar for quick settings, music, reminders, downloads and system controls. Pin widgets to the desktop, follow a song with synced lyrics, or copy text from a screen region.
 
-[Install](#install) · [First login](#first-login) · [Shortcuts](#shortcuts) · [Recovery](#recovery)
+[Install](#install) · [First login](#first-login) · [Modules](#modules) · [Shortcuts](#shortcuts) · [Recovery](#recovery)
 
 ## Install
 
@@ -87,20 +87,204 @@ Choose **Abyss**, **Afterglow**, **Crimson**, **Frost**, **Solstice** or **Verda
 
 Add images or videos to `~/Pictures/Wallpapers`. MP4, WebM, MKV, MOV and M4V wallpapers use FFmpeg and Qt Multimedia. Selecting an image stops video playback.
 
+## Modules
+
+Dynamic You organizes its shell panels as notch modules (mode names in `quickshell/shell.qml`) alongside overlays and desktop widgets.
+
+### Core & navigation
+
+| Mode | Module | What it provides | Default trigger |
+| --- | --- | --- | --- |
+| `launcher` | App Launcher (`Launcher.qml`) | App search, shell commands (`>`), calculator (`=`), web search (`?`), right-click pin to dock | `Super + Space` |
+| `utility` | Control Center (`UtilityModule.qml`) | Wi-Fi, Bluetooth, audio output, screen record, volume/mic/brightness sliders, Caffeine, DND, quick tools | `Super + U` |
+| `hover` | Workspace Overview (`MainDash.qml`) | Workspace pager and live preview | `Super + Ctrl + O` or 4-finger swipe |
+| `cheatsheet` | Keybinds Guide (`KeybindsModule.qml`) | In-shell shortcut reference | `Super + /` |
+| `activities` | Activity Panel (`ActivityPanel.qml`) | Live transfers, downloads, timers and active tasks | Bar indicator |
+| `taskmanager` | Task Manager (`TaskManagerModule.qml`) | Live processes and CPU/RAM/GPU/network monitors | `Super + Shift + T` |
+| `battery` | Battery (`BatteryModule.qml`) | Charge status, health, power activity and power profiles | Bar battery pill |
+| `powermenu` | Power Menu (`PowerMenu.qml`) | Lock, sleep, reboot, shutdown and log out | `Super + P` |
+
+### Connectivity & devices
+
+| Mode | Module | What it provides | Default trigger |
+| --- | --- | --- | --- |
+| `wifi` | Wi-Fi (`WifiModule.qml`) | Scan, connect, saved networks, forget and auto-connect | Control Center |
+| `bluetooth` | Bluetooth (`BluetoothModule.qml`) | Adapter toggle, pair, connect, auto-reconnect, wake, block and rename | Control Center |
+| `hotspot` | Hotspot (`HotspotModule.qml`) | Wi-Fi AP sharing with SSID, password and 2.4 GHz option | Control Center |
+| `deviceHub` | Device Hub (`DeviceHub.qml`) | Connected USB and external devices | `Super + Shift + D` |
+
+### Media, time & productivity
+
+| Mode | Module | What it provides | Default trigger |
+| --- | --- | --- | --- |
+| `music` | Music (`MusicModule.qml`) | MPRIS player, synced lyrics, album art, visualizer and queue | `Super + Shift + M` |
+| `calendar` | Date & Time (`CalendarModule.qml`) | Calendar, clock, weather, alarms, timers and Pomodoro | Bar clock |
+| `notifications` | Notifications (`NotificationModule.qml`) | Notification history, inline actions, DND toggle and clear | `Super + N` |
+| `clipboard` | Clipboard (`ClipboardModule.qml`) | Text, syntax-highlighted code and full-preview image history | `Super + V` |
+| `shelf` | File Shelf (`FileShelf.qml`) | Drag-and-drop temporary file staging tray | `Super + Shift + V` |
+| `notes` | Notes (`NotesModule.qml`) | Persistent quick scratchpad | `Super + Shift + N` |
+| `anime` | Anime Tracker (`AnimeTracker.qml`) | Watchlist and episode schedule | Control Center |
+
+### Capture, text & translation
+
+| Mode | Module | What it provides | Default trigger |
+| --- | --- | --- | --- |
+| `recorder` | Screen Recorder (`RecorderModule.qml`) | Screen/region recording controls and recordings folder shortcut | Control Center |
+| `translate` | Translate (`TranslateModule.qml`) | Highlight and clipboard translation | Control Center / IPC |
+| `imageText` | Extract Text (`ImageTextModule.qml`) | Screen region and clipboard OCR (RapidOCR with Tesseract fallback) | Control Center |
+
+### Appearance & wallpapers
+
+| Mode | Module | What it provides | Default trigger |
+| --- | --- | --- | --- |
+| `theme` | Theme Selector (`ThemeSelector.qml`) | 6 presets (`Abyss`, `Afterglow`, `Crimson`, `Frost`, `Solstice`, `Verdant`) and shades | `Super + T` |
+| `wallpaper` | Wallpaper Picker (`WallpaperSelector.qml`) | Local images and videos from `~/Pictures/Wallpapers` | `Super + W` |
+| `wallsort` | Wallpaper Sorter (`WallpaperSorterModule.qml`) | Scan and organize wallpapers into theme-color folders | Wallpaper Picker |
+| `lockscreen` | Lockscreen Wallpaper (`ThemeWallpaperSelector.qml`) | Select lockscreen background | `Super + Alt + L` / `Super + Shift + L` |
+| `transition` | Wallpaper Transition (`TransitionSelector.qml`) | Choose `awww` transition style | `Super + Shift + W` |
+| `pixiv` | Pixiv (`PixivModule.qml`) | Browse and fetch Pixiv wallpapers | `Super + Shift + P` |
+| `wallhaven` | Wallhaven (`WallhavenModule.qml`) | Browse and fetch Wallhaven wallpapers | Control Center |
+
+### Overlays & desktop surfaces
+
+- **Liquid Drip Notifications** (`DripNotifications.qml`) — metaball spring-animated toasts under the bar (and docked beside open modules).
+- **OSD** (`Osd.qml`) — volume, mute, screen brightness and keyboard backlight overlays.
+- **Window Switcher** (`WindowSwitcher.qml`) — Alt-Tab switcher across windows and workspaces.
+- **Settings** (`SettingsWindow.qml`) — shell preferences and appearance configuration.
+- **Desktop Dock** (`DesktopDock.qml`), **Tool Deck** (`ToolDeck.qml`), **Screen Snip / Screenshot Hub** (`ScreenSnip.qml`), **Lock Screen** (`modules/irislock/`) and **Screen Corners** (`ScreenCorners.qml`).
+- **Desktop Widgets** (`modules/widgets/`) — pinnable widget sidebar (`qs ipc call sidebar toggle`) with clock, calendar, weather, media/lyrics, vitals/resources, battery tank, GitHub contributions and image cards (including Nothing, End4, iNiR and NiHiL card faces).
+
 ## Shortcuts
 
-| Super + | Action |
-| --- | --- |
-| Space · Return · E · B | Launcher · Kitty · Yazi · browser |
-| U · N · V | Control center · notifications · clipboard |
-| T · W · Shift + W | Theme · wallpaper · transition |
-| Shift + M · Shift + T | Music · task manager |
-| Ctrl + ↑ / ↓ | Switch workspace. Add Shift to move the focused window |
-| D | Cycle column width in the scrolling layout |
-| Print · L · P | Screenshot tools · lock · power menu |
-| / | Shortcut guide |
+All active bindings live in [hypr/modules/keybinds.lua](hypr/modules/keybinds.lua), [hypr/modules/scrolling_keys.lua](hypr/modules/scrolling_keys.lua) and [hypr/modules/gestures.lua](hypr/modules/gestures.lua).
 
-See [all keybindings](hypr/modules/keybinds.lua). Three-finger swipes switch workspaces vertically and pan columns horizontally.
+### Apps & shell panels
+
+| Keys | Action |
+| --- | --- |
+| `Super + Space` | Toggle app launcher |
+| `Super + R` | Launch `hyprlauncher` |
+| `Super + Return` | Open Kitty terminal |
+| `Super + E` | Open Yazi in Kitty (forwards `Super + E` inside Zed) |
+| `Super + B` | Open configured browser (falls back to Firefox) |
+| `Super + U` | Toggle Control Center |
+| `Super + N` | Open Notifications |
+| `Super + Shift + N` | Open Notes |
+| `Super + V` | Open Clipboard history |
+| `Super + Shift + V` | Open File Shelf |
+| `Super + Shift + D` | Open Device Hub |
+| `Super + Shift + M` | Toggle Music |
+| `Super + Shift + T` | Open Task Manager |
+| `Super + T` | Open Theme Selector |
+| `Super + W` | Open Wallpaper Picker |
+| `Super + Shift + W` | Open Wallpaper Transition Selector |
+| `Super + Shift + P` | Open Pixiv |
+| `Super + Alt + L` / `Super + Shift + L` | Open Lockscreen Wallpaper Selector |
+| `Super + L` | Lock screen |
+| `Super + P` | Open Power Menu |
+| `Super + /` | Open Keybinds Guide |
+| `Super + `` ` `` | Reset open panel to idle (also cancels Alt-Tab) |
+| `Super + Shift + Q` | Reload Quickshell |
+
+> Note: `Super + Alt + W` and `Super + Ctrl + W` are bound in `keybinds.lua` to `quickshell:toggleWallpaperEngineNotch`, which is not currently registered in `shell.qml`.
+
+### Windows & focus
+
+| Keys | Action |
+| --- | --- |
+| `Super + Q` | Close focused window |
+| `Super + F` | Toggle fullscreen |
+| `Alt + Tab` / `Alt + Shift + Tab` | Cycle windows forward / backward (release `Alt` to switch) |
+| `Alt + Escape` | Cancel switcher / close open panel |
+| `Super + Arrow keys` | Focus window left / down / up / right (`Ctrl + Left/Right` also focuses left/right) |
+| `Super + Shift + Arrow keys` | Move window left / down / up / right |
+| `Super + Shift + H / J / K` | Move window left / down / up |
+| `Super + Left-drag` / `Super + Shift + Left-drag` | Drag window |
+| `Super + Right-drag` / `Super + Shift + Right-drag` | Resize window |
+
+### Workspaces & workspace groups
+
+Workspaces are organized into groups of 10 slots (`1–0`).
+
+| Keys | Action |
+| --- | --- |
+| `Super + 1–0` | Focus slot in current group |
+| `Super + Alt + 1–0` | Move focused window to slot (follow) |
+| `Super + Shift + 1–0` | Move focused window to slot (silent) |
+| `Super + Ctrl + 1–0` | Focus same slot in another group |
+| `Super + Ctrl + Alt + 1–0` | Move focused window to same slot in another group |
+| `Super + Ctrl + ↑ / ↓` | Previous / next workspace |
+| `Super + Page_Up / Page_Down` | Previous / next workspace |
+| `Super + Scroll up / down` | Previous / next workspace |
+| `Super + Ctrl + Shift + ↑ / ↓` | Move window to previous / next workspace |
+| `Super + Alt + Page_Up / Page_Down` | Move window to previous / next workspace |
+| `Super + Alt + Scroll up / down` | Move window to previous / next workspace |
+| `Super + Ctrl + Scroll up / down` | Jump ±10 workspaces (switch group) |
+| `Super + Alt + [ / ]` | Previous / next existing workspace |
+| `Super + Alt + `` ` `` | Focus previous workspace |
+| `Super + Ctrl + O` | Toggle workspace overview pager |
+
+### Scrolling layout & resizing
+
+Actions adapt automatically when the active layout is `scrolling` vs. standard tiling/floating.
+
+| Keys | Action |
+| --- | --- |
+| `Super + J` | Consume or expel left (scrolling) / toggle split |
+| `Super + D` | Cycle column width (`colresize +conf`) |
+| `Super + [` / `Super + ]` | Consume / expel (scrolling) or preselect left / right |
+| `Super + Ctrl + \` | Center column / window |
+| `Super + Ctrl + Alt + \` | Resize to 55% × 70% and center |
+| `Super + Ctrl + F` | Resize to 100% × 100% and center |
+| `Super + =` / `Super + Alt + Right` | Widen (+10%, repeatable) |
+| `Super + -` / `Super + Alt + Left` | Narrow (-10%, repeatable) |
+| `Super + Shift + =` / `Super + Alt + Down` | Taller (+10%, repeatable) |
+| `Super + Shift + -` / `Super + Alt + Up` | Shorter (-10%, repeatable) |
+
+### Special workspaces (scratchpads)
+
+Spotify opens silently in `special:music`; Discord, WebCord, Vesktop, Karere and ZapZap open silently in `special:comms`.
+
+| Toggle | Move focused window | Scratchpad |
+| --- | --- | --- |
+| `Super + S` | `Super + Ctrl + Shift + S` | `magic` |
+| `Super + M` | `Super + Ctrl + Shift + M` | `music` |
+| `Super + X` | `Super + Ctrl + Shift + D` | `comms` |
+| `Super + Ctrl + X` | — | `extra` |
+| `Super + O` | `Super + Ctrl + Shift + T` | `todo` |
+| `Ctrl + Shift + Escape` | `Super + Ctrl + Shift + Escape` | `sysmon` |
+
+### Screenshots, audio & hardware keys
+
+| Keys | Action |
+| --- | --- |
+| `Print` | Area screenshot |
+| `Shift + Print` | Full screen screenshot |
+| `Super + Print` | Screenshot annotation hub (area crop + actions) |
+| `Super + Ctrl + Print` | Active window screenshot |
+| `Super + Shift + S` | Snip screenshot |
+| `XF86AudioRaiseVolume` / `XF86AudioLowerVolume` / `XF86AudioMute` | Volume up / down / mute (works when locked) |
+| `XF86MonBrightnessUp` / `XF86MonBrightnessDown` | Display brightness up / down (works when locked) |
+| `XF86KbdBrightnessUp` / `XF86KbdBrightnessDown` | Keyboard backlight up / down (works when locked) |
+| `XF86AudioPlay` / `XF86AudioPause` / `XF86AudioNext` / `XF86AudioPrev` | MPRIS play-pause / next / previous (works when locked) |
+
+### Touchpad gestures
+
+| Gesture | Action |
+| --- | --- |
+| 3-finger swipe vertical | Switch workspace |
+| 3-finger swipe horizontal | Pan scrolling layout columns |
+| 4-finger swipe down / up | Open / close workspace overview pager |
+
+### Additional unbound shortcuts & IPC
+
+These `GlobalShortcut` names are registered in `quickshell/shell.qml` and can be bound in `hypr/modules/keybinds.lua` with `hl.dsp.global("quickshell:<name>")`:
+
+`toggleBatteryNotch` · `toggleWifiNotch` · `toggleBluetoothNotch` · `toggleRecorderNotch` · `toggleDndNotch` · `toggleHoverNotch` · `togglePomo` · `toggleSettings` · `toggleWidgetSidebar`
+
+Shell IPC targets available via `qs ipc call <target> ...`:
+
+`notch` · `workspaces` · `sidebar` · `widgets` · `translate` · `lock`
 
 ## Recovery
 

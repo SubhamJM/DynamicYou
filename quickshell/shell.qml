@@ -416,6 +416,7 @@ ShellRoot {
     }
 
     property bool dndEnabled: false
+    property double allowDndNoticeUntil: 0
     readonly property alias activityStatus: liveStatus
 
     function transferProgress(n) {
@@ -473,7 +474,9 @@ ShellRoot {
             }
             globalNotifModel.insert(0, record);
 
-            if (root.isServerReady && !root.dndEnabled && root.activeMode !== "notifications" && progress < 0) {
+            const dndSelfNotice = appNameText === "Do Not Disturb" && Date.now() < root.allowDndNoticeUntil;
+            if (dndSelfNotice) root.allowDndNoticeUntil = 0;
+            if (root.isServerReady && (!root.dndEnabled || dndSelfNotice) && root.activeMode !== "notifications" && progress < 0) {
                 const app = root.notificationPreview(appNameText) || "System";
                 const title = root.notificationPreview(summaryText) || app;
                 const message = root.notificationPreview(bodyText);

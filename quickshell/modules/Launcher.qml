@@ -22,8 +22,8 @@ FocusScope {
     readonly property color cCardBg: Dynamic.Theme.m3.surface_container_low
     readonly property color cRaised: Dynamic.Theme.m3.surface_container
     readonly property color cPressed: Dynamic.Theme.m3.surface_container_high
-    readonly property color cSelected: Dynamic.Theme.m3.primary_container
-    readonly property color cOnSelected: Dynamic.Theme.m3.on_primary_container
+    readonly property color cSelected: Qt.alpha(Dynamic.Theme.accent, 0.12)
+    readonly property color cOnSelected: Dynamic.Theme.text
 
     // ========================================================
     // PUBLIC INTERFACES & SHELL COMPATIBILITY CONTRACT
@@ -768,12 +768,17 @@ FocusScope {
                     radius: 10
                     color: {
                         if (rowDelegate.isSelected)
-                            return rowMouse.pressed ? Qt.tint(launcher.cSelected, Qt.alpha(launcher.cOnSelected, 0.12)) : launcher.cSelected;
+                            return rowMouse.pressed ? Qt.alpha(launcher.cAccent, 0.18) : launcher.cSelected;
                         if (rowMouse.pressed)
                             return launcher.cPressed;
                         return "transparent";
                     }
+                    border.width: 1
+                    border.color: rowDelegate.isSelected ? Qt.alpha(launcher.cAccent, 0.24) : "transparent"
                     Behavior on color {
+                        Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
+                    }
+                    Behavior on border.color {
                         Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
                     }
 
@@ -784,7 +789,7 @@ FocusScope {
                         height: 32
                         radius: 9
                         color: appIconImg.visible ? "transparent"
-                            : rowDelegate.isSelected ? Qt.tint(launcher.cSelected, Qt.alpha(launcher.cOnSelected, 0.09))
+                            : rowDelegate.isSelected ? Qt.alpha(launcher.cAccent, 0.14)
                             : launcher.cRaised
                         anchors.verticalCenter: parent.verticalCenter
                         z: 2
@@ -834,7 +839,7 @@ FocusScope {
                         LLabel {
                             width: parent.width
                             text: model.subtitle
-                            color: rowDelegate.isSelected ? Qt.alpha(launcher.cOnSelected, 0.82) : launcher.cSubtext
+                            color: rowDelegate.isSelected ? Qt.alpha(launcher.cText, 0.76) : launcher.cSubtext
                             font.pixelSize: 12
                             textFormat: Text.PlainText
                             weightAxis: 420

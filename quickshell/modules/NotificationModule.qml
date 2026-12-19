@@ -301,8 +301,26 @@ ColumnLayout {
 
                         IrisIcon {
                             anchors.centerIn: parent
-                            symbolOverride: notifCard.rawApp.trim().toLowerCase() === "caffeine" ? "coffee" : ""
-                            icon: (appIcon && appIcon !== "") ? appIcon : ((desktopId && desktopId !== "") ? desktopId : notifCard.rawApp.toLowerCase())
+                            symbolOverride: {
+                                const a = notifCard.rawApp.trim().toLowerCase();
+                                const s = String(summary || "").toLowerCase();
+                                const b = String(body || "").toLowerCase();
+                                if (a === "caffeine") return (/\b(disabled|off)\b/.test(s) || /\bback on\b/.test(b)) ? "bedtime" : "coffee";
+                                if (a === "do not disturb") return (/\b(off|disabled)\b/.test(s) || /\bresumed\b/.test(b)) ? "notifications_active" : "notifications_off";
+                                return "";
+                            }
+                            icon: {
+                                const candidate = (appIcon && appIcon !== "") ? appIcon : ((desktopId && desktopId !== "") ? desktopId : notifCard.rawApp.toLowerCase());
+                                if (!candidate) return "";
+                                if (candidate.startsWith("/") || candidate.startsWith("file://") || candidate.startsWith("data:"))
+                                    return candidate;
+                                let name = candidate.startsWith("image://icon/") ? candidate.slice("image://icon/".length).split("?")[0] : candidate;
+                                try { name = decodeURIComponent(name); } catch (e) {}
+                                const clean = name.toLowerCase().replace(/\s+/g, "-").replace(/\.desktop$/, "");
+                                if (Quickshell.hasThemeIcon(name) || (clean !== "" && Quickshell.hasThemeIcon(clean)))
+                                    return candidate;
+                                return "";
+                            }
                             iconSize: 18
                             color: notifCard.isCritical ? Matus.Theming.errorContainerOn : notifModule.notificationTone.onContainer
                             fallbackSymbol: IconResolver.resolve(appName).fallbackSymbol || "notifications"
