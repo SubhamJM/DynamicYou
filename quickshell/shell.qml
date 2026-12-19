@@ -293,8 +293,7 @@ ShellRoot {
     property var notificationBanner: null
     property bool isNotifPopupActive: false
     property bool notificationBannerHovered: false
-    readonly property bool notificationIsland: isNotifPopupActive && isDashMode
-        && !isWindowFullscreen && !isScreenshotIslandActive
+    readonly property bool notificationIsland: false
 
     function notificationPreview(text) {
         return text.replace(/<\/?(?:a|b|br|em|i|img|p|s|span|strong|u)(?:\s[^>]*?)?\s*\/?>/gi, " ")
@@ -316,6 +315,8 @@ ShellRoot {
         const window = ToplevelManager.toplevels.values.find(w => ids.includes(w.appId.toLowerCase()));
         if (root.notificationBanner?.notificationId === record.notificationId)
             root.dismissNotificationBanner();
+        if (typeof dripNotifications !== "undefined" && dripNotifications)
+            dripNotifications.dismissById(record.notificationId);
         if (action || window || entry) {
             if (root.activeMode === "notifications") root.collapseToIdle();
             if (action) action.invoke();
@@ -330,6 +331,8 @@ ShellRoot {
         notifPopupTimer.stop();
         root.isNotifPopupActive = false;
         root.notificationBannerHovered = false;
+        if (typeof dripNotifications !== "undefined" && dripNotifications)
+            dripNotifications.dismissAll();
     }
 
     function setNotificationBannerHovered(hovered) {
@@ -473,14 +476,9 @@ ShellRoot {
 
             if (root.isServerReady && !root.dndEnabled && root.activeMode !== "notifications" && progress < 0) {
                 const app = root.notificationPreview(appNameText) || "System";
-                const prior = root.isNotifPopupActive && root.notificationBanner?.app === app
-                    ? root.notificationBanner : null;
-                const recent = (prior?.recent ?? []).filter(n => n.id !== record.notificationId);
                 const title = root.notificationPreview(summaryText) || app;
                 const message = root.notificationPreview(bodyText);
-                recent.unshift({ id: record.notificationId, title, message });
-                root.notificationBanner = {
-                    recent,
+                const dripRec = {
                     notificationId: record.notificationId, notifObj: notification,
                     timestamp: record.timestamp,
                     desktopId: record.desktopId, appName: appNameText,
@@ -491,8 +489,9 @@ ShellRoot {
                     actions: notification.actions || [],
                     critical: record.critical
                 };
-                root.isNotifPopupActive = true;
-                if (!root.notificationBannerHovered) notifPopupTimer.restart();
+                if (!root.isWindowFullscreen && typeof dripNotifications !== "undefined" && dripNotifications) {
+                    dripNotifications.push(dripRec);
+                }
             }
         }
     }
@@ -996,7 +995,6 @@ for f, mtime in files_with_mtime:
     // CENTRALIZED DIMENSIONS RESOLUTION (from NotchConfig)
     // ========================================================
     readonly property int targetWidth: {
-        if (root.notificationIsland) return notificationToast.preferredWidth;
         var calculatedWidth = NotchConfig.modeDimensions["idle"].width;
         if (isDashMode && typeof dashMod !== "undefined" && dashMod !== null) {
             calculatedWidth = dashMod.implicitWidth;
@@ -1026,7 +1024,6 @@ for f, mtime in files_with_mtime:
     }
     
     readonly property int targetHeight: {
-        if (root.notificationIsland) return notificationToast.preferredHeight;
         var calculatedHeight = NotchConfig.modeDimensions["idle"] ? NotchConfig.modeDimensions["idle"].height : 38;
         if (root.isScreenshotIslandActive && root.isDashMode) {
             calculatedHeight = 44;
@@ -1108,7 +1105,6 @@ for f, mtime in files_with_mtime:
     } 
 
     readonly property int targetRadius: {
-        if (root.notificationIsland) return notificationToast.expanded ? 22 : 20;
         if (root.isWorkspacePeeking) return NotchConfig.modeDimensions.idle.radius;
         if ((dashMod && dashMod.isIslandActive) || (root.isScreenshotIslandActive && root.isDashMode)) {
             return 21;
@@ -1796,9 +1792,11 @@ for f, mtime in files_with_mtime:
             Region { item: floatingRightBubbles.visible && timerBubble.timerActive ? timerBubble : null }
             Region { item: floatingRightBubbles.visible && stopwatchBubble.swActive ? stopwatchBubble : null }
 
-            Region { item: irisControl.visible ? irisControl : null }
             Region { item: liveStatus.enabled ? liveStatus : null }
-            Region { item: notificationToast.visible ? notificationToast : null }
+            Region { item: dripNotifications.visible && dripNotifications.hit0.visible ? dripNotifications.hit0 : null }
+            Region { item: dripNotifications.visible && dripNotifications.hit1.visible ? dripNotifications.hit1 : null }
+            Region { item: dripNotifications.visible && dripNotifications.hit2.visible ? dripNotifications.hit2 : null }
+            Region { item: dripNotifications.visible && dripNotifications.hitOverflow.visible ? dripNotifications.hitOverflow : null }
 
             Region {
                 item: mediaBubble.visible ? mediaBubble : null
@@ -1896,24 +1894,26 @@ for f, mtime in files_with_mtime:
             }
         }
 
-        NotificationBanner {
-            id: notificationToast
-            z: 20
-            integrated: root.isDashMode && !root.isScreenshotIslandActive
-            availableWidth: panel.width - 28
-            width: integrated ? notch.width : preferredWidth
-            height: integrated ? notch.height : preferredHeight
-            x: integrated ? notchContainer.x + notch.x
-                : root.isExpanding ? Math.min(panel.width - width - 14, notchContainer.x + notch.x + notch.width + 12)
-                : Math.round((panel.width - width) / 2)
-            y: integrated ? notchContainer.y : root.barTopGap + NotchConfig.modeDimensions.idle.height + 10
-            notification: root.notificationBanner
-            active: root.isNotifPopupActive && !root.isWindowFullscreen && root.activeMode !== "notifications"
-            onHoverChanged: hovered => root.setNotificationBannerHovered(hovered)
-            onDismissed: root.dismissNotificationBanner()
-            onOpened: root.openNotification(notification)
+        DripNotifications {
+            id: dripNotifications
+            z: sideMode && !travelling ? 25 : 0
+            anchorX: panel.width / 2
+            anchorY: root.barTopGap
+            anchorWidth: root.isDashMode ? notch.width : NotchConfig.modeDimensions.idle.width
+            anchorHeight: NotchConfig.modeDimensions.idle.height
+            anchorRadius: root.isDashMode ? notch.bottomLeftRadius : Math.round(NotchConfig.modeDimensions.idle.height / 2)
+            barAttached: root.barAttached
+            sideMode: !root.isDashMode && root.activeMode !== "osd" && root.activeMode !== "notifications"
+            anchorHidden: root.notchHidden
+            sideTopY: Math.max(12, root.barTopGap)
+            moduleWidth: root.targetWidth
+            moduleHeight: root.targetHeight
+            fillColor: root.notchSurfaceColor
+            suppressed: root.isWindowFullscreen || root.activeMode === "notifications"
+            onDripEnterPulse: barDripGlow.triggerEnter()
+            onDripExitPulse: barDripGlow.triggerExit()
+            onOpenRequested: record => root.openNotification(record)
             onHistoryRequested: {
-                root.dismissNotificationBanner();
                 if (root.activeMode !== "notifications")
                     root.switchMode("notifications", true);
             }
@@ -2055,7 +2055,85 @@ for f, mtime in files_with_mtime:
                     anchors.fill: parent
                     z: -1
                 }
-                
+
+                // A single white highlight at the point of contact, inside the pill.
+                Item {
+                    id: barDripGlow
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    width: Math.min(parent.width - 28, 220)
+                    height: 15
+                    z: 30
+                    readonly property bool attached: root.isDashMode && !dripNotifications.detached
+                        && !dripNotifications.suppressed && !root.notchHidden
+                    readonly property bool hanging: attached && dripNotifications.liveCardCount > 0
+                    property real pulse: 0
+                    property real resting: hanging ? 1 : 0
+                    Behavior on resting { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    visible: attached && (pulse > 0.001 || resting > 0.001)
+                    onAttachedChanged: if (!attached) {
+                        flash.stop();
+                        pulse = 0;
+                    }
+                    function triggerEnter() { if (attached) flash.restart(); }
+                    function triggerExit() { if (attached) flash.restart(); }
+                    SequentialAnimation {
+                        id: flash
+                        NumberAnimation { target: barDripGlow; property: "pulse"; to: 1; duration: 155; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: barDripGlow; property: "pulse"; to: 0; duration: 530; easing.type: Easing.InOutCubic }
+                    }
+                    // A fixed texture stretches horizontally with the live island.
+                    Canvas {
+                        width: 240
+                        height: 16
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        opacity: Math.max(0.18 * barDripGlow.resting, barDripGlow.pulse)
+                        transform: Scale {
+                            origin.x: 120
+                            xScale: barDripGlow.width / 240 * (0.55 + 0.45 * barDripGlow.pulse)
+                        }
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.reset();
+                            ctx.scale(1, 16 / 120);
+                            const glow = ctx.createRadialGradient(120, 120, 0, 120, 120, 120);
+                            glow.addColorStop(0, "rgba(255,255,255,0.80)");
+                            glow.addColorStop(0.27, "rgba(233,243,255,0.48)");
+                            glow.addColorStop(0.63, "rgba(213,228,255,0.16)");
+                            glow.addColorStop(1, "rgba(213,228,255,0)");
+                            ctx.fillStyle = glow;
+                            ctx.fillRect(0, 0, 240, 120);
+                        }
+                    }
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 2
+                        width: 32 + 72 * barDripGlow.pulse
+                        height: 2
+                        radius: 1
+                        opacity: Math.max(barDripGlow.pulse, 0.72 * barDripGlow.resting)
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: "#00ffffff" }
+                            GradientStop { position: 0.30; color: "#f4f7ff" }
+                            GradientStop { position: 0.70; color: "#f4f7ff" }
+                            GradientStop { position: 1; color: "#00ffffff" }
+                        }
+                    }
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 1
+                        width: 8 + 20 * barDripGlow.pulse
+                        height: 4
+                        radius: 2
+                        opacity: barDripGlow.pulse
+                        color: "white"
+                    }
+                }
+
                 radius: bottomLeftRadius
                 topLeftRadius: root.barAttached ? 0 : bottomLeftRadius
                 topRightRadius: topLeftRadius
@@ -2360,7 +2438,7 @@ for f, mtime in files_with_mtime:
                 readonly property real barLeft: notchContainer.x + notch.x
                 readonly property real barRight: barLeft + notch.width
                 readonly property real leftClearance: mediaBubble.visible ? mediaBubble.width + panel.activityBubbleGap : 0
-                readonly property real rightClearance: irisControl.offset + Math.max(
+                readonly property real rightClearance: Math.max(
                     liveStatus.enabled ? liveStatus.width + panel.activityBubbleGap : 0,
                     floatingRightBubbles.visible && floatingRightBubbles.width > 0 ? floatingRightBubbles.width + panel.activityBubbleGap : 0)
                 readonly property bool bounded: Prefs.wingSpan === "bounded"
@@ -2410,46 +2488,10 @@ for f, mtime in files_with_mtime:
             }
         }
 
-        // Iris trailing Controls piece, paired with the media disc.
-        AbstractButton {
-            id: irisControl
-            readonly property real offset: visible ? width + panel.activityBubbleGap : 0
-            visible: opacity > 0.001
-            opacity: Prefs.controlBubble && root.isDashMode && !root.notchHidden
-                && (root.notificationIsland || !root.dashMod?.isIslandActive || root.dashMod?.currentIslandType === "workspace")
-                ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-            x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
-            y: root.barTopGap + 4
-            z: 4
-            width: 32
-            height: 32
-            Accessible.name: "Control Center"
-            enabled: root.isDashMode && Prefs.controlBubble
-            onHoveredChanged: if (hovered) autoCollapseTimer.stop()
-            onClicked: Qt.callLater(() => {
-                root.requestedUtilitySection = ""
-                root.switchMode("utility", true)
-            })
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
-            background: Rectangle {
-                radius: width / 2
-                color: irisControl.down ? Theme.accent : irisControl.hovered
-                    ? Qt.tint(root.notchSurfaceColor, Qt.alpha(Theme.accent, 0.18)) : root.notchSurfaceColor
-                Behavior on color { ColorAnimation { duration: 120 } }
-            }
-            ShellWidgets.MaterialSymbol {
-                anchors.centerIn: parent
-                text: "wifi"
-                iconSize: 18
-                color: irisControl.down ? root.notchSurfaceColor : Theme.m3.on_surface
-            }
-        }
-
         ActivityStatus {
             id: liveStatus
             z: 3
-            x: irisControl.x + irisControl.offset
+            x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
             y: root.barTopGap + 4
             shown: root.isDashMode && !root.notchHidden && !root.notificationIsland && !root.dashMod?.isIslandActive
             onHoveredChanged: {
@@ -2470,7 +2512,7 @@ for f, mtime in files_with_mtime:
         Row {
             id: floatingRightBubbles
             z: 2
-            x: irisControl.x + irisControl.offset
+            x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
             anchors.top: parent.top
             anchors.topMargin: root.notchHidden ? -50 : root.barTopGap + 4
             spacing: 6

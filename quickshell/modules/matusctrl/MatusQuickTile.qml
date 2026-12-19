@@ -21,6 +21,7 @@ Rectangle {
     property string subtitle: ""
     property bool active: false     // Full accent squircle surface
     property bool chipLit: false    // When !active, highlights the left icon badge in accent (Standby)
+    property bool connectivity: false
     property bool splitAction: true
     property bool showChevron: false
     property string trailingIcon: showChevron ? "chevron_right" : ""
@@ -52,10 +53,12 @@ Rectangle {
     bottomLeftRadius: targetRadius
     bottomRightRadius: targetRadius
 
-    color: root.active ? root.accentColor : root.inactiveColor
+    color: root.connectivity
+        ? "transparent"
+        : (root.active ? root.accentColor : root.inactiveColor)
     border.width: 0
 
-    scale: root.isPressed ? root.pressScale : (root.isHovered ? root.hoverScale : 1.0)
+    scale: root.connectivity ? 1.0 : (root.isPressed ? root.pressScale : (root.isHovered ? root.hoverScale : 1.0))
     transformOrigin: Item.Center
 
     transform: Translate {
@@ -100,6 +103,7 @@ Rectangle {
 
     // M3 State Layer (hover / press tint)
     Rectangle {
+        visible: !root.connectivity
         anchors.fill: parent
         topLeftRadius: root.topLeftRadius
         topRightRadius: root.topRightRadius
@@ -119,6 +123,7 @@ Rectangle {
     // Matushell GLSL Shader Ripple
     Matus.MatusRipple {
         id: ripple
+        visible: !root.connectivity
         anchors.fill: parent
         topLeftRadius: root.topLeftRadius
         topRightRadius: root.topRightRadius
@@ -130,6 +135,7 @@ Rectangle {
     // Body hit area (left-click opens details, right-click toggles state)
     MouseArea {
         id: bodyMouse
+        visible: !root.connectivity
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
@@ -147,9 +153,10 @@ Rectangle {
     }
 
     RowLayout {
+        visible: !root.connectivity
         anchors.fill: parent
         anchors.leftMargin: 10
-        anchors.rightMargin: 12
+        anchors.rightMargin: root.connectivity ? 10 : 12
         spacing: 10
         z: 2
 
@@ -164,11 +171,14 @@ Rectangle {
             color: {
                 if (root.active) {
                     return iconMouse.containsMouse
-                        ? Matus.Theming.withAlpha(root.onAccentColor, 0.14)
-                        : Matus.Theming.withAlpha(root.onAccentColor, 0.07);
+                        ? Matus.Theming.withAlpha(root.onAccentColor, root.connectivity ? 0.22 : 0.14)
+                        : Matus.Theming.withAlpha(root.onAccentColor, root.connectivity ? 0.13 : 0.07);
                 }
-                if (root.chipLit)
-                    return root.accentColor;
+                if (root.chipLit) {
+                    return iconMouse.containsMouse
+                        ? Matus.Theming.mix(Matus.Theming.surfaceOn, root.accentColor, 0.12)
+                        : root.accentColor;
+                }
                 return Matus.Theming.withAlpha(
                     Matus.Theming.surfaceOn,
                     iconMouse.containsMouse ? 0.16 : 0.08
@@ -192,12 +202,13 @@ Rectangle {
                 }
             }
 
-                Matus.MatusIcon {
+            Matus.MatusIcon {
                 anchors.centerIn: parent
                 text: root.icon
                 fill: (root.active || root.chipLit) ? 1 : 0
                 font.pixelSize: Math.min(20, iconBadge.badgeSize - 4)
-                color: (root.active || root.chipLit) ? root.onAccentColor : Matus.Theming.surfaceOn
+                color: root.active ? root.onAccentColor : root.chipLit
+                    ? root.onAccentColor : (root.connectivity ? Matus.Theming.surfaceVariantOn : Matus.Theming.surfaceOn)
 
                 Behavior on fill {
                     Matus.MatusAnim {
@@ -238,9 +249,9 @@ Rectangle {
             Matus.MatusText {
                 Layout.fillWidth: true
                 text: root.title
-                size: 14
+                size: root.connectivity ? 13 : 14
                 weight: Matus.MatusText.Weight.Regular
-                axes: ({ "wght": 530, "wdth": 100 })
+                axes: ({ "wght": root.connectivity ? 560 : 530, "wdth": 100 })
                 color: root.active ? root.onAccentColor : Matus.Theming.surfaceOn
                 elide: Text.ElideRight
                 maximumLineCount: 1
@@ -256,12 +267,14 @@ Rectangle {
                 Layout.fillWidth: true
                 visible: root.subtitle !== ""
                 text: root.subtitle
-                size: 12
+                size: root.connectivity ? 11 : 12
                 weight: Matus.MatusText.Weight.Regular
                 axes: ({ "wght": 410, "wdth": 100 })
                 color: root.active
                     ? Matus.Theming.withAlpha(root.onAccentColor, 0.86)
-                    : Matus.Theming.surfaceVariantOn
+                    : (root.connectivity && root.chipLit
+                        ? Matus.Theming.withAlpha(root.accentColor, 0.92)
+                        : Matus.Theming.surfaceVariantOn)
                 elide: Text.ElideRight
                 maximumLineCount: 1
 
@@ -285,6 +298,223 @@ Rectangle {
             Behavior on color {
                 Matus.MatusColorAnim {
                     type: Matus.MatusAnim.FastEffects
+                }
+            }
+        }
+    }
+
+    // ========================================================
+    // CONNECTIVITY SPLIT-CAPSULE (Material 3 Expressive / ColorOS)
+    // Left half = dedicated power toggle cap (morphs pill <-> squircle)
+    // Right half = detail drawer trigger with 3px precision seam
+    // ========================================================
+    RowLayout {
+        id: splitRow
+        visible: root.connectivity
+        anchors.fill: parent
+        spacing: 3
+
+        readonly property real restOuterR: root.active ? 16 : (root.chipLit ? 20 : height / 2)
+
+        // 1. Left Power Toggle Cap
+        Rectangle {
+            id: leftCap
+            readonly property bool capPressed: capMouse.containsPress
+            readonly property bool capHovered: capMouse.containsMouse
+            readonly property real outerR: capPressed ? 10 : splitRow.restOuterR
+            readonly property real innerR: capPressed ? 5 : 6
+
+            Layout.preferredWidth: 50
+            Layout.fillHeight: true
+            topLeftRadius: outerR
+            bottomLeftRadius: outerR
+            topRightRadius: innerR
+            bottomRightRadius: innerR
+
+            color: (root.active || root.chipLit) ? root.accentColor : root.inactiveColor
+            scale: capPressed ? 0.96 : 1.0
+            transformOrigin: Item.Center
+
+            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+            Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+
+            Rectangle {
+                anchors.fill: parent
+                topLeftRadius: leftCap.topLeftRadius
+                bottomLeftRadius: leftCap.bottomLeftRadius
+                topRightRadius: leftCap.topRightRadius
+                bottomRightRadius: leftCap.bottomRightRadius
+                readonly property color ink: (root.active || root.chipLit) ? root.onAccentColor : Matus.Theming.surfaceOn
+                readonly property real alpha: leftCap.capPressed ? Matus.Theming.opacityPress : (leftCap.capHovered ? Matus.Theming.opacityHover : 0)
+                color: Matus.Theming.withAlpha(ink, alpha)
+                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+            }
+
+            Matus.MatusRipple {
+                id: capRipple
+                anchors.fill: parent
+                topLeftRadius: leftCap.topLeftRadius
+                bottomLeftRadius: leftCap.bottomLeftRadius
+                topRightRadius: leftCap.topRightRadius
+                bottomRightRadius: leftCap.bottomRightRadius
+                rippleColor: (root.active || root.chipLit) ? root.onAccentColor : root.accentColor
+            }
+
+            Matus.MatusIcon {
+                anchors.centerIn: parent
+                text: root.icon
+                fill: (root.active || root.chipLit) ? 1 : 0
+                font.pixelSize: 21
+                color: (root.active || root.chipLit) ? root.onAccentColor : Matus.Theming.surfaceVariantOn
+
+                Behavior on fill { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+            }
+
+            MouseArea {
+                id: capMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onPressed: (mouse) => capRipple.triggerRipple(mouse.x, mouse.y)
+                onClicked: root.iconClicked()
+            }
+        }
+
+        // 2. Right Details Body
+        Rectangle {
+            id: rightBody
+            readonly property bool bodyPressed: detailMouse.containsPress
+            readonly property bool bodyHovered: detailMouse.containsMouse
+            readonly property real outerR: bodyPressed ? 10 : splitRow.restOuterR
+            readonly property real innerR: bodyPressed ? 5 : 6
+
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            topLeftRadius: innerR
+            bottomLeftRadius: innerR
+            topRightRadius: outerR
+            bottomRightRadius: outerR
+
+            color: root.active
+                ? Matus.Theming.mix(root.accentColor, root.inactiveColor, 0.90)
+                : (root.chipLit
+                    ? Matus.Theming.mix(root.accentColor, root.inactiveColor, 0.14)
+                    : root.inactiveColor)
+
+            scale: bodyPressed ? 0.985 : 1.0
+            transformOrigin: Item.Center
+
+            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+            Behavior on topLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on bottomLeftRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on topRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            Behavior on bottomRightRadius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+
+            Rectangle {
+                anchors.fill: parent
+                topLeftRadius: rightBody.topLeftRadius
+                bottomLeftRadius: rightBody.bottomLeftRadius
+                topRightRadius: rightBody.topRightRadius
+                bottomRightRadius: rightBody.bottomRightRadius
+                readonly property color ink: root.active ? root.onAccentColor : Matus.Theming.surfaceOn
+                readonly property real alpha: rightBody.bodyPressed ? Matus.Theming.opacityPress : (rightBody.bodyHovered ? Matus.Theming.opacityHover : 0)
+                color: Matus.Theming.withAlpha(ink, alpha)
+                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+            }
+
+            Matus.MatusRipple {
+                id: detailRipple
+                anchors.fill: parent
+                topLeftRadius: rightBody.topLeftRadius
+                bottomLeftRadius: rightBody.bottomLeftRadius
+                topRightRadius: rightBody.topRightRadius
+                bottomRightRadius: rightBody.bottomRightRadius
+                rippleColor: root.active ? root.onAccentColor : root.accentColor
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                spacing: 6
+                z: 2
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 1
+
+                    Matus.MatusText {
+                        Layout.fillWidth: true
+                        text: root.title
+                        size: 13
+                        weight: Matus.MatusText.Weight.Regular
+                        axes: ({ "wght": 580, "wdth": 100 })
+                        color: root.active ? root.onAccentColor : Matus.Theming.surfaceOn
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                    }
+
+                    Matus.MatusText {
+                        Layout.fillWidth: true
+                        visible: root.subtitle !== ""
+                        text: root.subtitle
+                        size: 11
+                        weight: Matus.MatusText.Weight.Regular
+                        axes: ({ "wght": root.chipLit && !root.active ? 500 : (root.active ? 450 : 420), "wdth": 100 })
+                        color: root.active
+                            ? Matus.Theming.withAlpha(root.onAccentColor, 0.86)
+                            : (root.chipLit
+                                ? Matus.Theming.withAlpha(root.accentColor, 0.95)
+                                : Matus.Theming.surfaceVariantOn)
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                    }
+                }
+
+                Matus.MatusIcon {
+                    visible: root.trailingIcon !== ""
+                    Layout.alignment: Qt.AlignVCenter
+                    text: root.trailingIcon
+                    font.pixelSize: 16
+                    opacity: root.active ? 0.80 : (root.chipLit ? 0.78 : 0.55)
+                    color: root.active
+                        ? root.onAccentColor
+                        : (root.chipLit
+                            ? Matus.Theming.withAlpha(root.accentColor, 0.88)
+                            : Matus.Theming.surfaceVariantOn)
+                    transform: Translate {
+                        x: rightBody.bodyHovered ? 1.5 : 0
+                        Behavior on x { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    }
+                    Behavior on opacity { Matus.MatusAnim { type: Matus.MatusAnim.FastEffects } }
+                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                }
+            }
+
+            MouseArea {
+                id: detailMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                acceptedButtons: root.splitAction ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
+                onPressed: (mouse) => {
+                    if (mouse.button === Qt.LeftButton || mouse.button === Qt.RightButton)
+                        detailRipple.triggerRipple(mouse.x, mouse.y);
+                }
+                onClicked: (mouse) => {
+                    if (mouse.button === Qt.RightButton)
+                        root.iconClicked();
+                    else
+                        root.clicked();
                 }
             }
         }

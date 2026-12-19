@@ -468,7 +468,6 @@ Singleton {
         Quickshell.execDetached([Quickshell.env("HOME") + "/.config/lucid/set-mode.sh", mode]);
     }
 
-    property alias controlBubble: s.controlBubble
     property alias wingResponse: s.wingResponse
     property alias wingSmoothing: s.wingSmoothing
     property alias wingEnabled: s.wingEnabled
@@ -1031,7 +1030,6 @@ Singleton {
         "matugenSourceImage": "",
         "matugenSourceIndex": 0,
         "themeColour": "#6750a4",
-        "controlBubble": true,
         "wingResponse": 85,
         "wingSmoothing": 2,
         "wingEnabled": true,
@@ -1789,7 +1787,6 @@ Singleton {
             property string matugenSourceImage: ""
             property int matugenSourceIndex: 0
             property string themeColour: "#6750a4"
-            property bool controlBubble: true
             property int wingResponse: 85
             property int wingSmoothing: 2
             property bool wingEnabled: true

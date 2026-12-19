@@ -15,6 +15,9 @@ def get_audio_info():
     section = None
 
     for line in out.splitlines():
+        # Video has its own Sources and default marker in wpctl status.
+        if line.strip() == "Video":
+            break
         clean = line.strip().replace('│', '').strip()
         if 'Sinks:' in line:
             section = 'sinks'

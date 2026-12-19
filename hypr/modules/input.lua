@@ -6,6 +6,7 @@ hl.config({
         repeat_rate = 35,
 
         follow_mouse = 1,
+        follow_mouse_shrink = 12,
         off_window_axis_events = 2,
 
         touchpad = {

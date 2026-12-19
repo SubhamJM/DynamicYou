@@ -1576,31 +1576,46 @@ Item {
 
     // 6. Compact Header Quick Action MatusIconButton (Circle <-> Cookie9Sided morph + spring leap + ripple)
     // Keep each shortcut’s full column clickable, including the inset around its highlight.
-    component ControlGroup: Item {
-        default property alias buttons: controls.data
+    // Keep readouts clear of the handle, even near maximum volume.
+    component LevelRow: RowLayout {
+        property alias slider: track
+        Layout.fillWidth: true
+        spacing: 6
+        MatusCtrl.MatusSlider {
+            id: track
+            Layout.fillWidth: true
+            Layout.preferredHeight: 36
+            animateValueChanges: false
+            trackHeight: 30
+            handleHeight: 36
+            cornerRadius: 15
+            inactiveColor: Matus.Theming.surfaceContainerHigh
+        }
+        CrispText {
+            Layout.preferredWidth: 42
+            horizontalAlignment: Text.AlignRight
+            text: !track.valueReady ? "—" : track.muted ? "Muted" : Math.round(track.currentRatio * 100) + "%"
+            color: track.muted ? Theme.error : utilModule.colSubtext
+            font.pixelSize: 12
+            weightAxis: 550
+            font.features: ({ "tnum": 1 })
+        }
+    }
+
+    readonly property int mainTileHeight: 56
+
+    component ToolTile: MatusCtrl.MatusQuickTile {
+        property bool upper: false
         Layout.fillWidth: true
         Layout.preferredWidth: 1
-        Layout.fillHeight: true
-
-        children: [
-            RowLayout {
-                id: controls
-                anchors.fill: parent
-                uniformCellSizes: true
-                spacing: 0
-            },
-            Repeater {
-                model: 2
-                delegate: Rectangle {
-                    required property int index
-                    x: Math.round(parent.width * (index + 1) / 3)
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 1
-                    height: 16
-                    color: Qt.alpha(utilModule.colText, 0.12)
-                }
-            }
-        ]
+        Layout.preferredHeight: utilModule.mainTileHeight
+        inactiveColor: Matus.Theming.surfaceContainer
+        topLeftRadius: upper ? targetRadius : 6
+        topRightRadius: upper ? targetRadius : 6
+        bottomLeftRadius: upper ? 6 : targetRadius
+        bottomRightRadius: upper ? 6 : targetRadius
+        hoverScale: 1
+        nudgeY: 0
     }
 
     component ControlTile: AbstractButton {
@@ -1616,7 +1631,7 @@ Item {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         Layout.minimumWidth: 0
-        Layout.preferredHeight: 42
+        Layout.preferredHeight: 52
         padding: 0
         hoverEnabled: true
         Accessible.name: text
@@ -1636,9 +1651,10 @@ Item {
             Rectangle {
                 id: face
                 anchors.fill: parent
-                anchors.margins: 4
-                radius: 11
-                color: tile.lit ? tile.tint : Qt.alpha(tile.ink, tile.down ? 0.14 : tile.hovered || tile.visualFocus ? 0.085 : 0)
+                radius: tile.down ? 10 : tile.lit ? 16 : height / 2
+                Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                color: tile.lit ? tile.tint : tile.hovered || tile.visualFocus
+                    ? Matus.Theming.surfaceContainerHighest : Matus.Theming.surfaceContainerHigh
                 Behavior on color { ColorAnimation { duration: 120 } }
                 Matus.MatusRipple {
                     id: ripple
@@ -1649,7 +1665,7 @@ Item {
             }
         }
         contentItem: CrispIcon {
-            iconSize: 20
+            iconSize: 21
             text: tile.glyph
             fill: tile.lit || tile.hovered ? 1 : 0
             color: tile.ink
@@ -1839,7 +1855,7 @@ Item {
         // ── TOP HEADER BAR ─────────────────────────────────────────
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
+            Layout.preferredHeight: utilModule.activeSection === "" ? 40 : 32
             spacing: 8
 
             // Expressive Back / Control Center Icon Button (MatusIconButton)
@@ -1880,9 +1896,9 @@ Item {
                     text: utilModule.showingQuickSettings ? "Quick Settings"
                         : utilModule.activeSection === "audio" ? "Sound Devices"
                         : (utilModule.activeSection === "vpn" ? "VPN & Privacy"
-                        : (utilModule.activeSection === "nightlight" ? "Night Light" : "Control Center"))
-                    font.pixelSize: 14
-                    weightAxis: 470
+                        : (utilModule.activeSection === "nightlight" ? "Night Light" : Qt.formatTime(clock.date, "hh:mm")))
+                    font.pixelSize: utilModule.activeSection === "" ? 21 : 14
+                    weightAxis: 560
                     color: utilModule.colText
                     elide: Text.ElideRight
                 }
@@ -1898,7 +1914,7 @@ Item {
                                 : (utilModule.nightLightAuto
                                     ? ("Auto · " + utilModule.nightLightFrom + " – " + utilModule.nightLightTo)
                                     : "Warmth, gamma & schedule"))
-                            : Qt.formatDate(clock.date, "dddd, MMM d")))
+                            : Qt.formatDate(clock.date, "ddd, MMM d")))
                     font.pixelSize: 11
                     weightAxis: 430
                     color: utilModule.colSubtext
@@ -1908,17 +1924,17 @@ Item {
 
             // Quick shortcuts and system actions
             Rectangle {
-                Layout.preferredWidth: shortcuts.implicitWidth + 6
+                Layout.preferredWidth: shortcuts.implicitWidth + 10
                 Layout.preferredHeight: 32
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 visible: utilModule.activeSection === ""
-                radius: 13
-                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+                radius: 16
+                color: Matus.Theming.surfaceContainer
 
                 RowLayout {
                     id: shortcuts
                     anchors.centerIn: parent
-                    spacing: 0
+                    spacing: 2
                     HeaderQuickBtn {
                         glyph: "lyrics"
                         hint: Config.options.bar.showMediaLyrics ? "Hide bar lyrics" : "Show bar lyrics"
@@ -2014,89 +2030,25 @@ Item {
             id: mainViewContainer
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop
-            spacing: 8
+            spacing: 10
             visible: utilModule.activeSection === ""
 
-            // ROW 1: Hero Horizontal Volume Slider (MatusSlider)
-            MatusCtrl.MatusSlider {
-                animateValueChanges: false
-                Layout.fillWidth: true
-                Layout.preferredHeight: 44
-                trackHeight: 36
-                handleHeight: 44
-                cornerRadius: 15
-                showEndDot: false
-                value: utilModule.audioVolume
-                valueReady: utilModule.volumeReady
-                icon: utilModule.audioMuted ? "volume_off" : (utilModule.audioVolume > 0.5 ? "volume_up" : (utilModule.audioVolume > 0 ? "volume_down" : "volume_mute"))
-                percentText: utilModule.audioMuted ? "Muted" : (Math.round(utilModule.audioVolume * 100) + "%")
-                muted: utilModule.audioMuted
-                onMoved: (val, d) => {
-                    utilModule.isDraggingVolume = d >= 0;
-                    utilModule.setVolume(val);
-                }
-                onIconClicked: utilModule.toggleMute()
-            }
-
-            // ROW 2: Brightness + Microphone Horizontal MatusSliders
+            // Connectivity
             RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 44
-                spacing: 8
-
-                MatusCtrl.MatusSlider {
-                    animateValueChanges: false
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 44
-                    trackHeight: 36
-                    handleHeight: 44
-                    cornerRadius: 15
-                    showEndDot: false
-                    value: utilModule.displayBrightness
-                    valueReady: utilModule.brightnessReady
-                    icon: "light_mode"
-                    percentText: Math.round(utilModule.displayBrightness * 100) + "%"
-                    muted: false
-                    onMoved: (val, d) => {
-                        utilModule.isDraggingBrightness = d >= 0;
-                        utilModule.setBrightness(val);
-                    }
-                    onIconClicked: utilModule.setBrightness(utilModule.displayBrightness > 0.5 ? 0.2 : 0.8)
-                }
-
-                MatusCtrl.MatusSlider {
-                    animateValueChanges: false
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 44
-                    trackHeight: 36
-                    handleHeight: 44
-                    cornerRadius: 15
-                    showEndDot: false
-                    value: utilModule.audioMicVolume
-                    valueReady: utilModule.microphoneReady
-                    icon: utilModule.audioMicMuted ? "mic_off" : "mic"
-                    percentText: utilModule.audioMicMuted ? "Muted" : (Math.round(utilModule.audioMicVolume * 100) + "%")
-                    muted: utilModule.audioMicMuted
-                    onMoved: (val, d) => {
-                        utilModule.isDraggingMic = d >= 0;
-                        utilModule.setMicVolume(val);
-                    }
-                    onIconClicked: utilModule.toggleMicMute()
-                }
-            }
-
-            // ROW 3: Wi-Fi & Bluetooth Expressive Tiles (Solid Squircle <-> Dark Pill + Accent Icon Chip)
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 56
+                Layout.preferredHeight: utilModule.mainTileHeight
                 spacing: 8
 
                 MatusCtrl.MatusQuickTile {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    Layout.preferredHeight: 56
+                    Layout.preferredHeight: utilModule.mainTileHeight
+                    connectivity: true
+                    squareRadius: 18
+                    inactiveColor: Matus.Theming.surfaceContainerHigh
+                    showChevron: true
+                    nudgeY: 0
+                    hoverScale: 1
                     icon: (utilModule.activeNetType === "eth") ? "lan" : (utilModule.wifiEnabled ? "wifi" : "wifi_off")
                     title: (utilModule.activeNetType === "eth") ? "Ethernet" : "Wi-Fi"
                     accentColor: utilModule.connectivityTone.accent
@@ -2118,7 +2070,13 @@ Item {
                 MatusCtrl.MatusQuickTile {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    Layout.preferredHeight: 56
+                    Layout.preferredHeight: utilModule.mainTileHeight
+                    connectivity: true
+                    squareRadius: 18
+                    inactiveColor: Matus.Theming.surfaceContainerHigh
+                    showChevron: true
+                    nudgeY: 0
+                    hoverScale: 1
                     icon: utilModule.btEnabled ? "bluetooth" : "bluetooth_disabled"
                     title: "Bluetooth"
                     accentColor: utilModule.connectivityTone.accent
@@ -2137,154 +2095,171 @@ Item {
                 }
             }
 
-            Rectangle {
+            ColumnLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 42
-                radius: 15
-                color: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 1
-                    height: 16
-                    color: Qt.alpha(utilModule.colText, 0.12)
+                spacing: 6
+                LevelRow {
+                    slider {
+                        value: utilModule.audioVolume
+                        valueReady: utilModule.volumeReady
+                        icon: utilModule.audioMuted ? "volume_off" : (utilModule.audioVolume > 0.5 ? "volume_up" : (utilModule.audioVolume > 0 ? "volume_down" : "volume_mute"))
+                        muted: utilModule.audioMuted
+                        onMoved: (val, d) => {
+                            utilModule.isDraggingVolume = d >= 0;
+                            utilModule.setVolume(val);
+                        }
+                        onIconClicked: utilModule.toggleMute()
+                    }
                 }
+                LevelRow {
+                    slider {
+                        value: utilModule.displayBrightness
+                        valueReady: utilModule.brightnessReady
+                        icon: "light_mode"
+                        muted: false
+                        onMoved: (val, d) => {
+                            utilModule.isDraggingBrightness = d >= 0;
+                            utilModule.setBrightness(val);
+                        }
+                        onIconClicked: utilModule.setBrightness(utilModule.displayBrightness > 0.5 ? 0.2 : 0.8)
+                    }
+                }
+                LevelRow {
+                    slider {
+                        value: utilModule.audioMicVolume
+                        valueReady: utilModule.microphoneReady
+                        icon: utilModule.audioMicMuted ? "mic_off" : "mic"
+                        muted: utilModule.audioMicMuted
+                        onMoved: (val, d) => {
+                            utilModule.isDraggingMic = d >= 0;
+                            utilModule.setMicVolume(val);
+                        }
+                        onIconClicked: utilModule.toggleMicMute()
+                    }
+                }
+            }
 
-                // Preserve the same two columns and gutter as the wide tiles.
+            RowLayout {
+                Layout.fillWidth: true
+                uniformCellSizes: true
+                spacing: 8
+                ControlTile {
+                    text: "Hotspot"
+                    glyph: "wifi_tethering"
+                    lit: root.hotspot.active
+                    hint: "Right-click for hotspot settings"
+                    onClicked: root.hotspot.request("toggle")
+                    onSecondary: {
+                        root.switchMode("wifi", true)
+                        if (root.wifiMod) root.wifiMod.activeTab = "hotspot"
+                    }
+                }
+                ControlTile {
+                    text: "Night Light"
+                    glyph: utilModule.nightLightAuto ? "night_sight_auto" : "bedtime"
+                    lit: utilModule.nightLightActive
+                    tint: utilModule.displayTone.accent
+                    onTint: utilModule.displayTone.onAccent
+                    hint: (lit ? utilModule.nightLightTemp + " K · " : "") + "Right-click to adjust"
+                    onClicked: utilModule.toggleNightLight()
+                    onSecondary: utilModule.activeSection = "nightlight"
+                }
+                ControlTile {
+                    text: "Wallhaven"
+                    glyph: "landscape"
+                    hint: "Right-click for Pixiv"
+                    onSecondary: root.switchMode("pixiv", false)
+                    onClicked: root.switchMode("wallhaven", false)
+                }
+                ControlTile {
+                    text: "Anime"
+                    glyph: "live_tv"
+                    hint: "Watchlist and episode schedule"
+                    onClicked: root.switchMode("anime", false)
+                }
+                ControlTile {
+                    text: "Do not disturb"
+                    glyph: lit ? "notifications_paused" : "notifications_off"
+                    lit: root.dndEnabled
+                    tint: utilModule.notificationTone.accent
+                    onTint: utilModule.notificationTone.onAccent
+                    onClicked: utilModule.toggleDnd()
+                }
+                ControlTile {
+                    text: "Caffeine"
+                    glyph: "coffee"
+                    lit: utilModule.caffeineActive
+                    hint: "Keep the screen awake"
+                    onClicked: utilModule.toggleCaffeine()
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
                 RowLayout {
-                    anchors.fill: parent
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: utilModule.mainTileHeight
                     spacing: 8
 
-                    ControlGroup {
-                        ControlTile {
-                            text: "Hotspot"
-                            glyph: "wifi_tethering"
-                            lit: root.hotspot.active
-                            hint: "Right-click for hotspot settings"
-                            onClicked: root.hotspot.request("toggle")
-                            onSecondary: {
-                                root.switchMode("wifi", true)
-                                if (root.wifiMod) root.wifiMod.activeTab = "hotspot"
+                    ToolTile {
+                        upper: true
+                        icon: "translate"
+                        title: "Translate"
+                        subtitle: ShellTranslator.watching ? "Watching highlights" : "Text & highlights"
+                        chipLit: ShellTranslator.watching
+                        splitAction: false
+                        onClicked: root.switchMode("translate", false)
+                    }
+
+                    ToolTile {
+                        upper: true
+                        icon: "document_scanner"
+                        title: "Extract Text"
+                        subtitle: ImageText.busy ? "Reading text…" : "Screen & clipboard"
+                        chipLit: ImageText.busy
+                        splitAction: false
+                        onClicked: root.switchMode("imageText", false)
+                    }
+                }
+
+                // Audio Output & Screen Record split tiles
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: utilModule.mainTileHeight
+                    spacing: 8
+
+                    ToolTile {
+                        icon: utilModule.audioMuted ? "volume_off" : (utilModule.defaultSink ? utilModule.getSinkIcon(utilModule.defaultSink.name, utilModule.defaultSink.desc) : "speaker")
+                        title: "Audio Output"
+                        subtitle: utilModule.defaultSink ? utilModule.cleanDeviceName(utilModule.defaultSink.name, utilModule.defaultSink.desc) : "Default Device"
+                        active: false
+                        chipLit: !utilModule.audioMuted
+                        onIconClicked: utilModule.toggleMute()
+                        onClicked: {
+                            utilModule.activeSection = "audio";
+                            fetchAudioDevices.running = true;
+                        }
+                    }
+
+                    ToolTile {
+                        icon: root.isScreenRecording ? "stop_circle" : "radio_button_checked"
+                        title: "Screen Record"
+                        subtitle: root.isScreenRecording ? "Recording" : "Ready"
+                        active: root.isScreenRecording
+                        chipLit: false
+                        accentColor: root.isScreenRecording ? (Theme.colors.error ?? "#ff453a") : utilModule.colAccent
+                        onIconClicked: {
+                            if (root.isScreenRecording) {
+                                root.stopRecording();
+                            } else {
+                                root.startRecording(false);
                             }
                         }
-                        ControlTile {
-                            text: "Night Light"
-                            glyph: utilModule.nightLightAuto ? "night_sight_auto" : "bedtime"
-                            lit: utilModule.nightLightActive
-                            tint: utilModule.displayTone.accent
-                            onTint: utilModule.displayTone.onAccent
-                            hint: (lit ? utilModule.nightLightTemp + " K · " : "") + "Right-click to adjust"
-                            onClicked: utilModule.toggleNightLight()
-                            onSecondary: utilModule.activeSection = "nightlight"
-                        }
-                        ControlTile {
-                            text: "Wallhaven"
-                            glyph: "landscape"
-                            hint: "Right-click for Pixiv"
-                            onSecondary: root.switchMode("pixiv", false)
-                            onClicked: root.switchMode("wallhaven", false)
-                        }
-                    }
-
-                    ControlGroup {
-                        ControlTile {
-                            text: "Anime"
-                            glyph: "live_tv"
-                            hint: "Watchlist and episode schedule"
-                            onClicked: root.switchMode("anime", false)
-                        }
-                        ControlTile {
-                            text: "Do not disturb"
-                            glyph: lit ? "notifications_paused" : "notifications_off"
-                            lit: root.dndEnabled
-                            tint: utilModule.notificationTone.accent
-                            onTint: utilModule.notificationTone.onAccent
-                            onClicked: utilModule.toggleDnd()
-                        }
-                        ControlTile {
-                            text: "Caffeine"
-                            glyph: "coffee"
-                            lit: utilModule.caffeineActive
-                            hint: "Keep the screen awake"
-                            onClicked: utilModule.toggleCaffeine()
-                        }
+                        onClicked: root.switchMode("recorder", false)
                     }
                 }
             }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 56
-                spacing: 8
-
-                MatusCtrl.MatusQuickTile {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 56
-                    icon: "translate"
-                    title: "Translate"
-                    subtitle: ShellTranslator.watching ? "Watching highlights" : "Text & highlights"
-                    chipLit: ShellTranslator.watching
-                    splitAction: false
-                    onClicked: root.switchMode("translate", false)
-                }
-
-                MatusCtrl.MatusQuickTile {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 56
-                    icon: "document_scanner"
-                    title: "Extract Text"
-                    subtitle: ImageText.busy ? "Reading text…" : "Screen & clipboard"
-                    chipLit: ImageText.busy
-                    splitAction: false
-                    onClicked: root.switchMode("imageText", false)
-                }
-            }
-
-            // Audio Output & Screen Record split tiles
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 56
-                spacing: 8
-
-                MatusCtrl.MatusQuickTile {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 56
-                    icon: utilModule.audioMuted ? "volume_off" : (utilModule.defaultSink ? utilModule.getSinkIcon(utilModule.defaultSink.name, utilModule.defaultSink.desc) : "speaker")
-                    title: "Audio Output"
-                    subtitle: utilModule.defaultSink ? utilModule.cleanDeviceName(utilModule.defaultSink.name, utilModule.defaultSink.desc) : "Default Device"
-                    active: false
-                    chipLit: !utilModule.audioMuted
-                    onIconClicked: utilModule.toggleMute()
-                    onClicked: {
-                        utilModule.activeSection = "audio";
-                        fetchAudioDevices.running = true;
-                    }
-                }
-
-                MatusCtrl.MatusQuickTile {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 56
-                    icon: root.isScreenRecording ? "stop_circle" : "radio_button_checked"
-                    title: "Screen Record"
-                    subtitle: root.isScreenRecording ? "Recording" : "Ready"
-                    active: root.isScreenRecording
-                    chipLit: false
-                    accentColor: root.isScreenRecording ? (Theme.colors.error ?? "#ff453a") : utilModule.colAccent
-                    onIconClicked: {
-                        if (root.isScreenRecording) {
-                            root.stopRecording();
-                        } else {
-                            root.startRecording(false);
-                        }
-                    }
-                    onClicked: root.switchMode("recorder", false)
-                }
-            }
-
         }
 
         Rectangle {
@@ -2337,13 +2312,6 @@ Item {
                     tone: Theme.toneFor("media")
                     checked: Config.options.bar.showMediaLyrics
                     onToggled: Config.options.bar.showMediaLyrics = checked
-                }
-
-                QuickSettingSwitch {
-                    glyph: "tune"
-                    text: "Control Center bubble"
-                    checked: Prefs.controlBubble
-                    onToggled: Prefs.controlBubble = checked
                 }
 
                 QuickSettingSwitch {

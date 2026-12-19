@@ -995,9 +995,8 @@ Item {
 
             EthernetGlyph {
                 id: ethIcon
-
-                width: WifiUi.Theme.dp(16)
-                height: WifiUi.Theme.dp(16)
+                width: 32
+                height: width
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 glyphColor: root.ethernetConnected ? root.connTone.accent : WifiUi.Theme.subtext
@@ -1005,20 +1004,25 @@ Item {
 
             Column {
                 anchors.left: ethIcon.right
-                anchors.leftMargin: WifiUi.Theme.dp(10)
+                anchors.right: disconnectButton.visible ? disconnectButton.left : parent.right
+                anchors.rightMargin: 10
+                anchors.leftMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 1
 
                 Text {
+                    width: parent.width
+                    elide: Text.ElideRight
                     text: WifiUi.I18n.tr("Ethernet")
                     color: WifiUi.Theme.text
                     font.family: WifiUi.Theme.fontFamily
-                    font.bold: true
-                    font.pixelSize: WifiUi.Theme.fs(12)
-                    font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(12), 640, 0)
+                    font.pixelSize: WifiUi.Theme.fs(13)
+                    font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(13), 560, 0)
                 }
 
                 Text {
+                    width: parent.width
+                    elide: Text.ElideRight
                     text: {
                         if (!root.wiredDevice)
                             return WifiUi.I18n.tr("No cable connected");
@@ -1033,17 +1037,20 @@ Item {
                     }
                     color: root.ethernetConnected ? root.connTone.accent : WifiUi.Theme.subtext
                     font.family: WifiUi.Theme.fontFamily
-                    font.pixelSize: WifiUi.Theme.fs(10)
-                    font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(10), 420, 0)
+                    font.pixelSize: WifiUi.Theme.fs(11)
+                    font.variableAxes: WifiUi.Theme.axes(WifiUi.Theme.fs(11), 420, 0)
                 }
 
             }
 
             MatusCtrl.MatusExpressiveButton {
+                id: disconnectButton
                 visible: root.ethernetConnected
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: 96
+                horizontalPadding: 4
+                width: Math.min(parent.width * 0.45, Math.max(96, implicitWidth))
+                centered: true
                 height: 32
                 buttonHeight: 32
                 fixedRounding: true
@@ -1084,6 +1091,9 @@ Item {
 
         Connectivity.ConnectivityScanButton {
             id: scanButton
+            centered: !scanning
+            fixedRadius: 12
+            fontSize: 12
 
             scanning: !!(root.wifiDevice && root.wifiDevice.scannerEnabled)
             onScanningChanged: {
@@ -1190,8 +1200,8 @@ Item {
             Column {
                 width: parent.width
                 visible: root.connectedNetworks.length === 0 && root.savedNetworks.length === 0 && root.nearbyNetworks.length === 0
-                topPadding: WifiUi.Theme.dp(18)
-                bottomPadding: WifiUi.Theme.dp(6)
+                topPadding: WifiUi.Theme.dp(12)
+                bottomPadding: WifiUi.Theme.dp(10)
                 spacing: WifiUi.Theme.dp(4)
 
                 Text {
@@ -1215,7 +1225,8 @@ Item {
                     width: parent.width
                     buttonHeight: 32
                     fixedRounding: true
-                    fixedRadius: 10
+                    fixedRadius: 12
+                    inactiveColor: Matus.Theming.surfaceContainer
                     iconName: "add"
                     text: WifiUi.I18n.tr("Connect to hidden network")
                     fontSize: 12
