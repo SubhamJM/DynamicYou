@@ -106,7 +106,8 @@ EOF
     fi
     qs ipc call notch reloadTheme >/dev/null 2>&1 &
 
-    notify-send "Theme Applied" "Activated $TARGET_THEME" || true
+    theme_notice="Theme applied · $TARGET_THEME"
+    notify-send -a "$theme_notice" "$theme_notice" || true
 else
     notify-send "Error" "Theme $TARGET_THEME does not exist."
     exit 1

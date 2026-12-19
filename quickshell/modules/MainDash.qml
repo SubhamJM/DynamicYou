@@ -100,7 +100,9 @@ Item {
         return dash.normalIdleWidth;
     }
 
-    readonly property bool hasBarLyric: mediaLyrics.showingLyric && mediaLyrics.displayText.trim().length > 0
+    readonly property bool hasBarLyric: musicIdleCapsule.restingMusic && mediaLyrics.lyricReady
+        && mediaLyrics.showingLyric && mediaLyrics.displayText.trim().length > 0
+        && mediaLyrics.width > 0 && mediaLyrics.height > 0
     property bool showMusicInfo: false
     readonly property bool showBarLyrics: Config.options.bar.showMediaLyrics
     property string playbackStatus: activeMprisPlayer ? (activeMprisPlayer.playbackState === MprisPlaybackState.Playing ? "Playing" : "Paused") : ""

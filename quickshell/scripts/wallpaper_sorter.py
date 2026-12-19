@@ -219,7 +219,7 @@ def copy_image(source, destination):
         os.replace(temporary, destination)
 
 
-def sort_directory(source_dir, dest_dir, mode="copy", as_json=False, in_place=False, videos_only=False):
+def sort_directory(source_dir, dest_dir, mode="copy", as_json=False, in_place=False, videos_only=False, review=False):
     """
     Scans source_dir for images, deduplicates by filename, classifies via Material You,
     and sorts into partitioned theme subdirectories in dest_dir.
@@ -277,6 +277,35 @@ def sort_directory(source_dir, dest_dir, mode="copy", as_json=False, in_place=Fa
     failed = 0
     manifest_path = (source_path / (".wallpaper-sort-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".jsonl")) if in_place else None
 
+    plan = []
+
+    def place(file_path, theme):
+        theme_dir = dest_path / theme
+        dest_file = theme_dir / file_path.name
+        if theme_dir.is_symlink():
+            raise ValueError("Theme folder is a symbolic link")
+        theme_dir.mkdir(parents=True, exist_ok=True)
+        if dest_file.exists() or dest_file.is_symlink():
+            raise FileExistsError(dest_file)
+        if in_place:
+            shutil.move(file_path, dest_file)
+            with manifest_path.open("a", encoding="utf-8") as manifest:
+                manifest.write(json.dumps({"from": str(file_path), "to": str(dest_file)}) + "\n")
+            active_file = dest_path / "current-wallpaper.txt"
+            if not active_file.exists():
+                active_file = Path.home() / ".config/active-theme/current-wallpaper.txt"
+            try:
+                if active_file.read_text(encoding="utf-8").strip() == str(file_path):
+                    active_file.write_text(str(dest_file) + "\n", encoding="utf-8")
+            except OSError:
+                pass
+        elif mode == "symlink":
+            dest_file.symlink_to(file_path)
+        elif mode == "move":
+            shutil.move(file_path, dest_file)
+        else:  # copy
+            copy_image(file_path, dest_file)
+
     for idx, file_path in enumerate(sorted(files, key=lambda f: f.name.lower()), start=1):
         file_key = file_path.name.lower()
 
@@ -299,29 +328,13 @@ def sort_directory(source_dir, dest_dir, mode="copy", as_json=False, in_place=Fa
         try:
             theme, rgb, hex_col = (classify_video(file_path) if file_path.suffix.lower() in VIDEO_EXTENSIONS
                                    else classify_wallpaper(file_path))
-            theme_dir = dest_path / theme
-            dest_file = theme_dir / file_path.name
-            theme_dir.mkdir(parents=True, exist_ok=True)
-            if dest_file.exists() or dest_file.is_symlink():
-                raise FileExistsError(dest_file)
-            if in_place:
-                shutil.move(file_path, dest_file)
-                with manifest_path.open("a", encoding="utf-8") as manifest:
-                    manifest.write(json.dumps({"from": str(file_path), "to": str(dest_file)}) + "\n")
-                active_file = dest_path / "current-wallpaper.txt"
-                if not active_file.exists():
-                    active_file = Path.home() / ".config/active-theme/current-wallpaper.txt"
-                try:
-                    if active_file.read_text(encoding="utf-8").strip() == str(file_path):
-                        active_file.write_text(str(dest_file) + "\n", encoding="utf-8")
-                except OSError:
-                    pass
-            elif mode == "symlink":
-                dest_file.symlink_to(file_path)
-            elif mode == "move":
-                shutil.move(file_path, dest_file)
-            else:  # copy
-                copy_image(file_path, dest_file)
+            if review:
+                stat = file_path.stat()
+                if file_path.is_symlink() or (dest_path / theme).is_symlink():
+                    raise ValueError("Cannot move symbolic links")
+                plan.append((file_path, theme, stat))
+            else:
+                place(file_path, theme)
         except (OSError, ValueError) as e:
             failed += 1
             if as_json:
@@ -343,12 +356,32 @@ def sort_directory(source_dir, dest_dir, mode="copy", as_json=False, in_place=Fa
                 "filename": file_path.name,
                 "theme": theme,
                 "hex": hex_col,
-                "status": "sorted"
+                "status": "preview" if review else "sorted"
             }), flush=True)
         else:
             r, g, b = rgb
             ansi_swatch = f"\033[48;2;{r};{g};{b}m  \033[0m"
             print(f"[{idx:3d}/{total_files:3d}] {ansi_swatch} \033[1m{theme:<10}\033[0m -> {file_path.name}")
+
+    if review and plan:
+        # Keep the exact preview in memory. Closing the panel cannot approve a move.
+        print(json.dumps({"type": "preview", "unique_added": len(plan), "by_theme": stats,
+                          "duplicates_skipped": duplicates_skipped, "failed": failed}), flush=True)
+        if sys.stdin.readline().strip() != "move":
+            return True
+        for idx, (file_path, theme, original) in enumerate(plan, 1):
+            try:
+                current = file_path.lstat()
+                if (not os.path.samestat(current, original) or current.st_mtime_ns != original.st_mtime_ns
+                        or current.st_size != original.st_size or file_path.resolve() != file_path):
+                    raise ValueError("File changed after preview")
+                place(file_path, theme)
+            except (OSError, ValueError):
+                failed += 1
+                stats[theme] -= 1
+                unique_added -= 1
+            print(json.dumps({"type": "progress", "current": idx, "total": len(plan),
+                              "filename": file_path.name}), flush=True)
 
     if as_json:
         print(json.dumps({
@@ -386,9 +419,12 @@ def main():
     parser.add_argument("--in-place", action="store_true", help="Move images into theme folders inside the source folder")
     parser.add_argument("--videos-only", action="store_true", help="Sort only video wallpapers")
 
+    parser.add_argument("--review", action="store_true", help="Preview in-place moves and wait for confirmation on stdin")
     args = parser.parse_args()
+    if args.review and not (args.json and args.in_place):
+        parser.error("--review requires --json and --in-place")
     return 0 if sort_directory(args.source, args.dest, mode=args.mode, as_json=args.json,
-                               in_place=args.in_place, videos_only=args.videos_only) else 1
+                               in_place=args.in_place, videos_only=args.videos_only, review=args.review) else 1
 
 if __name__ == "__main__":
     sys.exit(main())

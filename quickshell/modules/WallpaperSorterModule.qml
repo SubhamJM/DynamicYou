@@ -1,25 +1,53 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
 import "../"
+import "matusnip" as Matus
+import "matusctrl" as MatusCtrl
 
 FocusScope {
     id: sorter
+    anchors.fill: parent
     focus: true
+
+    readonly property var tone: Theme.toneFor("wallpaper")
+    readonly property color cAccent: tone.accent
+    readonly property color cOnAccent: tone.onAccent
+    readonly property color cSurface: Theme.m3.surface ?? Theme.bg
+    readonly property color cTile: Matus.Theming.mix(
+        Matus.Theming.surfaceContainerHighest,
+        Matus.Theming.surfaceContainerHigh,
+        0.55
+    )
+    readonly property color cTileHover: Matus.Theming.surfaceContainerHighest
+    readonly property color cInk: Matus.Theming.surfaceOn
+    readonly property color cMuted: Matus.Theming.surfaceVariantOn
+    readonly property color cError: Theme.error
+    readonly property color cOk: "#34d399"
 
     readonly property string home: Quickshell.env("HOME") || ""
     readonly property string library: home + "/Pictures/Wallpapers"
-    readonly property bool sorting: worker.running
-    property bool browsingFolder: chooserProc.running
+    readonly property bool sorting: worker.running && !reviewing
+    readonly property bool browsingFolder: chooserProc.running
+    property bool reviewing: false
+    property bool moving: false
+    property bool cancelled: false
+    property bool editingPath: false
+    readonly property bool busy: sorting || browsingFolder
+
+    // Ordered chromatically so the centerpiece reads as one continuous spectrum
     readonly property var themes: [
-        { name: "Abyss", shade: "#122641", color: "#25b4e5" },
-        { name: "Afterglow", shade: "#482550", color: "#e591ba" },
-        { name: "Crimson", shade: "#501b33", color: "#f76581" },
-        { name: "Frost", shade: "#3b4c64", color: "#c9e8f6" },
-        { name: "Solstice", shade: "#5b301d", color: "#f9bb64" },
-        { name: "Verdant", shade: "#183c34", color: "#75d99c" }
+        { name: "Abyss",     top: "#2ec7f2", bottom: "#0f4c75" },
+        { name: "Verdant",   top: "#6de0a3", bottom: "#1d5c45" },
+        { name: "Solstice",  top: "#fcc268", bottom: "#8c4a1c" },
+        { name: "Crimson",   top: "#fb6f8a", bottom: "#7a1f3d" },
+        { name: "Afterglow", top: "#eda0c8", bottom: "#5f2c6e" },
+        { name: "Frost",     top: "#d9effa", bottom: "#4d617a" }
     ]
 
     property int current: 0
@@ -28,26 +56,65 @@ FocusScope {
     property string failure: ""
     property var result: null
 
+    readonly property bool hasCounts: !!sorter.result
+    readonly property bool isDone: !!sorter.result && !sorter.reviewing && !sorter.sorting
+    readonly property string displayPath: {
+        const p = folderPath.text.trim();
+        if (sorter.home && p.startsWith(sorter.home)) return "~" + p.slice(sorter.home.length);
+        return p || "Choose a folder";
+    }
+
     Keys.onEscapePressed: (event) => {
-        if (!sorting && !browsingFolder) root.switchMode("utility", true);
+        if (editingPath) {
+            editingPath = false;
+            sorter.forceActiveFocus();
+        } else if (!sorting && !browsingFolder) {
+            root.switchMode("utility", true);
+        }
         event.accepted = true;
     }
 
+    function openInFileManager(rawPath) {
+        const path = (rawPath || "").trim().replace(/^~\//, sorter.home + "/");
+        if (!path) return;
+        Quickshell.execDetached([
+            "sh", "-c",
+            'if command -v dolphin >/dev/null 2>&1; then exec dolphin "$1"; ' +
+            'elif command -v nautilus >/dev/null 2>&1; then exec nautilus "$1"; ' +
+            'elif command -v thunar >/dev/null 2>&1; then exec thunar "$1"; ' +
+            'else exec xdg-open "$1"; fi',
+            "sh", path
+        ]);
+    }
+
     function startSorting() {
-        const source = folderPath.text.trim();
-        if (sorting || source === "") return;
+        const source = folderPath.text.trim().replace(/^~\//, sorter.home + "/");
+        if (busy || source === "") return;
+        editingPath = false;
+        if (reviewing) {
+            current = 0;
+            total = result.unique_added;
+            moving = true;
+            reviewing = false;
+            result = null;
+            worker.write("move\n");
+            return;
+        }
+        cancelled = false;
+        moving = false;
         current = 0;
         total = 0;
         currentFile = "";
         failure = "";
         result = null;
-        worker.command = ["python3", Quickshell.shellPath("scripts/wallpaper_sorter.py"),
-            "--json", "--in-place", "--", source];
+        worker.command = [
+            "python3",
+            Quickshell.shellPath("scripts/wallpaper_sorter.py"),
+            "--json", "--in-place", "--review", "--", source
+        ];
         worker.running = true;
     }
 
-    // Native Wayland asynchronous directory picker (zenity with kdialog fallback)
-    // Avoids QtQuick.Dialogs modal lockup on layer-shell overlay surfaces
     Process {
         id: chooserProc
         running: false
@@ -55,30 +122,27 @@ FocusScope {
             "bash", "-c",
             "start_dir=\"$1\"; [ -d \"$start_dir\" ] || start_dir=\"$HOME\"; " +
             "if command -v zenity >/dev/null 2>&1; then " +
-            "  zenity --file-selection --directory --filename=\"$start_dir/\" --title=\"Choose Wallpaper Source Folder\" 2>/dev/null; " +
+            "  zenity --file-selection --directory --filename=\"$start_dir/\" --title=\"Choose Wallpaper Folder\" 2>/dev/null; " +
             "elif command -v kdialog >/dev/null 2>&1; then " +
-            "  kdialog --title \"Choose Wallpaper Source Folder\" --getexistingdirectory \"$start_dir\" 2>/dev/null; " +
-            "fi",
+            "  kdialog --title \"Choose Wallpaper Folder\" --getexistingdirectory \"$start_dir\" 2>/dev/null; " +
+            "else exit 127; fi",
             "sh",
-            folderPath.text.trim() || sorter.home
+            folderPath.text.trim().replace(/^~\//, sorter.home + "/") || sorter.home
         ]
-
         stdout: StdioCollector {
             onStreamFinished: {
                 const picked = this.text.trim();
-                if (picked.length > 0) {
-                    folderPath.text = picked;
-                }
+                if (picked.length > 0) folderPath.text = picked;
             }
         }
-
-        onExited: (code) => {
-            sorter.browsingFolder = false;
+        onExited: code => {
+            if (code === 127) sorter.failure = "Install Zenity to pick folders, or click the path to type one.";
         }
     }
 
     Process {
         id: worker
+        stdinEnabled: true
 
         stdout: SplitParser {
             onRead: line => {
@@ -91,6 +155,9 @@ FocusScope {
                         sorter.currentFile = event.filename;
                     } else if (event.type === "error") {
                         sorter.failure = event.message;
+                    } else if (event.type === "preview") {
+                        sorter.result = event;
+                        sorter.reviewing = true;
                     } else if (event.type === "done") {
                         sorter.result = event;
                         if (event.unique_added > 0) root.refreshWallpaperCache();
@@ -99,285 +166,417 @@ FocusScope {
             }
         }
         onExited: code => {
+            sorter.reviewing = false;
+            sorter.moving = false;
+            if (sorter.cancelled) return;
             if ((code !== 0 || !sorter.result) && !sorter.failure)
-                sorter.failure = "Sorting couldn’t finish. Check that Pillow is installed and the wallpaper library is writable.";
+                sorter.failure = "Could not finish sorting. Check Pillow and folder permissions.";
         }
     }
 
+    // ========================================================
+    // OPEN, UNBOXED LAYOUT (ONE BOLD SPECTRAL CENTERPIECE)
+    // ========================================================
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 2
-        anchors.rightMargin: 2
-        spacing: 9
+        anchors.leftMargin: 18
+        anchors.rightMargin: 18
+        anchors.topMargin: 18
+        anchors.bottomMargin: 18
+        spacing: 0
 
+        // 1. Quiet Editorial Header + Inline Directory Control
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: 12
 
-            SortButton {
-                text: "Back to Control Center"
-                glyph: "arrow_back"
-                iconOnly: true
-                enabled: !sorter.sorting
+            MatusCtrl.MatusExpressiveButton {
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: 2
+                Layout.preferredWidth: 34
+                buttonHeight: 34
+                horizontalPadding: 0
+                showText: false
+                iconName: "arrow_back"
+                iconSize: 18
+                inactiveColor: Matus.Theming.surfaceContainerHigh
+                accentColor: sorter.cAccent
+                onAccentColor: sorter.cOnAccent
+                enabled: !sorter.busy
                 onClicked: root.switchMode("utility", true)
             }
 
-            Text {
-                Layout.fillWidth: true
-                text: "Wallpaper Color Sorter"
-                color: Theme.text
-                font.family: Theme.fontFamilyBody
-                font.pixelSize: 15
-                font.weight: Font.DemiBold
-            }
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: sourceLayout.implicitHeight + 20
-            radius: 12
-            color: Theme.surfaceHigh
-
             ColumnLayout {
-                id: sourceLayout
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 6
+                Layout.fillWidth: true
+                spacing: 2
 
-                Text {
-                    text: "Source folder"
-                    color: Theme.subtext
-                    font.family: Theme.fontFamilyBody
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
+                Matus.MatusText {
+                    Layout.fillWidth: true
+                    text: "Sort wallpapers"
+                    size: 20
+                    weight: Matus.MatusText.Weight.Regular
+                    axes: ({ "wght": 630, "wdth": 100 })
+                    color: sorter.cInk
+                    maximumLineCount: 1
                 }
 
-                RowLayout {
+                // Quiet inline path row (click path to edit, click Change to browse)
+                Item {
                     Layout.fillWidth: true
-                    spacing: 6
+                    Layout.preferredHeight: 20
+
+                    RowLayout {
+                        anchors.fill: parent
+                        visible: !sorter.editingPath
+                        spacing: 8
+
+                        Matus.MatusText {
+                            Layout.maximumWidth: parent.width - changeBtn.implicitWidth - 10
+                            text: sorter.displayPath
+                            size: 12
+                            weight: Matus.MatusText.Weight.Regular
+                            axes: ({ "wght": 430, "wdth": 100 })
+                            color: pathMa.containsMouse ? sorter.cInk : sorter.cMuted
+                            maximumLineCount: 1
+                            elide: Text.ElideMiddle
+                            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+                            MouseArea {
+                                id: pathMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                enabled: !sorter.busy
+                                cursorShape: Qt.IBeamCursor
+                                onClicked: {
+                                    sorter.editingPath = true;
+                                    folderPath.forceActiveFocus();
+                                    folderPath.selectAll();
+                                }
+                            }
+                        }
+
+                        Matus.MatusText {
+                            id: changeBtn
+                            text: sorter.browsingFolder ? "Choosing…" : "Change"
+                            size: 12
+                            weight: Matus.MatusText.Weight.Regular
+                            axes: ({ "wght": 560, "wdth": 100 })
+                            color: changeMa.containsMouse ? Qt.lighter(sorter.cAccent, 1.1) : sorter.cAccent
+                            opacity: (!worker.running && !sorter.browsingFolder) ? 1.0 : 0.45
+
+                            MouseArea {
+                                id: changeMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                enabled: !worker.running && !sorter.browsingFolder
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: chooserProc.running = true
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+                    }
 
                     TextField {
                         id: folderPath
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 32
-                        text: sorter.home + "/Downloads"
-                        placeholderText: "Enter a folder path"
+                        anchors.fill: parent
+                        visible: sorter.editingPath
+                        text: sorter.library
+                        placeholderText: "Enter folder path"
                         selectByMouse: true
-                        readOnly: sorter.sorting || sorter.browsingFolder
-                        color: Theme.text
-                        placeholderTextColor: Theme.subtext
+                        readOnly: worker.running || sorter.browsingFolder
+                        color: sorter.cInk
+                        placeholderTextColor: sorter.cMuted
                         font.family: Theme.fontFamilyBody
                         font.pixelSize: 12
-                        selectionColor: Theme.accent
-                        selectedTextColor: Theme.fgPrimary
+                        leftPadding: 0
+                        rightPadding: 0
+                        topPadding: 0
+                        bottomPadding: 0
+                        verticalAlignment: TextInput.AlignVCenter
+                        selectionColor: sorter.cAccent
+                        selectedTextColor: sorter.cOnAccent
                         background: Rectangle {
-                            radius: 8
-                            color: folderPath.activeFocus ? Theme.surfaceHighest : Theme.bg
+                            anchors.bottom: parent.bottom
+                            height: 1
+                            width: parent.width
+                            color: sorter.cAccent
                         }
-                        onTextChanged: {
-                            if (!sorter.sorting) {
-                                sorter.failure = "";
-                                sorter.result = null;
+                        onTextChanged: { sorter.failure = ""; sorter.result = null; }
+                        onAccepted: {
+                            sorter.editingPath = false;
+                            if (!worker.running) sorter.startSorting();
+                        }
+                        onActiveFocusChanged: {
+                            if (!activeFocus) sorter.editingPath = false;
+                        }
+                    }
+                }
+            }
+        }
+
+        Item { Layout.preferredHeight: 20 }
+
+        // 2. THE ONE MEMORABLE CENTERPIECE: Continuous 6-Band Proportional Spectrum Bar
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 82
+
+            // ClippingRectangle enforces true rounded-corner clipping (unlike Rectangle.clip)
+            // so the scan shimmer follows the exact radius-20 ends of Abyss and Frost seamlessly.
+            ClippingRectangle {
+                id: spectrumFrame
+                anchors.fill: parent
+                radius: 20
+                color: sorter.cSurface
+                antialiasing: true
+
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 3
+
+                    Repeater {
+                        model: sorter.themes
+                        delegate: Rectangle {
+                            id: band
+                            required property var modelData
+                            required property int index
+                            readonly property int countVal: sorter.result?.by_theme?.[modelData.name] ?? 0
+                            readonly property bool isFirst: index === 0
+                            readonly property bool isLast: index === (sorter.themes.length - 1)
+                            readonly property bool hasAny: sorter.hasCounts && countVal > 0
+                            readonly property bool dimmed: sorter.hasCounts && countVal === 0
+
+                            // Equal at rest; proportionally sized by real file count after scanning
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: sorter.hasCounts
+                                ? Math.max(0.32, countVal)
+                                : 1.0
+                            Layout.minimumWidth: sorter.hasCounts && countVal === 0 ? 10 : 30
+
+                            topLeftRadius: isFirst ? 20 : 5
+                            bottomLeftRadius: isFirst ? 20 : 5
+                            topRightRadius: isLast ? 20 : 5
+                            bottomRightRadius: isLast ? 20 : 5
+
+                            opacity: band.dimmed ? 0.24 : 1.0
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: band.modelData.top }
+                                GradientStop { position: 1.0; color: band.modelData.bottom }
+                            }
+
+                            Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                            // Crisp tabular count inside band when previewed/sorted and wide enough
+                            Matus.MatusText {
+                                anchors.centerIn: parent
+                                visible: band.hasAny && band.width >= 30
+                                text: String(band.countVal)
+                                size: band.width >= 76 ? 24 : 16
+                                weight: Matus.MatusText.Weight.Regular
+                                axes: ({ "wght": 700, "wdth": 100 })
+                                color: "#0b0c0e"
+                                opacity: 0.88
+                                font.features: ({ "tnum": 1 })
                             }
                         }
                     }
-
-                    SortButton {
-                        text: sorter.browsingFolder ? "Choosing…" : "Browse"
-                        baseColor: Theme.surfaceHighest
-                        glyph: "folder_open"
-                        enabled: !sorter.sorting && !sorter.browsingFolder
-                        onClicked: {
-                            sorter.browsingFolder = true;
-                            chooserProc.running = true;
-                        }
-                    }
                 }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-
-                    Repeater {
-                        model: [
-                            { title: "Downloads", path: sorter.home + "/Downloads" },
-                            { title: "Pictures", path: sorter.home + "/Pictures" },
-                            { title: "Wallpapers", path: sorter.library },
-                            { title: "Custom", path: sorter.home + "/customwallpapers" }
-                        ]
-                        delegate: SortButton {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            baseColor: Theme.bg
-                            text: modelData.title
-                            selected: folderPath.text.trim() === modelData.path
-                            enabled: !sorter.sorting && !sorter.browsingFolder
-                            onClicked: folderPath.text = modelData.path
-                        }
+                // Feathered scan sweep strictly clipped to the rounded spectrum silhouette
+                Rectangle {
+                    visible: sorter.sorting
+                    y: 0
+                    width: 112
+                    height: parent.height
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.00; color: Qt.rgba(1, 1, 1, 0.00) }
+                        GradientStop { position: 0.28; color: Qt.rgba(1, 1, 1, 0.09) }
+                        GradientStop { position: 0.50; color: Qt.rgba(1, 1, 1, 0.28) }
+                        GradientStop { position: 0.72; color: Qt.rgba(1, 1, 1, 0.09) }
+                        GradientStop { position: 1.00; color: Qt.rgba(1, 1, 1, 0.00) }
+                    }
+                    SequentialAnimation on x {
+                        running: sorter.sorting
+                        loops: Animation.Infinite
+                        NumberAnimation { from: -112; to: spectrumFrame.width; duration: 1180; easing.type: Easing.InOutQuad }
                     }
                 }
             }
         }
 
-        Text {
-            Layout.fillWidth: true
-            text: "Moves images and live wallpapers into color theme folders inside the selected source folder. Videos are classified from frames across the clip."
-            color: Theme.subtext
-            font.family: Theme.fontFamilyBody
-            font.pixelSize: 11
-            wrapMode: Text.WordWrap
-        }
+        Item { Layout.preferredHeight: 9 }
 
+        // Quiet legend directly below spectrum bar (no boxes, clean alignment)
         RowLayout {
             Layout.fillWidth: true
-            spacing: 6
+            spacing: 4
 
             Repeater {
                 model: sorter.themes
-
-                delegate: Rectangle {
-                    id: themeTile
+                delegate: Item {
+                    id: legItem
                     required property var modelData
-                    readonly property int copied: sorter.result?.by_theme[modelData.name] ?? 0
+                    readonly property int countVal: sorter.result?.by_theme?.[modelData.name] ?? 0
+                    readonly property bool dimmed: sorter.hasCounts && countVal === 0
+
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    Layout.preferredHeight: 65
-                    radius: 9
-                    color: Theme.surfaceHigh
-                    Accessible.name: modelData.name + (sorter.result ? ", " + copied + " copied" : "")
+                    Layout.preferredHeight: 18
 
-                    Rectangle {
-                        id: swatch
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.margins: 4
-                        height: 35
-                        radius: 6
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0; color: themeTile.modelData.shade }
-                            GradientStop { position: 1; color: themeTile.modelData.color }
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 5
+                        opacity: legItem.dimmed ? 0.36 : 1.0
+                        Behavior on opacity { NumberAnimation { duration: 180 } }
+
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 7
+                            height: 7
+                            radius: 3.5
+                            color: legItem.modelData.top
+                        }
+
+                        Matus.MatusText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: legItem.modelData.name
+                            size: 11
+                            weight: Matus.MatusText.Weight.Regular
+                            axes: ({ "wght": sorter.hasCounts && !legItem.dimmed ? 600 : 480, "wdth": 100 })
+                            color: (sorter.hasCounts && !legItem.dimmed) ? sorter.cInk : sorter.cMuted
+                            maximumLineCount: 1
                         }
                     }
+                }
+            }
+        }
 
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 5
-                        text: themeTile.modelData.name + (sorter.result ? " · " + themeTile.copied : "")
-                        color: Theme.text
-                        font.family: Theme.fontFamilyBody
-                        font.pixelSize: 10
-                        font.weight: Font.DemiBold
+        Item { Layout.fillHeight: true; Layout.minimumHeight: 14 }
+
+        // 3. Single Calm Plain-English Status Line / Hairline Progress Track
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Matus.MatusText {
+                    Layout.fillWidth: true
+                    size: 12
+                    weight: Matus.MatusText.Weight.Regular
+                    axes: ({ "wght": sorter.reviewing || sorter.isDone ? 500 : 420, "wdth": 100 })
+                    color: sorter.failure !== "" ? sorter.cError
+                        : (sorter.isDone && (sorter.result?.unique_added ?? 0) > 0) ? sorter.cOk
+                        : sorter.cMuted
+                    maximumLineCount: 1
+                    elide: Text.ElideRight
+                    text: {
+                        if (sorter.failure !== "") return sorter.failure;
+                        if (sorter.sorting) {
+                            return (sorter.moving ? "Moving " : "Scanning ")
+                                + (sorter.currentFile || "subfolders…");
+                        }
+                        const r = sorter.result;
+                        if (!r) return "Scans subfolders first. Nothing moves until you confirm.";
+                        if (!r.total_found && !sorter.reviewing) return "No unsorted images or videos in this folder.";
+                        const skipped = (r.duplicates_skipped || 0) + (r.failed || 0);
+                        const base = sorter.reviewing
+                            ? ("Found " + r.unique_added + (r.unique_added === 1 ? " wallpaper ready to sort." : " wallpapers ready to sort."))
+                            : ("Moved " + r.unique_added + (r.unique_added === 1 ? " wallpaper into its theme folder." : " wallpapers into theme folders."));
+                        return skipped ? (base + " " + skipped + " skipped.") : base;
+                    }
+                }
+
+                Matus.MatusText {
+                    visible: sorter.sorting && sorter.total > 0
+                    text: sorter.current + " / " + sorter.total
+                    size: 11
+                    weight: Matus.MatusText.Weight.Regular
+                    axes: ({ "wght": 600, "wdth": 100 })
+                    color: sorter.cInk
+                    font.features: ({ "tnum": 1 })
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 3
+                radius: 1.5
+                visible: sorter.sorting
+                color: Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.10)
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    radius: 1.5
+                    width: Math.max(8, parent.width * Math.min(1, sorter.current / Math.max(1, sorter.total)))
+                    color: sorter.cAccent
+                    Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                }
+            }
+        }
+
+        Item { Layout.preferredHeight: 14 }
+
+        // 4. Crisp Balanced Action Row (shell's native MatusExpressiveButton)
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+
+            MatusCtrl.MatusExpressiveButton {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                buttonHeight: 40
+                active: false
+                squareRadius: 15
+                pressedRadius: 9
+                fontSize: 13
+                fontWeightAxis: 500
+                iconSize: 17
+                iconName: worker.running ? "close" : "folder_open"
+                text: worker.running ? "Cancel" : "Open folder"
+                accentColor: sorter.cAccent
+                onAccentColor: sorter.cOnAccent
+                inactiveColor: sorter.cTile
+                enabled: !sorter.moving && !sorter.browsingFolder && folderPath.text.trim() !== ""
+                onClicked: {
+                    if (worker.running) {
+                        sorter.cancelled = true;
+                        sorter.result = null;
+                        worker.running = false;
+                    } else {
+                        sorter.openInFileManager(folderPath.text);
                     }
                 }
             }
-        }
 
-        Item { Layout.fillHeight: true }
-
-        Text {
-            Layout.fillWidth: true
-            visible: sorter.sorting || sorter.result !== null || sorter.failure !== ""
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            text: {
-                if (sorter.failure) return sorter.failure;
-                if (sorter.sorting) return sorter.total > 0
-                    ? sorter.current + " / " + sorter.total + " · " + sorter.currentFile : "Scanning folder…";
-                if (!sorter.result) return "";
-                if (sorter.result.total_found === 0) return "No supported images or videos found in this folder.";
-                let summary = sorter.result.unique_added + " organized · " + sorter.result.duplicates_skipped + " duplicate names skipped";
-                if (sorter.result.failed > 0) summary += " · " + sorter.result.failed + " failed";
-                return summary;
-            }
-            color: sorter.failure ? Theme.error : Theme.subtext
-            font.family: Theme.fontFamilyBody
-            font.pixelSize: 11
-        }
-
-        ProgressBar {
-            Layout.fillWidth: true
-            visible: sorter.sorting
-            from: 0
-            to: Math.max(1, sorter.total)
-            value: sorter.current
-            indeterminate: sorter.total === 0
-            palette.highlight: Theme.accent
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 6
-
-            SortButton {
+            MatusCtrl.MatusExpressiveButton {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                text: "Open Sorted Folder"
-                glyph: "folder_open"
-                enabled: !sorter.sorting
-                onClicked: Quickshell.execDetached(["xdg-open", folderPath.text.trim()])
-            }
-            SortButton {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                text: sorter.sorting ? "Sorting…" : "Sort This Folder"
-                glyph: "auto_awesome_mosaic"
-                primary: true
-                enabled: !sorter.sorting && folderPath.text.trim() !== ""
+                buttonHeight: 40
+                active: true
+                spinning: sorter.sorting
+                squareRadius: 15
+                pressedRadius: 9
+                fontSize: 13
+                fontWeightAxis: 580
+                iconSize: 17
+                iconName: sorter.sorting ? "sync"
+                    : sorter.reviewing ? "drive_file_move"
+                    : "palette"
+                text: sorter.reviewing
+                    ? ("Move " + sorter.result.unique_added + (sorter.result.unique_added === 1 ? " wallpaper" : " wallpapers"))
+                    : sorter.sorting ? (sorter.moving ? "Moving…" : "Scanning…") : "Scan wallpapers"
+                accentColor: sorter.cAccent
+                onAccentColor: sorter.cOnAccent
+                enabled: !sorter.busy && folderPath.text.trim() !== ""
                 onClicked: sorter.startSorting()
-            }
-        }
-    }
-
-    component SortButton: Button {
-        id: button
-        property string glyph: ""
-        property bool primary: false
-        property bool selected: false
-        property bool iconOnly: false
-        property color baseColor: Theme.surfaceHigh
-
-        implicitHeight: 32
-        implicitWidth: iconOnly ? 32 : caption.implicitWidth + (glyph ? 36 : 20)
-        padding: 0
-        hoverEnabled: true
-        Accessible.name: text
-
-        background: Rectangle {
-            radius: 8
-            color: button.primary ? Theme.accent
-                : button.hovered || button.selected ? Theme.surfaceHighest : button.baseColor
-            opacity: button.enabled ? 1 : 0.4
-            Behavior on color { ColorAnimation { duration: 120 } }
-        }
-
-        contentItem: Item {
-            opacity: button.enabled ? 1 : 0.6
-
-            Row {
-                anchors.centerIn: parent
-                spacing: 5
-
-                MaterialSymbol {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: button.glyph !== ""
-                    text: button.glyph
-                    iconSize: 15
-                    color: button.primary ? Theme.fgPrimary : Theme.subtext
-                }
-                Text {
-                    id: caption
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: !button.iconOnly
-                    text: button.text
-                    color: button.primary ? Theme.fgPrimary : Theme.text
-                    font.family: Theme.fontFamilyBody
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                }
             }
         }
     }

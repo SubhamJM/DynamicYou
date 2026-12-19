@@ -526,6 +526,7 @@ ShellRoot {
     function switchMode(newMode, fromShortcut = false) {
         if (newMode === "engine") return;
         pageExit.stop();
+        modulesContainer.pendingPage = "";
         modulesContainer.exitProgress = 0;
         if (!fromShortcut && root.isExpanding && newMode !== root.activeMode
                 && (root.activeMode === "utility" || newMode === "utility")
@@ -538,6 +539,12 @@ ShellRoot {
     }
 
     function commitMode(newMode, fromShortcut) {
+        // An empty route would hide the dash and give an empty panel the full input mask.
+        if (!["idle", "hover", "osd", "switcher"].includes(newMode) && !root.getModuleSource(newMode)) {
+            modulesContainer.exitProgress = 0;
+            root.collapseToIdle();
+            return;
+        }
         root.isWorkspacePeeking = false;
         if (root.activeMode === newMode) {
             root.collapseToIdle();
@@ -866,7 +873,7 @@ for f, mtime in files_with_mtime:
     }
 
     // Dynamic Module Aliases (Null-safe; points to moduleLoader.item when active)
-    readonly property var dashMod:       dashLoader ? dashLoader.item : null
+    readonly property var dashMod:       mainDash
     readonly property var launcherMod:   (root.loadedExpandedMode === "launcher") ? moduleLoader.item : null
     readonly property var themeMod:      (root.loadedExpandedMode === "theme") ? moduleLoader.item : null
     readonly property var wallMod:       (root.loadedExpandedMode === "wallpaper") ? moduleLoader.item : null
@@ -943,6 +950,7 @@ for f, mtime in files_with_mtime:
 
     onActiveModeChanged: {
         pageExit.stop();
+        modulesContainer.pendingPage = "";
         modulesContainer.exitProgress = 0;
         const launcherWasLoaded = root.launcherMod !== null;
         if (activeMode !== "idle" && activeMode !== "hover" && activeMode !== "osd") {
@@ -1019,7 +1027,7 @@ for f, mtime in files_with_mtime:
             calculatedWidth = (dim && dim.width !== undefined) ? dim.width : NotchConfig.modeDimensions["idle"].width;
         }
         if (activeMode === "switcher") calculatedWidth = altTab.implicitWidth
-        var maxW = (panel && panel.width > 0) ? (panel.width - 32) : 1920;
+        var maxW = (panel && panel.width > 32) ? (panel.width - 32) : 1920;
         return Math.min(maxW, calculatedWidth);
     }
     
@@ -1100,7 +1108,7 @@ for f, mtime in files_with_mtime:
             var hDim = NotchConfig.modeDimensions[activeMode];
             calculatedHeight = (hDim && hDim.height !== undefined) ? hDim.height : NotchConfig.modeDimensions["idle"].height;
         }
-        var maxH = (panel && panel.height > 0) ? (panel.height - 48) : 1080;
+        var maxH = (panel && panel.height > 48) ? (panel.height - 48) : 1080;
         return Math.min(maxH, calculatedHeight);
     } 
 
@@ -1516,6 +1524,11 @@ for f, mtime in files_with_mtime:
                     root.pendingSearchQuery = "";
                 }
             }
+            return "OK";
+        }
+        function reloadShell(): string {
+            // Reply before the current IPC handler is replaced.
+            Qt.callLater(() => Quickshell.reload(false));
             return "OK";
         }
         function reloadTheme(): string {
@@ -2168,7 +2181,14 @@ for f, mtime in files_with_mtime:
                     : !root.barAttached ? NotchConfig.curveFloating
                     : root.isExpanding ? NotchConfig.curveMorph : NotchConfig.curveAccel
 
+                // Let the layer surface and glance row settle before animating resizes.
+                Timer {
+                    id: initialLayout
+                    interval: NotchConfig.animDashEnter
+                    running: true
+                }
                 Behavior on width {
+                    enabled: !initialLayout.running || !root.isDashMode
                     NumberAnimation {
                         duration: notch.morphDuration
                         easing.type: Easing.BezierSpline
@@ -2177,7 +2197,8 @@ for f, mtime in files_with_mtime:
                 }
                 Behavior on height {
                     // The disclosure already animates the measured height for these panels.
-                    enabled: !(root.activeMode === "wifi" && root.wifiMod?.resizingRows)
+                    enabled: (!initialLayout.running || !root.isDashMode)
+                        && !(root.activeMode === "wifi" && root.wifiMod?.resizingRows)
                         && !(root.activeMode === "bluetooth" && root.btMod?.resizingRows)
                         && !(root.activeMode === "music" && root.musicMod?.resizingRows)
                     NumberAnimation {
@@ -2227,19 +2248,14 @@ for f, mtime in files_with_mtime:
                         }
                     }
 
-                    Loader {
-                        id: dashLoader
+                    // The resting bar must be present on the first interactive frame.
+                    DesktopModules.MainDash {
+                        id: mainDash
                         anchors.fill: parent
-                        asynchronous: false
-                        source: Qt.resolvedUrl("modules/MainDash.qml")
-                        onLoaded: {
-                            if (item) {
-                                item.settingsOpen = Qt.binding(() => root.settingsOpen);
-                                item.settingsRequested.connect(() => {
-                                    root.collapseToIdle();
-                                    root.settingsOpen = !root.settingsOpen;
-                                });
-                            }
+                        settingsOpen: root.settingsOpen
+                        onSettingsRequested: {
+                            root.collapseToIdle();
+                            root.settingsOpen = !root.settingsOpen;
                         }
                     }
                 }
@@ -2248,7 +2264,7 @@ for f, mtime in files_with_mtime:
                 Item {
                     id: modulesContainer
                     property size layoutSize: Qt.size(0, 0)
-                    readonly property bool fullBleed: ["switcher", "music", "battery", "launcher", "theme", "wallpaper", "utility", "powermenu", "calendar", "activities", "anime", "deviceHub", "clipboard", "shelf", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
+                    readonly property bool fullBleed: ["switcher", "music", "battery", "launcher", "theme", "wallpaper", "wallsort", "utility", "powermenu", "calendar", "activities", "anime", "deviceHub", "clipboard", "shelf", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
                     readonly property int inset: fullBleed ? 0 : ["wifi", "bluetooth"].includes(root.loadedExpandedMode) ? 14 : 12
                     readonly property real revealProgress: root.barAttached
                         ? NotchConfig.popupReveal(root.loadedExpandedMode,
@@ -2271,7 +2287,12 @@ for f, mtime in files_with_mtime:
                         to: 1
                         duration: 80
                         easing.type: Easing.InQuad
-                        onFinished: root.commitMode(modulesContainer.pendingPage, false)
+                        onFinished: {
+                            const next = modulesContainer.pendingPage;
+                            modulesContainer.pendingPage = "";
+                            modulesContainer.exitProgress = 0;
+                            if (next) root.commitMode(next, false);
+                        }
                     }
 
                     function transitionToNextPage() {
@@ -2338,6 +2359,10 @@ for f, mtime in files_with_mtime:
                         }
                         asynchronous: false
                         source: root.getModuleSource(root.loadedExpandedMode)
+                        onStatusChanged: {
+                            if (status === Loader.Error && root.activeMode === root.loadedExpandedMode)
+                                root.collapseToIdle();
+                        }
                         onLoaded: {
                             if (!item) return;
                             if (root.loadedExpandedMode === "launcher") {

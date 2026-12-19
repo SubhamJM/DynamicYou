@@ -117,9 +117,7 @@ Item {
     readonly property bool btEnabled: typeof Bluetooth !== "undefined" && Bluetooth.defaultAdapter ? Bluetooth.defaultAdapter.enabled : false
     readonly property string activeNetName: typeof dashMod !== "undefined" ? dashMod.activeNetName : ""
     readonly property string activeNetType: typeof dashMod !== "undefined" ? dashMod.activeNetType : "wifi"
-    readonly property int activeNetSignal: typeof dashMod !== "undefined" ? dashMod.activeNetSignal : 0
     readonly property string activeBtName: typeof dashMod !== "undefined" ? dashMod.btDeviceName : ""
-    readonly property string activeBtBattery: typeof dashMod !== "undefined" ? dashMod.btIslandBattery : ""
 
     function forceNotesFocus() {}
 
@@ -1858,14 +1856,14 @@ Item {
             Layout.preferredHeight: utilModule.activeSection === "" ? 40 : 32
             spacing: 8
 
-            // Expressive Back / Control Center Icon Button (MatusIconButton)
             Matus.MatusIconButton {
+                visible: utilModule.activeSection !== ""
                 Layout.preferredWidth: 30
                 Layout.preferredHeight: 30
                 buttonSize: 30
                 iconSize: 17
                 iconFill: 1
-                iconName: utilModule.activeSection !== "" ? "arrow_back" : "instant_mix"
+                iconName: "arrow_back"
                 restShape: Matus.MaterialShape.Shape.Circle
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Leap
@@ -1874,13 +1872,7 @@ Item {
                 iconColor: utilModule.colAccent
                 hoverIconColor: utilModule.colAccent
                 rippleColor: utilModule.colAccent
-                onClicked: {
-                    if (utilModule.activeSection !== "") {
-                        utilModule.activeSection = "";
-                    } else {
-                        root.collapseToIdle();
-                    }
-                }
+                onClicked: utilModule.activeSection = ""
             }
 
             // Title & Date Subtitle
@@ -1955,6 +1947,12 @@ Item {
                         glyph: "palette"
                         hint: "Color Picker"
                         onClicked: utilModule.triggerColorPicker()
+                    }
+
+                    HeaderQuickBtn {
+                        glyph: "auto_awesome_mosaic"
+                        hint: "Sort wallpapers by theme color"
+                        onClicked: root.switchMode("wallsort", false)
                     }
 
                     HeaderQuickBtn {
@@ -2057,7 +2055,7 @@ Item {
                         if (utilModule.activeNetType === "eth") return "Connected";
                         if (!utilModule.wifiEnabled) return "Off";
                         if (utilModule.activeNetName !== "") {
-                            return utilModule.activeNetSignal > 0 ? (utilModule.activeNetName + " • " + utilModule.activeNetSignal + "%") : utilModule.activeNetName;
+                            return utilModule.activeNetName;
                         }
                         return "Disconnected";
                     }
@@ -2083,9 +2081,7 @@ Item {
                     onAccentColor: utilModule.connectivityTone.onAccent
                     subtitle: {
                         if (!utilModule.btEnabled) return "Off";
-                        if (utilModule.activeBtName !== "") {
-                            return utilModule.activeBtBattery !== "" ? (utilModule.activeBtName + " • " + utilModule.activeBtBattery) : utilModule.activeBtName;
-                        }
+                        if (utilModule.activeBtName) return utilModule.activeBtName;
                         return "Ready";
                     }
                     active: utilModule.btEnabled && utilModule.activeBtName !== ""

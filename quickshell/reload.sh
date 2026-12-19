@@ -3,6 +3,10 @@ set -euo pipefail
 
 config="$HOME/.config/quickshell/shell.qml"
 launcher="${config%/*}/scripts/launch-quickshell.py"
+# Preserve Wayland surfaces on normal reloads. Use --restart for a new process.
+if [[ ${1:-} != --restart ]] && timeout 3s qs ipc -p "$config" call notch reloadShell >/dev/null 2>&1; then
+    exit 0
+fi
 qs kill -p "$config" >/dev/null 2>&1 || true
 for ((attempt = 0; attempt < 40; attempt++)); do
     running=$(qs list --all --json)

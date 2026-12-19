@@ -441,23 +441,23 @@ Rectangle {
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                spacing: 6
+                anchors.rightMargin: 9
+                spacing: 3
                 z: 2
 
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignVCenter
-                    spacing: 1
+                    spacing: 2
 
                     Matus.MatusText {
                         Layout.fillWidth: true
                         text: root.title
                         size: 13
                         weight: Matus.MatusText.Weight.Regular
-                        axes: ({ "wght": 580, "wdth": 100 })
+                        axes: ({ "wght": 600, "wdth": 96 })
                         color: root.active ? root.onAccentColor : Matus.Theming.surfaceOn
-                        elide: Text.ElideRight
+                        elide: Text.ElideMiddle
                         maximumLineCount: 1
                         Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                     }
@@ -466,15 +466,15 @@ Rectangle {
                         Layout.fillWidth: true
                         visible: root.subtitle !== ""
                         text: root.subtitle
-                        size: 11
+                        size: 12
                         weight: Matus.MatusText.Weight.Regular
-                        axes: ({ "wght": root.chipLit && !root.active ? 500 : (root.active ? 450 : 420), "wdth": 100 })
+                        axes: ({ "wght": root.chipLit && !root.active ? 500 : (root.active ? 450 : 420), "wdth": 96 })
                         color: root.active
-                            ? Matus.Theming.withAlpha(root.onAccentColor, 0.86)
+                            ? Matus.Theming.withAlpha(root.onAccentColor, 0.80)
                             : (root.chipLit
                                 ? Matus.Theming.withAlpha(root.accentColor, 0.95)
                                 : Matus.Theming.surfaceVariantOn)
-                        elide: Text.ElideRight
+                        elide: Text.ElideMiddle
                         maximumLineCount: 1
                         Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                     }
