@@ -5,6 +5,7 @@ import "../"
 
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property date currentTime: new Date()
@@ -56,6 +57,7 @@ Item {
 
             ExpressiveShape {
                 id: cookieFace
+                visible: root.nativeBackground
                 anchors.fill: parent
                 shape: "cookie"
                 cookieSides: 14
@@ -273,7 +275,7 @@ Item {
         visible: root.digitalMode
         anchors.fill: parent
         radius: WidgetStore.s(24)
-        color: root.colPrimaryContainer
+        color: root.nativeBackground ? root.colPrimaryContainer : "transparent"
 
         Column {
             anchors.centerIn: parent

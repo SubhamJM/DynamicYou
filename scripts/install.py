@@ -5,6 +5,7 @@ import argparse
 from contextlib import contextmanager
 from dataclasses import dataclass
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -37,7 +38,6 @@ EXECUTABLE_SUBDIRS = {
 }
 APPS = {
     "kitty": "Kitty terminal colors",
-    "zen": "Zen Browser",
     "gtk": "GTK application colors",
     "starship": "the current Starship prompt palette",
     "qt6ct": "a selectable qt6ct palette",
@@ -69,7 +69,10 @@ def integration_choices(args, previous):
     saved = previous.get("integrations", {})
     enabled = {app: isinstance(saved, dict) and saved.get(app) is True for app in APPS}
     if args.apps is not None:
-        names = set(args.apps.split(","))
+        names = {name.strip() for name in args.apps.split(",")}
+        if "zen" in names:
+            names.remove("zen")
+            print("Ignoring retired Zen color integration. Browser profiles stay untouched.")
         if names == {"all"}:
             names = set(APPS)
         elif names == {"none"}:
@@ -120,7 +123,7 @@ def rapid_runtime_ready():
     return result.returncode == 0
 
 
-def install_plan(deps=False):
+def install_plan(deps=False, shell_scale=None):
     module_names = [
         "hypr", "quickshell", "scripts", "themes",
         "kitty", "fastfetch", "fish", "nvim", "yazi", "krabby", "eza"
@@ -130,7 +133,12 @@ def install_plan(deps=False):
     zsh_directory = Path(os.environ.get("ZDOTDIR") or HOME)
     for name in ("zshrc", "zshenv"):
         target = zsh_directory / f".{name}"
-        changes.append(Change(target, ROOT / "zsh" / name, "keep" if exists(target) else "install"))
+        # Upgrade only the unmodified zshrc shipped before the history key fix.
+        stock_rc = (name == "zshrc" and not target.is_symlink() and target.is_file()
+                    and hashlib.sha256(target.read_bytes()).hexdigest()
+                    == "c1e1ef3278e952e320d0c6d9931245abc3fae5edc3e1ed51e8b9fe6ccc3e307d")
+        action = "install" if stock_rc or not exists(target) else "keep"
+        changes.append(Change(target, ROOT / "zsh" / name, action))
     if (ROOT / "starship.toml").is_file():
         changes.append(Change(CONFIG / "starship.toml", ROOT / "starship.toml", "install"))
     if (ROOT / "gtk/gtk-3.0").is_dir():
@@ -142,6 +150,12 @@ def install_plan(deps=False):
         changes.append(Change(SHELL_FONTS, icon_fonts, "install"))
     changes.extend((Change(CONFIG / "active-theme", None, "initialize"),
                     Change(SETTINGS, None, "save app choices")))
+    if shell_scale is not None:
+        changes.append(Change(CONFIG / "dynamic-you/shell-scale", None, "set shell scale"))
+    if not (CONFIG / "active-theme/quickshell-colors.json").is_file():
+        shade = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "dynamic-you/shades/Afterglow"
+        if not exists(shade):
+            changes.append(Change(shade, None, "seed shade"))
     if deps:
         changes.append(Change(OCR_RUNTIME, None, "keep" if rapid_runtime_ready() else "provision OCR"))
     # A standalone desktop must still work after the checkout is moved.
@@ -187,7 +201,17 @@ def retain_extras(source, stage, relative=Path(), skip_legacy=False):
 def initialize_theme(stage, old):
     stage.mkdir()
     retain_extras(old, stage)
-    fallback = ROOT / "themes/Abyss"
+    preset = ROOT / "themes/Afterglow"
+    previous = old / "theme-name.txt"
+    if previous.is_file():
+        name = previous.read_text().strip()
+        if Path(name).name == name and (ROOT / "themes" / name / "quickshell-colors.json").is_file():
+            preset = ROOT / "themes" / name
+    fallback = preset
+    if preset.name == "Afterglow" and not (old / "quickshell-colors.json").is_file():
+        shades = runpy.run_path(str(ROOT / "quickshell/scripts/theme_shades.py"))
+        fallback = shades["prepare"]("Afterglow", "tonal-spot", config=ROOT,
+                                    output=stage.parent / "initial-shade")
     for name in ("hypr-colors.lua", "hyprland-colors.conf", "kitty-colors.conf",
                  "quickshell-colors.json", "starship-colors.toml", "theme-name.txt"):
         destination = stage / name
@@ -197,7 +221,7 @@ def initialize_theme(stage, old):
             copy((old / name).resolve(), destination)
         elif not destination.is_file():
             destination.unlink(missing_ok=True)
-            copy(fallback / name, destination)
+            copy((preset if name == "theme-name.txt" else fallback) / name, destination)
     for name in ("hyprlock-colors.conf", "wallpaper-transition.txt"):
         destination = stage / name
         if not destination.is_file():
@@ -219,6 +243,14 @@ def initialize_theme(stage, old):
         wallpaper.unlink(missing_ok=True)
         recorded = stage / "current-wallpaper.txt"
         chosen = Path(recorded.read_text().strip()) if recorded.is_file() else None
+        library = HOME / "Pictures/Wallpapers"
+        if not chosen and not exists(library) and preset.name == "Afterglow":
+            chosen = library / "Afterglow/wallhaven-9o833w_3840x2400.png"
+            if (ROOT / "Wallpapers" / chosen.relative_to(library)).is_file():
+                recorded.unlink(missing_ok=True)
+                recorded.write_text(str(chosen) + "\n")
+                wallpaper.symlink_to(chosen)
+                return
         if not chosen or not chosen.is_file():
             # The startup helper uses the actual library when no image is selected yet.
             if recorded.is_symlink():
@@ -242,14 +274,21 @@ def make_scripts_executable(root_dir):
                     pass
 
 
-def prepare(changes, stage, prefs, backup, browser):
+def prepare(changes, stage, prefs, backup, browser, shell_scale=None):
     prepared = []
     for number, change in enumerate(changes):
         if change.action in ("keep", "provision OCR"):
             continue
         payload = stage / str(number)
         if change.action == "install":
-            copy(change.source, payload)
+            if change.target in (CONFIG / "scripts", CONFIG / "quickshell"):
+                # Never deploy local credentials, interpreter caches or the checkout installer.
+                ignored = ["__pycache__", "*.pyc", "hotspot.json", "*.qslog", ".git"]
+                if change.target == CONFIG / "scripts":
+                    ignored += ["install.py", "install-battery-limit.sh"]
+                shutil.copytree(change.source, payload, symlinks=True, ignore=shutil.ignore_patterns(*ignored))
+            else:
+                copy(change.source, payload)
             for subdir in EXECUTABLE_SUBDIRS.get(change.target.name, ()):
                 make_scripts_executable(payload / subdir)
             if change.target == SHELL_FONTS:
@@ -257,13 +296,24 @@ def prepare(changes, stage, prefs, backup, browser):
                 for name in ("GoogleSansFlex.ttf", "OFL-GoogleSansFlex.txt"):
                     copy(flex / name, payload / name)
             retain_extras(change.target, payload, skip_legacy=change.target == CONFIG / "hypr")
+            if change.target == CONFIG / "quickshell":
+                for name in ("prefs.json", "widgets.json"):
+                    prior = change.target / "lucidprefs" / name
+                    if prior.is_file():
+                        shutil.copy2(prior, payload / "lucidprefs" / name)
             if change.target.name == "hypr":
                 source = change.target / "modules/monitors.lua"
                 if source.is_file():
                     shutil.copy2(source, payload / "modules/monitors.lua")
                 browser_bin = {"zen": "zen-browser", "helium": "helium-browser"}.get(browser)
                 if not browser_bin:
-                    browser_bin = next((name for name in ("zen-browser", "helium-browser", "firefox")
+                    prior_keybinds = change.target / "modules/keybinds.lua"
+                    if prior_keybinds.is_file():
+                        match = re.search(r'(?m)^local browser\s*=\s*"([^"]+)"', prior_keybinds.read_text())
+                        if match and shutil.which(match.group(1)):
+                            browser_bin = match.group(1)
+                if not browser_bin:
+                    browser_bin = next((name for name in ("helium-browser", "firefox", "zen-browser")
                                         if shutil.which(name)), None)
                 if browser_bin:
                     bindings = payload / "modules/keybinds.lua"
@@ -271,6 +321,10 @@ def prepare(changes, stage, prefs, backup, browser):
                     bindings.write_text(re.sub(r'(?m)^local browser\s*=\s*"[^"]*"', f'local browser = "{browser_bin}"', text))
                     env = payload / "modules/env.lua"
                     env.write_text(re.sub(r'hl\.env\("BROWSER", "[^"]*"\)', f'hl.env("BROWSER", "{browser_bin}")', env.read_text()))
+        elif change.action == "set shell scale":
+            payload.write_text(f"{shell_scale:.2f}\n")
+        elif change.action == "seed shade":
+            payload.write_text("tonal-spot\n")
         elif change.action == "initialize":
             initialize_theme(payload, change.target)
         elif change.action == "link":
@@ -320,7 +374,7 @@ def install_deps(selected, browser):
         core.append("plasma-integration")
     if selected["qt6ct"]:
         core.append("qt6ct")
-    if not browser and not any(shutil.which(name) for name in ("zen-browser", "helium-browser", "firefox")):
+    if not browser and not any(shutil.which(name) for name in ("helium-browser", "firefox", "zen-browser")):
         core.append("firefox")
     needed = [pkg for pkg in core if not package_installed(pkg) or
               (pkg == "quickshell" and runtime_version("qs") < (0, 3, 2))]
@@ -427,9 +481,12 @@ def main():
     parser.add_argument("--enable-services", action="store_true",
                         help="after --deps, start NetworkManager and BlueZ if no competing network manager is active")
     parser.add_argument("--browser", "-b", choices=("zen", "helium"), help="set the Dynamic You browser shortcut")
+    parser.add_argument("--shell-scale", type=float, help="set this user's Quickshell multiplier (default 1.00 on fresh installs)")
     parser.add_argument("--apps", help=f"comma-separated choices ({', '.join(APPS)}), all, or none")
     parser.add_argument("--rollback", nargs="?", const="latest", metavar="INSTALL_ID", help="restore a previous install")
     args = parser.parse_args()
+    if args.shell_scale is not None and not 0.01 <= args.shell_scale <= 10:
+        parser.error("Use a positive shell scale between 0.01 and 10.")
     if args.enable_services and not args.deps:
         parser.error("--enable-services requires --deps")
     if os.geteuid() == 0:
@@ -444,12 +501,15 @@ def main():
                 rollback(args.rollback, False, args.yes)
         return
 
+    print(f"Dynamic You · extras · {ROOT}")
+    if args.shell_scale is not None:
+        print(f"  Shell scale: {args.shell_scale:.2f}")
     prefs = preferences()
     choices = integration_choices(args, prefs)
     browser = args.browser or prefs.get("browserShortcut")
     if browser not in ("zen", "helium"):
         browser = None
-    changes = install_plan(args.deps)
+    changes = install_plan(args.deps, args.shell_scale)
     print_plan(changes, choices, args.deps)
     if browser:
         print(f"  Browser shortcut: {browser}")
@@ -462,7 +522,7 @@ def main():
         install_deps(choices, browser)
 
     with locked():
-        changes = install_plan(args.deps)
+        changes = install_plan(args.deps, args.shell_scale)
         state = backup_root().resolve()
         if any(change.action != "keep" and state.is_relative_to(change.target.resolve())
                for change in changes):
@@ -475,7 +535,7 @@ def main():
                 settings = {**current, "integrations": choices}
                 if browser:
                     settings["browserShortcut"] = browser
-                prepared = prepare(changes, Path(directory), settings, backup, browser)
+                prepared = prepare(changes, Path(directory), settings, backup, browser, args.shell_scale)
                 if any(change.action == "provision OCR" for change in changes):
                     backup.remember(OCR_RUNTIME)
                     replace(OCR_RUNTIME)

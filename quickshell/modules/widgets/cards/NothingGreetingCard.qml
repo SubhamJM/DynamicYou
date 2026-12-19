@@ -11,6 +11,7 @@ import "../"
 // Nothing OS Glyph Greeting & Dot-Matrix Clock Bento Card
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool interactive: true
@@ -109,6 +110,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
+        visible: root.nativeBackground
         radius: WidgetStore.s(24)
         color: tok.s1
         border.width: Math.max(1, WidgetStore.s(1))

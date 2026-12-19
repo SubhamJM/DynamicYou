@@ -12,6 +12,7 @@ import "../"
 Item {
     id: root
 
+    property bool nativeBackground: true
     property bool active: true
     property bool interactive: true
     property bool onDesktop: false
@@ -112,7 +113,7 @@ Item {
         visible: !root.onDesktop
         anchors.fill: parent
         radius: WidgetStore.s(20)
-        color: Theme.m3.surface_container_lowest ?? "#0c0f16"
+        color: root.nativeBackground ? (Theme.m3.surface_container_lowest ?? "#0c0f16") : "transparent"
 
         RowLayout {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: WidgetStore.s(12) }
@@ -242,7 +243,7 @@ Item {
             property int barCount: dataCanvas.width
             property int styleMode: root.styleName === "wave_outlined" ? 1 : (root.styleName === "wave" ? 2 : 0)
             property real inset: root.onDesktop ? WidgetStore.s(root.edgeInset) : WidgetStore.s(Math.min(16, root.edgeInset))
-            property real amplitudeScale: root.onDesktop ? (root.heightScale * parent.height / Math.max(1, height)) : 0.72
+            property real amplitudeScale: root.onDesktop ? (root.heightScale * Number(root.opts.widgetScale ?? 100) / 100 * parent.height / Math.max(1, height)) : 0.72
             property real rounding: WidgetStore.s(root.barRounding)
             property real spacing: WidgetStore.s(root.barSpacing)
             property color colorMain: root.colorMain

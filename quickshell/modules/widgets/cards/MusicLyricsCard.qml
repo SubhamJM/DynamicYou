@@ -12,6 +12,7 @@ import "LyricsMath.js" as LM
 
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool onDesktop: false
@@ -233,7 +234,7 @@ Item {
         id: cardBg
         anchors.fill: parent
         radius: WidgetStore.s(24)
-        visible: !root.isStickerMode
+        visible: root.nativeBackground && !root.isStickerMode
         color: root.colBg
         border.width: Math.max(1, WidgetStore.s(1))
         border.color: root.colBorder

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import qs.services
 import qs.modules.common
@@ -43,8 +44,28 @@ Item {
     property string loadedKey: ""
     property string requestKey: ""
     property var _cache: ({})
+    property var _cacheOrder: []
     property var _negativeCache: ({})
-    property bool _cacheLoaded: false
+    readonly property string _entriesDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/quickshell/lyrics/entries/" + root.source
+    property string _missFetchKey: ""
+
+    function _entryFilePath(key) {
+        return key ? (root._entriesDir + "/" + Qt.md5(String(key)) + ".json") : "";
+    }
+
+    function _rememberCache(key, data) {
+        if (!key || !data) return;
+        const next = Object.assign({}, root._cache);
+        next[key] = data;
+        const order = root._cacheOrder.filter(k => k !== key);
+        order.push(key);
+        while (order.length > 6) {
+            const oldest = order.shift();
+            delete next[oldest];
+        }
+        root._cache = next;
+        root._cacheOrder = order;
+    }
 
     // A recording of the same song with a different length has different timings.
     readonly property real durationTolerance: 4
@@ -190,8 +211,12 @@ Item {
             const next = Object.assign({}, root._cache);
             delete next[key];
             root._cache = next;
-            root.saveCache();
+            root._cacheOrder = root._cacheOrder.filter(k => k !== key);
         }
+        const p = root._entryFilePath(key);
+        if (p)
+            Quickshell.execDetached(["rm", "-f", p]);
+        root._missFetchKey = key;
         delete root._negativeCache[key];
         root.resetState();
         if (root.enabled)
@@ -204,10 +229,11 @@ Item {
         root.loading = false;
         root.loadedKey = key;
         if (lines.length > 0) {
+            const entry = { lines: lines };
             root.lines = lines;
             root.plainLyricsText = lines.map(l => l.text).join("\n");
-            root._cache[key] = { lines: lines };
-            root.saveCache();
+            root._rememberCache(key, entry);
+            root.saveCache(key, entry);
         } else {
             root._negativeCache[key] = true;
         }
@@ -224,11 +250,13 @@ Item {
     }
 
     function ensureFetched() {
-        if (!root.enabled || !root._cacheLoaded || !root.title || !root.artist)
+        if (!root.enabled || !root.title || !root.artist)
             return;
         if (root.loadedKey === root.fetchKey || (fetcher.running && fetcher.requestKey === root.fetchKey))
             return;
         if (root.applyCached())
+            return;
+        if (root._missFetchKey !== root.fetchKey)
             return;
         if (root._negativeCache[root.fetchKey]) {
             root.loadedKey = root.fetchKey;
@@ -262,6 +290,8 @@ Item {
 
     onFetchKeyChanged: {
         root.resetState();
+        if (root.applyCached())
+            return;
         if (root.enabled)
             fetchDebounce.restart();
     }
@@ -272,30 +302,47 @@ Item {
             root.loading = false;
     }
 
-    function saveCache() {
-        cacheFile.setText(JSON.stringify(root._cache));
+    function saveCache(key, data) {
+        const p = root._entryFilePath(key);
+        if (!p || !data)
+            return;
+        Quickshell.execDetached(["mkdir", "-p", root._entriesDir]);
+        cacheWriteView.path = p;
+        cacheWriteView.setText(JSON.stringify(data));
+    }
+
+    FileView {
+        id: cacheWriteView
+        path: ""
+        printErrors: false
+        watchChanges: false
     }
 
     FileView {
         id: cacheFile
-        path: `${Directories.lyricsCacheDir}/${root.source}.json`
+        path: (root.enabled && root.title && root.artist && !root._cache[root.fetchKey])
+            ? root._entryFilePath(root.fetchKey)
+            : ""
         printErrors: false // missing until the first word-synced hit
+        watchChanges: false
         onLoaded: {
-            if (root._cacheLoaded)
-                return;
+            const key = root.fetchKey;
             try {
-                root._cache = JSON.parse(cacheFile.text() || "{}");
-            } catch (e) {
-                root._cache = {};
-            }
-            root._cacheLoaded = true;
+                const loaded = JSON.parse(cacheFile.text() || "null");
+                if (loaded && loaded.lines && loaded.lines.length > 0) {
+                    root._rememberCache(key, loaded);
+                    root.applyCached();
+                    return;
+                }
+            } catch (e) {}
+            root._missFetchKey = key;
             if (root.enabled)
-                root.ensureFetched();
+                fetchDebounce.restart();
         }
         onLoadFailed: {
-            root._cacheLoaded = true;
+            root._missFetchKey = root.fetchKey;
             if (root.enabled)
-                root.ensureFetched();
+                fetchDebounce.restart();
         }
     }
 

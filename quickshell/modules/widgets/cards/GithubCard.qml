@@ -10,6 +10,7 @@ import "../"
 // Lucid GitHub contribution heatmap widget ported natively to Dynamic You
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool interactive: true
@@ -238,6 +239,7 @@ Item {
 
     Rectangle {
         id: bgSurface
+        visible: root.nativeBackground
         anchors.fill: parent
         radius: WidgetStore.s(24)
         color: root.cardBg

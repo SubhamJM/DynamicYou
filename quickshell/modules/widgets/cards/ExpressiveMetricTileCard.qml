@@ -7,6 +7,7 @@ import "../"
 
 Rectangle {
     id: root
+    property bool nativeBackground: true
 
     property string label: ""
     property string iconName: "monitoring"
@@ -34,7 +35,7 @@ Rectangle {
     }
 
     radius: WidgetStore.s(24)
-    color: root.containerColor
+    color: root.nativeBackground ? (root.containerColor) : "transparent"
 
     Behavior on color { ColorAnimation { duration: 180 } }
 

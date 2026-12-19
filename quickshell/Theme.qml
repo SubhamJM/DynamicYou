@@ -39,13 +39,13 @@ QtObject {
     property var rawThemeColors: ({})
     readonly property bool useRoleAccents: rawThemeColors.role_accents === true || rawThemeColors.control_role_accents === true
     readonly property var moduleRoles: ({
-        connectivity: "secondary",
+        connectivity: "primary",
         microphone: "secondary",
         notifications: "secondary",
         capture: "secondary",
         display: "tertiary",
         media: "tertiary",
-        time: "tertiary",
+        time: "primary",
         wallpapers: "tertiary",
         clipboard: "tertiary"
     })
@@ -137,7 +137,8 @@ QtObject {
     property string currentThemeName: "default"
     property string activeTransition: "simple"
 
-    property var m3: Object.assign({
+    property var m3: defaultPalette
+    readonly property var defaultPalette: Object.assign({
         "primary": "#00e5ff",
         "on_primary": "#101014",
         "primary_container": "#064a62",
@@ -208,12 +209,11 @@ QtObject {
 
     function reload() {
         themeLoader.running = false;
-        materialLoader.running = false;
+        materialLoader.reload();
         themeNameLoader.running = false;
         transitionLoader.running = false;
         Qt.callLater(() => {
             themeLoader.running = true;
-            materialLoader.running = true;
             themeNameLoader.running = true;
             transitionLoader.running = true;
         });
@@ -221,19 +221,20 @@ QtObject {
 
     Component.onCompleted: theme.reload()
 
-    property Process materialLoader: Process {
-        running: false
-        command: ["cat", theme.materialPalettePath]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (!this.text || this.text.trim() === "") return;
-                try {
-                    var parsed = JSON.parse(this.text);
-                    theme.m3 = Object.assign({}, theme.m3, parsed, theme.obsidianSurfaces);
-                    theme.themeReloaded();
-                } catch(e) {
-                    console.warn("[Quickshell Theme] Failed to parse material.json:", e);
-                }
+    // The palette writer atomically replaces this file after updating the preset.
+    // Observe the file directly even if another shell instance receives the IPC.
+    property FileView materialLoader: FileView {
+        path: theme.materialPalettePath
+        watchChanges: true
+        onFileChanged: theme.reload()
+        onLoaded: {
+            try {
+                const parsed = JSON.parse(text());
+                if (!parsed.primary || !parsed.on_primary) return;
+                theme.m3 = Object.assign({}, theme.defaultPalette, parsed, theme.obsidianSurfaces);
+                theme.themeReloaded();
+            } catch (error) {
+                console.warn("[Quickshell Theme] Failed to parse material.json:", error);
             }
         }
     }

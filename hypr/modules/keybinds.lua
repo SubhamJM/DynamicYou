@@ -5,7 +5,7 @@
 local terminal    = "kitty"
 local fileManager = "kitty --class yazi -e yazi"
 local menu = "hyprlauncher"
-local browser = "zen-browser"
+local browser = "helium-browser"
 
 
 local mainMod = "SUPER" -- Sets "Windows" key as main modifier
@@ -56,7 +56,14 @@ hl.bind(mainMod .. " + RETURN", hl.dsp.exec_cmd(terminal))
 local closeWindowBind = hl.bind(mainMod .. " + Q", hl.dsp.window.close())
 -- closeWindowBind:set_enabled(false)
 -- hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"))
-hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
+hl.bind(mainMod .. " + E", function()
+    local window = hl.get_active_window()
+    if window and window.class == "dev.zed.Zed" then
+        hl.dispatch(hl.dsp.send_shortcut({ mods = mainMod, key = "E", window = "activewindow" }))
+    else
+        hl.dispatch(hl.dsp.exec_cmd(fileManager))
+    end
+end)
 hl.bind(mainMod .. " + V", hl.dsp.global("quickshell:toggleClipboardNotch"))
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.global("quickshell:toggleShelfNotch"))
 hl.bind(mainMod .. " + SHIFT + D", hl.dsp.global("quickshell:toggleDeviceHub"))
@@ -137,7 +144,8 @@ for _, step in ipairs(resizeSteps) do
 end
 
 hl.bind(mainMod .. " + S", hl.dsp.workspace.toggle_special("magic"))
-hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/hypr/scripts/screenshot.sh snip"))
+hl.bind(mainMod .. " + CTRL + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
 
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })

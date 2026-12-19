@@ -11,6 +11,7 @@ import "../"
 // Authentic end-4pc M3 Expressive Media widget supporting 1x1, 1x2, 1x3 (+ lyrics drawer), 2x2, 2x3
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool interactive: true
@@ -58,6 +59,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
+        visible: root.nativeBackground
         radius: WidgetStore.s(28)
         color: root.cardBg
 

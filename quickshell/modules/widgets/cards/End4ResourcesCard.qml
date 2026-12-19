@@ -11,6 +11,7 @@ import "../"
 // Supports Horizontal (1x3) <-> Vertical (3x1) flip + 3rd metric mode (auto / battery / disk)
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool interactive: true
@@ -62,6 +63,7 @@ Item {
 
         Rectangle {
             id: cardBg
+            visible: root.nativeBackground
             anchors.fill: parent
             radius: WidgetStore.s(26)
             color: statCard.bgColor

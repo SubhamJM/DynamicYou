@@ -16,9 +16,9 @@ hl.config({
         -- Equal horizontal gaps keep adjacent full-width columns off-screen.
         -- Their sum stays 20, preserving the current window's edge spacing.
         gaps_in = { top = 6, right = 10, bottom = 6, left = 10 },
-        gaps_out = { top = 14, right = 10, bottom = 14, left = 10 },
+        gaps_out = { top = 6, right = 10, bottom = 14, left = 10 },
 
-        border_size = 2,
+        border_size = 0,
 
         col = {
             active_border = colors.active_border or fallbackBorder,
@@ -60,7 +60,7 @@ hl.config({
             input_methods_ignorealpha = 0.8,
         },
         shadow = {
-            enabled = false,
+            enabled = true,
             range = 15,
             render_power = 4,
             color = "rgba(1a1a1aee)",

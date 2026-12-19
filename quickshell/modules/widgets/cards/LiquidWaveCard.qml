@@ -8,6 +8,7 @@ import "../"
 
 Item {
     id: root
+    property bool nativeBackground: true
 
     required property string iconName
     required property string valueText
@@ -31,7 +32,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: WidgetStore.s(24)
-        color: root.shapeColor
+        color: root.nativeBackground ? (root.shapeColor) : "transparent"
     }
 
     Rectangle {

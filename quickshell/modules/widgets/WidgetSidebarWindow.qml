@@ -198,7 +198,9 @@ PanelWindow {
         focus: root.requestedOpen
 
         Keys.onEscapePressed: {
-            if (drawerLoader.item && drawerLoader.item.menuTileId !== "") {
+            if (drawerLoader.item?.settingsTileId) {
+                drawerLoader.item.settingsTileId = "";
+            } else if (drawerLoader.item && drawerLoader.item.menuTileId !== "") {
                 drawerLoader.item.closeContextMenu();
             } else if (root.searchQuery !== "") {
                 root.searchQuery = "";

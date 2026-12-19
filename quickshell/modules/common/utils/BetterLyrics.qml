@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import qs.services
 import qs.modules.common
@@ -27,7 +28,28 @@ Item {
     // Done with the current track, found or not (or not asked to look).
     readonly property bool settled: !root.enabled || root.loadedKey === root.fetchKey
     property var _cache: ({})
+    property var _cacheOrder: []
     property var _negativeCache: ({})
+    readonly property string _entriesDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/quickshell/lyrics/entries/betterlyrics"
+    property string _missFetchKey: ""
+
+    function _entryFilePath(key) {
+        return key ? (root._entriesDir + "/" + Qt.md5(String(key)) + ".json") : "";
+    }
+
+    function _rememberCache(key, data) {
+        if (!key || !data) return;
+        const next = Object.assign({}, root._cache);
+        next[key] = data;
+        const order = root._cacheOrder.filter(k => k !== key);
+        order.push(key);
+        while (order.length > 6) {
+            const oldest = order.shift();
+            delete next[oldest];
+        }
+        root._cache = next;
+        root._cacheOrder = order;
+    }
 
     property string loadedKey: ""
     property string requestKey: ""
@@ -339,8 +361,13 @@ Item {
             const next = Object.assign({}, root._cache);
             delete next[key];
             root._cache = next;
-            root.saveCache();
+            root._cacheOrder = root._cacheOrder.filter(k => k !== key);
         }
+        const path = root._entryFilePath(key);
+        if (path !== "") {
+            Quickshell.execDetached(["rm", "-f", path]);
+        }
+        root._missFetchKey = root.fetchKey;
         delete root._negativeCache[key];
 
         root.resetState();
@@ -359,6 +386,23 @@ Item {
 
         if (root.loadedKey === root.fetchKey)
             return;
+
+        const mruHit = getCached(root.queryKey);
+        if (mruHit) {
+            root.fetchedLines = mruHit.lines || [];
+            root.plainLyricsText = mruHit.plainLyrics || "";
+            root.loading = false;
+            root.error = "";
+            root.loadedKey = root.fetchKey;
+            return;
+        }
+
+        if (root._missFetchKey !== root.fetchKey) {
+            if (lyricFileView.path !== "") {
+                lyricFileView.reload();
+                return;
+            }
+        }
 
         if (root.loading && root.requestKey === root.fetchKey)
             return;
@@ -417,11 +461,7 @@ Item {
 
     onFetchKeyChanged: {
         root.resetState();
-
-        if (lyricFileView.isInitialLoad) {
-            fetchDebounce.restart();
-            return;
-        }
+        root._missFetchKey = "";
 
         const cached = getCached(root.queryKey);
         if (cached) {
@@ -440,40 +480,55 @@ Item {
     }
 
     function setCache(key, data) {
-        root._cache[key] = data;
-        saveCache();
+        root._rememberCache(key, data);
+        saveCache(key, data);
     }
 
-    function saveCache() {
-        lyricFileView.setText(JSON.stringify(root._cache, null, 2));
+    function saveCache(key, data) {
+        const p = root._entryFilePath(key || root.queryKey);
+        if (p === "" || !data) return;
+        Quickshell.execDetached(["mkdir", "-p", root._entriesDir]);
+        lyricWriteView.path = p;
+        lyricWriteView.setText(JSON.stringify(data));
+    }
+
+    FileView {
+        id: lyricWriteView
+        path: ""
+        printErrors: false
+        watchChanges: false
     }
 
     FileView {
         id: lyricFileView
-        path: Directories.betterlyricsCachePath
-        property bool isInitialLoad: true
+        path: (root.enabled && root.queryTitle && root.queryArtist) ? root._entryFilePath(root.queryKey) : ""
+        printErrors: false
+        watchChanges: false
 
         onLoaded: {
-            if (isInitialLoad) {
-                try {
-                    const loaded = JSON.parse(lyricFileView.text() || "{}");
-                    root._cache = loaded;
-                } catch (e) {
-                    root._cache = {};
-                }
-                isInitialLoad = false;
-
-                if (root.fetchKey) {
-                    const cached = getCached(root.queryKey);
-                    if (cached) {
-                        root.fetchedLines = cached.lines || [];
-                        root.plainLyricsText = cached.plainLyrics || "";
+            try {
+                const loaded = JSON.parse(lyricFileView.text() || "null");
+                if (loaded && (loaded.lines || loaded.plainLyrics)) {
+                    root._rememberCache(root.queryKey, loaded);
+                    if (root.fetchKey) {
+                        root.fetchedLines = loaded.lines || [];
+                        root.plainLyricsText = loaded.plainLyrics || "";
                         root.loading = false;
                         root.error = "";
                         root.loadedKey = root.fetchKey;
                     }
+                    return;
                 }
-            }
+            } catch (e) {}
+            root._missFetchKey = root.fetchKey;
+            if (root.enabled)
+                fetchDebounce.restart();
+        }
+
+        onLoadFailed: {
+            root._missFetchKey = root.fetchKey;
+            if (root.enabled)
+                fetchDebounce.restart();
         }
     }
 

@@ -1,12 +1,30 @@
 #!/usr/bin/env python3
 import ctypes
 import os
+from pathlib import Path
 import sys
 
 
+def shell_scale():
+    value = os.environ.get("DYNAMIC_YOU_SCALE")
+    if not value:
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        try:
+            value = (config / "dynamic-you/shell-scale").read_text().strip()
+        except (OSError, UnicodeError):
+            return "1.00"
+    try:
+        if 0 < float(value) < float("inf"):
+            return value
+    except ValueError:
+        pass
+    print("Invalid shell scale, using 1.00", file=sys.stderr)
+    return "1.00"
+
+
 def main():
-    # Restore the shell's former physical size on a 1x monitor without scaling apps.
-    os.environ["QT_SCALE_FACTOR"] = os.environ.get("DYNAMIC_YOU_SCALE") or "1.2"
+    # Let Hyprland handle output scaling unless the user requests a shell multiplier.
+    os.environ["QT_SCALE_FACTOR"] = shell_scale()
     # Drop idle jemalloc pages promptly after closing QML panels.
     os.environ.setdefault(
         "MALLOC_CONF",

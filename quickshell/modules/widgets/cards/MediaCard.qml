@@ -12,6 +12,7 @@ import "../"
 
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool interactive: true
@@ -95,7 +96,7 @@ Item {
         anchors.fill: parent
         radius: WidgetStore.s(28)
 
-        color: root.tone.container
+        color: root.nativeBackground ? (root.tone.container) : "transparent"
 
         // Rounded artwork; click to cycle available players.
         ClippingRectangle {

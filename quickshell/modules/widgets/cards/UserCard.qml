@@ -12,6 +12,7 @@ import "../"
 // Sizes: "1x1" | "1x2" | "2x2" | "2x3"
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool interactive: true
@@ -114,6 +115,7 @@ Item {
     readonly property color lockBtnOn: isMaterial ? bgColor : accentOn
 
     MatusBackdrop {
+                    visible: root.nativeBackground
         anchors.fill: parent
         style: root.cardStyle
         cornerRadius: WidgetStore.s(26)

@@ -14,6 +14,7 @@ import "../"
 // Authentic end-4pc M3 Expressive User Card supporting 1x1, 1x2, 2x2, 2x3 + quip/uptime toggles
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool interactive: true
@@ -121,6 +122,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
+        visible: root.nativeBackground
         radius: WidgetStore.s(28)
         color: root.sizeMode === "1x1" ? root.containerBg : root.layer1Bg
 

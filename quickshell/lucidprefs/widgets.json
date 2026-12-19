@@ -1,0 +1,573 @@
+{
+  "version": 1,
+  "sidebarSide": "left",
+  "gridSnapEnabled": true,
+  "clockStyle": "cookie",
+  "musicStyle": "sticker",
+  "preferredNetInterface": "",
+  "preferredDiskDevice": "",
+  "cards": {
+    "inirVitals": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 4664
+      },
+      "desktop": {
+        "xNorm": 0.775,
+        "yNorm": 0.7333333333333334
+      },
+      "options": {
+        "family": "Iris",
+        "face": "Trend",
+        "sizeMode": "1x2",
+        "showDisk": true,
+        "lead": "Memory",
+        "trackAlpha": 20,
+        "material": "glass",
+        "showGpu": true
+      }
+    },
+    "inirLyrics": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 4832
+      },
+      "desktop": {
+        "xNorm": 0.5333333333333333,
+        "yNorm": 0.46
+      },
+      "options": {
+        "family": "Nihil",
+        "face": "Karaoke",
+        "sizeMode": "1x2",
+        "backgroundOpacity": 80,
+        "dim": 0,
+        "borderOpacity": 0,
+        "inkMode": "Theme",
+        "tone": "Theme",
+        "material": "clear",
+        "texture": "Smoke",
+        "lines": "one"
+      }
+    },
+    "inirPlayer": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 5000
+      },
+      "desktop": {
+        "xNorm": 0.0125,
+        "yNorm": 0.4926666666666667
+      },
+      "options": {
+        "family": "Iris",
+        "face": "Vinyl",
+        "sizeMode": "1x2",
+        "material": "clear",
+        "borderOpacity": 0,
+        "borderWidth": 0,
+        "syncedLyrics": false
+      }
+    },
+    "time": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 0
+      },
+      "desktop": {
+        "xNorm": 0.26666666666666666,
+        "yNorm": 0.2126666666666667
+      },
+      "options": {}
+    },
+    "battery": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 320,
+        "y": 0
+      },
+      "desktop": {
+        "xNorm": 0.39583333333333337,
+        "yNorm": 0.2866666666666667
+      },
+      "options": {}
+    },
+    "cpu": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 336
+      },
+      "desktop": {
+        "xNorm": 0.0125,
+        "yNorm": 0.386
+      },
+      "options": {}
+    },
+    "gpu": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 504
+      },
+      "desktop": {
+        "xNorm": 0.0125,
+        "yNorm": 0.059333333333333335
+      },
+      "options": {}
+    },
+    "memoryUsed": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 320,
+        "y": 336
+      },
+      "desktop": {
+        "xNorm": 0.10416666666666669,
+        "yNorm": 0.6326666666666667
+      },
+      "options": {}
+    },
+    "wifi": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 1008
+      },
+      "desktop": {
+        "xNorm": 0.6734568684895834,
+        "yNorm": 0.11737174479166677
+      },
+      "options": {}
+    },
+    "network": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 672
+      },
+      "desktop": {
+        "xNorm": 0.08,
+        "yNorm": 0.12
+      },
+      "options": {}
+    },
+    "storage": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 840
+      },
+      "desktop": {
+        "xNorm": 0.08,
+        "yNorm": 0.12
+      },
+      "options": {}
+    },
+    "storageCapacity": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 1176
+      },
+      "desktop": {
+        "xNorm": 0.8897705078125003,
+        "yNorm": 0.679818359375
+      },
+      "options": {}
+    },
+    "calendar": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 320,
+        "y": 504
+      },
+      "desktop": {
+        "xNorm": 0.08,
+        "yNorm": 0.12
+      },
+      "options": {}
+    },
+    "weather": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 1344
+      },
+      "desktop": {
+        "xNorm": 0.18333333333333335,
+        "yNorm": 0.49933333333333335
+      },
+      "options": {
+        "sizeMode": "1x2",
+        "styleMode": "material",
+        "unitMode": "auto",
+        "showHourly": true,
+        "showRange": false
+      }
+    },
+    "music": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 1512
+      },
+      "desktop": {
+        "xNorm": 0.375,
+        "yNorm": 0.606
+      },
+      "options": {
+        "wordByWord": true,
+        "dimPaused": true,
+        "textScale": "lg",
+        "tagMode": "hover"
+      }
+    },
+    "media": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 1848
+      },
+      "desktop": {
+        "xNorm": 0.0125,
+        "yNorm": 0.5866666666666668
+      },
+      "options": {
+        "showDuration": true,
+        "showArt": true,
+        "showBadge": false
+      }
+    },
+    "bgVisualiser": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 4496
+      },
+      "desktop": {
+        "xNorm": 0.0125,
+        "yNorm": 0.346
+      },
+      "options": {
+        "visStyle": "wave",
+        "colorMode": "primary",
+        "barCount": 60,
+        "gain": 0.55,
+        "rounding": 6,
+        "spacing": 4,
+        "heightScale": 0.58,
+        "edgeInset": 0,
+        "visOpacity": 0.92,
+        "fps": 60,
+        "alwaysVisible": false
+      }
+    },
+    "resources": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 2144
+      },
+      "desktop": {
+        "xNorm": 0.0125,
+        "yNorm": 0.6393333333333334
+      },
+      "options": {
+        "sizeMode": "2x2",
+        "styleMode": "material",
+        "fillMode": "wave",
+        "showBattery": false,
+        "showLoadBadge": false,
+        "showDetail": true,
+        "compactDetail": false
+      }
+    },
+    "usercard": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 2312
+      },
+      "desktop": {
+        "xNorm": 0.0125,
+        "yNorm": 0.346
+      },
+      "options": {
+        "sizeMode": "2x2",
+        "styleMode": "material",
+        "customAvatar": "",
+        "customBanner": "",
+        "showHost": true,
+        "showBadges": true,
+        "showBanner": true
+      }
+    },
+    "image": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 160,
+        "y": 2648
+      },
+      "desktop": {
+        "xNorm": 0.0125,
+        "yNorm": 0.059333333333333335
+      },
+      "options": {
+        "customPath": "",
+        "fitMode": "fill",
+        "zoom": 1,
+        "frameStyle": "clean",
+        "roundness": 12,
+        "opacityLevel": 1,
+        "showBorder": true,
+        "showCaption": false,
+        "tilted": true
+      }
+    },
+    "end4Weather": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 2984
+      },
+      "desktop": {
+        "xNorm": 0.6958333333333334,
+        "yNorm": 0.346
+      },
+      "options": {
+        "sizeMode": "2x3",
+        "unitMode": "auto",
+        "showShadow": true,
+        "useGlass": false
+      }
+    },
+    "end4Media": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 3152
+      },
+      "desktop": {
+        "xNorm": 0.18333333333333335,
+        "yNorm": 0.6526666666666667
+      },
+      "options": {
+        "sizeMode": "2x2",
+        "showLyrics": false,
+        "showControls": false,
+        "showTitles": true,
+        "showShadow": true,
+        "useGlass": false
+      }
+    },
+    "end4Resources": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 3320
+      },
+      "desktop": {
+        "xNorm": 0.0125,
+        "yNorm": 0.059333333333333335
+      },
+      "options": {
+        "sizeMode": "1x3",
+        "thirdMetric": "disk",
+        "showShadow": true,
+        "useGlass": false
+      }
+    },
+    "end4User": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 3488
+      },
+      "desktop": {
+        "xNorm": 0.03333333333333333,
+        "yNorm": 0.13933333333333334
+      },
+      "options": {
+        "sizeMode": "2x3",
+        "showQuip": true,
+        "showUptime": true,
+        "showActions": true,
+        "showShadow": true,
+        "customAvatar": "",
+        "customBanner": ""
+      }
+    },
+    "end4Image": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 3824
+      },
+      "desktop": {
+        "xNorm": 0.0125,
+        "yNorm": 0.059333333333333335
+      },
+      "options": {
+        "sizeMode": "2x2",
+        "customPath": "",
+        "shapeMode": "circle",
+        "fitMode": "fill",
+        "opacityLevel": 1,
+        "showShadow": true
+      }
+    },
+    "github": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 3992
+      },
+      "desktop": {
+        "xNorm": 0.0125,
+        "yNorm": 0.059333333333333335
+      },
+      "options": {
+        "sizeMode": "1x2",
+        "user": "",
+        "colorMode": "github",
+        "showShadow": true
+      }
+    },
+    "nothingBuds": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 320,
+        "y": 3488
+      },
+      "desktop": {
+        "xNorm": 0.4416666666666667,
+        "yNorm": 0.059333333333333335
+      },
+      "options": {
+        "sizeMode": "1x1",
+        "accentMode": "glyph",
+        "showShadow": true
+      }
+    },
+    "nothingGreeting": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 160,
+        "y": 4160
+      },
+      "desktop": {
+        "xNorm": 0.2833333333333334,
+        "yNorm": 0.2126666666666667
+      },
+      "options": {
+        "sizeMode": "1x2",
+        "use24h": false,
+        "blinkColon": true,
+        "showWeatherMeta": true,
+        "customName": "",
+        "accentMode": "glyph",
+        "showShadow": true
+      }
+    },
+    "nothingResources": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 4328
+      },
+      "desktop": {
+        "xNorm": 0.18333333333333335,
+        "yNorm": 0.059333333333333335
+      },
+      "options": {
+        "sizeMode": "2x2",
+        "singleMetric": "cpu",
+        "accentMode": "glyph",
+        "showShadow": false
+      }
+    },
+    "nothingPlayer": {
+      "enabled": true,
+      "container": "sidebar",
+      "screenName": "",
+      "sidebar": {
+        "x": 0,
+        "y": 5168
+      },
+      "desktop": {
+        "xNorm": 0.7416666666666667,
+        "yNorm": 0.3466666666666667
+      },
+      "options": {
+        "sizeMode": "2x2",
+        "spinArt": false,
+        "dotMatrixArt": false,
+        "accentMode": "glyph",
+        "showShadow": true
+      }
+    }
+  }
+}

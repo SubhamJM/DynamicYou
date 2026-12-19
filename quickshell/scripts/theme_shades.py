@@ -36,10 +36,10 @@ def shades(name, base):
         yield label, colors
 
 
-def prepare(name, choice):
+def prepare(name, choice, *, config=CONFIG, output=None):
     if Path(name).name != name or name in ("", ".", ".."):
         raise ValueError("Invalid preset")
-    source = CONFIG / "themes" / name
+    source = config / "themes" / name
     base = json.loads((source / "quickshell-colors.json").read_text())
     choice = choice or saved(name)
     options = dict(shades(name, base))
@@ -48,7 +48,7 @@ def prepare(name, choice):
     colors = options[choice]
     target = source
     if choice != "Original":
-        target = CONFIG / "active-theme/shades" / name / choice
+        target = output or config / "active-theme/shades" / name / choice
         target.mkdir(parents=True, exist_ok=True)
         (target / "quickshell-colors.json").write_text(json.dumps(colors, indent=2) + "\n")
         # Keep ANSI syntax and warning colors distinct. Map only shared desktop roles.
@@ -67,6 +67,8 @@ def prepare(name, choice):
                 text = re.sub(r'colors = \{[^}]+\}', 'colors = { "rgba(%sff)", "rgba(%sff)" }' %
                               (colors["accent"][1:], colors["secondary_accent"][1:]), text)
             (target / file).write_text(text)
+    if output is not None:
+        return target
     STATE.mkdir(parents=True, exist_ok=True)
     (STATE / name).write_text(choice + "\n")
     return target

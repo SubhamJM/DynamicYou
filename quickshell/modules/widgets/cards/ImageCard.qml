@@ -11,6 +11,7 @@ import "../"
 // fit/fill/crop modes, zoom, roundness, opacity, border, frame style (polaroid/card/clean), caption, tilt.
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property string tileId: "image"
@@ -74,13 +75,13 @@ Item {
         anchors.fill: parent
         opacity: root.opacityLevel
         cornerRadius: WidgetStore.s(root.frameStyle === "clean" ? root.roundness : 22)
-        borderWidth: root.showBorder ? WidgetStore.s(2.5) : 0
+        borderWidth: root.nativeBackground && root.showBorder ? WidgetStore.s(2.5) : 0
         ringWidth: root.showBorder && root.frameStyle !== "clean" ? WidgetStore.s(3) : 0
         shadowDx: root.showBorder ? WidgetStore.s(3) : 0
         shadowDy: root.showBorder ? WidgetStore.s(4) : 0
-        flat: !root.showBorder
-        fillColor: root.frameStyle === "clean" ? "transparent" : (Theme.m3.surface_container ?? Theme.colors.card_bg)
-        ringColor: Qt.alpha(root.accent, 0.24)
+        flat: !root.nativeBackground || !root.showBorder
+        fillColor: !root.nativeBackground || root.frameStyle === "clean" ? "transparent" : (Theme.m3.surface_container ?? Theme.colors.card_bg)
+        ringColor: root.nativeBackground ? Qt.alpha(root.accent, 0.24) : "transparent"
 
         // Subtle atmospheric backdrop circle
         Rectangle {

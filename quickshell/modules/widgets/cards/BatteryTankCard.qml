@@ -9,6 +9,7 @@ import "../"
 
 Item {
     id: root
+    property bool nativeBackground: true
 
     readonly property var bat: (typeof UPower !== "undefined") ? UPower.displayDevice : null
     readonly property bool present: !!(bat && bat.ready && bat.isPresent)
@@ -85,6 +86,7 @@ Item {
 
     // Shadow behind tank body (supersampled 2x so edges stay crisp at 1.2x UI scale)
     Rectangle {
+        visible: root.nativeBackground
         anchors.fill: batteryBody
         radius: root.bodyRadius
         color: root.containerColor
@@ -115,7 +117,7 @@ Item {
     Rectangle {
         id: batteryBody
         radius: root.bodyRadius
-        color: root.containerColor
+        color: root.nativeBackground ? root.containerColor : "transparent"
         anchors {
             left: parent.left; right: parent.right
             top: parent.top; bottom: parent.bottom

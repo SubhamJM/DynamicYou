@@ -11,6 +11,7 @@ import "../"
 // Nothing OS Glyph Earbuds Battery Ring (with Split L/R/Case + Audio Volume Ring fallback)
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool interactive: true
@@ -104,6 +105,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
+        visible: root.nativeBackground
         radius: WidgetStore.s(24)
         color: tok.s1
         border.width: Math.max(1, WidgetStore.s(1))

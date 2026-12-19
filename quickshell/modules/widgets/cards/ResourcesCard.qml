@@ -12,6 +12,7 @@ import "../"
 // Sizes: "1x3" (4 cards strip) | "3x1" (vertical column) | "2x2" / "2x3" (grid)
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool interactive: true
@@ -172,6 +173,7 @@ Item {
 
                 // Backdrop: Material / Glass / Blur
                 MatusBackdrop {
+                    visible: root.nativeBackground
                     anchors.fill: parent
                     style: root.cardStyle
                     cornerRadius: card.cornerRad

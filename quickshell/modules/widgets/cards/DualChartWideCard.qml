@@ -6,6 +6,7 @@ import "../"
 
 Item {
     id: root
+    property bool nativeBackground: true
 
     property string title: "Network"
     property string selectorIcon: "lan"
@@ -48,7 +49,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: WidgetStore.s(24)
-        color: root.leftColor
+        color: root.nativeBackground ? (root.leftColor) : "transparent"
     }
 
     Text {

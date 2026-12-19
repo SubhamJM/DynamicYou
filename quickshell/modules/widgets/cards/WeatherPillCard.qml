@@ -9,6 +9,7 @@ import "../"
 // Sizes: "1x1" | "1x2" | "1x3" | "2x3"
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool interactive: true
@@ -99,6 +100,7 @@ Item {
         : Qt.alpha(accentColor, 0.15)
 
     MatusBackdrop {
+                    visible: root.nativeBackground
         anchors.fill: parent
         style: root.cardStyle
         cornerRadius: WidgetStore.s(26)

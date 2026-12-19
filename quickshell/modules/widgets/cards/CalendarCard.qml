@@ -4,6 +4,7 @@ import "../"
 
 Rectangle {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property date currentDate: new Date()
@@ -11,7 +12,7 @@ Rectangle {
     readonly property var weekdayNames: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
     radius: WidgetStore.s(24)
-    color: Theme.m3.surface_container_high ?? Theme.colors.hover_bg
+    color: root.nativeBackground ? (Theme.m3.surface_container_high ?? Theme.colors.hover_bg) : "transparent"
     clip: true
 
     Timer {

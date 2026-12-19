@@ -12,6 +12,7 @@ import "../"
 // Supports 1x1, 1x2, 1x3, 2x2, 2x3 + custom file/GIF/drop + M3 shape mask (rounded, cookie4, cookie12, gem, circle) + fit/fill + opacity + shadow.
 Item {
     id: root
+    property bool nativeBackground: true
 
     property bool active: true
     property bool interactive: true
@@ -90,7 +91,7 @@ Item {
     MultiEffect {
         anchors.fill: shadowSource
         source: shadowSource
-        visible: root.onDesktop && root.showShadow && root.visible && width > 1 && height > 1
+        visible: root.nativeBackground && root.onDesktop && root.showShadow && root.visible && width > 1 && height > 1
         shadowEnabled: true
         shadowColor: Qt.rgba(0, 0, 0, 0.45)
         shadowBlur: 0.72
@@ -131,7 +132,7 @@ Item {
             id: photoContentBox
             anchors.fill: parent
             radius: root.shapeMode === "circle" ? Math.min(width, height) / 2 : (root.shapeMode === "rounded" ? WidgetStore.s(28) : 0)
-            color: Theme.m3.primary_container ?? Theme.colors.card_bg
+            color: root.nativeBackground ? (Theme.m3.primary_container ?? Theme.colors.card_bg) : "transparent"
             clip: !photoClip.needsPolygonMask
         }
 

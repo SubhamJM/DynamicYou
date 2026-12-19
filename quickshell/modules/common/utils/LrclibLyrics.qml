@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import qs.modules.common
 import qs.modules.common.functions
@@ -34,6 +35,27 @@ Item {
     property var lines: root.hasOverride ? root.overrideLines : root.fetchedLines
     property string plainLyricsText: ""  // plain (unsynced) lyrics from LRCLib as fallback
     property var _cache: ({})
+    property var _cacheOrder: []
+    readonly property string _entriesDir: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/quickshell/lyrics/entries/lrclib"
+    property string _missFetchKey: ""
+
+    function _entryFilePath(key) {
+        return key ? (root._entriesDir + "/" + Qt.md5(String(key)) + ".json") : "";
+    }
+
+    function _rememberCache(key, data) {
+        if (!key || !data) return;
+        const next = Object.assign({}, root._cache);
+        next[key] = data;
+        const order = root._cacheOrder.filter(k => k !== key);
+        order.push(key);
+        while (order.length > 6) {
+            const oldest = order.shift();
+            delete next[oldest];
+        }
+        root._cache = next;
+        root._cacheOrder = order;
+    }
 
     property string loadedKey: ""
     property string requestKey: ""
@@ -442,8 +464,12 @@ Item {
             const next = Object.assign({}, root._cache);
             delete next[key];
             root._cache = next;
-            root.saveCache();
+            root._cacheOrder = root._cacheOrder.filter(k => k !== key);
         }
+        const p = root._entryFilePath(key);
+        if (p)
+            Quickshell.execDetached(["rm", "-f", p]);
+        root._missFetchKey = root.fetchKey;
 
         root.resetState();
         if (root.enabled)
@@ -460,6 +486,20 @@ Item {
         }
 
         if (root.loadedKey === root.fetchKey)
+            return;
+
+        const cached = getCached(root.queryTitle, root.queryArtist, root.queryDuration);
+        if (cached) {
+            root.instrumental = cached.instrumental || false;
+            root.fetchedLines = cached.lines || [];
+            root.plainLyricsText = cached.plainLyrics || "";
+            root.loading = false;
+            root.error = "";
+            root.loadedKey = root.fetchKey;
+            return;
+        }
+
+        if (root._missFetchKey !== root.fetchKey)
             return;
 
         if (root.loading && root.requestKey === root.fetchKey)
@@ -514,11 +554,6 @@ Item {
     onFetchKeyChanged: {
         root.resetState();
 
-        if (lyricFileView.isInitialLoad) {
-            fetchDebounce.restart();
-            return;
-        }
-        
         const cached = getCached(root.queryTitle, root.queryArtist, root.queryDuration);
         if (cached) {
             root.instrumental = cached.instrumental || false;
@@ -540,8 +575,8 @@ Item {
 
     function setCache(track, artist, duration, data) {
         const key = `${track}||${artist}||${duration}`;
-        root._cache[key] = data;
-        saveCache();
+        root._rememberCache(key, data);
+        saveCache(key, data);
     }
 
     function applyPlainLyrics(plain) {
@@ -550,40 +585,57 @@ Item {
         }
     }
 
-    function saveCache() {
-        // console.log("[Lyrics] Sacing, total songs:", Object.keys(root._cache).length);
-        lyricFileView.setText(JSON.stringify(root._cache, null, 2)); 
+    function saveCache(key, data) {
+        const p = root._entryFilePath(key);
+        if (!p || !data)
+            return;
+        Quickshell.execDetached(["mkdir", "-p", root._entriesDir]);
+        lyricWriteView.path = p;
+        lyricWriteView.setText(JSON.stringify(data));
+    }
+
+    FileView {
+        id: lyricWriteView
+        path: ""
+        printErrors: false
+        watchChanges: false
     }
 
     FileView {
         id: lyricFileView
-        path: Directories.lyricsPath
-        property bool isInitialLoad: true
-        
+        path: (root.enabled && root.queryTitle && root.queryArtist && !root._cache[root.queryKey])
+            ? root._entryFilePath(root.queryKey)
+            : ""
+        printErrors: false
+        watchChanges: false
+
         onLoaded: {
-            if (isInitialLoad) {
-                try {
-                    const loaded = JSON.parse(lyricFileView.text() || "{}");
-                    root._cache = loaded;
-                    // console.log("[Cache] Loaded, total songs:", Object.keys(loaded).length);
-                } catch (e) {
-                    root._cache = {};
-                }
-                isInitialLoad = false;
-                
-                // Cache yüklendikten sonra tekrar kontrol et
-                if (root.fetchKey) {
-                    const cached = getCached(root.queryTitle, root.queryArtist, root.queryDuration);
-                    if (cached) {
-                        root.instrumental = cached.instrumental || false;
-                        root.fetchedLines = cached.lines || [];
-                        root.plainLyricsText = cached.plainLyrics || "";
+            const qKey = root.queryKey;
+            const fKey = root.fetchKey;
+            try {
+                const loaded = JSON.parse(lyricFileView.text() || "null");
+                if (loaded) {
+                    root._rememberCache(qKey, loaded);
+                    if (root.fetchKey === fKey) {
+                        root.instrumental = loaded.instrumental || false;
+                        root.fetchedLines = loaded.lines || [];
+                        root.plainLyricsText = loaded.plainLyrics || "";
                         root.loading = false;
                         root.error = "";
                         root.loadedKey = root.fetchKey;
                     }
+                    return;
                 }
-            }
+            } catch (e) {}
+            root._missFetchKey = fKey;
+            if (root.enabled)
+                fetchDebounce.restart();
+        }
+
+        onLoadFailed: {
+            root._missFetchKey = root.fetchKey;
+            if (root.enabled)
+                fetchDebounce.restart();
         }
     }
 

@@ -544,8 +544,9 @@ print(json.dumps({"active": active_wall, "items": entries}))
                     }
 
                     MenuActionRow {
+                        id: widgetsRow
                         icon: "widgets"
-                        label: "Widgets"
+                        label: "Desktop widgets"
                         valueText: menuWindow.desktopIds.length > 0 ? (menuWindow.desktopIds.length + " pinned") : ""
                         hasSubmenu: true
                         submenuActive: menuWindow.openSubmenuKind === "widgets"
@@ -554,8 +555,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
                             else submenuCloseTimer.restart();
                         }
                         onTriggered: {
-                            menuWindow.menuDismissed();
-                            WidgetStore.toggleSidebar();
+                            menuWindow.switchSubmenu("widgets", widgetsRow);
                         }
                     }
 
@@ -635,7 +635,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
             }
 
             readonly property var quickIds: {
-                const base = ["time", "weather", "resources", "music", "end4Media", "nothingPlayer", "nothingBuds", "bgVisualiser"];
+                const base = ["inirVitals", "inirLyrics", "inirPlayer", "time", "weather", "resources", "music", "end4Media", "nothingPlayer", "nothingBuds", "bgVisualiser"];
                 const out = [];
                 const seen = {};
                 const pinned = menuWindow.desktopIds || [];
@@ -931,7 +931,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
         clip: true
         color: submenuActive || (featured && isLit)
             ? menuWindow.colSelection
-            : isLit ? menuWindow.colLayerHover : featured ? Theme.bg : "transparent"
+            : isLit ? menuWindow.colLayerHover : featured ? Qt.alpha(menuWindow.colPrimary, 0.12) : "transparent"
 
         Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
@@ -951,7 +951,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
                 text: rowItem.icon
                 font.pixelSize: 18
                 filled: rowItem.isLit
-                color: rowItem.isLit ? menuWindow.colPrimary : menuWindow.colTextMuted
+                color: rowItem.isLit || rowItem.featured ? menuWindow.colPrimary : menuWindow.colTextMuted
             }
 
             WLabel {
@@ -976,7 +976,7 @@ print(json.dumps({"active": active_wall, "items": entries}))
                 visible: rowItem.hasSubmenu
                 text: "chevron_right"
                 font.pixelSize: 17
-                color: rowItem.isLit ? menuWindow.colPrimary : menuWindow.colTextMuted
+                color: rowItem.isLit || rowItem.featured ? menuWindow.colPrimary : menuWindow.colTextMuted
             }
         }
 
