@@ -96,7 +96,7 @@ QtObject {
 		"switcher":      { width: 800, height: 420, radius: 22 },
         "launcher":      { width: 620, height: 208, radius: 24 },
         "theme":         { width: 620, height: 214, radius: 24 },
-        "wallpaper":     { width: 880, height: 336, radius: 24 },
+        "wallpaper":     { width: 880, height: 453, radius: 24 },
         "wallsort":      { width: 488, height: 298, radius: 28 },
         "lockscreen":    { width: 880, height: 360, radius: 24 },
         "transition":    { width: 440, height: 320, radius: 22 },

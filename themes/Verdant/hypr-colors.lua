@@ -1,8 +1,8 @@
 -- Contrasting window-border colours for Verdant.
 return {
     active_border = {
-        colors = { "rgba(c2a3b1ff)", "rgba(c9b9baff)" },
+        colors = { "rgba(76cfa6ff)", "rgba(87bdaaff)" },
         angle = 45,
     },
-    inactive_border = "rgba(70666aff)",
+    inactive_border = "rgba(40594fff)",
 }

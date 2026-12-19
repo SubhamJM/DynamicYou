@@ -1,9 +1,30 @@
 #!/usr/bin/env python3
 import os
+import colorsys
 import json
+from theme_palette import palette as material_palette
+from theme_shades import CONFIG, saved, shades
+
+def ordered_tones(variants):
+    if not variants:
+        return []
+    def hsv(entry):
+        return colorsys.rgb_to_hsv(*(v / 255 for v in bytes.fromhex(entry["trio"][0][1:])))
+    anchor = hsv(variants[0])[0]
+
+    def order(entry):
+        hue, saturation, value = hsv(entry)
+        distance = abs((hue - anchor + .5) % 1 - .5)
+        if saturation < .16:
+            return (0, saturation, -value)
+        if distance < .08:
+            return (1, saturation, -value)
+        return (2, distance, saturation)
+    return sorted(variants, key=order)
+
 
 def scan_themes():
-    theme_dir = os.path.expanduser("~/.config/themes")
+    theme_dir = str(CONFIG / "themes")
     if not os.path.exists(theme_dir):
         print(json.dumps([]))
         return
@@ -21,6 +42,7 @@ def scan_themes():
         text = "#cdd6f4"
         palette = ["#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5"]
         shell_palette = []
+        variants = []
 
         # 1. Parse JSON color configs
         json_candidates = [
@@ -43,6 +65,13 @@ def scan_themes():
                             roles = [accent, d.get("secondary_accent"), d.get("tertiary_accent"),
                                      text, d.get("hover_bg"), bg, d.get("bg")]
                             shell_palette = list(dict.fromkeys(color for color in roles if isinstance(color, str) and color))
+                        if all(k in d for k in ("bg", "card_bg", "hover_bg", "border", "secondary_accent", "tertiary_accent")):
+                            for label, c in shades(t, d):
+                                roles = material_palette(c)
+                                trio = [roles[k] for k in ("primary", "primary_container", "surface_container")]
+                                variants.append(dict(label=label, trio=trio, colors=[c[k] for k in (
+                                    "accent", "secondary_accent", "tertiary_accent", "text_primary",
+                                    "hover_bg", "card_bg", "bg")]))
                         found_json = True
                         break
                 except Exception:
@@ -85,7 +114,7 @@ def scan_themes():
                 pass
 
         result.append({
-            "rawName": t,
+            "rawName": t, "shades": ordered_tones(variants), "savedShade": saved(t),
             "themeName": display_name,
             "cardBg": bg,
             "accentColor": accent,

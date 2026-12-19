@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Io
@@ -16,6 +17,21 @@ FocusScope {
     property alias wallpaperGrid: wallStrip
     property string lastAppliedWallpaper: ""
     property bool userInteracted: false
+
+    property var presets: []
+    readonly property var currentPreset: presets.find(p => p.rawName === Theme.currentThemeName)
+    readonly property var tones: currentPreset?.shades ?? []
+
+    Process {
+        running: true
+        command: ["python3", NotchConfig.scriptsDir + "/theme_scanner.py"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { wallModule.presets = JSON.parse(text); }
+                catch (err) { console.warn("Could not load wallpaper palettes", err); }
+            }
+        }
+    }
 
     // Master & Filtered Models
     ListModel { id: fullWallpaperModel }
@@ -210,10 +226,41 @@ FocusScope {
         wallModule.dismissOrCollapse();
         event.accepted = true;
     }
-    Keys.onTabPressed: (event) => {
-        if (typeof root !== "undefined") root.switchMode("theme", true);
-        event.accepted = true;
+    readonly property string appliedTone: Theme.rawThemeColors.scheme_id
+        ?? (Theme.rawThemeColors.material_roles ? currentPreset?.savedShade : "Original") ?? "Original"
+    property string requestedTone: ""
+    readonly property string selectedTone: requestedTone || appliedTone
+
+    function selectTone(label) {
+        if (!currentPreset) return;
+        requestedTone = label;
+        Theme.queueShade(currentPreset.rawName, label);
     }
+
+    Connections {
+        target: Theme
+        function onPresetApplyFinished(success) {
+            if (!success && !Theme.pendingShade) wallModule.requestedTone = "";
+        }
+        function onRawThemeColorsChanged() {
+            if (wallModule.requestedTone === wallModule.appliedTone)
+                wallModule.requestedTone = "";
+        }
+        function onCurrentThemeNameChanged() { wallModule.requestedTone = ""; }
+    }
+
+    function cycleTone(event, step) {
+        if (sourcesOpen || sortOpen || !tones.length) {
+            event.accepted = false;
+            return;
+        }
+        event.accepted = true;
+        if (event.isAutoRepeat) return;
+        const index = tones.findIndex(t => t.label === selectedTone);
+        selectTone(tones[(index + step + tones.length) % tones.length].label);
+    }
+    Keys.onTabPressed: event => cycleTone(event, (event.modifiers & Qt.ShiftModifier) ? -1 : 1)
+    Keys.onBacktabPressed: event => cycleTone(event, -1)
 
     function loadCachedWallpapers() {
         if (wallModule.customBrowsePath || root.cachedWallpaperTheme !== Theme.currentThemeName) return;
@@ -445,72 +492,49 @@ FocusScope {
         wallpaperApply.running = true;
     }
 
-    component FooterButton: Controls.Button {
-        id: btn
-        property bool primary: false
-        property bool toggled: false
-        property string glyph: ""
-        property string trailingGlyph: ""
-        property color restBg: Matus.Theming.surfaceContainerHigh
-        implicitHeight: 32
-        implicitWidth: glyph && !text ? 32 : Math.max(32, btnRow.implicitWidth + 22)
-        padding: 0
-        topPadding: 0
-        bottomPadding: 0
-        leftPadding: 0
-        rightPadding: 0
-        focusPolicy: Qt.NoFocus
-        hoverEnabled: true
+    component Action: Matus.MatusButton {
+        buttonHeight: 32
+        size: Matus.MatusButton.Size.S
+        iconSize: 17
+        textAlignment: Text.AlignHCenter
+        customColor: active ? wallModule.cAccent : wallModule.cCardRaised
+        customTextColor: active ? wallModule.cOnAccent : wallModule.cText
+        Accessible.name: text
+        Accessible.role: Accessible.Button
+    }
 
-        contentItem: Item {
-            Row {
-                id: btnRow
-                anchors.centerIn: parent
-                spacing: 5
+    component Tool: Matus.MatusIconButton {
+        buttonSize: 32
+        iconSize: 18
+        engage: Matus.MatusIconButton.Engage.Leap
+        iconFill: active || hovered ? 1 : 0
+        clickable: enabled
+        opacity: enabled ? 1 : 0.38
+        bgColor: active ? wallModule.cAccent : "transparent"
+        iconColor: active ? wallModule.cOnAccent : wallModule.cText
+        hoverColor: wallModule.cAccent
+        hoverIconColor: wallModule.cOnAccent
+        rippleColor: wallModule.cOnAccent
+        Accessible.role: Accessible.Button
+    }
 
-                Matus.MatusIcon {
-                    visible: btn.glyph !== ""
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: btn.glyph
-                    fill: btn.toggled ? 1 : 0
-                    font.pixelSize: btn.text === "" ? 17 : 15
-                    color: btn.primary && btn.enabled ? wallModule.cOnAccent
-                        : btn.toggled ? wallModule.cOnSelected
-                        : wallModule.cText
-                    opacity: btn.enabled ? 1.0 : 0.42
-                }
-
-                WLabel {
-                    visible: btn.text !== ""
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: btn.text
-                    font.pixelSize: 12
-                    weightAxis: (btn.primary || btn.toggled) ? 520 : 460
-                    color: btn.primary && btn.enabled ? wallModule.cOnAccent
-                        : btn.toggled ? wallModule.cOnSelected
-                        : wallModule.cText
-                    opacity: btn.enabled ? 1.0 : 0.42
-                }
-
-                Matus.MatusIcon {
-                    visible: btn.trailingGlyph !== ""
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: btn.trailingGlyph
-                    font.pixelSize: 15
-                    color: btn.toggled ? wallModule.cOnSelected : wallModule.cSubtext
-                    opacity: btn.enabled ? 1.0 : 0.42
-                }
-            }
+    component KeyHint: Row {
+        id: hint
+        required property string keys
+        required property string action
+        spacing: 7
+        WLabel {
+            anchors.verticalCenter: parent.verticalCenter
+            text: hint.keys
+            color: wallModule.cAccent
+            font.pixelSize: hint.keys === "← →" ? 16 : 12
+            weightAxis: 560
         }
-
-        background: Rectangle {
-            radius: 10
-            color: btn.primary && btn.enabled
-                ? (btn.hovered ? Qt.tint(wallModule.cAccent, Qt.alpha(wallModule.cOnAccent, 0.08)) : wallModule.cAccent)
-                : btn.toggled
-                    ? wallModule.cSelected
-                    : (btn.hovered && btn.enabled ? Matus.Theming.surfaceContainerHighest : btn.restBg)
-            Behavior on color { ColorAnimation { duration: 130 } }
+        WLabel {
+            anchors.verticalCenter: parent.verticalCenter
+            text: hint.action
+            color: wallModule.cSubtext
+            font.pixelSize: 12
         }
     }
 
@@ -522,97 +546,48 @@ FocusScope {
         anchors.fill: parent
         anchors.margins: 14
 
-        LucidWallpaperStrip {
-            id: wallStrip
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: footerBar.top
-            anchors.bottomMargin: 8
-            model: displayModel
-            heroW: 412
-            heroH: 248
-            midW: 204
-            midH: 168
-            itemGap: 14
-            live: false
-            showCaption: false
-            edgeFadeColor: (typeof root !== "undefined" && root.notchSurfaceColor)
-                ? root.notchSurfaceColor
-                : Matus.Theming.surface
-            onInteracted: wallModule.userInteracted = true
-            appliedPath: wallModule.lastAppliedWallpaper
-            onChosen: (path) => wallModule.applyWallpaperPath(path)
-        }
-
         Item {
-            id: footerBar
+            id: toolbar
+            anchors.bottom: hints.top
+            anchors.bottomMargin: 11
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 36
+            height: 32
 
             Row {
-                id: jumpTools
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 5
-
-                FooterButton {
-                    glyph: "first_page"
-                    Accessible.name: "First wallpaper"
-                    enabled: displayModel.count > 1 && wallStrip.currentIndex > 0
+                id: sourceTools
+                spacing: 4
+                Action {
+                    id: folderButton
+                    iconName: "folder_open"
+                    text: wallModule.customBrowsePath ? "Custom" : wallModule.activeScanDir.split("/").pop()
+                    active: wallModule.sourcesOpen || wallModule.customBrowsePath.length > 0
+                    Accessible.name: "Wallpaper folder"
                     onClicked: {
-                        wallModule.userInteracted = true;
-                        wallStrip.selectIndex(0);
+                        wallModule.sortOpen = false;
+                        wallModule.sourcesOpen = !wallModule.sourcesOpen;
+                        if (wallModule.sourcesOpen && customPathInput) {
+                            Qt.callLater(() => customPathInput.forceActiveFocus());
+                        }
                     }
                 }
-
-                FooterButton {
-                    glyph: "shuffle"
-                    Accessible.name: "Random wallpaper"
-                    enabled: displayModel.count > 1
+                Action {
+                    iconName: wallModule.currentSortOption.icon
+                    text: wallModule.currentSortOption.shortLabel
+                    active: wallModule.sortOpen || wallModule.sortMode !== "recent"
+                    Accessible.name: "Sort wallpapers"
                     onClicked: {
-                        const count = displayModel.count;
-                        if (count <= 1) return;
-                        wallModule.userInteracted = true;
-                        wallStrip.selectIndex(Math.floor(Math.random() * count));
+                        wallModule.sourcesOpen = false;
+                        wallModule.sortOpen = !wallModule.sortOpen;
                     }
                 }
 
-                FooterButton {
-                    glyph: "last_page"
-                    Accessible.name: "Last wallpaper"
-                    enabled: displayModel.count > 1 && wallStrip.currentIndex < displayModel.count - 1
-                    onClicked: {
-                        wallModule.userInteracted = true;
-                        wallStrip.selectIndex(displayModel.count - 1);
-                    }
-                }
-
-                Item {
-                    width: 12
-                    height: 32
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 1
-                        height: 16
-                        color: Qt.alpha(wallModule.cText, 0.16)
-                    }
-                }
-                FooterButton {
-                    glyph: "palette"
-                    text: "Themes"
-                    Accessible.name: "Switch to themes"
-                    onClicked: if (typeof root !== "undefined") root.switchMode("theme", true)
-                }
             }
 
             Column {
                 anchors.centerIn: parent
-                width: Math.max(0, parent.width - 2 * (Math.max(jumpTools.width, sourceTools.width) + 12))
-                spacing: 2
-
+                width: Math.max(0, toolbar.width - 2 * (Math.max(jumpTools.width, sourceTools.width) + 12))
+                spacing: 1
                 WLabel {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
@@ -623,52 +598,184 @@ FocusScope {
                     elide: Text.ElideMiddle
                 }
                 WLabel {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    text: displayModel.count > 0 ? (wallStrip.displayIndex + 1) + "  /  " + displayModel.count : "Choose another folder"
+                    anchors.horizontalCenter: parent.horizontalCenter
                     font.pixelSize: 11
                     tabular: true
                     color: wallModule.cSubtext
+                    text: displayModel.count ? (wallStrip.displayIndex + 1) + "  /  " + displayModel.count : ""
                 }
             }
 
             Row {
-                id: sourceTools
+                id: jumpTools
                 anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
-                FooterButton {
-                    glyph: wallModule.currentSortOption.icon
-                    text: wallModule.currentSortOption.shortLabel
-                    trailingGlyph: wallModule.sortOpen ? "expand_more" : "expand_less"
-                    toggled: wallModule.sortOpen || wallModule.sortMode !== "recent"
-                    Accessible.name: "Sort wallpapers"
-                    onClicked: {
-                        wallModule.sourcesOpen = false;
-                        wallModule.sortOpen = !wallModule.sortOpen;
-                    }
-                }
+                spacing: 4
+                Rectangle {
+                    height: 32
+                    width: nav.width + 6
+                    radius: 16
+                    color: wallModule.cCardBg
+                    Row {
+                        id: nav
+                        anchors.centerIn: parent
+                        spacing: 3
+                        Tool {
+                            iconName: "first_page"
+                            Accessible.name: "First wallpaper"
+                            enabled: displayModel.count > 1 && wallStrip.currentIndex > 0
+                            onClicked: {
+                                wallModule.userInteracted = true;
+                                wallStrip.selectIndex(0);
+                            }
+                        }
 
-                FooterButton {
-                    glyph: "folder_open"
-                    text: wallModule.customBrowsePath ? "Custom" : wallModule.activeScanDir.split("/").pop()
-                    toggled: wallModule.sourcesOpen || wallModule.customBrowsePath.length > 0
-                    Accessible.name: "Wallpaper folder"
-                    onClicked: {
-                        wallModule.sortOpen = false;
-                        wallModule.sourcesOpen = !wallModule.sourcesOpen;
-                        if (wallModule.sourcesOpen && customPathInput) {
-                            Qt.callLater(() => customPathInput.forceActiveFocus());
+                        Tool {
+                            iconName: "shuffle"
+                            Accessible.name: "Random wallpaper"
+                            enabled: displayModel.count > 1
+                            onClicked: {
+                                const count = displayModel.count;
+                                if (count <= 1) return;
+                                wallModule.userInteracted = true;
+                                wallStrip.selectIndex(Math.floor(Math.random() * count));
+                            }
+                        }
+
+                        Tool {
+                            iconName: "last_page"
+                            Accessible.name: "Last wallpaper"
+                            enabled: displayModel.count > 1 && wallStrip.currentIndex < displayModel.count - 1
+                            onClicked: {
+                                wallModule.userInteracted = true;
+                                wallStrip.selectIndex(displayModel.count - 1);
+                            }
                         }
                     }
                 }
-                FooterButton {
-                    glyph: "check"
+                Action {
+                    width: 100
+                    iconName: "check"
                     text: "Apply"
-                    primary: true
+                    customColor: wallModule.cAccent
+                    customTextColor: wallModule.cOnAccent
                     enabled: displayModel.count > 0 && wallStrip.activeEntry !== null && !wallpaperApply.running
                     onClicked: wallStrip.activateCurrent()
                 }
+            }
+        }
+
+        LucidWallpaperStrip {
+            id: wallStrip
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: paletteRow.top
+            anchors.bottomMargin: 4
+            model: displayModel
+            heroW: 484
+            heroH: 272
+            midW: 172
+            midH: 214
+            itemGap: 12
+            live: false
+            showCaption: false
+            edgeFadeColor: (typeof root !== "undefined" && root.notchSurfaceColor)
+                ? root.notchSurfaceColor
+                : Matus.Theming.surface
+            onInteracted: wallModule.userInteracted = true
+            appliedPath: wallModule.lastAppliedWallpaper
+            onChosen: (path) => wallModule.applyWallpaperPath(path)
+        }
+
+        Row {
+            id: paletteRow
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: toolbar.top
+            anchors.bottomMargin: 14
+            height: 50
+            spacing: 11
+
+            Repeater {
+                model: wallModule.tones
+                Controls.AbstractButton {
+                    id: tone
+                    required property var modelData
+                    required property int index
+                    readonly property var trio: modelData.trio
+                    readonly property bool chosen: modelData.label === wallModule.selectedTone
+                    width: 50
+                    height: 50
+                    padding: 0
+                    hoverEnabled: true
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: modelData.label + " palette"
+                    Accessible.selected: chosen
+                    onClicked: if (!chosen) wallModule.selectTone(modelData.label)
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    background: Rectangle {
+                        radius: width / 2
+                        color: "transparent"
+                        border.width: tone.chosen ? 2 : 1
+                        border.color: tone.chosen ? tone.trio[0] : tone.hovered ? wallModule.cSubtext : "transparent"
+                        Behavior on border.color { ColorAnimation { duration: 120 } }
+                    }
+                    contentItem: Item {
+                        Shape {
+                            anchors.centerIn: parent
+                            width: 40
+                            height: 40
+                            preferredRendererType: Shape.CurveRenderer
+                            scale: tone.down ? 0.93 : tone.hovered ? 1.07 : 1
+                            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                            ShapePath {
+                                strokeWidth: -1
+                                fillColor: tone.trio[0]
+                                PathAngleArc { centerX: 20; centerY: 20; radiusX: 20; radiusY: 20; startAngle: 180; sweepAngle: 180 }
+                                PathLine { x: 0; y: 20 }
+                            }
+                            ShapePath {
+                                strokeWidth: -1
+                                fillColor: tone.trio[1]
+                                PathAngleArc { centerX: 20; centerY: 20; radiusX: 20; radiusY: 20; startAngle: 90; sweepAngle: 90 }
+                                PathLine { x: 20; y: 20 }
+                                PathLine { x: 20; y: 40 }
+                            }
+                            ShapePath {
+                                strokeWidth: -1
+                                fillColor: tone.trio[2]
+                                PathAngleArc { centerX: 20; centerY: 20; radiusX: 20; radiusY: 20; startAngle: 0; sweepAngle: 90 }
+                                PathLine { x: 20; y: 20 }
+                                PathLine { x: 40; y: 20 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Item {
+            id: hints
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 29
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Qt.alpha(wallModule.cText, 0.10)
+            }
+            RowLayout {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 18
+                spacing: 22
+                KeyHint { keys: "← →"; action: "Browse" }
+                KeyHint { keys: "Tab"; action: "Next shade" }
+                KeyHint { keys: "Shift + Tab"; action: "Previous shade" }
+                Item { Layout.fillWidth: true }
+                KeyHint { keys: "Enter"; action: "Apply" }
+                KeyHint { keys: "Esc"; action: "Close" }
             }
         }
 
@@ -684,13 +791,14 @@ FocusScope {
             }
         }
 
-        // Upward Sort Dropdown Popover
+        // Sort Dropdown Popover
         Rectangle {
             id: sortPopover
             z: 100
-            anchors.bottom: footerBar.top
+            anchors.bottom: toolbar.top
             anchors.bottomMargin: 8
-            anchors.right: footerBar.right
+            anchors.left: toolbar.left
+            anchors.leftMargin: folderButton.width + sourceTools.spacing
             width: 210
             height: sortCol.implicitHeight + 16
             radius: 13
@@ -768,13 +876,13 @@ FocusScope {
             }
         }
 
-        // Upward Folder Popover
+        // Folder Popover
         Rectangle {
             id: folderPopover
             z: 100
-            anchors.bottom: footerBar.top
+            anchors.bottom: toolbar.top
             anchors.bottomMargin: 8
-            anchors.right: footerBar.right
+            anchors.left: toolbar.left
             width: 356
             height: folderCol.implicitHeight + 20
             radius: 13
@@ -831,7 +939,7 @@ FocusScope {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 34
+                        Layout.preferredHeight: 32
                         radius: 10
                         color: wallModule.cCardBg
                         border.width: 1
@@ -872,24 +980,24 @@ FocusScope {
                         }
                     }
 
-                    FooterButton {
-                        Layout.preferredWidth: 82
-                        Layout.preferredHeight: 34
-                        implicitHeight: 34
+                    Action {
+                        Layout.preferredWidth: 98
+                        Layout.preferredHeight: 32
+                        implicitHeight: 32
                         text: "Open"
-                        glyph: "arrow_forward"
-                        restBg: wallModule.cCardBg
+                        iconName: "arrow_forward"
+                        customColor: wallModule.cCardBg
                         enabled: wallModule.customPathDraft.trim().length > 0
                         onClicked: wallModule.openCustomDirectory(wallModule.customPathDraft)
                     }
                 }
 
-                FooterButton {
+                Action {
                     width: parent.width
                     implicitHeight: 32
-                    glyph: "restart_alt"
+                    iconName: "restart_alt"
                     text: "Reset to theme folder"
-                    restBg: wallModule.cCardBg
+                    customColor: wallModule.cCardBg
                     visible: wallModule.customBrowsePath.length > 0
                     onClicked: wallModule.resetWallpaperFolder()
                 }

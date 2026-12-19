@@ -20,7 +20,7 @@ def palette(c):
     on_accent = '#101014' if sum(int(accent[i:i + 2], 16) * w for i, w in ((1, .2126), (3, .7152), (5, .0722))) > 132 else '#ffffff'
     on_sec = '#101014' if sum(int(secondary[i:i + 2], 16) * w for i, w in ((1, .2126), (3, .7152), (5, .0722))) > 132 else '#ffffff'
     on_tert = '#101014' if sum(int(tertiary[i:i + 2], 16) * w for i, w in ((1, .2126), (3, .7152), (5, .0722))) > 132 else '#ffffff'
-    return dict(primary=accent, on_primary=on_accent, primary_container=blend(card, accent, .18), on_primary_container=text,
+    roles = dict(primary=accent, on_primary=on_accent, primary_container=blend(card, accent, .18), on_primary_container=text,
                 secondary=secondary, on_secondary=on_sec, secondary_container=blend(card, secondary, .14), on_secondary_container=text,
                 tertiary=tertiary, on_tertiary=on_tert, tertiary_container=blend(hover, tertiary, .14), on_tertiary_container=text,
                 surface=bg, bar_surface=c.get('bar_surface', bg), on_surface=text,
@@ -32,6 +32,8 @@ def palette(c):
                 inverse_on_surface=bg, inverse_primary=accent, background=bg, on_background=text,
                 shadow='#000000', scrim='#000000', surface_tint=accent,
                 error=c.get('error', '#ffb4ab'), on_error='#390005', error_container='#93000a', on_error_container='#ffdad6')
+    roles.update(c.get("material_roles", {}))
+    return roles
 
 
 if __name__ == '__main__':

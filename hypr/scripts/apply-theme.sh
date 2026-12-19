@@ -20,19 +20,21 @@ if [[ ! -d "$THEMES_DIR/$TARGET_THEME" ]]; then
 fi
 
 if [[ -d "$THEMES_DIR/$TARGET_THEME" ]]; then
+    previous_theme=$(cat "$ACTIVE_DIR/theme-name.txt" 2>/dev/null || true)
+    palette_dir=$(python3 "$CONFIG_DIR/quickshell/scripts/theme_shades.py" "$TARGET_THEME" "${2:-}") || exit 1
     # Update symlinks
-    [[ -f "$THEMES_DIR/$TARGET_THEME/hyprland-colors.conf" ]] && ln -sf "$THEMES_DIR/$TARGET_THEME/hyprland-colors.conf" "$ACTIVE_DIR/hyprland-colors.conf"
-    [[ -f "$THEMES_DIR/$TARGET_THEME/hypr-colors.lua" ]] && ln -sf "$THEMES_DIR/$TARGET_THEME/hypr-colors.lua" "$ACTIVE_DIR/hypr-colors.lua"
-    ln -sf "$THEMES_DIR/$TARGET_THEME/kitty-colors.conf" "$ACTIVE_DIR/kitty-colors.conf"
-    ln -sf "$THEMES_DIR/$TARGET_THEME/quickshell-colors.json" "$ACTIVE_DIR/quickshell-colors.json" || exit 1
+    [[ -f "$palette_dir/hyprland-colors.conf" ]] && ln -sf "$palette_dir/hyprland-colors.conf" "$ACTIVE_DIR/hyprland-colors.conf"
+    [[ -f "$palette_dir/hypr-colors.lua" ]] && ln -sf "$palette_dir/hypr-colors.lua" "$ACTIVE_DIR/hypr-colors.lua"
+    ln -sf "$palette_dir/kitty-colors.conf" "$ACTIVE_DIR/kitty-colors.conf"
+    ln -sf "$palette_dir/quickshell-colors.json" "$ACTIVE_DIR/quickshell-colors.json" || exit 1
     ln -sf "$THEMES_DIR/$TARGET_THEME/theme-name.txt" "$ACTIVE_DIR/theme-name.txt" || exit 1
-    ln -sf "$THEMES_DIR/$TARGET_THEME/starship-colors.toml" "$ACTIVE_DIR/starship-colors.toml"
+    ln -sf "$palette_dir/starship-colors.toml" "$ACTIVE_DIR/starship-colors.toml"
     python3 "$CONFIG_DIR/quickshell/scripts/theme_palette.py" \
-        "$THEMES_DIR/$TARGET_THEME/quickshell-colors.json" "$ACTIVE_DIR/material.json" || exit 1
+        "$palette_dir/quickshell-colors.json" "$ACTIVE_DIR/material.json" || exit 1
     python3 "$CONFIG_DIR/hypr/scripts/apply-pixel-cursor.py" || echo "Could not update pixel cursor" >&2
     if [[ -f "$CONFIG_DIR/quickshell/scripts/fastfetch_theme.py" ]]; then
         python3 "$CONFIG_DIR/quickshell/scripts/fastfetch_theme.py" \
-            "$THEMES_DIR/$TARGET_THEME/quickshell-colors.json" \
+            "$palette_dir/quickshell-colors.json" \
             "$ACTIVE_DIR/fastfetch.jsonc" || true
         mkdir -p "$CONFIG_DIR/fastfetch"
         if [[ -f "$ACTIVE_DIR/fastfetch.jsonc" ]]; then
@@ -42,10 +44,10 @@ if [[ -d "$THEMES_DIR/$TARGET_THEME" ]]; then
     if ! python3 "$CONFIG_DIR/hypr/scripts/apply-kde-theme.py"; then
         printf 'Could not update the KDE theme.\n' >&2
     fi
-    if [[ -f "$THEMES_DIR/$TARGET_THEME/gtk-colors.css" ]]; then
+    if [[ -f "$palette_dir/gtk-colors.css" ]]; then
         mkdir -p "$CONFIG_DIR/gtk-3.0" "$CONFIG_DIR/gtk-4.0"
-        cp "$THEMES_DIR/$TARGET_THEME/gtk-colors.css" "$CONFIG_DIR/gtk-3.0/gtk.css"
-        cp "$THEMES_DIR/$TARGET_THEME/gtk-colors.css" "$CONFIG_DIR/gtk-4.0/gtk.css"
+        cp "$palette_dir/gtk-colors.css" "$CONFIG_DIR/gtk-3.0/gtk.css"
+        cp "$palette_dir/gtk-colors.css" "$CONFIG_DIR/gtk-4.0/gtk.css"
         command -v gsettings >/dev/null && gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null || true
         command -v xsettingsd >/dev/null && pkill -HUP xsettingsd 2>/dev/null || true
     fi
@@ -66,8 +68,8 @@ if [[ -d "$THEMES_DIR/$TARGET_THEME" ]]; then
 
     # --- 5. Generate Hyprlock colors ---
     ACCENT_HEX="89b4fa"
-    if [[ -f "$THEMES_DIR/$TARGET_THEME/quickshell-colors.json" ]] && command -v jq >/dev/null 2>&1; then
-        ACCENT_RAW=$(jq -r '.accent // "#89b4fa"' "$THEMES_DIR/$TARGET_THEME/quickshell-colors.json" 2>/dev/null)
+    if [[ -f "$palette_dir/quickshell-colors.json" ]] && command -v jq >/dev/null 2>&1; then
+        ACCENT_RAW=$(jq -r '.accent // "#89b4fa"' "$palette_dir/quickshell-colors.json" 2>/dev/null)
         ACCENT_HEX="${ACCENT_RAW#'#'}"
     fi
     cat <<EOF > "$ACTIVE_DIR/hyprlock-colors.conf"
@@ -92,8 +94,10 @@ EOF
     printf '%s\n' "$NVIM_THEME" > "$HOME/.local/state/nvim/active_colorscheme"
 
     # Keep the desktop and picker on the same preset folder.
-    python3 "$CONFIG_DIR/quickshell/scripts/wallpaper_library.py" --apply-theme "$TARGET_THEME" ||
-        printf 'Could not apply the wallpaper for %s.\n' "$TARGET_THEME" >&2
+    if [[ "$previous_theme" != "$TARGET_THEME" ]]; then
+        python3 "$CONFIG_DIR/quickshell/scripts/wallpaper_library.py" --apply-theme "$TARGET_THEME" ||
+            printf 'Could not apply the wallpaper for %s.\n' "$TARGET_THEME"
+    fi >&2
 
     # A full reload reapplies the preferred monitor mode and resets the selected Hz.
     if command -v hyprctl >/dev/null && [[ -f "$ACTIVE_DIR/hypr-colors.lua" ]]; then
@@ -108,8 +112,10 @@ EOF
     fi
     qs ipc call notch reloadTheme >/dev/null 2>&1 &
 
-    theme_notice="Theme applied · $TARGET_THEME"
-    notify-send -a "$theme_notice" "$theme_notice" || true
+    if [[ -z "${2:-}" ]]; then
+        theme_notice="Theme applied · $TARGET_THEME"
+        notify-send -a "$theme_notice" "$theme_notice" || true
+    fi
 else
     notify-send "Error" "Theme $TARGET_THEME does not exist."
     exit 1

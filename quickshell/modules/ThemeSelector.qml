@@ -296,8 +296,9 @@ FocusScope {
                         required property int index
                         readonly property bool highlighted: index === strip.currentIndex
                         readonly property bool applied: modelData.rawName === picker.activeTheme?.rawName
-                        readonly property color previewSurface: modelData.cardBg || Theme.bgTile
-                        readonly property var colors: modelData.shellPalette?.length > 0 ? modelData.shellPalette
+                        readonly property var variant: modelData.shades?.find(v => v.label === modelData.savedShade)
+                        readonly property color previewSurface: variant?.colors[5] ?? modelData.cardBg ?? Theme.bgTile
+                        readonly property var colors: variant ? variant.colors : modelData.shellPalette?.length > 0 ? modelData.shellPalette
                             : [modelData.accentColor || Theme.accent].concat(modelData.palette || [])
 
                         width: strip.cardWidth

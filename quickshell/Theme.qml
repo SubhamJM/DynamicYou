@@ -170,9 +170,29 @@ QtObject {
     signal themeReloaded()
     signal presetApplyFinished(bool success)
 
-    function applyPreset(name) {
+    // Coalesce rapid taps before refreshing external apps. Keep the final pick
+    // alive even if the wallpaper panel closes while an earlier apply finishes.
+    property string pendingShade: ""
+    property string pendingPreset: ""
+    function queueShade(name, shade) {
+        pendingPreset = name;
+        pendingShade = shade;
+        shadeDelay.restart();
+    }
+    property Timer shadeDelay: Timer {
+        interval: 160
+        onTriggered: {
+            if (!theme.pendingShade || theme.presetApplying) return;
+            const shade = theme.pendingShade;
+            theme.pendingShade = "";
+            theme.applyPreset(theme.pendingPreset, shade);
+        }
+    }
+
+    function applyPreset(name, shade = "") {
         if (!name || presetApplying) return;
-        presetApplyProcess.command = ["bash", configDir + "/hypr/scripts/apply-theme.sh", name];
+        if (!shade) pendingShade = "";
+        presetApplyProcess.command = ["bash", configDir + "/hypr/scripts/apply-theme.sh", name, shade];
         presetApplyProcess.running = true;
     }
 
@@ -182,6 +202,7 @@ QtObject {
             const success = code === 0 && status === 0;
             if (success) theme.reload();
             theme.presetApplyFinished(success);
+            if (theme.pendingShade) theme.shadeDelay.restart();
         }
     }
 
