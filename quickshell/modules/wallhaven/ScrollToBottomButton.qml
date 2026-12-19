@@ -17,7 +17,7 @@ GalleryButton {
     }
 
     iconName: "arrow_downward"
-    surface: Theme.colors.bg
+    surface: Theme.glassCard
 
     opacity: !target.atYEnd ? 1 : 0
     visible: opacity > 0.01

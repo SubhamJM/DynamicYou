@@ -39,6 +39,11 @@ FocusScope {
     Keys.forwardTo: (wallhavenView && wallhavenView.inputField) ? [wallhavenView.inputField] : []
 
     Keys.onEscapePressed: (event) => {
+        if (wallhavenView && wallhavenView.saveThemePickerOpen) {
+            wallhavenView.saveThemePickerOpen = false;
+            event.accepted = true;
+            return;
+        }
         if (typeof Wallhaven !== "undefined" && Wallhaven.activePreview !== null) {
             Wallhaven.activePreview = null;
             event.accepted = true;

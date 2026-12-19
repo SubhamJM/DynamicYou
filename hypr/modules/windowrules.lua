@@ -14,6 +14,13 @@ hl.window_rule({
     suppress_event = "maximize"
 })
 
+-- Keep window blur strictly limited to kitty.
+hl.window_rule({
+    name = "only-kitty-blur",
+    match = { class = "negative:^(kitty|kitty-dropterm)$" },
+    no_blur = true
+})
+
 
 
 -- ==================================================

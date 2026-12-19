@@ -464,17 +464,36 @@ def run(opts):
         ext = Path(urlsplit(urls["original"]).path).suffix.lower()
         if ext not in (".png", ".jpg", ".jpeg", ".webp"):
             raise Notice("Unsupported image format.")
-        path = image(urls["original"], LIBRARY / (name + ext))
+        folder = str(opts.get("folder") or "").strip()
+        allowed_folders = {
+            "Abyss",
+            "Afterglow",
+            "Crimson",
+            "Frost",
+            "Solstice",
+            "Verdant",
+            "Pixiv",
+        }
+        if folder:
+            if folder not in allowed_folders:
+                raise Notice("Invalid theme folder.")
+            target_dir = LIBRARY / folder
+        else:
+            target_dir = LIBRARY
+        target_dir.mkdir(parents=True, exist_ok=True)
+        path = image(urls["original"], target_dir / (name + ext))
         if action == "apply":
             script = Path(__file__).with_name("apply_wallpaper.sh")
             if subprocess.run(
                 ["bash", script, path, "simple"], capture_output=True, check=False
             ).returncode:
                 raise Notice("Saved, but the wallpaper could not be applied.")
+        label = folder or "Pictures/Wallpapers"
         emit(
-            status="Saved and applied"
+            status=f"Saved & applied ({label})"
             if action == "apply"
-            else "Saved to Pictures/Wallpapers"
+            else f"Saved to {label}",
+            **({"savedFolder": folder} if folder else {}),
         )
 
 

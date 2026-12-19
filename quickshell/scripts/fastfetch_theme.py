@@ -79,13 +79,13 @@ def build_config(colors: dict) -> str:
         "logo": {
             "type": "data-raw",
             "source": build_logo(gradient),
-            "padding": {"top": 1, "left": 2, "right": 4},
+            "padding": {"top": 1, "left": 1, "right": 3},
             "printRemaining": True,
         },
         "display": {
             "separator": "  ",
             "brightColor": False,
-            "key": {"width": 14},
+            "key": {"width": 11},
             "size": {"ndigits": 1},
             "color": {
                 "keys": ink(muted),
@@ -109,7 +109,7 @@ def build_config(colors: dict) -> str:
                 "format": "{?days}{days}d {?}{?hours}{hours}h {?}{minutes}m",
             },
             "break",
-            {"type": "host", "key": key("󰌢", "host"), "format": "{name}"},
+            {"type": "host", "key": key("󰌢", "host"), "format": "{?family}{family}{?}{/family}{name}{/}"},
             {"type": "cpu", "key": key("", "cpu"), "format": "{name}"},
             {
                 "type": "gpu",

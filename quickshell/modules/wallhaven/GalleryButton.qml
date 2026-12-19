@@ -49,7 +49,7 @@ AbstractButton {
                 text: button.iconName
                 font.family: Theme.fontFamilyIcon
                 font.pixelSize: button.text ? 16 : 18
-                renderType: Text.CurveRendering
+                renderType: Text.NativeRendering
                 color: button.ink
                 transform: Translate {
                     x: button.trailing && button.hovered && button.primary ? 2 : 0

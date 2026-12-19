@@ -23,6 +23,29 @@ FocusScope {
     property bool hideAI: true
     property bool filters: false
     property bool accountMenu: false
+    property bool saveThemePickerOpen: false
+    property var savedInPreviewFolders: ({})
+    readonly property var themeDestinations: [
+        { name: "Abyss", color: "#7aa2f7", isGeneral: false },
+        { name: "Afterglow", color: "#a78bfa", isGeneral: false },
+        { name: "Crimson", color: "#fb7185", isGeneral: false },
+        { name: "Frost", color: "#f8fafc", isGeneral: false },
+        { name: "Solstice", color: "#d09c60", isGeneral: false },
+        { name: "Verdant", color: "#34d399", isGeneral: false },
+        { name: "Pixiv", color: "", isGeneral: true }
+    ]
+    readonly property string resolvedThemeName: {
+        const raw = String(Theme.currentThemeName || "").trim()
+        if (raw === "" || raw.toLowerCase() === "default") return ""
+        return raw
+    }
+    function defaultTargetFolderLabel() {
+        if (resolvedThemeName !== "") {
+            const match = themeDestinations.find(d => !d.isGeneral && d.name.toLowerCase() === resolvedThemeName.toLowerCase())
+            return match ? match.name : resolvedThemeName
+        }
+        return "Pixiv"
+    }
     property int page: 1
     property var cursors: [null]
     property var more: false
@@ -198,6 +221,8 @@ FocusScope {
         reader.cancelFlick()
         reader.contentY = 0
         expanded = false
+        saveThemePickerOpen = false
+        savedInPreviewFolders = ({})
         tags.positionViewAtBeginning()
         showPage(imageNumber)
         requestSuggestions()
@@ -212,17 +237,28 @@ FocusScope {
         part = index
         large = ""
         status = ""
+        saveThemePickerOpen = false
+        savedInPreviewFolders = ({})
         preview.submit({action:"preview", id:work.id, index:part})
         checkpoint()
     }
-    function perform(command) {
+    function perform(command, explicitFolder) {
         if (!work || action.occupied) return
         save()
-        status = command === "apply" ? "Saving and applying…" : "Saving…"
+        if (command === "apply" || command === "download") {
+            const folder = (explicitFolder && String(explicitFolder).trim() !== "")
+                ? String(explicitFolder).trim()
+                : defaultTargetFolderLabel()
+            status = command === "apply" ? ("Saving & applying (" + folder + ")…") : ("Saving to " + folder + "…")
+            action.submit({action:command, id:work.id, index:part, folder:folder})
+            return
+        }
+        status = "Saving…"
         action.submit({action:command, id:work.id, index:part})
     }
     function back() {
         if (action.occupied) return
+        if (work && saveThemePickerOpen) { saveThemePickerOpen = false; return }
         if (work && expanded) { expanded = false; return }
         if (!work && (filters || accountMenu)) { filters = false; accountMenu = false; return }
         if (!history.length) {
@@ -357,7 +393,14 @@ FocusScope {
                 dirty = true
                 status = data.saved ? "Saved locally" : "Removed from Saved"
 
-            } else status = data.error || data.status || ""
+            } else {
+                if (data.savedFolder) {
+                    const nextSaved = Object.assign({}, gallery.savedInPreviewFolders)
+                    nextSaved[data.savedFolder] = true
+                    gallery.savedInPreviewFolders = nextSaved
+                }
+                status = data.error || data.status || ""
+            }
         }
     }
 
@@ -839,7 +882,7 @@ FocusScope {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 8
-                        color: Theme.colors.bg
+                        color: Theme.glassSurface(Theme.bgTile, 0.72)
                         radius: 11
                         width: imageNav.implicitWidth
                         height: 32
@@ -901,14 +944,167 @@ FocusScope {
                         tooltip: "Show tags"
                         onClicked: gallery.status = ""
                     }
-                    GalleryButton { iconName: "open_in_new"; tooltip: "Open Pixiv"; onClicked: Qt.openUrlExternally("https://www.pixiv.net/artworks/" + gallery.work.id) }
-                    GalleryButton { iconName: "download"; tooltip: "Download original"; enabled: !action.occupied; onClicked: gallery.perform("download") }
+                }
+
+                // Collapsible Save-to-Theme Folder Picker
+                Rectangle {
+                    visible: gallery.saveThemePickerOpen
+                    Layout.fillWidth: true
+                    implicitHeight: pixivThemeCol.implicitHeight + 24
+                    radius: 14
+                    color: Theme.glassCard
+
+                    ColumnLayout {
+                        id: pixivThemeCol
+                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 14; rightMargin: 14 }
+                        spacing: 10
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Text {
+                                text: "folder_copy"
+                                font.family: Theme.fontFamilyIcon
+                                font.pixelSize: 15
+                                font.variableAxes: ({ "FILL": 1 })
+                                renderType: Text.NativeRendering
+                                color: Theme.accent
+                            }
+                            LabelText {
+                                text: "Save copy to theme folder"
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                color: Theme.text
+                            }
+                            LabelText {
+                                Layout.fillWidth: true
+                                text: "~/Pictures/Wallpapers/<Theme>/"
+                                font.pixelSize: 11
+                                color: Theme.subtext
+                                elide: Text.ElideLeft
+                            }
+                            GalleryButton {
+                                Layout.preferredWidth: 28
+                                Layout.preferredHeight: 28
+                                horizontalPadding: 0
+                                iconName: "close"
+                                quiet: true
+                                tooltip: "Close folder picker"
+                                onClicked: gallery.saveThemePickerOpen = false
+                            }
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: gallery.themeDestinations
+                                delegate: Rectangle {
+                                    id: pixivDestChip
+                                    required property var modelData
+                                    readonly property bool isSaved: !!gallery.savedInPreviewFolders[modelData.name]
+                                    readonly property bool isActiveTheme: !modelData.isGeneral && gallery.resolvedThemeName.toLowerCase() === modelData.name.toLowerCase()
+
+                                    implicitHeight: 32
+                                    implicitWidth: pixivDestRow.implicitWidth + 22
+                                    radius: 10
+                                    color: isSaved
+                                        ? Theme.accent
+                                        : (pixivDestMa.containsMouse ? Theme.glassHighest : Theme.glassHigh)
+                                    border.width: isActiveTheme && !isSaved ? 1 : 0
+                                    border.color: Qt.alpha(Theme.accent, 0.55)
+                                    opacity: action.occupied ? 0.55 : 1.0
+                                    Behavior on color { ColorAnimation { duration: 110 } }
+
+                                    RowLayout {
+                                        id: pixivDestRow
+                                        anchors.centerIn: parent
+                                        spacing: 7
+
+                                        Rectangle {
+                                            visible: !pixivDestChip.modelData.isGeneral && !pixivDestChip.isSaved
+                                            Layout.preferredWidth: 9
+                                            Layout.preferredHeight: 9
+                                            radius: 4.5
+                                            color: pixivDestChip.modelData.color || Theme.accent
+                                        }
+                                        Text {
+                                            visible: pixivDestChip.isSaved || pixivDestChip.modelData.isGeneral
+                                            text: pixivDestChip.isSaved ? "check" : "folder"
+                                            font.family: Theme.fontFamilyIcon
+                                            font.pixelSize: 14
+                                            renderType: Text.NativeRendering
+                                            color: pixivDestChip.isSaved ? Theme.onAccent : Theme.subtext
+                                        }
+                                        LabelText {
+                                            text: pixivDestChip.modelData.name
+                                            font.pixelSize: 12
+                                            font.weight: (pixivDestChip.isSaved || pixivDestChip.isActiveTheme) ? Font.Medium : Font.Normal
+                                            color: pixivDestChip.isSaved ? Theme.onAccent : Theme.text
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: pixivDestMa
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: !action.occupied
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: gallery.perform("download", pixivDestChip.modelData.name)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Expressive Action Buttons (aligned with Wallhaven)
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    spacing: 8
+
                     GalleryButton {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 32
                         primary: true
                         text: "Set wallpaper"
                         iconName: "wallpaper"
+                        tooltip: "Save to " + gallery.defaultTargetFolderLabel() + " and apply"
                         enabled: !action.occupied
                         onClicked: gallery.perform("apply")
+                    }
+
+                    GalleryButton {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 32
+                        iconName: "download"
+                        text: "Save to " + gallery.defaultTargetFolderLabel()
+                        tooltip: "Save to ~/Pictures/Wallpapers/" + gallery.defaultTargetFolderLabel() + " without applying"
+                        enabled: !action.occupied
+                        onClicked: gallery.perform("download")
+                    }
+
+                    GalleryButton {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 32
+                        iconName: "folder_copy"
+                        text: "Save to theme"
+                        active: gallery.saveThemePickerOpen
+                        tooltip: "Pick any theme folder to save a copy"
+                        enabled: !action.occupied
+                        onClicked: gallery.saveThemePickerOpen = !gallery.saveThemePickerOpen
+                    }
+
+                    GalleryButton {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 32
+                        iconName: "open_in_new"
+                        text: "Open link"
+                        tooltip: "Open on Pixiv"
+                        onClicked: if (gallery.work?.id) Qt.openUrlExternally("https://www.pixiv.net/artworks/" + gallery.work.id)
                     }
                 }
 

@@ -44,13 +44,27 @@ Item {
     property bool topicsOpen: false
     property bool showTagsOnHover: true
     property bool matchThemeColor: false
+    property bool saveToThemeFolder: true
+    property bool saveThemePickerOpen: false
+    property var savedInPreviewFolders: ({})
     property bool actionBusy: false
     property bool applyAfterDownload: false
     property string pendingDownloadPath: ""
+    property string pendingTargetFolderLabel: ""
     property string actionStatus: ""
 
-    // Unified Obsidian Matushell + Zenith Palette
-    readonly property color cSurface: Theme.colors.bg
+    readonly property var themeDestinations: [
+        { name: "Abyss", color: "#7aa2f7", isGeneral: false },
+        { name: "Afterglow", color: "#a78bfa", isGeneral: false },
+        { name: "Crimson", color: "#fb7185", isGeneral: false },
+        { name: "Frost", color: "#f8fafc", isGeneral: false },
+        { name: "Solstice", color: "#d09c60", isGeneral: false },
+        { name: "Verdant", color: "#34d399", isGeneral: false },
+        { name: "Wallhaven", color: "", isGeneral: true }
+    ]
+
+    // Transparent shell surface so gallery and preview sit cleanly on liquid glass (or solid surface when glass is off).
+    readonly property color cSurface: "transparent"
     readonly property color cCardBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHigh, Matus.Theming.surfaceContainer, 0.48)
     readonly property color cTileBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
     readonly property color cTileHover: Matus.Theming.surfaceContainerHighest
@@ -99,18 +113,28 @@ Item {
         return best;
     }
 
+    function defaultTargetFolderLabel(): string {
+        if (root.saveToThemeFolder && root.resolvedThemeName !== "") {
+            const match = root.themeDestinations.find(d => !d.isGeneral && d.name.toLowerCase() === root.resolvedThemeName.toLowerCase())
+            return match ? match.name : root.resolvedThemeName
+        }
+        return "Wallhaven"
+    }
+
+    function targetSaveDirectory(explicitFolder): string {
+        const folder = (explicitFolder && String(explicitFolder).trim() !== "")
+            ? String(explicitFolder).trim()
+            : root.defaultTargetFolderLabel()
+        return root.downloadPath + "/" + folder
+    }
+
     component WIcon: Text {
         property bool filled: false
         property int weightAxis: 480
         font.family: Theme.fontFamilyIcon
         font.pixelSize: 16
-        font.variableAxes: ({
-            "FILL": filled ? 1 : 0,
-            "GRAD": Theme.fontIconGrad,
-            "opsz": 20,
-            "wght": weightAxis
-        })
-        renderType: Text.CurveRendering
+        font.variableAxes: filled ? ({ "FILL": 1 }) : ({})
+        renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
@@ -123,9 +147,8 @@ Item {
         font.family: "Google Sans Flex"
         font.pixelSize: 12
         font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
-        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
         font.features: tabular ? ({ "tnum": 1 }) : ({})
-        renderType: Text.QtRendering
+        renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
         color: Theme.text
     }
@@ -161,7 +184,7 @@ Item {
         }
     }
 
-    function startPreviewAction(applyWallpaper) {
+    function startPreviewAction(applyWallpaper, explicitFolder) {
         if (root.actionBusy || !Wallhaven.activePreview)
             return
         const preview = Wallhaven.activePreview
@@ -172,13 +195,18 @@ Item {
         }
         const id = String(preview.id ?? "wallpaper").replace(/[^a-zA-Z0-9_-]/g, "")
         const extension = String(preview.file_ext ?? "jpg").replace(/[^a-zA-Z0-9]/g, "") || "jpg"
-        root.pendingDownloadPath = root.downloadPath + "/wallhaven-" + id + "." + extension
+        const folderLabel = (explicitFolder && String(explicitFolder).trim() !== "")
+            ? String(explicitFolder).trim()
+            : root.defaultTargetFolderLabel()
+        const directory = root.targetSaveDirectory(folderLabel)
+        root.pendingDownloadPath = directory + "/wallhaven-" + id + "." + extension
+        root.pendingTargetFolderLabel = folderLabel
         root.applyAfterDownload = applyWallpaper
         root.actionBusy = true
-        root.actionStatus = applyWallpaper ? "Downloading and applying…" : "Downloading…"
+        root.actionStatus = applyWallpaper ? ("Downloading & applying (" + folderLabel + ")…") : ("Saving to " + folderLabel + "…")
         imageDownload.command = ["bash", "-c",
             "trap 'rm -f \"$2.part\"' EXIT; mkdir -p \"$1\" && curl --fail --location --silent --show-error --max-time 120 --output \"$2.part\" \"$3\" && mv -f \"$2.part\" \"$2\"",
-            "wallhaven", root.downloadPath, root.pendingDownloadPath, url]
+            "wallhaven", directory, root.pendingDownloadPath, url]
         imageDownload.running = true
     }
 
@@ -190,12 +218,16 @@ Item {
                 root.actionBusy = false
                 return
             }
+            const nextSaved = Object.assign({}, root.savedInPreviewFolders)
+            const target = root.pendingTargetFolderLabel || "Wallhaven"
+            nextSaved[target] = true
+            root.savedInPreviewFolders = nextSaved
             if (root.applyAfterDownload) {
                 const trans = (Theme.activeTransition && Theme.activeTransition.trim()) || "simple"
                 wallpaperApply.command = ["bash", Quickshell.env("HOME") + "/.config/quickshell/scripts/apply_wallpaper.sh", root.pendingDownloadPath, trans]
                 wallpaperApply.running = true
             } else {
-                root.actionStatus = "Saved to Pictures/Wallpapers"
+                root.actionStatus = "Saved to " + target
                 root.actionBusy = false
             }
         }
@@ -204,7 +236,8 @@ Item {
     Process {
         id: wallpaperApply
         onExited: (exitCode, exitStatus) => {
-            root.actionStatus = exitCode === 0 ? "Saved and applied" : "Saved, but could not apply"
+            const target = root.pendingTargetFolderLabel || "Wallhaven"
+            root.actionStatus = exitCode === 0 ? ("Saved & applied (" + target + ")") : "Saved, but could not apply"
             root.actionBusy = false
         }
     }
@@ -403,6 +436,8 @@ Item {
         target: Wallhaven
         function onActivePreviewChanged() {
             root.actionStatus = ""
+            root.saveThemePickerOpen = false
+            root.savedInPreviewFolders = ({})
             if (Wallhaven.activePreview?.id && !Wallhaven.activePreview?.tags) {
                 Wallhaven.ensureWallpaperTags(Wallhaven.activePreview.id)
             }
@@ -566,6 +601,7 @@ Item {
 
     ColumnLayout {
         id: columnLayout
+        visible: Wallhaven.activePreview === null
         anchors {
             fill: parent
             margins: root.padding
@@ -1040,14 +1076,12 @@ Item {
 
     }
 
-    // ── 4. Obsidian Lightbox Preview Overlay ────────────────────────────────
-    Rectangle {
+    // ── 4. Translucent Glass Lightbox Preview ──────────────────────────────
+    Item {
         id: previewOverlay
         anchors.fill: parent
         z: 9999
         visible: Wallhaven.activePreview !== null
-        color: root.cSurface
-        radius: 18
 
         readonly property var previewTags: {
             const pid = String(Wallhaven.activePreview?.id ?? "")
@@ -1166,6 +1200,7 @@ Item {
                 id: previewViewport
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.minimumHeight: 120
                 clip: true
 
                 readonly property real imgAspect: {
@@ -1272,6 +1307,117 @@ Item {
                 }
             }
 
+            // Collapsible Save-to-Theme Folder Picker
+            Rectangle {
+                id: themeSaveDrawer
+                visible: root.saveThemePickerOpen
+                Layout.fillWidth: true
+                implicitHeight: themeSaveCol.implicitHeight + 24
+                radius: 14
+                color: root.cCardBg
+
+                ColumnLayout {
+                    id: themeSaveCol
+                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 14; rightMargin: 14 }
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        WIcon {
+                            text: "folder_copy"
+                            font.pixelSize: 15
+                            filled: true
+                            color: Theme.accent
+                        }
+                        WLabel {
+                            text: "Save copy to theme folder"
+                            font.pixelSize: 12
+                            weightAxis: 500
+                            color: Theme.text
+                        }
+                        WLabel {
+                            Layout.fillWidth: true
+                            text: "~/Pictures/Wallpapers/<Theme>/"
+                            font.pixelSize: 11
+                            color: Theme.subtext
+                            elide: Text.ElideLeft
+                        }
+                        GalleryButton {
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 28
+                            horizontalPadding: 0
+                            iconName: "close"
+                            quiet: true
+                            tooltip: "Close folder picker"
+                            onClicked: root.saveThemePickerOpen = false
+                        }
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Repeater {
+                            model: root.themeDestinations
+                            delegate: Rectangle {
+                                id: destChip
+                                required property var modelData
+                                readonly property bool isSaved: !!root.savedInPreviewFolders[modelData.name]
+                                readonly property bool isActiveTheme: !modelData.isGeneral && root.resolvedThemeName.toLowerCase() === modelData.name.toLowerCase()
+
+                                implicitHeight: 32
+                                implicitWidth: destRow.implicitWidth + 22
+                                radius: 10
+                                color: isSaved
+                                    ? Theme.accent
+                                    : (destMa.containsMouse ? root.cTileHover : root.cTileBg)
+                                border.width: isActiveTheme && !isSaved ? 1 : 0
+                                border.color: Qt.alpha(Theme.accent, 0.55)
+                                opacity: root.actionBusy ? 0.55 : 1.0
+                                Behavior on color { ColorAnimation { duration: 110 } }
+
+                                RowLayout {
+                                    id: destRow
+                                    anchors.centerIn: parent
+                                    spacing: 7
+
+                                    Rectangle {
+                                        visible: !destChip.modelData.isGeneral && !destChip.isSaved
+                                        Layout.preferredWidth: 9
+                                        Layout.preferredHeight: 9
+                                        radius: 4.5
+                                        color: destChip.modelData.color || Theme.accent
+                                    }
+                                    WIcon {
+                                        visible: destChip.isSaved || destChip.modelData.isGeneral
+                                        text: destChip.isSaved ? "check" : "folder"
+                                        font.pixelSize: 14
+                                        color: destChip.isSaved ? Theme.onAccent : Theme.subtext
+                                    }
+                                    WLabel {
+                                        text: destChip.modelData.name
+                                        font.pixelSize: 12
+                                        weightAxis: (destChip.isSaved || destChip.isActiveTheme) ? 500 : 440
+                                        color: destChip.isSaved ? Theme.onAccent : Theme.text
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: destMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    enabled: !root.actionBusy
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.startPreviewAction(false, destChip.modelData.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Bottom Expressive Action Buttons
             RowLayout {
                 Layout.fillWidth: true
@@ -1283,7 +1429,7 @@ Item {
                     Layout.preferredHeight: 32
                     iconName: "wallpaper"
                     text: "Set wallpaper"
-                    tooltip: "Save to ~/Pictures/Wallpapers and apply"
+                    tooltip: "Save to " + root.defaultTargetFolderLabel() + " and apply"
                     primary: true
                     enabled: !root.actionBusy
                     onClicked: root.startPreviewAction(true)
@@ -1293,10 +1439,21 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
                     iconName: "download"
-                    text: "Download"
-                    tooltip: "Save to ~/Pictures/Wallpapers without applying"
+                    text: "Save to " + root.defaultTargetFolderLabel()
+                    tooltip: "Save to ~/Pictures/Wallpapers/" + root.defaultTargetFolderLabel() + " without applying"
                     enabled: !root.actionBusy
                     onClicked: root.startPreviewAction(false)
+                }
+
+                GalleryButton {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    iconName: "folder_copy"
+                    text: "Save to theme"
+                    active: root.saveThemePickerOpen
+                    tooltip: "Pick any theme folder to save a copy"
+                    enabled: !root.actionBusy
+                    onClicked: root.saveThemePickerOpen = !root.saveThemePickerOpen
                 }
 
                 GalleryButton {
