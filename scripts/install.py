@@ -162,11 +162,10 @@ def install_plan(deps=False, shell_scale=None):
     if deps:
         changes.append(Change(OCR_RUNTIME, None, "keep" if rapid_runtime_ready() else "provision OCR"))
     # A standalone desktop must still work after the checkout is moved.
-    for target, source in ((HOME / "Pictures/Wallpapers", ROOT / "Wallpapers"),
-                           (DATA / "quickshell-lockscreen", ROOT / "lockscreen")):
-        changes.append(Change(target, source, "keep" if exists(target) else "install"))
+    wallpapers = HOME / "Pictures/Wallpapers"
+    changes.append(Change(wallpapers, ROOT / "Wallpapers", "keep" if exists(wallpapers) else "install"))
     optional_links = {
-        BIN / "lock-screen.sh": DATA / "quickshell-lockscreen/lock.sh",
+        BIN / "lock-screen.sh": CONFIG / "hypr/scripts/lock-screen.sh",
         BIN / "hotspot": CONFIG / "scripts/hotspot.sh",
     }
     for name in ("apply-theme.sh", "init-wallpaper.sh", "osd-control.sh", "screenshot.sh"):
@@ -380,6 +379,7 @@ def install_deps(selected, browser):
         raise ValueError("--deps is available on Arch-based distributions. Install dependencies with your package manager.")
     core = ("hyprland hyprlock hypridle hyprpicker hyprlauncher hyprpolkitagent hyprsunset "
             "xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xorg-xwayland xdg-utils "
+            "sddm qt6-svg qt6-declarative "
             "awww imagemagick wl-clipboard cliphist grim slurp swappy ffmpeg qt6-5compat qt6-multimedia qt6-multimedia-ffmpeg wf-recorder "
             "kitty yazi playerctl brightnessctl pamixer cava upower networkmanager iw bluez bluez-utils "
             "pipewire pipewire-pulse wireplumber power-profiles-daemon gnome-keyring libsecret dnsmasq iptables "
@@ -424,6 +424,9 @@ def install_deps(selected, browser):
         subprocess.run(["sudo", "bash", str(ROOT / "scripts/install-battery-limit.sh")], check=True)
     else:
         print("Skipping the charge-limit service. No supported battery control or systemd session.")
+    sddm_installer = ROOT / "sddm/install.sh"
+    if sddm_installer.is_file():
+        subprocess.run(["sudo", "bash", str(sddm_installer)], check=True)
 
 
 def configure_services(explicit, interactive):

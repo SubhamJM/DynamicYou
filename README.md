@@ -11,13 +11,13 @@ A Hyprland desktop built around a Quickshell bar. Open the bar for quick setting
 Run as your desktop user. On an existing desktop, review the preview carefully. The installer replaces matching configuration files in Hyprland, Quickshell, Kitty, GTK, Neovim and other included apps. It backs them up first. Eject an active Tapes profile before installing or restoring.
 
 ```bash
-git clone --branch extras https://github.com/SubhamJM/DynamicYou.git
+git clone --depth 1 --branch extras https://github.com/SubhamJM/DynamicYou.git
 cd DynamicYou
 ./install.sh --dry-run --deps
 ./install.sh --deps
 ```
 
-The preview needs Python 3. On Arch, the interactive dependency installer can bootstrap Python with sudo. It checks packages, asks which apps should follow the theme, validates the staged Hyprland configuration when Hyprland is installed, then deploys the files. Keep your current login manager and select **Hyprland** at the next login.
+The preview needs Python 3. On Arch, the interactive dependency installer can bootstrap Python with sudo. It checks packages, asks which apps should follow the theme, validates the staged Hyprland configuration when Hyprland is installed, then deploys the files and sets the default `ii-pixel` SDDM theme (via [sddm/install.sh](sddm/install.sh)). The built-in Quickshell lockscreen (`irislock`) is the default (`Super + L`), with `hyprlock` as fallback. Select **Hyprland** at the next login.
 
 | If you want to… | Run |
 | --- | --- |
@@ -33,7 +33,7 @@ The preview needs Python 3. On Arch, the interactive dependency installer can bo
 
 **Dependencies** are installed by pacman on supported Arch systems. Explicitly requesting a missing Zen or Helium with `--deps` also requires paru or yay. Otherwise the installer looks for Helium, Firefox, then Zen. On other distributions, supply compatible packages yourself before using config-only mode. See the [package list](scripts/install.py) for the complete set.
 
-**Storage** — A new wallpaper library uses about 322 MiB. The local RapidOCR runtime installed by `--deps` needs roughly 411 MB and downloads pinned wheels from PyPI. OCR runs during scans. Tesseract provides an English fallback.
+**Storage** — A new wallpaper library uses about 21 MiB (one sample wallpaper per theme). The local RapidOCR runtime installed by `--deps` needs roughly 411 MB and downloads pinned wheels from PyPI. OCR runs during scans. Tesseract provides an English fallback.
 
 ## First login
 

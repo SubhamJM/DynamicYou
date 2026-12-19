@@ -14,7 +14,7 @@ This SDDM rice configuration uses:
   - Interactive password field with animated Material shape morphing characters.
   - Floating avatar card, battery indicator (reads `/sys/class/power_supply`), network and power buttons.
   - On-screen virtual keyboard (`VirtualKeyboard.qml`).
-  - Google Material Symbols rounded icon typography (`MaterialSymbolsRounded.ttf`).
+  - Google Material Symbols rounded icon typography (shared from `../quickshell/assets/fonts/MaterialSymbolsRounded.ttf` and copied by `install.sh`).
 - **Wayland Greeter Compositor**: `niri` (`greeter/niri-greeter.kdl`)
   - Runs SDDM entirely on native Wayland without Xorg.
   - Resolves multi-screen and hybrid GPU issues on Wayland laptops.

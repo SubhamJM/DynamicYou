@@ -185,7 +185,7 @@ class RoundedPolygon {
         const n = vertices.length / 2
         const roundedCorners = []
         for (let i = 0; i < n; i++) {
-            const vtxRounding = (perVertexRounding && perVertexRounding[i] !== undefined) ? perVertexRounding[i] : rounding
+            const vtxRounding = perVertexRounding?.[i] ?? rounding
             const prevIndex = ((i + n - 1) % n) * 2
             const nextIndex = ((i + 1) % n) * 2
             roundedCorners.push(
@@ -321,10 +321,13 @@ class RoundedPolygon {
         // If no per-vertex rounding supplied and caller asked for inner rounding,
         // create per-vertex rounding list based on supplied outer/inner rounding parameters
         if (pvRounding == null && innerRounding != null) {
-            pvRounding = Array.from({ length: numVerticesPerRadius * 2 }).flatMap(() => [rounding, innerRounding])
+            // A loop, not flatMap: QML's JS engine has no Array.prototype.flatMap.
+            pvRounding = []
+            for (let i = 0; i < numVerticesPerRadius; i++)
+                pvRounding.push(rounding, innerRounding)
         }
 
-        return RoundedPolygon.fromVertices(RoundedPolygon.starVerticesFromNumVerts(numVerticesPerRadius, radius, innerRadius, centerX, centerY), rounding, perVertexRounding, centerX, centerY)
+        return RoundedPolygon.fromVertices(RoundedPolygon.starVerticesFromNumVerts(numVerticesPerRadius, radius, innerRadius, centerX, centerY), rounding, pvRounding, centerX, centerY)
     }
 
     static starVerticesFromNumVerts(numVerticesPerRadius, radius, innerRadius, centerX, centerY) {
