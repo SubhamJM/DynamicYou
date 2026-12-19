@@ -2143,12 +2143,9 @@ Item {
                     text: "Hotspot"
                     glyph: "wifi_tethering"
                     lit: root.hotspot.active
-                    hint: "Right-click for hotspot settings"
-                    onClicked: root.hotspot.request("toggle")
-                    onSecondary: {
-                        root.switchMode("wifi", true)
-                        if (root.wifiMod) root.wifiMod.activeTab = "hotspot"
-                    }
+                    hint: "Hotspot settings · Right-click to toggle"
+                    onClicked: root.switchMode("hotspot", true)
+                    onSecondary: root.hotspot.request("toggle")
                 }
                 ControlTile {
                     text: "Night Light"

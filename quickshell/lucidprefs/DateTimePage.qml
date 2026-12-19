@@ -60,7 +60,7 @@ Column {
             title: "Auto-detect location"
             resetKey: "gpsEnabled"
             description: "Works out roughly where you are from your network connection, and keeps checking every few hours. This is the same switch as the GPS tile in the bar's system panel."
-            warning: Prefs.gpsEnabled ? "Your address is sent to ipapi.co to be turned into a position." : ""
+            warning: Prefs.gpsEnabled ? "Estimates your city from your public IP using ipapi.co or ipwho.is." : ""
 
             M3Switch {
                 checked: Prefs.gpsEnabled

@@ -12,7 +12,7 @@ for ((attempt = 0; attempt < 40; attempt++)); do
     running=$(qs list --all --json)
     if [[ $running == 'No running instances.' ]] ||
        ! jq -e --arg path "$config" 'any(.[]; .config_path == $path)' <<< "$running" >/dev/null; then
-        exec env __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
+        exec env \
                  MALLOC_ARENA_MAX=2 \
                  MALLOC_TRIM_THRESHOLD_=131072 \
                  MALLOC_MMAP_THRESHOLD_=131072 \

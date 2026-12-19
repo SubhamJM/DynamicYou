@@ -17,7 +17,7 @@ Singleton {
     property string lastError: ""
     property bool busy: false
 
-    readonly property string key: Loc.lat.toFixed(3) + "," + Loc.lon.toFixed(3)
+    readonly property string key: !Loc.located ? "" : Loc.lat.toFixed(3) + "," + Loc.lon.toFixed(3)
     readonly property bool ready: src.report !== null
     readonly property string place: Loc.place
 
@@ -94,6 +94,7 @@ Singleton {
     }
 
     function ensure() {
+        if (!Loc.located) return;
         if (src.report !== null && src.fetchedKey === src.key && Date.now() - src.fetchedAt < src.freshMs)
             return ;
 

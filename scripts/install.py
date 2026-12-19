@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -143,9 +144,11 @@ def install_plan(deps=False):
                     Change(SETTINGS, None, "save app choices")))
     if deps:
         changes.append(Change(OCR_RUNTIME, None, "keep" if rapid_runtime_ready() else "provision OCR"))
+    # A standalone desktop must still work after the checkout is moved.
+    for target, source in ((HOME / "Pictures/Wallpapers", ROOT / "Wallpapers"),
+                           (DATA / "quickshell-lockscreen", ROOT / "lockscreen")):
+        changes.append(Change(target, source, "keep" if exists(target) else "install"))
     optional_links = {
-        HOME / "Pictures/Wallpapers": ROOT / "Wallpapers",
-        DATA / "quickshell-lockscreen": ROOT / "lockscreen",
         BIN / "lock-screen.sh": DATA / "quickshell-lockscreen/lock.sh",
         BIN / "hotspot": CONFIG / "scripts/hotspot.sh",
     }
@@ -256,11 +259,13 @@ def prepare(changes, stage, prefs, backup, browser):
             retain_extras(change.target, payload, skip_legacy=change.target == CONFIG / "hypr")
             if change.target.name == "hypr":
                 source = change.target / "modules/monitors.lua"
-                managed = prefs.get("installId")
-                if source.is_file() and (managed or change.target.resolve() == (ROOT / "hypr").resolve()):
+                if source.is_file():
                     shutil.copy2(source, payload / "modules/monitors.lua")
-                if browser:
-                    browser_bin = "zen-browser" if browser == "zen" else "helium-browser"
+                browser_bin = {"zen": "zen-browser", "helium": "helium-browser"}.get(browser)
+                if not browser_bin:
+                    browser_bin = next((name for name in ("zen-browser", "helium-browser", "firefox")
+                                        if shutil.which(name)), None)
+                if browser_bin:
                     bindings = payload / "modules/keybinds.lua"
                     text = bindings.read_text()
                     bindings.write_text(re.sub(r'(?m)^local browser\s*=\s*"[^"]*"', f'local browser = "{browser_bin}"', text))
@@ -275,7 +280,13 @@ def prepare(changes, stage, prefs, backup, browser):
         prepared.append((change.target, payload))
     if shutil.which("Hyprland"):
         config = next(payload for dest, payload in prepared if dest == CONFIG / "hypr") / "hyprland.lua"
-        check = subprocess.run(["Hyprland", "--verify-config", "-c", str(config)], text=True, capture_output=True)
+        env = os.environ.copy()
+        if not env.get("XDG_RUNTIME_DIR"):
+            runtime = stage / "runtime"
+            runtime.mkdir(mode=0o700)
+            env["XDG_RUNTIME_DIR"] = str(runtime)
+        check = subprocess.run(["Hyprland", "--verify-config", "-c", str(config)],
+                               env=env, text=True, capture_output=True)
         if check.returncode != 0:
             raise ValueError("Staged Hyprland configuration failed validation:\n" + check.stdout + check.stderr)
     return prepared
@@ -300,7 +311,7 @@ def install_deps(selected, browser):
             "curl dbus jq socat libnotify python python-dbus python-gobject python-pillow qrencode translate-shell "
             "tesseract tesseract-data-eng "
             "papirus-icon-theme noto-fonts noto-fonts-emoji ttf-jetbrains-mono-nerd inter-font fastfetch fish "
-            "zsh zsh-autosuggestions zsh-syntax-highlighting direnv zoxide lazygit").split()
+            "neovim eza git zsh zsh-autosuggestions zsh-syntax-highlighting direnv zoxide lazygit").split()
     if runtime_version("qs") < (0, 3, 2):
         core.append("quickshell")
     if selected["starship"]:
@@ -333,7 +344,11 @@ def install_deps(selected, browser):
         subprocess.run([helper, "-S", "--needed", browser_package], check=True)
     if runtime_version("qs") < (0, 3, 2):
         raise ValueError("Install Quickshell 0.3.2 or later with Quickshell.Networking support, then run the installer again.")
-    subprocess.run(["sudo", "bash", str(ROOT / "scripts/install-battery-limit.sh")], check=True)
+    battery = runpy.run_path(str(ROOT / "quickshell/scripts/battery_telemetry.py"))
+    if Path("/run/systemd/system").is_dir() and battery["find_charge_threshold_control"]():
+        subprocess.run(["sudo", "bash", str(ROOT / "scripts/install-battery-limit.sh")], check=True)
+    else:
+        print("Skipping the charge-limit service. No supported battery control or systemd session.")
 
 
 def configure_services(explicit, interactive):

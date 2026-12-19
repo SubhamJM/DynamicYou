@@ -101,6 +101,7 @@ QtObject {
         "lockscreen":    { width: 880, height: 360, radius: 24 },
         "transition":    { width: 440, height: 320, radius: 22 },
         "osd":           { width: 340, height: 40,  radius: 20 },
+        "hotspot":       { width: 460, height: 336, radius: 28 },
         "wifi":          { width: 408, height: 442, radius: 28 },
         "bluetooth":     { width: 408, height: 442, radius: 28 },
         "recorder":      { width: 408, height: 280, radius: 28 },

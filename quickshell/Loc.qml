@@ -6,9 +6,14 @@ pragma Singleton
 Singleton {
     id: root
 
-    readonly property real lat: Prefs.locationLat
-    readonly property real lon: Prefs.locationLon
+    // Keep IP-derived fixes in memory. Manual settings survive toggling auto mode.
+    property var fix: null
+    readonly property bool located: Prefs.loaded && (Prefs.gpsEnabled ? fix !== null
+        : Prefs.locationLabel !== "" || Prefs.locationLat !== 0 || Prefs.locationLon !== 0)
+    readonly property real lat: Prefs.gpsEnabled ? (fix?.lat ?? 0) : Prefs.locationLat
+    readonly property real lon: Prefs.gpsEnabled ? (fix?.lon ?? 0) : Prefs.locationLon
     readonly property string place: {
+        if (Prefs.gpsEnabled) return fix?.label ?? "";
         if (Prefs.locationLabel !== "")
             return Prefs.locationLabel;
 
@@ -32,7 +37,7 @@ Singleton {
     property bool zoneBusy: false
     property string zoneError: ""
 
-    readonly property string zoneFromLocation: Prefs.locationTz
+    readonly property string zoneFromLocation: Prefs.gpsEnabled ? (fix?.tz ?? "") : Prefs.locationTz
     readonly property bool locationAgrees: root.zoneFromLocation === "" || root.candidateOffsetMin === root.trueOffsetMin
 
     // Qt caches the zone for the life of the process, so after a change this
@@ -124,7 +129,7 @@ Singleton {
     Process {
         id: detectProc
 
-        command: ["sh", "-c", "curl -sf --max-time 8 https://ipapi.co/json/ || curl -sf --max-time 8 http://ip-api.com/json/"]
+        command: ["sh", "-c", "curl -sf --max-time 8 https://ipapi.co/json/ || curl -sf --max-time 8 https://ipwho.is/"]
         onExited: (code) => {
             root.busy = false;
             if (code !== 0)
@@ -138,13 +143,19 @@ Singleton {
                     const d = JSON.parse(this.text);
                     const lat = d.latitude !== undefined ? d.latitude : d.lat;
                     const lon = d.longitude !== undefined ? d.longitude : d.lon;
-                    if (typeof lat !== "number" || typeof lon !== "number") {
+                    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
                         root.lastError = "the lookup service did not return a position";
                         return ;
                     }
                     const city = d.city || "";
                     const country = d.country_name || d.country || "";
-                    root.apply(lat, lon, city !== "" ? (country !== "" ? city + ", " + country : city) : country, d.timezone || "");
+                    if (!Prefs.gpsEnabled) return;
+                    const tz = typeof d.timezone === "string" ? d.timezone : d.timezone?.id;
+                    root.fix = {lat, lon, label: [city, country].filter(Boolean).join(", "), tz: tz || ""};
+                    root.fixedAt = Date.now();
+                    root.lastError = "";
+                    root.zoneError = "";
+                    zonePoll.restart();
                 } catch (e) {
                     root.lastError = "could not read the lookup service reply";
                 }
@@ -248,13 +259,13 @@ Singleton {
         triggeredOnStart: true
         onTriggered: {
             zoneProc.running = false;
-            zoneProc.command = ["sh", "-c", "timedatectl show -p Timezone --value; date +%z; TZ='" + Prefs.locationTz.replace(/'/g, "") + "' date +%z"];
+            zoneProc.command = ["sh", "-c", "timedatectl show -p Timezone --value; date +%z; TZ='" + root.zoneFromLocation.replace(/'/g, "") + "' date +%z"];
             zoneProc.running = true;
         }
     }
 
     Timer {
-        interval: 21600000
+        interval: root.fix ? 21600000 : 60000
         repeat: true
         running: Prefs.loaded && Prefs.gpsEnabled
         triggeredOnStart: true
@@ -270,6 +281,7 @@ Singleton {
         }
 
         function onGpsEnabledChanged() {
+            if (!Prefs.gpsEnabled) root.fix = null;
             if (!Prefs.gpsEnabled && Prefs.locationName !== "")
                 root.lookup(Prefs.locationName);
 

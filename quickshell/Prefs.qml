@@ -1105,18 +1105,18 @@ Singleton {
         "trayHidden": "",
         "clock24h": false,
         "clockShowDate": true,
-        "gpsEnabled": false,
+        "gpsEnabled": true,
         "locationName": "",
         "locationLabel": "",
-        "locationLat": 52.4083,
-        "locationLon": 16.9336,
+        "locationLat": 0,
+        "locationLon": 0,
         "nightLight": false,
         "nightLightTemp": 4000,
         "nightLightSchedule": "off",
         "nightLightFrom": 1260,
         "nightLightTo": 420,
         "locationTz": "",
-        "timeZoneAuto": true,
+        "timeZoneAuto": false,
         "doNotDisturb": false,
         "toastTimeout": 5,
         "toastOnLayout": true,
@@ -1862,18 +1862,18 @@ Singleton {
             property string trayHidden: ""
             property bool clock24h: false
             property bool clockShowDate: true
-            property bool gpsEnabled: false
+            property bool gpsEnabled: true
             property string locationName: ""
             property string locationLabel: ""
-            property real locationLat: 52.4083
-            property real locationLon: 16.9336
+            property real locationLat: 0
+            property real locationLon: 0
             property bool nightLight: false
             property int nightLightTemp: 4000
             property string nightLightSchedule: "off"
             property int nightLightFrom: 1260
             property int nightLightTo: 420
             property string locationTz: ""
-            property bool timeZoneAuto: true
+            property bool timeZoneAuto: false
             property bool doNotDisturb: false
             property int toastTimeout: 5
             property bool toastOnLayout: true

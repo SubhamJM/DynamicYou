@@ -3,7 +3,6 @@
 //@ pragma DefaultEnv QSG_RENDER_LOOP=threaded
 //@ pragma DefaultEnv QT_QUICK_FLICKABLE_WHEEL_DECELERATION=10000
 //@ pragma Env QSG_DISTANCEFIELD_ANTIALIASING=gray
-//@ pragma DefaultEnv __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
 //@ pragma DefaultEnv MALLOC_ARENA_MAX=2
 //@ pragma DefaultEnv MALLOC_TRIM_THRESHOLD_=131072
 //@ pragma DefaultEnv MALLOC_MMAP_THRESHOLD_=131072
@@ -113,7 +112,7 @@ ShellRoot {
 
     readonly property alias hotspot: hotspotController
     readonly property alias notepadStore: notesData
-    readonly property bool hotspotPanelOpen: activeMode === "wifi" && wifiMod?.activeTab === "hotspot"
+    readonly property bool hotspotPanelOpen: activeMode === "hotspot"
     readonly property bool notesPinned: activeMode === "notes" && (notesMod?.isPinned ?? false)
 
     NotepadStore { id: notesData }
@@ -741,6 +740,7 @@ ShellRoot {
             case "deviceHub":     return Qt.resolvedUrl("modules/DeviceHub.qml");
             case "anime":         return Qt.resolvedUrl("modules/AnimeTracker.qml");
             case "bluetooth":     return Qt.resolvedUrl("modules/BluetoothModule.qml");
+            case "hotspot":       return Qt.resolvedUrl("modules/HotspotModule.qml");
             case "wifi":          return Qt.resolvedUrl("modules/WifiModule.qml");
             case "recorder":      return Qt.resolvedUrl("modules/RecorderModule.qml");
             case "battery":       return Qt.resolvedUrl("modules/BatteryModule.qml");
@@ -952,6 +952,8 @@ ShellRoot {
             calculatedHeight = (root.clipMod && root.clipMod.calculatedHeight > 0)
                 ? root.clipMod.calculatedHeight
                 : NotchConfig.calculateClipboardHeight(root.clipMod ? root.clipMod.calculatedCount : 0);
+        } else if (activeMode === "hotspot") {
+            calculatedHeight = root.loadedExpandedMode === "hotspot" ? (moduleLoader.item?.calculatedHeight ?? 336) : 336;
         } else if (activeMode === "deviceHub") {
             calculatedHeight = root.loadedExpandedMode === "deviceHub" ? (moduleLoader.item?.targetHeight ?? 332) : 332;
         } else if (activeMode === "activities") {
@@ -2154,7 +2156,7 @@ ShellRoot {
                     id: modulesContainer
                     property size layoutSize: Qt.size(0, 0)
                     readonly property bool fullBleed: ["switcher", "music", "battery", "launcher", "theme", "wallpaper", "wallsort", "utility", "powermenu", "calendar", "activities", "anime", "deviceHub", "clipboard", "shelf", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
-                    readonly property int inset: fullBleed ? 0 : ["wifi", "bluetooth"].includes(root.loadedExpandedMode) ? 14 : 12
+                    readonly property int inset: fullBleed ? 0 : ["wifi", "hotspot", "bluetooth"].includes(root.loadedExpandedMode) ? 14 : 12
                     readonly property real revealProgress: root.barAttached
                         ? NotchConfig.popupReveal(root.loadedExpandedMode,
                             layoutSize.width, layoutSize.height, inset, notch.width, notch.height)
