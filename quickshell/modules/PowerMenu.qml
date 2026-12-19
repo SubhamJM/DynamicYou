@@ -140,7 +140,7 @@ FocusScope {
                 morphShape: Matus.MaterialShape.Shape.Circle
                 engage: Matus.MatusIconButton.Engage.Morph
                 nudgeOnHover: false
-                bgColor: Theme.surfaceHigh
+                bgColor: Theme.glassHigh
                 hoverColor: Qt.alpha(Theme.accent, 0.22)
                 iconColor: Theme.subtext
                 hoverIconColor: Theme.text
@@ -209,12 +209,12 @@ FocusScope {
                             fillGradient: Gradient {
                                 GradientStop {
                                     position: 0
-                                    color: Qt.tint(Theme.surfaceHigh, Qt.alpha(action.accent, action.selected ? 0.25 : 0.09))
+                                    color: Qt.tint(Theme.glassHigh, Qt.alpha(action.accent, action.selected ? 0.25 : 0.09))
                                     Behavior on color { ColorAnimation { duration: 150 } }
                                 }
                                 GradientStop {
                                     position: 1
-                                    color: Qt.tint(Theme.m3.surface_container_low ?? Theme.surfaceHigh,
+                                    color: Qt.tint(Theme.glassLow,
                                         Qt.alpha(action.accent, action.selected ? 0.08 : 0.02))
                                     Behavior on color { ColorAnimation { duration: 150 } }
                                 }

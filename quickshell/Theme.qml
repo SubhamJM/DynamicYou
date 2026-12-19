@@ -336,6 +336,22 @@ QtObject {
     function typeRound(role) { return 0; }
     function axes(s, w, r) { return ({ "wght": w || 400, "opsz": s || 12 }); }
 
+    readonly property bool moduleGlassActive: typeof Prefs !== "undefined" && Boolean(Prefs.modulesGlassEnabled)
+    function glassSurface(baseColor, alpha) {
+        if (!theme.moduleGlassActive) return baseColor;
+        const c = Qt.color(baseColor);
+        const t = Qt.color(theme.text);
+        const r = 0.09 * t.r + 0.91 * c.r;
+        const g = 0.09 * t.g + 0.91 * c.g;
+        const b = 0.09 * t.b + 0.91 * c.b;
+        return Qt.rgba(r, g, b, alpha);
+    }
+
+    readonly property color glassLow: theme.glassSurface(theme.m3.surface_container_low ?? "#191a1e", 0.28)
+    readonly property color glassCard: theme.glassSurface(theme.m3.surface_container ?? "#202126", 0.34)
+    readonly property color glassHigh: theme.glassSurface(theme.m3.surface_container_high ?? "#282a2f", 0.42)
+    readonly property color glassHighest: theme.glassSurface(theme.m3.surface_container_highest ?? "#383a3f", 0.50)
+
     readonly property color bg: theme.colors.bg
     readonly property color bgTile: theme.colors.card_bg
     readonly property color fgAccent: theme.onAccent

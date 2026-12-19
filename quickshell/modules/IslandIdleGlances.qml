@@ -41,7 +41,6 @@ RowLayout {
         font.family: "Google Sans Flex"
         font.pixelSize: 15
         font.weight: Font.Medium
-        font.variableAxes: ({ "wght": 500 })
         renderType: Text.NativeRendering
         color: root.fgPrimary
     }
@@ -51,7 +50,6 @@ RowLayout {
         font.family: Theme.fontFamilyIcon
         font.pixelSize: 18
         font.hintingPreference: Font.PreferNoHinting
-        font.variableAxes: ({ "FILL": 0, "opsz": 18, "wght": 400 })
         renderType: Text.NativeRendering
         color: root.accentColor
         Behavior on color { ColorAnimation { duration: 150 } }

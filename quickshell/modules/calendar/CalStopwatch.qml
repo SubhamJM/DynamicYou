@@ -41,7 +41,7 @@ Item {
             Layout.preferredWidth: 342
             Layout.fillHeight: true
             radius: 15
-            color: Theme.surfaceHigh
+            color: Theme.glassLow
 
             CalText {
                 x: 14
@@ -142,7 +142,7 @@ Item {
                 height: 60
                 bottomLeftRadius: 15
                 bottomRightRadius: 15
-                color: Theme.surfaceHighest
+                color: Theme.glassHighest
             }
 
             RowLayout {
@@ -155,7 +155,7 @@ Item {
                 MatusCtrl.MatusExpressiveButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 92
-                    inactiveColor: Theme.surfaceHigh
+                    inactiveColor: Theme.glassCard
                     buttonHeight: 32
                     horizontalPadding: 8
                     iconSize: 16
@@ -184,7 +184,7 @@ Item {
                 MatusCtrl.MatusExpressiveButton {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 92
-                    inactiveColor: Theme.surfaceHigh
+                    inactiveColor: Theme.glassCard
                     buttonHeight: 32
                     horizontalPadding: 8
                     iconSize: 16
@@ -201,7 +201,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 15
-            color: Theme.surfaceHigh
+            color: Theme.glassLow
 
             CalText {
                 id: lapHead
@@ -325,7 +325,7 @@ Item {
                     width: ListView.view.width
                     height: 44
                     radius: 12
-                    color: isBest ? Qt.alpha(page.tone.accent, 0.13) : Theme.surfaceHighest
+                    color: isBest ? Qt.alpha(page.tone.accent, 0.13) : Theme.glassHighest
 
                     CalText {
                         x: 14

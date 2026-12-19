@@ -64,7 +64,7 @@ Item {
                 Layout.preferredWidth: 190
                 Layout.fillHeight: true
                 radius: 15
-                color: Theme.surfaceHigh
+                color: Theme.glassLow
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -186,7 +186,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 radius: 15
-                color: Theme.surfaceHigh
+                color: Theme.glassLow
 
                 Column {
                     visible: page.wx === null
@@ -407,7 +407,7 @@ Item {
                                     }
                                     height: parent.height
                                     radius: 7
-                                    color: index === 0 ? page.tone.container : hourHover.hovered ? Theme.surfaceHighest : Qt.alpha(Theme.text, modelData.day ? 0.065 : 0.035)
+                                    color: index === 0 ? page.tone.container : hourHover.hovered ? Theme.glassHighest : Qt.alpha(Theme.text, modelData.day ? 0.065 : 0.035)
                                     Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
                                     HoverHandler { id: hourHover }
@@ -511,7 +511,7 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 58
             radius: 12
-            color: Theme.surfaceHigh
+            color: Theme.glassCard
 
             RowLayout {
                 anchors.fill: parent

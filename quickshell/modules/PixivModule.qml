@@ -15,7 +15,7 @@ FocusScope {
     focus: true
     readonly property var monitor: Hyprland.focusedMonitor
     readonly property real targetHeight: Math.min(700, (monitor?.height ?? 960) / (monitor?.scale || 1) - 84)
-    readonly property color tile: Theme.colors.card_bg
+    readonly property color tile: Theme.glassLow
     property string mode: "Discover"
     property string query: ""
     property string period: "Daily"

@@ -213,8 +213,7 @@ ColumnLayout {
                         text: root.dndEnabled ? "notifications_paused" : "done_all"
                         font.family: Theme.fontFamilyIcon
                         font.pixelSize: 22
-                        font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 24, "wght": 400 })
-                        renderType: Text.CurveRendering
+                        renderType: Text.NativeRendering
                         color: root.dndEnabled ? notifModule.notificationTone.accent : notifModule.inkMuted
                     }
                 }
@@ -412,8 +411,7 @@ ColumnLayout {
                             color: dmsMa.containsMouse ? notifModule.ink : notifModule.inkMuted
                             font.family: Theme.fontFamilyIcon
                             font.pixelSize: 14
-                            font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 500 })
-                            renderType: Text.CurveRendering
+                            renderType: Text.NativeRendering
                         }
 
                         MouseArea {

@@ -28,8 +28,7 @@ Item {
         property bool tabular: false
         font.family: "Google Sans Flex"
         font.pixelSize: 12
-        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
-        font.variableAxes: ({ "wght": weightAxis })
+        font.weight: weightAxis >= 580 ? Font.DemiBold : (weightAxis >= 480 ? Font.Medium : Font.Normal)
         font.features: tabular ? ({ "tnum": 1 }) : ({})
         renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
@@ -771,16 +770,18 @@ Item {
         onWheel: e => musicModule.nudgeVolume(e.angleDelta.y > 0 ? 0.05 : -0.05)
     }
 
+    readonly property bool glassMode: Prefs.modulesGlassEnabled
     // Keep the controls sharp. Only the artwork layer is clipped to the shell.
     ClippingRectangle {
         anchors.fill: parent
         radius: 26
         topLeftRadius: Prefs.barAttached ? 0 : radius
         topRightRadius: topLeftRadius
-        color: Theme.m3.surface
-        visible: coverImage.status === Image.Ready
+        color: "transparent"
+        visible: musicModule.glassMode && coverImage.status === Image.Ready
         Rectangle {
             anchors.fill: parent
+            opacity: musicModule.glassMode ? (0.14 - 0.06 * musicModule.sheetProgress) : 1
             gradient: Gradient {
                 GradientStop { position: 0; color: musicModule.edge }
                 GradientStop { position: 0.5 - 0.14 * musicModule.sheetProgress; color: musicModule.paper }
@@ -808,10 +809,13 @@ Item {
             blurEnabled: true
             blurMax: 48
             blur: 0.9
-            opacity: 0.48 - 0.26 * musicModule.sheetProgress
+            opacity: musicModule.glassMode
+                ? (0.18 - 0.06 * musicModule.sheetProgress)
+                : (0.48 - 0.26 * musicModule.sheetProgress)
         }
         Rectangle {
             anchors.fill: parent
+            opacity: musicModule.glassMode ? 0.20 : 1
             gradient: Gradient {
                 GradientStop { position: 0; color: "#44000000" }
                 GradientStop { position: 0.56; color: "#99060a10" }

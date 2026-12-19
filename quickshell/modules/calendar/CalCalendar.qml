@@ -186,7 +186,7 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: 8
-            color: digit.typing ? Qt.alpha(page.tone.accent, 0.18) : Theme.surfaceHighest
+            color: digit.typing ? Qt.alpha(page.tone.accent, 0.18) : Theme.glassHighest
         }
 
         TextInput {
@@ -294,7 +294,7 @@ Item {
             Layout.preferredWidth: 376
             Layout.fillHeight: true
             radius: 15
-            color: Theme.surfaceHigh
+            color: Theme.glassLow
 
             CalMonth {
                 id: month
@@ -317,7 +317,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 15
-            color: Theme.surfaceHigh
+            color: Theme.glassLow
 
             Item {
                 anchors.fill: parent
@@ -708,7 +708,7 @@ Item {
                         buttonHeight: 32
                         fixedRounding: true
                         fixedRadius: 8
-                        inactiveColor: Theme.surfaceHighest
+                        inactiveColor: Theme.glassHighest
                         horizontalPadding: 14
                         fontSize: 12
                         fontWeightAxis: 460

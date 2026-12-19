@@ -77,15 +77,25 @@ Item {
 
     property int activeIslandWidth: {
         if (displayedIslandType === "screenshot" || root.isScreenshotIslandActive) {
-            return Math.max(260, (screenshotPopupLoader.item ? screenshotPopupLoader.item.implicitWidth : 280) + 36);
+            const w = Math.ceil(screenshotPopupLoader.item ? screenshotPopupLoader.item.implicitWidth : 280);
+            return w + (w % 2);
         }
         if (displayedIslandType === "workspace" || root.isWorkspacePeeking) {
             const width = dash.workspacePeekWidth;
             return width + (width % 2);
         }
-        if (displayedIslandType === "bluetooth" || btIslandExpanded) return Math.max(dash.restingIdleWidth, (btPopupLoader.item ? btPopupLoader.item.implicitWidth : 180) + 36);
-        if (displayedIslandType === "power" || powerIslandExpanded) return Math.max(220, (powerPopupLoader.item ? powerPopupLoader.item.implicitWidth : 180) + 36);
-        if (displayedIslandType === "net" || netIslandExpanded) return Math.max(dash.restingIdleWidth, (netPopupLoader.item ? netPopupLoader.item.implicitWidth : 180) + 36);
+        if (displayedIslandType === "bluetooth" || btIslandExpanded) {
+            const w = Math.ceil(btPopupLoader.item ? btPopupLoader.item.implicitWidth : 160) + 28;
+            return w + (w % 2);
+        }
+        if (displayedIslandType === "power" || powerIslandExpanded) {
+            const w = Math.ceil(powerPopupLoader.item ? powerPopupLoader.item.implicitWidth : 166) + 28;
+            return w + (w % 2);
+        }
+        if (displayedIslandType === "net" || netIslandExpanded) {
+            const w = Math.ceil(netPopupLoader.item ? netPopupLoader.item.implicitWidth : 150) + 28;
+            return w + (w % 2);
+        }
         return dash.restingIdleWidth;
     }
 
@@ -511,8 +521,7 @@ Item {
                             font.family: Theme.fontFamilyIcon
                             font.pixelSize: 15
                             font.hintingPreference: Font.PreferNoHinting
-                            font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                            renderType: Text.CurveRendering
+                            renderType: Text.NativeRendering
                             antialiasing: true
                             smooth: true
                             color: Theme.accent
@@ -571,8 +580,7 @@ Item {
                                 font.family: Theme.fontFamilyIcon
                                 font.pixelSize: 13
                                 font.hintingPreference: Font.PreferNoHinting
-                                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                                renderType: Text.CurveRendering
+                                renderType: Text.NativeRendering
                                 antialiasing: true
                                 smooth: true
                                 color: annotMouse.containsMouse ? Theme.onAccent : Theme.accent
@@ -619,8 +627,7 @@ Item {
                             font.family: Theme.fontFamilyIcon
                             font.pixelSize: 14
                             font.hintingPreference: Font.PreferNoHinting
-                            font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                            renderType: Text.CurveRendering
+                            renderType: Text.NativeRendering
                             antialiasing: true
                             smooth: true
                             color: closeMouse.containsMouse ? (Theme.colors.text_primary ?? "white") : (Theme.colors.text_secondary ?? "#565f89")
@@ -740,8 +747,7 @@ Item {
                 font.family: Theme.fontFamilyIcon
                 font.pixelSize: 20
                 font.hintingPreference: Font.PreferNoHinting
-                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                renderType: Text.CurveRendering
+                renderType: Text.NativeRendering
                 antialiasing: true
                 smooth: true
             }
@@ -780,8 +786,7 @@ Item {
                         font.family: Theme.fontFamilyIcon
                         font.pixelSize: 13
                         font.hintingPreference: Font.PreferNoHinting
-                        font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                        renderType: Text.CurveRendering
+                        renderType: Text.NativeRendering
                         antialiasing: true
                         smooth: true
                     }
@@ -821,8 +826,7 @@ Item {
                 font.family: Theme.fontFamilyIcon
                 font.pixelSize: 20
                 font.hintingPreference: Font.PreferNoHinting
-                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                renderType: Text.CurveRendering
+                renderType: Text.NativeRendering
                 antialiasing: true
                 smooth: true
             }
@@ -901,8 +905,7 @@ Item {
                 font.family: Theme.fontFamilyIcon
                 font.pixelSize: 20
                 font.hintingPreference: Font.PreferNoHinting
-                font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
-                renderType: Text.CurveRendering
+                renderType: Text.NativeRendering
                 antialiasing: true
                 smooth: true
             }

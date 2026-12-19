@@ -126,7 +126,6 @@ Item {
             font.family: "Google Sans Flex"
             font.pixelSize: 10
             font.weight: Font.DemiBold
-            font.variableAxes: ({ "wght": 600, "wdth": 100 })
             font.features: ({ "tnum": 1 })
             font.hintingPreference: Font.PreferVerticalHinting
             renderType: Text.NativeRendering
@@ -165,7 +164,6 @@ Item {
         font.family: Theme.fontFamilyIcon
         font.pixelSize: 16
         font.hintingPreference: Font.PreferNoHinting
-        font.variableAxes: ({ "FILL": 0, "opsz": 20, "wght": 400 })
         renderType: Text.NativeRendering
         antialiasing: true
         smooth: true

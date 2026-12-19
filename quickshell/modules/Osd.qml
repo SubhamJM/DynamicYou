@@ -46,8 +46,7 @@ Item {
             font.family: Theme.fontFamilyIcon
             font.pixelSize: 20
             font.hintingPreference: Font.PreferNoHinting
-            font.variableAxes: ({ "FILL": 0, "GRAD": Theme.fontIconGrad, "opsz": 20, "wght": 500 })
-            renderType: Text.CurveRendering
+            renderType: Text.NativeRendering
             antialiasing: true
             smooth: true
             horizontalAlignment: Text.AlignHCenter

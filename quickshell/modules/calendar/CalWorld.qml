@@ -100,7 +100,7 @@ Item {
                     width: (grid.width - grid.spacing * 2) / 3
                     height: 148
                     radius: 14
-                    color: cardHover.hovered ? Theme.surfaceHighest : Theme.surfaceHigh
+                    color: cardHover.hovered ? Theme.glassHighest : Theme.glassLow
                     Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
                     CalIcon {
@@ -291,7 +291,7 @@ Item {
         width: localTimeRow.implicitWidth + 28
         height: adder.height
         radius: 10
-        color: Theme.surfaceHigh
+        color: Theme.glassCard
 
         Row {
             id: localTimeRow
@@ -328,7 +328,7 @@ Item {
         width: parent.width - localClock.width - 10
         height: 42
         radius: 10
-        color: addInput.activeFocus ? Theme.surfaceHighest : Theme.surfaceHigh
+        color: addInput.activeFocus ? Theme.glassHighest : Theme.glassCard
 
         Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -405,7 +405,7 @@ Item {
         width: adder.width
         height: suggCol.implicitHeight + 12
         radius: 10
-        color: Theme.surfaceHighest
+        color: Theme.glassSurface(Theme.surfaceHighest, 0.90)
         z: 10
 
         Column {

@@ -66,13 +66,13 @@ FocusScope {
                 font.pixelSize: 12
                 palette.buttonText: Theme.text
                 palette.text: Theme.text
-                palette.base: Theme.bgTile
-                palette.window: Theme.bgTile
+                palette.base: Theme.glassSurface(Theme.bgTile, 0.90)
+                palette.window: Theme.glassSurface(Theme.bgTile, 0.90)
                 palette.highlight: Theme.primaryContainer
                 palette.highlightedText: Theme.fgPrimaryContainer
                 background: Rectangle {
                     radius: 9
-                    color: Theme.bgTile
+                    color: Theme.glassCard
                     border.width: languagePicker.visualFocus ? 1 : 0
                     border.color: Theme.accent
                 }
@@ -106,7 +106,7 @@ FocusScope {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Theme.bgTile
+            color: Theme.glassLow
             radius: 14
 
             ScrollView {

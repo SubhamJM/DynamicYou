@@ -97,6 +97,48 @@ PanelWindow {
     readonly property int step: Math.min(Prefs.dockIconSize + Prefs.dockSpacing,
         Math.floor((width - 48) / Math.max(1, apps.length)))
     readonly property int iconSize: Math.min(Prefs.dockIconSize, step - 6)
+    readonly property int iconInset: Math.max(0, Math.min(Prefs.dockIconPadding, Math.floor(iconSize / 2) - 6))
+    readonly property real screenW: dock.screen?.width ?? dock.width ?? Screen.width
+    readonly property real screenH: dock.screen?.height ?? Screen.height
+    readonly property real dockTopOnScreen: screenH - dock.height
+
+    // Shared mipmapped desktop wallpaper texture for iNiR's 1:1 LiquidGlass lens mode (dock only)
+    FileView {
+        id: wallpaperState
+        path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/active-theme/current-wallpaper.txt"
+        watchChanges: Prefs.dockGlassEnabled && Prefs.dockGlassBehind === "wallpaper"
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            if (!Prefs.dockGlassEnabled || Prefs.dockGlassBehind !== "wallpaper") {
+                dockWallpaper.source = ""
+                return
+            }
+            const raw = wallpaperState.text().trim()
+            dockWallpaper.source = raw.startsWith("/") && !/\.(webm|mp4|mkv|mov|m4v)$/i.test(raw)
+                ? "file://" + encodeURI(raw).replace(/#/g, "%23").replace(/\?/g, "%3F") : ""
+        }
+    }
+    Connections {
+        target: Prefs
+        function onDockGlassBehindChanged() {
+            if (Prefs.dockGlassBehind === "wallpaper") wallpaperState.reload()
+            else dockWallpaper.source = ""
+        }
+        function onDockGlassEnabledChanged() {
+            if (Prefs.dockGlassEnabled && Prefs.dockGlassBehind === "wallpaper") wallpaperState.reload()
+            else dockWallpaper.source = ""
+        }
+    }
+    Image {
+        id: dockWallpaper
+        visible: false
+        asynchronous: true
+        mipmap: true
+        smooth: true
+        cache: false
+        sourceSize: Qt.size(Math.max(1, Math.round(dock.screenW)), Math.max(1, Math.round(dock.screenH)))
+    }
     property int sourceSlot: -1
     property int dropSlot: -1
     property real dragOffset: 0
@@ -162,7 +204,23 @@ PanelWindow {
         y: dock.height - Math.round((height + dock.bottomGap) * dock.reveal)
         opacity: dock.reveal
         radius: Math.min(Prefs.dockRadius, height / 2)
-        color: Matus.Theming.surface
+        color: Prefs.dockGlassEnabled ? "transparent" : Matus.Theming.surface
+
+        Loader {
+            anchors.fill: parent
+            active: Prefs.dockGlassEnabled && dock.visible && dock.reveal > 0.01
+            sourceComponent: DockLiquidGlass {
+                radius: body.radius
+                compositorBacked: Prefs.dockGlassBehind === "compositor"
+                screenX: body.x
+                screenY: dock.dockTopOnScreen + body.y
+                screenWidth: dock.screenW
+                screenHeight: dock.screenH
+                backdrop: dockWallpaper
+                tint: Theme.m3?.surface ?? Matus.Theming.surface
+                readable: true
+            }
+        }
 
         Row {
             id: row
@@ -253,14 +311,26 @@ PanelWindow {
                                 }
                                 width: dock.iconSize
                                 height: width
-                                sourceComponent: Image {
-                                    cache: false
-                                    sourceSize: Qt.size(96, 96)
-                                    source: dock.iconFor(tile.app.id, tile.app.entry)
-                                    fillMode: Image.PreserveAspectFit
-                                }
                                 scale: tile.lifted ? 1.12 : mouse.pressed ? 0.92 : tile.hovered && Prefs.dockMagnify ? 1.06 : 1
                                 Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                sourceComponent: Item {
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        visible: Prefs.dockIconTiles
+                                        radius: Math.max(6, Math.min(Prefs.dockRadius - 8, width * 0.3))
+                                        color: Qt.alpha(Matus.Theming.surfaceOn, tile.hovered ? 0.16 : 0.08)
+                                        border.width: 1
+                                        border.color: Qt.alpha(Matus.Theming.surfaceOn, tile.hovered ? 0.18 : 0.10)
+                                    }
+                                    Image {
+                                        anchors.fill: parent
+                                        anchors.margins: dock.iconInset
+                                        cache: false
+                                        sourceSize: Qt.size(96, 96)
+                                        source: dock.iconFor(tile.app.id, tile.app.entry)
+                                        fillMode: Image.PreserveAspectFit
+                                    }
+                                }
                             }
                             Rectangle {
                                 visible: Prefs.dockShowIndicators
@@ -280,6 +350,7 @@ PanelWindow {
     }
 
     Rectangle {
+        id: dockTooltip
         readonly property var target: dock.hoveredItem ?? row
         readonly property var app: dock.hoveredItem?.app
         x: Math.max(4, Math.min(dock.width - width - 4, body.x + row.x + target.x + (target.width + (target.offset ?? 0) - width) / 2))
@@ -288,10 +359,26 @@ PanelWindow {
         width: label.width + 24
         height: 30
         radius: 12
-        color: Matus.Theming.surface
+        color: Prefs.dockGlassEnabled ? "transparent" : Matus.Theming.surface
+        Loader {
+            anchors.fill: parent
+            active: Prefs.dockGlassEnabled && dockTooltip.visible
+            sourceComponent: DockLiquidGlass {
+                radius: dockTooltip.radius
+                compositorBacked: Prefs.dockGlassBehind === "compositor"
+                screenX: dockTooltip.x
+                screenY: dock.dockTopOnScreen + dockTooltip.y
+                screenWidth: dock.screenW
+                screenHeight: dock.screenH
+                backdrop: dockWallpaper
+                tint: Theme.m3?.surface ?? Matus.Theming.surface
+                readable: true
+            }
+        }
         Text {
             id: label
             anchors.centerIn: parent
+            z: 2
             text: parent.app ? (parent.app.entry?.name || parent.app.id)
                 + (parent.app.windows.length > 1 ? "  ·  " + parent.app.windows.length : "") : ""
             font.family: Matus.Theming.fontFamily

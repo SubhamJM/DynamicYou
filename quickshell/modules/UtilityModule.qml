@@ -29,6 +29,48 @@ Item {
     // ========================================================
     property string activeSection: "" // "" (main), "settings", "audio", "vpn", "nightlight"
     property bool wingOptions: false
+    property bool barGlassOptions: false
+    property bool dockOptions: false
+    property string dockTab: "icons" // "icons" | "glass"
+    readonly property var dockGlassFactory: ({
+        blur: 13, tint: 0, bevel: 64, depth: 210, ior: 152, dispersion: 40, bulge: 5, adapt: 35, rim: 100
+    })
+    readonly property var dockGlassPresets: ({
+        liquid: ({}),
+        clear: { blur: 4, tint: 16, adapt: 60 },
+        soft: { blur: 30, tint: 44, dispersion: 20 },
+        frosted: { blur: 48, tint: 54, depth: 140, dispersion: 0, bulge: 0 },
+        drop: { blur: 8, bevel: 96, depth: 260, ior: 170, bulge: 9 }
+    })
+    function dockPresetValues(name) {
+        return Object.assign({}, utilModule.dockGlassFactory, utilModule.dockGlassPresets[name] || ({}));
+    }
+    function applyDockGlassPreset(name) {
+        const vals = utilModule.dockPresetValues(name);
+        Prefs.dockGlassEnabled = true;
+        Prefs.dockGlassBlur = vals.blur;
+        Prefs.dockGlassTint = vals.tint;
+        Prefs.dockGlassBevel = vals.bevel;
+        Prefs.dockGlassDepth = vals.depth;
+        Prefs.dockGlassIor = vals.ior;
+        Prefs.dockGlassDispersion = vals.dispersion;
+        Prefs.dockGlassBulge = vals.bulge;
+        Prefs.dockGlassAdapt = vals.adapt;
+        Prefs.dockGlassRim = vals.rim;
+    }
+    function isDockGlassPreset(name) {
+        if (!Prefs.dockGlassEnabled) return false;
+        const vals = utilModule.dockPresetValues(name);
+        return Prefs.dockGlassBlur === vals.blur
+            && Prefs.dockGlassTint === vals.tint
+            && Prefs.dockGlassBevel === vals.bevel
+            && Prefs.dockGlassDepth === vals.depth
+            && Prefs.dockGlassIor === vals.ior
+            && Prefs.dockGlassDispersion === vals.dispersion
+            && Prefs.dockGlassBulge === vals.bulge
+            && Prefs.dockGlassAdapt === vals.adapt
+            && Prefs.dockGlassRim === vals.rim;
+    }
     readonly property int quickHeight: 78 + quickSettingsRows.implicitHeight
     readonly property bool showingQuickSettings: activeSection === "settings"
     onActiveSectionChanged: {
@@ -778,14 +820,10 @@ Item {
 
         font.family: Theme.fontFamilyIcon
         font.pixelSize: iconSize
+        font.weight: weightAxis >= 600 ? Font.DemiBold : weightAxis >= 500 ? Font.Medium : Font.Normal
         font.hintingPreference: Font.PreferNoHinting
-        font.variableAxes: ({
-            "FILL": fill,
-            "GRAD": Theme.fontIconGrad,
-            "opsz": iconSize,
-            "wght": weightAxis
-        })
-        renderType: Text.CurveRendering
+        font.variableAxes: fill >= 0.5 ? ({ "FILL": 1 }) : ({})
+        renderType: Text.NativeRendering
         antialiasing: true
         smooth: true
         horizontalAlignment: Text.AlignHCenter
@@ -797,10 +835,6 @@ Item {
 
         font.family: "Google Sans Flex"
         font.weight: weightAxis >= 580 ? Font.DemiBold : (weightAxis >= 480 ? Font.Medium : Font.Normal)
-        font.variableAxes: ({
-            "wght": weightAxis,
-            "wdth": 100
-        })
         font.hintingPreference: Font.PreferVerticalHinting
         renderType: Text.NativeRendering
         antialiasing: true
@@ -2294,10 +2328,350 @@ Item {
                 }
 
                 QuickSettingSwitch {
+                    id: barGlassSwitch
+                    glyph: "blur_on"
+                    text: "Bar glass"
+                    checked: Prefs.barGlassEnabled
+                    onToggled: Prefs.barGlassEnabled = checked
+                    AbstractButton {
+                        anchors.fill: parent
+                        anchors.rightMargin: 60
+                        Accessible.name: "Bar glass options"
+                        onClicked: {
+                            utilModule.barGlassOptions = !utilModule.barGlassOptions;
+                            if (utilModule.barGlassOptions) {
+                                utilModule.dockOptions = false;
+                                utilModule.wingOptions = false;
+                            }
+                        }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        MaterialSymbol {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconSize: 18
+                            color: utilModule.colSubtext
+                            text: utilModule.barGlassOptions ? "expand_less" : "expand_more"
+                        }
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 14
+                    Layout.rightMargin: 14
+                    Layout.bottomMargin: 6
+                    spacing: 6
+                    visible: utilModule.barGlassOptions
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Repeater {
+                            model: [
+                                ["compositor", "Dynamic"],
+                                ["wallpaper", "Wallpaper"],
+                                ["solid", "Solid"]
+                            ]
+                            MatusCtrl.MatusExpressiveButton {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                buttonHeight: 32
+                                text: modelData[1]
+                                active: modelData[0] === "solid"
+                                    ? !Prefs.barGlassEnabled
+                                    : (Prefs.barGlassEnabled && Prefs.barGlassBehind === modelData[0])
+                                onClicked: {
+                                    if (modelData[0] === "solid") {
+                                        Prefs.barGlassEnabled = false;
+                                    } else {
+                                        Prefs.barGlassEnabled = true;
+                                        Prefs.barGlassBehind = modelData[0];
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    CrispText {
+                        Layout.fillWidth: true
+                        visible: Prefs.barGlassEnabled
+                        text: Prefs.barGlassBehind === "compositor"
+                            ? "Live Hyprland blur behind windows, apps, and wallpaper."
+                            : "iNiR lens refraction sampled from the current wallpaper."
+                        color: utilModule.colSubtext
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                    }
+
+                    Repeater {
+                        model: [
+                            ["Tint", "dockGlassTint", 0, 95, "%"],
+                            ["Rim", "dockGlassRim", 0, 200, "%"]
+                        ]
+                        RowLayout {
+                            id: barGlassOpt
+                            required property var modelData
+                            visible: Prefs.barGlassEnabled
+                            Layout.fillWidth: true
+                            spacing: 8
+                            CrispText { Layout.preferredWidth: 74; text: barGlassOpt.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
+                            MatusCtrl.MatusSlider {
+                                Layout.fillWidth: true
+                                trackHeight: 22
+                                handleHeight: 30
+                                iconClickable: false
+                                icon: ""
+                                value: (Prefs[barGlassOpt.modelData[1]] - barGlassOpt.modelData[2]) / (barGlassOpt.modelData[3] - barGlassOpt.modelData[2])
+                                onMoved: val => Prefs[barGlassOpt.modelData[1]] = Math.round(barGlassOpt.modelData[2] + val * (barGlassOpt.modelData[3] - barGlassOpt.modelData[2]))
+                            }
+                            CrispText {
+                                Layout.preferredWidth: 46
+                                horizontalAlignment: Text.AlignRight
+                                text: (barGlassOpt.modelData[1] === "dockGlassTint" && Prefs[barGlassOpt.modelData[1]] === 0)
+                                    ? "Auto" : (Prefs[barGlassOpt.modelData[1]] + barGlassOpt.modelData[4])
+                                color: utilModule.colSubtext
+                                font.pixelSize: 12
+                            }
+                        }
+                    }
+                }
+
+                QuickSettingSwitch {
+                    glyph: "layers"
+                    text: "Module glass"
+                    checked: Prefs.modulesGlassEnabled
+                    onToggled: Prefs.modulesGlassEnabled = checked
+                }
+
+                QuickSettingSwitch {
+                    id: dockSwitch
                     glyph: "dock_to_bottom"
                     text: "Dock"
                     checked: Prefs.dockEnabled
                     onToggled: Prefs.dockEnabled = checked
+                    AbstractButton {
+                        anchors.fill: parent
+                        anchors.rightMargin: 60
+                        Accessible.name: "Dock options"
+                        onClicked: {
+                            utilModule.dockOptions = !utilModule.dockOptions;
+                            if (utilModule.dockOptions) {
+                                utilModule.wingOptions = false;
+                                utilModule.barGlassOptions = false;
+                            }
+                        }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        MaterialSymbol {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconSize: 18
+                            color: utilModule.colSubtext
+                            text: utilModule.dockOptions ? "expand_less" : "expand_more"
+                        }
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 14
+                    Layout.rightMargin: 14
+                    Layout.bottomMargin: 6
+                    spacing: 6
+                    visible: utilModule.dockOptions
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Repeater {
+                            model: [
+                                ["icons", "Icons & layout"],
+                                ["glass", "Liquid glass"]
+                            ]
+                            MatusCtrl.MatusExpressiveButton {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                buttonHeight: 32
+                                text: modelData[1]
+                                active: utilModule.dockTab === modelData[0]
+                                onClicked: utilModule.dockTab = modelData[0]
+                            }
+                        }
+                    }
+
+                    // Icons & layout tab
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        visible: utilModule.dockTab === "icons"
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 3
+                            columnSpacing: 4
+                            rowSpacing: 4
+                            Repeater {
+                                model: [
+                                    ["Auto-hide", "dockAutoHide"],
+                                    ["Running", "dockShowRunning"],
+                                    ["Dots", "dockShowIndicators"],
+                                    ["Magnify", "dockMagnify"],
+                                    ["Tooltips", "dockShowTooltips"],
+                                    ["Icon tiles", "dockIconTiles"]
+                                ]
+                                MatusCtrl.MatusExpressiveButton {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    buttonHeight: 32
+                                    horizontalPadding: 6
+                                    fontSize: 12
+                                    text: modelData[0]
+                                    active: Boolean(Prefs[modelData[1]])
+                                    onClicked: Prefs[modelData[1]] = !Prefs[modelData[1]]
+                                }
+                            }
+                        }
+
+                        Repeater {
+                            model: [
+                                ["Icon size", "dockIconSize", 28, 64, "px"],
+                                ["Icon pad", "dockIconPadding", 0, 14, "px"],
+                                ["Spacing", "dockSpacing", 2, 28, "px"],
+                                ["Radius", "dockRadius", 6, 44, "px"],
+                                ["Bottom gap", "dockBottomMargin", 0, 40, "px"]
+                            ]
+                            RowLayout {
+                                id: dockIconOpt
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 8
+                                CrispText { Layout.preferredWidth: 74; text: dockIconOpt.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
+                                MatusCtrl.MatusSlider {
+                                    Layout.fillWidth: true
+                                    trackHeight: 22
+                                    handleHeight: 30
+                                    iconClickable: false
+                                    icon: ""
+                                    value: (Prefs[dockIconOpt.modelData[1]] - dockIconOpt.modelData[2]) / (dockIconOpt.modelData[3] - dockIconOpt.modelData[2])
+                                    onMoved: val => Prefs[dockIconOpt.modelData[1]] = Math.round(dockIconOpt.modelData[2] + val * (dockIconOpt.modelData[3] - dockIconOpt.modelData[2]))
+                                }
+                                CrispText { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Prefs[dockIconOpt.modelData[1]] + dockIconOpt.modelData[4]; color: utilModule.colSubtext; font.pixelSize: 12 }
+                            }
+                        }
+                    }
+
+                    // 1:1 iNiR Liquid Glass tab (dock only)
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        visible: utilModule.dockTab === "glass"
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Repeater {
+                                model: [
+                                    ["compositor", "Dynamic"],
+                                    ["wallpaper", "Wallpaper"]
+                                ]
+                                MatusCtrl.MatusExpressiveButton {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    buttonHeight: 32
+                                    text: modelData[1]
+                                    active: Prefs.dockGlassEnabled && Prefs.dockGlassBehind === modelData[0]
+                                    onClicked: {
+                                        Prefs.dockGlassEnabled = true;
+                                        Prefs.dockGlassBehind = modelData[0];
+                                    }
+                                }
+                            }
+                        }
+
+                        CrispText {
+                            Layout.fillWidth: true
+                            visible: Prefs.dockGlassEnabled && Prefs.dockGlassBehind === "compositor"
+                            text: "Uses Hyprland live blur behind windows, apps, and wallpaper."
+                            color: utilModule.colSubtext
+                            font.pixelSize: 12
+                            wrapMode: Text.Wrap
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 3
+                            columnSpacing: 4
+                            rowSpacing: 4
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                buttonHeight: 32
+                                horizontalPadding: 6
+                                fontSize: 12
+                                text: "Solid"
+                                active: !Prefs.dockGlassEnabled
+                                onClicked: Prefs.dockGlassEnabled = false
+                            }
+                            Repeater {
+                                model: ["liquid", "clear", "soft", "frosted", "drop"]
+                                MatusCtrl.MatusExpressiveButton {
+                                    required property string modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    buttonHeight: 32
+                                    horizontalPadding: 6
+                                    fontSize: 12
+                                    text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
+                                    active: utilModule.isDockGlassPreset(modelData)
+                                    onClicked: utilModule.applyDockGlassPreset(modelData)
+                                }
+                            }
+                        }
+
+                        Repeater {
+                            model: [
+                                ["Blur", "dockGlassBlur", 0, 64, "px", true],
+                                ["Tint", "dockGlassTint", 0, 95, "%", false],
+                                ["Bevel", "dockGlassBevel", 4, 160, "px", true],
+                                ["Depth", "dockGlassDepth", 0, 400, "", true],
+                                ["IOR", "dockGlassIor", 100, 250, "", true],
+                                ["Dispersion", "dockGlassDispersion", 0, 100, "%", true],
+                                ["Bulge", "dockGlassBulge", 0, 20, "%", true],
+                                ["Adapt", "dockGlassAdapt", 0, 100, "%", true],
+                                ["Rim", "dockGlassRim", 0, 200, "%", false]
+                            ]
+                            RowLayout {
+                                id: glassOpt
+                                required property var modelData
+                                visible: Prefs.dockGlassEnabled && (!glassOpt.modelData[5] || Prefs.dockGlassBehind === "wallpaper")
+                                Layout.fillWidth: true
+                                spacing: 8
+                                CrispText { Layout.preferredWidth: 74; text: glassOpt.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
+                                MatusCtrl.MatusSlider {
+                                    Layout.fillWidth: true
+                                    trackHeight: 22
+                                    handleHeight: 30
+                                    iconClickable: false
+                                    icon: ""
+                                    value: (Prefs[glassOpt.modelData[1]] - glassOpt.modelData[2]) / (glassOpt.modelData[3] - glassOpt.modelData[2])
+                                    onMoved: val => Prefs[glassOpt.modelData[1]] = Math.round(glassOpt.modelData[2] + val * (glassOpt.modelData[3] - glassOpt.modelData[2]))
+                                }
+                                CrispText {
+                                    Layout.preferredWidth: 46
+                                    horizontalAlignment: Text.AlignRight
+                                    text: {
+                                        const v = Prefs[glassOpt.modelData[1]];
+                                        if (glassOpt.modelData[1] === "dockGlassTint" && v === 0) return "Auto";
+                                        if (glassOpt.modelData[1] === "dockGlassIor") return (v / 100).toFixed(2);
+                                        return v + glassOpt.modelData[4];
+                                    }
+                                    color: utilModule.colSubtext
+                                    font.pixelSize: 12
+                                }
+                            }
+                        }
+                    }
                 }
 
                 QuickSettingSwitch {
@@ -2318,7 +2692,13 @@ Item {
                         anchors.fill: parent
                         anchors.rightMargin: 60
                         Accessible.name: "Audio visualizer options"
-                        onClicked: utilModule.wingOptions = !utilModule.wingOptions
+                        onClicked: {
+                            utilModule.wingOptions = !utilModule.wingOptions;
+                            if (utilModule.wingOptions) {
+                                utilModule.dockOptions = false;
+                                utilModule.barGlassOptions = false;
+                            }
+                        }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         MaterialSymbol {
                             anchors.right: parent.right

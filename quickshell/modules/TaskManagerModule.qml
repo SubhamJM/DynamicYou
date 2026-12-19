@@ -26,8 +26,7 @@ FocusScope {
         property bool tabular: false
         font.family: "Google Sans Flex"
         font.pixelSize: 13
-        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
-        font.variableAxes: ({ "wght": weightAxis })
+        font.weight: weightAxis >= 580 ? Font.DemiBold : (weightAxis >= 480 ? Font.Medium : Font.Normal)
         font.features: tabular ? ({ "tnum": 1 }) : ({})
         renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
@@ -702,7 +701,7 @@ FocusScope {
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Leap
                 bgColor: "transparent"
-                hoverColor: Theme.surfaceHighest
+                hoverColor: Theme.glassHighest
                 iconColor: Theme.text
                 hoverIconColor: Theme.accent
                 onClicked: root.switchMode("utility", true)
@@ -719,7 +718,7 @@ FocusScope {
                 Layout.preferredWidth: 350
                 Layout.preferredHeight: 32
                 radius: 16
-                color: searchInput.activeFocus ? Theme.surfaceHighest : Theme.surfaceHigh
+                color: searchInput.activeFocus ? Theme.glassHighest : Theme.glassCard
                 Behavior on color { ColorAnimation { duration: 155 } }
 
                 RowLayout {
@@ -810,7 +809,7 @@ FocusScope {
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Leap
                 bgColor: "transparent"
-                hoverColor: Theme.surfaceHighest
+                hoverColor: Theme.glassHighest
                 iconColor: Theme.subtext
                 hoverIconColor: Theme.accent
                 onClicked: taskManagerRoot.refresh()
@@ -826,7 +825,7 @@ FocusScope {
                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                 engage: Matus.MatusIconButton.Engage.Leap
                 bgColor: "transparent"
-                hoverColor: Theme.surfaceHighest
+                hoverColor: Theme.glassHighest
                 iconColor: Theme.subtext
                 hoverIconColor: Theme.error
                 onClicked: root.collapseToIdle()
@@ -839,7 +838,7 @@ FocusScope {
             Layout.minimumHeight: 150
             Layout.maximumHeight: 150
             radius: 22
-            color: Theme.surfaceHigh
+            color: Theme.glassLow
 
             Row {
                 anchors.fill: parent
@@ -979,7 +978,7 @@ FocusScope {
                 Layout.preferredWidth: scopeButtons.implicitWidth + 8
                 Layout.preferredHeight: 40
                 radius: 20
-                color: Theme.surfaceHigh
+                color: Theme.glassCard
 
                 Rectangle {
                     readonly property Item target: tabRepeater.itemAt(taskManagerRoot.activeTab)
@@ -1054,7 +1053,7 @@ FocusScope {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 20
-            color: Theme.surfaceHigh
+            color: Theme.glassLow
             clip: true
 
             ColumnLayout {
@@ -1625,8 +1624,8 @@ FocusScope {
                                 restShape: Matus.MaterialShape.Shape.Circle
                                 morphShape: Matus.MaterialShape.Shape.Cookie9Sided
                                 engage: Matus.MatusIconButton.Engage.Leap
-                                bgColor: Theme.surfaceHigh
-                                hoverColor: Theme.surfaceHighest
+                                bgColor: Theme.glassCard
+                                hoverColor: Theme.glassHighest
                                 iconColor: Theme.subtext
                                 hoverIconColor: resourceDetailDrawer.activeTone
                                 onClicked: taskManagerRoot.expandedResourceIndex = -1
@@ -1693,8 +1692,8 @@ FocusScope {
                                         Layout.preferredHeight: 28
                                         radius: 8
                                         color: topChipMouse.containsMouse
-                                            ? Theme.surfaceHighest
-                                            : Theme.surfaceHigh
+                                            ? Theme.glassHighest
+                                            : Theme.glassCard
                                         Behavior on color { ColorAnimation { duration: 110 } }
 
                                         RowLayout {
@@ -1850,7 +1849,7 @@ FocusScope {
                         background: Rectangle {
                             radius: 16
                             color: actionButton.index === 0 ? Theme.text
-                                : actionButton.index === 3 ? Qt.alpha(Theme.error, 0.14) : Theme.surfaceHighest
+                                : actionButton.index === 3 ? Qt.alpha(Theme.error, 0.14) : Theme.glassHighest
                             opacity: actionButton.down ? 0.58 : actionButton.hovered ? 1 : 0.84
                             Behavior on opacity { NumberAnimation { duration: 100 } }
                         }

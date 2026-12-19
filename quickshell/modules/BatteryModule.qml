@@ -303,8 +303,7 @@ Item {
         property bool tabular: false
         font.family: "Google Sans Flex"
         font.pixelSize: 12
-        font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
-        font.variableAxes: ({ "wght": weightAxis })
+        font.weight: weightAxis >= 580 ? Font.DemiBold : (weightAxis >= 480 ? Font.Medium : Font.Normal)
         font.features: tabular ? ({ "tnum": 1 }) : ({})
         renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
@@ -502,7 +501,7 @@ Item {
             Layout.fillWidth: true
             visible: !batteryModule.activityOpen
             Layout.preferredHeight: batteryModule.hasBatteryLevel || !batteryModule.telemetryReady ? 206 : 132
-            color: Theme.bgTile
+            color: Theme.glassLow
             radius: 16
 
             ColumnLayout {
@@ -539,7 +538,7 @@ Item {
                         Layout.preferredWidth: 84
                         Layout.preferredHeight: 32
                         radius: 11
-                        color: batteryModule.paper
+                        color: Theme.glassLow
                         Rectangle {
                             x: batteryModule.hours === 6 ? 3 : 42
                             y: 3
@@ -690,7 +689,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 40
                 radius: 13
-                color: Theme.bgTile
+                color: Theme.glassLow
                 readonly property var profiles: ["power-saver", "balanced", "performance"]
                 readonly property int selection: profiles.indexOf(batteryModule.activeProfile)
                 id: modes
@@ -842,7 +841,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 88
-                color: Theme.bgTile
+                color: Theme.glassLow
                 radius: 14
                 ColumnLayout {
                     anchors.fill: parent

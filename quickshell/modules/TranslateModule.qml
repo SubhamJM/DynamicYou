@@ -35,7 +35,7 @@ FocusScope {
             radius: 9
             opacity: action.enabled ? 1 : 0.45
             color: action.primary ? Theme.accent
-                : action.hovered ? Theme.surfaceHighest : Theme.bgTile
+                : action.hovered ? Theme.glassHighest : Theme.glassCard
             border.width: action.visualFocus ? 1 : 0
             border.color: action.primary ? Theme.fgPrimary : Theme.accent
         }
@@ -52,8 +52,8 @@ FocusScope {
         font.pixelSize: 13
         palette.buttonText: Theme.text
         palette.text: Theme.text
-        palette.base: Theme.bgTile
-        palette.window: Theme.bgTile
+        palette.base: Theme.glassSurface(Theme.bgTile, 0.90)
+        palette.window: Theme.glassSurface(Theme.bgTile, 0.90)
         palette.highlight: Theme.primaryContainer
         palette.highlightedText: Theme.fgPrimaryContainer
         rightPadding: 34
@@ -67,7 +67,7 @@ FocusScope {
         }
         background: Rectangle {
             radius: 9
-            color: picker.hovered ? Theme.surfaceHighest : Theme.bgTile
+            color: picker.hovered ? Theme.glassHighest : Theme.glassCard
             border.width: picker.visualFocus ? 1 : 0
             border.color: Theme.accent
         }
@@ -88,7 +88,7 @@ FocusScope {
                 elide: Text.ElideRight
             }
             background: Rectangle {
-                color: languageDelegate.highlighted ? Theme.primaryContainer : Theme.bgTile
+                color: languageDelegate.highlighted ? Theme.primaryContainer : "transparent"
             }
         }
         popup: Popup {
@@ -107,7 +107,7 @@ FocusScope {
             }
             background: Rectangle {
                 radius: 11
-                color: Theme.bgTile
+                color: Theme.glassSurface(Theme.bgTile, 0.90)
                 border.width: 1
                 border.color: Theme.outline
             }
@@ -116,7 +116,7 @@ FocusScope {
 
     component TextPane: Rectangle {
         radius: 16
-        color: Theme.bgTile
+        color: Theme.glassLow
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredWidth: 1
@@ -230,7 +230,7 @@ FocusScope {
             }
 
             TextPane {
-                color: Theme.m3.surface_container
+                color: Theme.glassCard
                 ScrollView {
                     anchors.fill: parent
                     anchors.margins: 12

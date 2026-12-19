@@ -663,6 +663,20 @@ Singleton {
     property alias dockShowTooltips: s.dockShowTooltips
     property alias dockShowRunning: s.dockShowRunning
     property alias dockIconTiles: s.dockIconTiles
+    property alias dockGlassEnabled: s.dockGlassEnabled
+    property alias dockGlassBehind: s.dockGlassBehind
+    property alias barGlassEnabled: s.barGlassEnabled
+    property alias barGlassBehind: s.barGlassBehind
+    property alias modulesGlassEnabled: s.modulesGlassEnabled
+    property alias dockGlassBlur: s.dockGlassBlur
+    property alias dockGlassTint: s.dockGlassTint
+    property alias dockGlassBevel: s.dockGlassBevel
+    property alias dockGlassDepth: s.dockGlassDepth
+    property alias dockGlassIor: s.dockGlassIor
+    property alias dockGlassDispersion: s.dockGlassDispersion
+    property alias dockGlassBulge: s.dockGlassBulge
+    property alias dockGlassAdapt: s.dockGlassAdapt
+    property alias dockGlassRim: s.dockGlassRim
     property alias clipboardEnabled: s.clipboardEnabled
 
     property alias widgetsEnabled: s.widgetsEnabled
@@ -1186,6 +1200,20 @@ Singleton {
         "dockShowTooltips": true,
         "dockShowRunning": true,
         "dockIconTiles": false,
+        "dockGlassEnabled": true,
+        "dockGlassBehind": "compositor",
+        "barGlassEnabled": true,
+        "barGlassBehind": "compositor",
+        "modulesGlassEnabled": true,
+        "dockGlassBlur": 13,
+        "dockGlassTint": 0,
+        "dockGlassBevel": 64,
+        "dockGlassDepth": 210,
+        "dockGlassIor": 152,
+        "dockGlassDispersion": 40,
+        "dockGlassBulge": 5,
+        "dockGlassAdapt": 35,
+        "dockGlassRim": 100,
         "clipboardEnabled": true,
         "widgetsEnabled": true,
         "widgetSnap": true,
@@ -1943,6 +1971,20 @@ Singleton {
             property bool dockShowTooltips: true
             property bool dockShowRunning: true
             property bool dockIconTiles: false
+            property bool dockGlassEnabled: true
+            property string dockGlassBehind: "compositor"
+            property bool barGlassEnabled: true
+            property string barGlassBehind: "compositor"
+            property bool modulesGlassEnabled: true
+            property int dockGlassBlur: 13
+            property int dockGlassTint: 0
+            property int dockGlassBevel: 64
+            property int dockGlassDepth: 210
+            property int dockGlassIor: 152
+            property int dockGlassDispersion: 40
+            property int dockGlassBulge: 5
+            property int dockGlassAdapt: 35
+            property int dockGlassRim: 100
             property bool clipboardEnabled: true
             property bool widgetsEnabled: true
             property bool widgetSnap: true

@@ -43,7 +43,7 @@ FocusScope {
     }
     readonly property var current: filtered[list.currentIndex] ?? null
     readonly property bool hasText: detail.text !== undefined
-    readonly property color surface: Theme.colors.card_bg
+    readonly property color surface: Theme.glassLow
     readonly property var retention: Common.Config.options.search.clipboard.autoDelete
 
     component Caption: Text {
@@ -69,10 +69,10 @@ FocusScope {
         }
         contentItem: Text {
             text: control.iconName
-            font.variableAxes: ({ "FILL": 1, "opsz": 20, "wght": 500 })
+            font.variableAxes: ({ "FILL": 1 })
             font.family: Theme.fontFamilyIcon
             font.pixelSize: 20
-            renderType: Text.CurveRendering
+            renderType: Text.NativeRendering
             color: control.active ? Theme.onAccent : Theme.text
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -522,7 +522,7 @@ FocusScope {
                             placeholderText: "Collection name"
                             maximumLength: 32
                             color: Theme.text
-                            background: Rectangle { color: Theme.bg; radius: 8 }
+                            background: Rectangle { color: Theme.glassLow; radius: 8 }
                             onAccepted: savePin.clicked()
                         }
                         Action {

@@ -37,11 +37,18 @@ Item {
     readonly property color surfaceVariant: Theme.m3.surface_variant ?? "#47464f"
     readonly property color surfaceVariantOn: Theme.m3.on_surface_variant ?? Theme.subtext ?? "#c8c5d0"
 
-    readonly property color surfaceContainerLowest: Theme.m3.surface_container_lowest ?? "#0f0e13"
-    readonly property color surfaceContainerLow: Theme.m3.surface_container_low ?? "#1c1b20"
-    readonly property color surfaceContainer: Theme.m3.surface_container ?? "#201f25"
-    readonly property color surfaceContainerHigh: Theme.m3.surface_container_high ?? "#2b292f"
-    readonly property color surfaceContainerHighest: Theme.m3.surface_container_highest ?? "#35343a"
+    readonly property bool glassMode: typeof Prefs !== "undefined" && Boolean(Prefs.modulesGlassEnabled)
+    function glassLayer(baseColor, alpha) {
+        if (!root.glassMode) return baseColor
+        const lifted = root.mix(root.surfaceOn, baseColor, 0.09)
+        return Qt.rgba(lifted.r, lifted.g, lifted.b, alpha)
+    }
+
+    readonly property color surfaceContainerLowest: root.glassLayer(Theme.m3.surface_container_lowest ?? "#0f0e13", 0.22)
+    readonly property color surfaceContainerLow: root.glassLayer(Theme.m3.surface_container_low ?? "#1c1b20", 0.28)
+    readonly property color surfaceContainer: root.glassLayer(Theme.m3.surface_container ?? "#201f25", 0.36)
+    readonly property color surfaceContainerHigh: root.glassLayer(Theme.m3.surface_container_high ?? "#2b292f", 0.44)
+    readonly property color surfaceContainerHighest: root.glassLayer(Theme.m3.surface_container_highest ?? "#35343a", 0.52)
 
     readonly property color surfaceBright: Theme.m3.surface_bright ?? "#3a383e"
     readonly property color surfaceDim: Theme.m3.surface_dim ?? "#141318"

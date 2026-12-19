@@ -71,7 +71,7 @@ FocusScope {
     }
     component Symbol: Label {
         font.family: Theme.fontFamilyIcon
-        font.variableAxes: ({ "FILL": 1, "opsz": 24 })
+        font.variableAxes: ({ "FILL": 1 })
         font.pixelSize: 24
         color: Theme.accent
     }
@@ -97,7 +97,7 @@ FocusScope {
             Layout.fillHeight: true
             visible: !shelf.files.length
             radius: 16
-            color: Theme.colors.card_bg
+            color: Theme.glassLow
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 7
@@ -131,8 +131,8 @@ FocusScope {
                     anchors.fill: parent
                     anchors.margins: 4
                     radius: 14
-                    color: tile.chosen ? Qt.tint(Theme.colors.card_bg, Qt.alpha(Theme.accent,0.16))
-                        : hover.hovered ? Qt.tint(Theme.colors.card_bg, Qt.alpha(Theme.text,0.06)) : Theme.colors.card_bg
+                    color: tile.chosen ? Qt.tint(Theme.glassCard, Qt.alpha(Theme.accent, 0.18))
+                        : hover.hovered ? Theme.glassHigh : Theme.glassLow
                     Behavior on color { ColorAnimation { duration: 120 } }
                     HoverHandler { id: hover; cursorShape: Qt.OpenHandCursor }
                     TapHandler { onTapped: shelf.toggle(tile.modelData) }

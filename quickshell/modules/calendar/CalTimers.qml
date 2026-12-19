@@ -137,7 +137,7 @@ Item {
             Layout.preferredWidth: 342
             Layout.fillHeight: true
             radius: 15
-            color: Theme.surfaceHigh
+            color: Theme.glassLow
 
             ColumnLayout {
                 anchors.fill: parent
@@ -441,7 +441,7 @@ Item {
                 width: parent.width
                 height: pomo.tuning ? parent.height : 172
                 radius: 15
-                color: pomo.tuning ? Theme.surfaceHigh : page.tone.container
+                color: pomo.tuning ? Theme.glassLow : page.tone.container
 
                 Behavior on height { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                 Behavior on color { ColorAnimation { duration: 160 } }
@@ -591,7 +591,7 @@ Item {
                                     width: optTxt.implicitWidth + 18
                                     height: 32
                                     radius: 9
-                                    color: modelData.active ? page.tone.container : Theme.surfaceHighest
+                                    color: modelData.active ? page.tone.container : Theme.glassHighest
 
                                     CalText {
                                         id: optTxt
@@ -736,7 +736,7 @@ Item {
                 visible: opacity > 0
                 opacity: 1 - Math.min(1, pomo.t * 2.5)
                 radius: 15
-                color: Theme.surfaceHigh
+                color: Theme.glassLow
 
                 RowLayout {
                     id: listHead
@@ -830,7 +830,7 @@ Item {
                                 radius: 14
                                 color: isFocus || timerMouse.containsMouse
                                     ? Matus.Theming.withAlpha(page.tone.accent, isFocus ? 0.15 : 0.08)
-                                    : Theme.surfaceHighest
+                                    : Theme.glassHighest
                                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
                                 MouseArea {

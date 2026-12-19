@@ -45,8 +45,8 @@ FocusScope {
     property bool toastIsError: false
 
     readonly property color accentColor: Theme.colors.accent ?? "#7aa2f7"
-    readonly property color cardColor: Theme.colors.card_bg ?? "#1f2335"
-    readonly property color hoverColor: Theme.colors.hover_bg ?? "#24283b"
+    readonly property color cardColor: Theme.glassLow
+    readonly property color hoverColor: Theme.glassHigh
     readonly property var motionCurve: [0.05, 0.7, 0.1, 1, 1, 1]
 
     readonly property string fullKeyCombo: {

@@ -8,10 +8,9 @@ Text {
 
     font.family: "Google Sans Flex"
     font.pixelSize: 13
-    font.weight: Font.Normal
-    font.variableAxes: ({ "wght": softWeight })
+    font.weight: weightAxis >= 580 ? Font.DemiBold : (weightAxis >= 480 ? Font.Medium : Font.Normal)
     font.features: tabular ? ({ "tnum": 1 }) : ({})
-    renderType: Text.QtRendering
+    renderType: Text.NativeRendering
     font.hintingPreference: Font.PreferNoHinting
     color: Theme.text
 }

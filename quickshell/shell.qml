@@ -503,6 +503,31 @@ ShellRoot {
     readonly property bool expandedContentReady: isExpanding && modulesContainer.contentBlend >= 0.98
         && modulesContainer.revealProgress >= 0.98 && modulesContainer.pageBlend >= 0.98
     readonly property color notchSurfaceColor: Theme.m3.surface ?? Theme.bg
+    readonly property bool barGlassActive: Prefs.barGlassEnabled && (root.isDashMode || root.activeMode === "osd")
+    readonly property bool modulesGlassActive: Prefs.modulesGlassEnabled && root.isExpanding
+    readonly property bool surfaceGlassActive: root.barGlassActive || root.modulesGlassActive
+    readonly property bool compositorGlassLayerActive: (Prefs.barGlassEnabled || Prefs.modulesGlassEnabled) && Prefs.barGlassBehind === "compositor"
+    readonly property bool dockCompositorGlassActive: Prefs.dockGlassEnabled && Prefs.dockGlassBehind === "compositor"
+    property bool _glassSyncReady: false
+    Timer {
+        id: hyprglassSyncTimer
+        interval: 220
+        repeat: false
+        onTriggered: Quickshell.execDetached(["hyprctl", "reload"])
+    }
+    Connections {
+        target: Prefs
+        function onBarGlassEnabledChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
+        function onBarGlassBehindChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
+        function onModulesGlassEnabledChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
+        function onDockGlassEnabledChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
+        function onDockGlassBehindChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
+    }
+    Timer { interval: 800; running: true; repeat: false; onTriggered: root._glassSyncReady = true }
+    readonly property real barGlassTintOpacity: {
+        const base = (Prefs.dockGlassTint > 0 ? Prefs.dockGlassTint : 22) / 100;
+        return root.modulesGlassActive ? Math.max(0.22, base) : base;
+    }
     readonly property bool isPopupMode: activeMode !== "idle" && activeMode !== "osd"
 
     function collapseToIdle() {
@@ -1815,7 +1840,9 @@ ShellRoot {
             sideTopY: Math.max(12, root.barTopGap)
             moduleWidth: root.targetWidth
             moduleHeight: root.targetHeight
-            fillColor: root.notchSurfaceColor
+            fillColor: Prefs.modulesGlassEnabled
+                ? Qt.rgba(root.notchSurfaceColor.r, root.notchSurfaceColor.g, root.notchSurfaceColor.b, Math.max(0.24, root.barGlassTintOpacity))
+                : root.notchSurfaceColor
             suppressed: root.isWindowFullscreen || root.activeMode === "notifications"
             onDripEnterPulse: barDripGlow.triggerEnter()
             onDripExitPulse: barDripGlow.triggerExit()
@@ -1888,12 +1915,53 @@ ShellRoot {
                 shoulderWidth: root.cornerCurveRadius
                 topRadius: 12
                 bottomRadius: notch.bottomLeftRadius
-                fillColor: root.notchSurfaceColor
+                fillColor: root.surfaceGlassActive
+                    ? Qt.rgba(root.notchSurfaceColor.r, root.notchSurfaceColor.g, root.notchSurfaceColor.b, root.barGlassTintOpacity)
+                    : root.notchSurfaceColor
                 disableBehaviors: true
+            }
+
+            // Shared wallpaper texture loaded only when bar glass uses static wallpaper lens mode.
+            FileView {
+                id: barWallpaperState
+                path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/active-theme/current-wallpaper.txt"
+                watchChanges: Prefs.barGlassEnabled && Prefs.barGlassBehind === "wallpaper"
+                printErrors: false
+                onFileChanged: reload()
+                onLoaded: {
+                    if (!Prefs.barGlassEnabled || Prefs.barGlassBehind !== "wallpaper") {
+                        barWallpaper.source = "";
+                        return;
+                    }
+                    const raw = barWallpaperState.text().trim();
+                    barWallpaper.source = raw.startsWith("/") && !/\.(webm|mp4|mkv|mov|m4v)$/i.test(raw)
+                        ? "file://" + encodeURI(raw).replace(/#/g, "%23").replace(/\?/g, "%3F") : "";
+                }
+            }
+            Connections {
+                target: Prefs
+                function onBarGlassBehindChanged() {
+                    if (Prefs.barGlassEnabled && Prefs.barGlassBehind === "wallpaper") barWallpaperState.reload();
+                    else barWallpaper.source = "";
+                }
+                function onBarGlassEnabledChanged() {
+                    if (Prefs.barGlassEnabled && Prefs.barGlassBehind === "wallpaper") barWallpaperState.reload();
+                    else barWallpaper.source = "";
+                }
+            }
+            Image {
+                id: barWallpaper
+                visible: false
+                asynchronous: true
+                mipmap: true
+                smooth: true
+                cache: false
+                sourceSize: Qt.size(Math.max(1, Math.round(panel.width)), Math.max(1, Math.round(panel.height)))
             }
 
             // Floating bar surface follows the existing body dimensions.
             Rectangle {
+                id: barBgRect
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: notch.width
                 height: notch.height
@@ -1901,15 +1969,32 @@ ShellRoot {
                 visible: !root.barAttached
                 radius: notch.bottomLeftRadius
                 antialiasing: true
-                color: root.notchSurfaceColor
+                color: root.surfaceGlassActive ? "transparent" : root.notchSurfaceColor
                 Behavior on color { ColorAnimation { duration: NotchConfig.animColor } }
-                layer.enabled: NotchConfig.shadowEnabled
+                layer.enabled: NotchConfig.shadowEnabled && !root.surfaceGlassActive && !root.compositorGlassLayerActive
                 layer.effect: MultiEffect {
                     shadowEnabled: true
                     shadowColor: NotchConfig.shadowColor
                     shadowOpacity: NotchConfig.shadowOpacity
                     shadowBlur: NotchConfig.shadowBlur
                     shadowVerticalOffset: NotchConfig.shadowVerticalOffset
+                }
+
+                Loader {
+                    anchors.fill: parent
+                    active: !root.barAttached && root.surfaceGlassActive
+                    sourceComponent: DesktopModules.DockLiquidGlass {
+                        radius: barBgRect.radius
+                        compositorBacked: Prefs.barGlassBehind === "compositor"
+                        screenX: notchContainer.x + barBgRect.x
+                        screenY: notchContainer.y
+                        screenWidth: panel.width
+                        screenHeight: panel.height
+                        backdrop: barWallpaper
+                        tint: root.notchSurfaceColor
+                        tintPercent: Math.round(root.barGlassTintOpacity * 100)
+                        readable: true
+                    }
                 }
             }
 
@@ -1939,8 +2024,8 @@ ShellRoot {
                 visible: false
                 layer.enabled: true
                 layer.smooth: true
-                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio * 2)),
-                    Math.max(1, Math.ceil(height * Screen.devicePixelRatio * 2)))
+                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio)),
+                    Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
                 color: "white"
             }
 
@@ -2049,8 +2134,8 @@ ShellRoot {
                     && (!root.isExpanding || width !== root.targetWidth || height !== root.targetHeight
                         || bottomLeftRadius !== root.targetRadius || modulesContainer.pageBlend < 1)
                 layer.smooth: true
-                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio * 2)),
-                    Math.max(1, Math.ceil(height * Screen.devicePixelRatio * 2)))
+                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio)),
+                    Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
                 layer.effect: MultiEffect {
                     maskEnabled: true
                     maskSource: popupCornerMask

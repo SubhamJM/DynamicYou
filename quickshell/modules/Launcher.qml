@@ -19,9 +19,15 @@ FocusScope {
     readonly property color cOnAccent: Dynamic.Theme.onAccent
     readonly property color cText: Dynamic.Theme.text
     readonly property color cSubtext: Dynamic.Theme.subtext
-    readonly property color cCardBg: Dynamic.Theme.m3.surface_container_low
-    readonly property color cRaised: Dynamic.Theme.m3.surface_container
-    readonly property color cPressed: Dynamic.Theme.m3.surface_container_high
+    readonly property bool glassCards: typeof Prefs !== "undefined" && Boolean(Prefs.modulesGlassEnabled)
+    readonly property color cCardBg: glassCards ? Qt.alpha(Dynamic.Theme.m3.surface_container_low, 0.30) : Dynamic.Theme.m3.surface_container_low
+    readonly property color cRaised: glassCards ? Qt.rgba(
+        Dynamic.Theme.text.r * 0.08 + Dynamic.Theme.m3.surface_container.r * 0.92,
+        Dynamic.Theme.text.g * 0.08 + Dynamic.Theme.m3.surface_container.g * 0.92,
+        Dynamic.Theme.text.b * 0.08 + Dynamic.Theme.m3.surface_container.b * 0.92,
+        0.38
+    ) : Dynamic.Theme.m3.surface_container
+    readonly property color cPressed: glassCards ? Qt.alpha(Dynamic.Theme.text, 0.14) : Dynamic.Theme.m3.surface_container_high
     readonly property color cSelected: Qt.alpha(Dynamic.Theme.accent, 0.12)
     readonly property color cOnSelected: Dynamic.Theme.text
 
@@ -72,13 +78,8 @@ FocusScope {
         property int weightAxis: 480
         font.family: Dynamic.Theme.fontFamilyIcon
         font.pixelSize: 16
-        font.variableAxes: ({
-            "FILL": filled ? 1 : 0,
-            "GRAD": Dynamic.Theme.fontIconGrad,
-            "opsz": 20,
-            "wght": weightAxis
-        })
-        renderType: Text.CurveRendering
+        font.variableAxes: filled ? ({ "FILL": 1 }) : ({})
+        renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
@@ -91,7 +92,6 @@ FocusScope {
         font.family: "Google Sans Flex"
         font.pixelSize: 13
         font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
-        font.variableAxes: ({ "wght": Math.min(500, weightAxis) })
         font.features: tabular ? ({ "tnum": 1 }) : ({})
         renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting

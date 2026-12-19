@@ -53,8 +53,8 @@ FocusScope {
     ]
     readonly property int batteryLevel: laptop ? percent(battery.percentage) : -1
     readonly property bool charging: laptop && battery.state === UPowerDeviceState.Charging
-    readonly property color surface: Theme.m3.surface_container ?? Theme.colors.card_bg
-    readonly property color raisedSurface: Theme.m3.surface_container_high ?? Theme.colors.hover_bg
+    readonly property color surface: Theme.glassLow
+    readonly property color raisedSurface: Theme.glassHigh
     readonly property int rowHeight: 60
     readonly property int rowGap: 3
     readonly property int inset: 14
@@ -125,7 +125,7 @@ FocusScope {
     component Symbol: HubText {
         font.family: Theme.fontFamilyIcon
         font.pixelSize: 20
-        renderType: Text.CurveRendering
+        renderType: Text.NativeRendering
     }
 
     component DeviceLevel: RowLayout {

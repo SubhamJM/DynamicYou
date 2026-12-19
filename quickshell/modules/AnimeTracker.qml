@@ -24,7 +24,7 @@ FocusScope {
     readonly property bool browsing: !library || query.length > 0
     readonly property var entries: browsing ? results : saved.slice().sort((a,b) => when(a) - when(b))
     readonly property var next: !query && entries.length && when(entries[0]) < Infinity ? entries[0] : null
-    readonly property color plate: Theme.m3.surface_container ?? Theme.colors.card_bg
+    readonly property color plate: Theme.glassLow
 
     function when(show) {
         const time = show.nextAiringEpisode?.airingAt

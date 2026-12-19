@@ -115,7 +115,7 @@ FocusScope {
                 radius: 12
                 color: isCurrent 
                     ? Qt.rgba((Theme.colors.accent ?? "#7aa2f7").r, (Theme.colors.accent ?? "#7aa2f7").g, (Theme.colors.accent ?? "#7aa2f7").b, 0.16)
-                    : (transMouse.containsMouse ? (Theme.colors.hover_bg ?? "#24283b") : (Theme.colors.card_bg ?? "#1f2335"))
+                    : (transMouse.containsMouse ? Theme.glassHigh : Theme.glassLow)
                 
                 border.width: isCurrent ? 2 : (isSelected ? 1.5 : (transMouse.containsMouse ? 1 : 0))
                 border.color: isCurrent 

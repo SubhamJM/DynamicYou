@@ -11,28 +11,15 @@ Text {
     property real fill: 0
     property int grad: Theming.fontIconGrad
 
-    // True while this icon or any ancestor is scaled or rotated (switches to GPU analytic CurveRendering)
-    readonly property bool transformed: {
-        for (var p = root; p; p = p.parent) {
-            if (Math.abs(p.scale - 1.0) > 0.001 || p.rotation % 360 !== 0)
-                return true
-        }
-        return false
-    }
-
     readonly property int snappedFill: root.fill >= 0.5 ? 1 : 0
-    readonly property int opticalSize: fontInfo.pixelSize < 22 ? 20 : fontInfo.pixelSize < 32 ? 24 : 40
-    readonly property int snappedWeight: Math.round((fontInfo.weight || 400) / 100) * 100
 
-    renderType: root.transformed ? Text.CurveRendering : Text.NativeRendering
+    // Keep Material Symbols variable axes minimal (FILL only) and stay on NativeRendering:
+    // multi-axis (FILL+GRAD+opsz+wght) + CurveRendering makes Qt 6.12's FreeType engine
+    // create a separate 15 MB TTF mmap() per (size, axes) combo and leak hundreds of MB.
+    renderType: Text.NativeRendering
     antialiasing: true
     smooth: true
     font.family: Theming.fontFamilyIcon
     font.hintingPreference: Font.PreferNoHinting
-    font.variableAxes: ({
-            "FILL": root.snappedFill,
-            "GRAD": grad,
-            "opsz": root.opticalSize,
-            "wght": root.snappedWeight
-        })
+    font.variableAxes: root.snappedFill > 0 ? ({ "FILL": 1 }) : ({})
 }

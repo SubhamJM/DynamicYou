@@ -91,7 +91,7 @@ FocusScope {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 38
                 radius: 13
-                color: Theme.surfaceHigh
+                color: Theme.glassCard
 
                 readonly property real segW: (width - 6) / Math.max(1, calRoot.tabs.length)
 

@@ -68,7 +68,7 @@ Item {
                 topRightRadius: topLeftRadius
                 bottomLeftRadius: index === activityPanel.items.length - 1 ? 21 : radius
                 bottomRightRadius: bottomLeftRadius
-                color: Theme.m3.surface_container ?? Theme.colors.card_bg
+                color: Theme.glassLow
 
                 Loader {
                     anchors.fill: parent
