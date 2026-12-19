@@ -468,6 +468,18 @@ Singleton {
         Quickshell.execDetached([Quickshell.env("HOME") + "/.config/lucid/set-mode.sh", mode]);
     }
 
+    property alias controlBubble: s.controlBubble
+    property alias wingResponse: s.wingResponse
+    property alias wingSmoothing: s.wingSmoothing
+    property alias wingEnabled: s.wingEnabled
+    property alias wingSpan: s.wingSpan
+    property alias wingStyle: s.wingStyle
+    property alias wingLength: s.wingLength
+    property alias wingGap: s.wingGap
+    property alias wingHeight: s.wingHeight
+    property alias wingOpacity: s.wingOpacity
+    property alias wingFade: s.wingFade
+    property alias wingDensity: s.wingDensity
     property alias barAttached: s.barAttached
     property alias barEnabled: s.barEnabled
     property alias barPopupMode: s.barPopupMode
@@ -1019,6 +1031,18 @@ Singleton {
         "matugenSourceImage": "",
         "matugenSourceIndex": 0,
         "themeColour": "#6750a4",
+        "controlBubble": true,
+        "wingResponse": 85,
+        "wingSmoothing": 2,
+        "wingEnabled": true,
+        "wingSpan": "bounded",
+        "wingStyle": "bars",
+        "wingLength": 180,
+        "wingGap": 12,
+        "wingHeight": 82,
+        "wingOpacity": 85,
+        "wingFade": 92,
+        "wingDensity": 8,
         "barAttached": false,
         "barEnabled": true,
         "barPopupMode": false,
@@ -1765,6 +1789,18 @@ Singleton {
             property string matugenSourceImage: ""
             property int matugenSourceIndex: 0
             property string themeColour: "#6750a4"
+            property bool controlBubble: true
+            property int wingResponse: 85
+            property int wingSmoothing: 2
+            property bool wingEnabled: true
+            property string wingSpan: "bounded"
+            property string wingStyle: "bars"
+            property int wingLength: 180
+            property int wingGap: 12
+            property int wingHeight: 82
+            property int wingOpacity: 85
+            property int wingFade: 92
+            property int wingDensity: 8
             property bool barAttached: false
             property bool barEnabled: true
             property bool barPopupMode: false

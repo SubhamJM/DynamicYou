@@ -64,10 +64,10 @@ Item {
     }
 
     readonly property int restingIdleWidth: {
-        var source = (dash.isMediaPlaying && dash.showBarLyrics && !dash.showMusicInfo && typeof mediaIsland !== "undefined")
+        var source = (dash.hasBarLyric && typeof mediaIsland !== "undefined")
             ? mediaIsland
             : (typeof idleGlances !== "undefined" ? idleGlances : null);
-        var w = Math.max(176, (source && source.implicitWidth > 40 ? Math.ceil(source.implicitWidth) : 176) + 28);
+        var w = Math.max(180, Math.ceil(source?.implicitWidth ?? 0) + (dash.hasBarLyric ? 28 : 32));
         return w + (w % 2);
     }
 
@@ -100,6 +100,7 @@ Item {
         return dash.normalIdleWidth;
     }
 
+    readonly property bool hasBarLyric: mediaLyrics.showingLyric && mediaLyrics.displayText.trim().length > 0
     property bool showMusicInfo: false
     readonly property bool showBarLyrics: Config.options.bar.showMediaLyrics
     property string playbackStatus: activeMprisPlayer ? (activeMprisPlayer.playbackState === MprisPlaybackState.Playing ? "Playing" : "Paused") : ""
@@ -127,9 +128,18 @@ Item {
     readonly property var motionCurve: [0.16, 1, 0.3, 1, 1, 1]  // Iris liquid morph curve
 
     // Cava visualizer for music
+    readonly property var cavaViz: Prefs.wingEnabled ? spectrum : smallSpectrum
     CavaProcess {
-        id: cavaViz
-        active: dash.isMediaPlaying && !root.notchHidden && (root.activeMode === "idle" || root.activeMode === "hover")
+        id: spectrum
+        wings: true
+        response: Prefs.wingResponse / 100
+        bars: 50
+        active: Prefs.wingEnabled && !root.notchHidden
+            && (dash.isMediaPlaying || dash.allMprisPlayers.some(p => p?.isPlaying))
+    }
+    CavaProcess {
+        id: smallSpectrum
+        active: !Prefs.wingEnabled && dash.isMediaPlaying && !root.notchHidden && (root.activeMode === "idle" || root.activeMode === "hover")
         bars: 5
     }
 
@@ -937,7 +947,7 @@ Item {
                     height: {
                         if (!wave.running) return 3;
                         if (cavaViz.audioSignalActive && cavaViz.points.length > index) {
-                            var level = Math.min(1, (cavaViz.points[index] || 0) / Math.max(1, cavaViz.normalizationCeiling));
+                            var level = Math.min(1, (cavaViz.points[Math.floor(index * cavaViz.points.length / wave.bars)] || 0) / Math.max(1, cavaViz.normalizationCeiling));
                             return Math.max(3, level * wave.barHeight);
                         }
                         return Math.max(3, (wave.restShape[index] || 0.4) * wave.barHeight);
@@ -956,7 +966,7 @@ Item {
         id: idleRow
         anchors.fill: parent
         opacity: (root.activeMode === "idle" && !dash.isIslandActive
-            && (!dash.isMediaPlaying || (!dash.showBarLyrics && !dash.showMusicInfo))) ? 1.0 : 0.0
+            && (!dash.isMediaPlaying || (!dash.hasBarLyric && !dash.showMusicInfo))) ? 1.0 : 0.0
         visible: opacity > 0.001
         Behavior on opacity {
             NumberAnimation {
@@ -985,8 +995,6 @@ Item {
             z: 2
             clockDate: clock.date
             isScreenRecording: root.isScreenRecording
-            notificationCount: (typeof globalNotifModel !== "undefined") ? globalNotifModel.count : 0
-            dndEnabled: root.dndEnabled
             activeNetType: dash.activeNetType
             activeNetName: dash.activeNetName
             activeNetSignal: dash.activeNetSignal
@@ -1002,7 +1010,7 @@ Item {
         anchors.fill: parent
         readonly property bool restingMusic: root.activeMode === "idle" && dash.isMediaPlaying
             && dash.showBarLyrics && !dash.showMusicInfo
-        property real musicBlend: restingMusic && !dash.isIslandActive ? 1 : 0
+        property real musicBlend: restingMusic && dash.hasBarLyric && !dash.isIslandActive ? 1 : 0
         readonly property real workspaceReveal: dash.displayedIslandType === "workspace"
             ? NotchConfig.revealBetween(dash.width / Math.max(1, mediaIsland.implicitWidth + 28), 0.8, 1)
             : 1
@@ -1031,15 +1039,6 @@ Item {
             z: 2
             spacing: 10
 
-            IrisArtwork {
-                source: musicIdleCapsule.visible ? dash.currentAlbumArt : ""
-                circular: false
-                radius: 6
-                Layout.preferredWidth: 22
-                Layout.preferredHeight: 22
-                Layout.alignment: Qt.AlignVCenter
-            }
-
             IslandMediaLyrics {
                 id: mediaLyrics
                 // Keep the lyric clock running while a workspace peek covers the bar.
@@ -1047,12 +1046,6 @@ Item {
                 playing: dash.isMediaPlaying
                 lyricsEnabled: dash.showBarLyrics
                 title: dash.currentSongTitle
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            IrisWaveform {
-                running: musicIdleCapsule.visible && dash.isMediaPlaying && !root.notchHidden
-                Layout.preferredWidth: 24
                 Layout.alignment: Qt.AlignVCenter
             }
         }

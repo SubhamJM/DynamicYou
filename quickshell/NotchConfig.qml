@@ -91,7 +91,7 @@ QtObject {
     readonly property int baseExclusiveZone: modeDimensions.idle.height     // Wayland layer shell exclusive reservation
 
     readonly property var modeDimensions: ({
-        "idle":          { width: 184, height: 38,  radius: 19 },
+        "idle":          { width: 180, height: 40,  radius: 20 },
 		"hover":         { width: 440, height: 44,  radius: 22 },
 		"switcher":      { width: 800, height: 420, radius: 22 },
         "launcher":      { width: 620, height: 208, radius: 24 },

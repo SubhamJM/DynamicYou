@@ -28,6 +28,8 @@ Item {
     // STATE PROPERTIES & CONTROLS
     // ========================================================
     property string activeSection: "" // "" (main), "settings", "audio", "vpn", "nightlight"
+    property bool wingOptions: false
+    readonly property int quickHeight: 78 + quickSettingsRows.implicitHeight
     readonly property bool showingQuickSettings: activeSection === "settings"
     onActiveSectionChanged: {
         const page = activeSection === "audio" ? audioSubviewContainer
@@ -2337,6 +2339,104 @@ Item {
                     onToggled: Config.options.bar.showMediaLyrics = checked
                 }
 
+                QuickSettingSwitch {
+                    glyph: "tune"
+                    text: "Control Center bubble"
+                    checked: Prefs.controlBubble
+                    onToggled: Prefs.controlBubble = checked
+                }
+
+                QuickSettingSwitch {
+                    id: wingSwitch
+                    glyph: "graphic_eq"
+                    text: "Audio visualizer"
+                    checked: Prefs.wingEnabled
+                    onToggled: Prefs.wingEnabled = checked
+                    AbstractButton {
+                        anchors.fill: parent
+                        anchors.rightMargin: 60
+                        Accessible.name: "Audio visualizer options"
+                        onClicked: utilModule.wingOptions = !utilModule.wingOptions
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        MaterialSymbol {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            iconSize: 18
+                            color: utilModule.colSubtext
+                            text: utilModule.wingOptions ? "expand_less" : "expand_more"
+                        }
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 14
+                    Layout.rightMargin: 14
+                    Layout.bottomMargin: 6
+                    spacing: 6
+                    visible: utilModule.wingOptions
+                    RowLayout {
+                        spacing: 4
+                        Repeater {
+                            model: ["Bars", "Hybrid", "Mirror", "Ribbon", "Line"]
+                            MatusCtrl.MatusExpressiveButton {
+                                required property string modelData
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                buttonHeight: 32
+                                horizontalPadding: 4
+                                text: modelData === "Bars" ? "Ricelin" : modelData === "Hybrid" ? "Filled" : modelData
+                                active: Prefs.wingStyle === modelData.toLowerCase()
+                                onClicked: Prefs.wingStyle = modelData.toLowerCase()
+                            }
+                        }
+                    }
+                    RowLayout {
+                        spacing: 4
+                        Repeater {
+                            model: ["bounded", "screen", "bleed"]
+                            MatusCtrl.MatusExpressiveButton {
+                                required property string modelData
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                buttonHeight: 32
+                                text: ({"bounded":"Bounded", "screen":"Full width", "bleed":"Behind pill"})[modelData]
+                                active: Prefs.wingSpan === modelData.toLowerCase()
+                                onClicked: Prefs.wingSpan = modelData.toLowerCase()
+                            }
+                        }
+                    }
+                    Repeater {
+                        model: [
+                            ["Response", "wingResponse", 0, 100, "%"],
+                            ["Smoothing", "wingSmoothing", 0, 6, ""],
+                            ["Length", "wingLength", 60, 520, "px"],
+                            ["Gap", "wingGap", 0, 64, "px"],
+                            ["Height", "wingHeight", 10, 100, "%"],
+                            ["Opacity", "wingOpacity", 10, 100, "%"],
+                            ["Edge fade", "wingFade", 0, 100, "%"],
+                            ["Spacing", "wingDensity", 4, 20, "px"]
+                        ]
+                        RowLayout {
+                            id: option
+                            required property var modelData
+                            visible: modelData[1] === "wingLength" ? Prefs.wingSpan === "bounded"
+                                : modelData[1] !== "wingGap" || Prefs.wingSpan !== "bleed"
+                            Layout.fillWidth: true
+                            spacing: 8
+                            CrispText { Layout.preferredWidth: 70; text: option.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
+                            MatusCtrl.MatusSlider {
+                                Layout.fillWidth: true
+                                trackHeight: 22
+                                handleHeight: 30
+                                iconClickable: false
+                                icon: ""
+                                value: (Prefs[option.modelData[1]] - option.modelData[2]) / (option.modelData[3] - option.modelData[2])
+                                onMoved: val => Prefs[option.modelData[1]] = Math.round(option.modelData[2] + val * (option.modelData[3] - option.modelData[2]))
+                            }
+                            CrispText { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Prefs[option.modelData[1]] + option.modelData[4]; color: utilModule.colSubtext; font.pixelSize: 12 }
+                        }
+                    }
+                }
                 QuickSettingSwitch {
                     glyph: "schedule"
                     text: "24-hour calendar time"

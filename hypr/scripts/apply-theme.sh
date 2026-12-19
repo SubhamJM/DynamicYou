@@ -29,6 +29,7 @@ if [[ -d "$THEMES_DIR/$TARGET_THEME" ]]; then
     ln -sf "$THEMES_DIR/$TARGET_THEME/starship-colors.toml" "$ACTIVE_DIR/starship-colors.toml"
     python3 "$CONFIG_DIR/quickshell/scripts/theme_palette.py" \
         "$THEMES_DIR/$TARGET_THEME/quickshell-colors.json" "$ACTIVE_DIR/material.json" || exit 1
+    python3 "$CONFIG_DIR/hypr/scripts/apply-pixel-cursor.py" || echo "Could not update pixel cursor" >&2
     if [[ -f "$CONFIG_DIR/quickshell/scripts/fastfetch_theme.py" ]]; then
         python3 "$CONFIG_DIR/quickshell/scripts/fastfetch_theme.py" \
             "$THEMES_DIR/$TARGET_THEME/quickshell-colors.json" \

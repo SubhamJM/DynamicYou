@@ -89,9 +89,19 @@ RowLayout {
         return pages;
     }
 
-    function turnTo(key, value, lyric) {
+    function clearLine() {
+        slide.stop();
+        outgoing.text = "";
+        displayKey = "";
+        displayText = "";
+        showingLyric = false;
+        shift = 0;
+        fillWidth = 0;
+    }
+
+    function turnTo(key, value) {
         const nextWidth = Math.min(maxLyricWidth, Math.max(80, measureWidth(value)));
-        displayWidth = lyric ? nextWidth : Math.min(160, nextWidth);
+        displayWidth = nextWidth;
         if (key === displayKey) return;
         displayKey = key;
         slide.stop();
@@ -99,7 +109,7 @@ RowLayout {
         outgoing.text = active && displayText !== "" ? displayText : "";
         outgoing.color = showingLyric ? lyricHighlight : foreground;
         displayText = value;
-        showingLyric = lyric;
+        showingLyric = true;
         shift = outgoing.text !== "" ? 1 : 0;
         if (shift > 0) slide.start();
     }
@@ -108,23 +118,20 @@ RowLayout {
         nextCue.stop();
         sweep.stop();
         if (!lyricReady) {
-            turnTo("title/" + title, title || "Playing", false);
-            fillWidth = 0;
+            clearLine();
             return;
         }
         const lines = LyricsService.syncedLines;
         const lineIndex = LyricsService.currentIndex;
         const line = lines[lineIndex];
         if (!line || !String(line.text ?? "").trim()) {
-            turnTo("title/" + title, title || "Playing", false);
-            fillWidth = 0;
+            clearLine();
             return;
         }
         const words = timedWords(line, lines, lineIndex);
         const pages = pagesFor(words);
         if (pages.length === 0) {
-            turnTo("title/" + title, title || "Playing", false);
-            fillWidth = 0;
+            clearLine();
             return;
         }
         const at = lyricTime();
@@ -134,7 +141,7 @@ RowLayout {
         }
         const page = pages.find(candidate => wordIndex <= candidate.last) ?? pages[pages.length - 1];
         turnTo("lyric/" + LyricsService.currentTrackId + "/" + lineIndex + "/" + page.first,
-            page.text, true);
+            page.text);
         if (wordIndex < page.first) {
             fillWidth = 0;
             armNext(words[page.first].begin, at);

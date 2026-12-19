@@ -1078,7 +1078,8 @@ for f, mtime in files_with_mtime:
                     : 380);
         } else if (activeMode === "utility") {
             calculatedHeight = root.utilMod
-                ? (root.utilMod.activeSection === "audio" ? root.utilMod.audioPanelHeight
+                ? (root.utilMod.showingQuickSettings ? root.utilMod.quickHeight
+                    : root.utilMod.activeSection === "audio" ? root.utilMod.audioPanelHeight
                     : (root.utilMod.activeSection === "nightlight" ? root.utilMod.nightLightPanelHeight
                         : NotchConfig.calculateUtilityHeight(root.utilMod.activeSection)))
                 : 400;
@@ -1124,7 +1125,7 @@ for f, mtime in files_with_mtime:
         return rDim?.radius ?? NotchConfig.modeDimensions.idle.radius;
     }
     readonly property bool barAttached: Prefs.barAttached
-    readonly property int barTopGap: barAttached ? 0 : 8
+    readonly property int barTopGap: barAttached ? 0 : 12
     readonly property int cornerCurveRadius: Math.max(20, Math.round(notch.bottomLeftRadius * 1.15))
 
     // OSD Engine
@@ -1679,7 +1680,7 @@ for f, mtime in files_with_mtime:
     DesktopDock {
         id: desktopDock
         visible: Prefs.dockEnabled && apps.length > 0 && !root.isWindowFullscreen && !LockConfig.locked
-        suppressed: root.settingsOpen || (root.activeMode !== "idle" && root.activeMode !== "hover")
+        suppressed: !visible
         occupied: HyprlandData.monitorHasWindow(screen?.name ?? Hyprland.focusedMonitor?.name ?? "")
     }
 
@@ -1795,6 +1796,7 @@ for f, mtime in files_with_mtime:
             Region { item: floatingRightBubbles.visible && timerBubble.timerActive ? timerBubble : null }
             Region { item: floatingRightBubbles.visible && stopwatchBubble.swActive ? stopwatchBubble : null }
 
+            Region { item: irisControl.visible ? irisControl : null }
             Region { item: liveStatus.enabled ? liveStatus : null }
             Region { item: notificationToast.visible ? notificationToast : null }
 
@@ -2349,10 +2351,105 @@ for f, mtime in files_with_mtime:
             }
         }
 
+        Loader {
+            active: Prefs.wingEnabled && !root.notchHidden
+            anchors.fill: parent
+            sourceComponent: Item {
+                id: wings
+                readonly property var audio: root.dashMod?.cavaViz
+                readonly property real barLeft: notchContainer.x + notch.x
+                readonly property real barRight: barLeft + notch.width
+                readonly property real leftClearance: mediaBubble.visible ? mediaBubble.width + panel.activityBubbleGap : 0
+                readonly property real rightClearance: irisControl.offset + Math.max(
+                    liveStatus.enabled ? liveStatus.width + panel.activityBubbleGap : 0,
+                    floatingRightBubbles.visible && floatingRightBubbles.width > 0 ? floatingRightBubbles.width + panel.activityBubbleGap : 0)
+                readonly property bool bounded: Prefs.wingSpan === "bounded"
+                readonly property real margin: bounded ? 8 : 24
+                readonly property color base: Theme.accent
+                readonly property real hue: Math.max(0, base.hslHue)
+                readonly property real saturation: Math.max(0.54, base.hslSaturation)
+                readonly property real light: Math.max(0.55, Math.min(0.76, base.hslLightness))
+                readonly property var palette: [
+                    Qt.tint(base, Qt.alpha("white", 0.33)), base,
+                    Qt.hsla((hue + 0.94) % 1, saturation, light, 1),
+                    Qt.hsla((hue + 0.85) % 1, saturation, light, 1),
+                    Qt.hsla((hue + 0.77) % 1, saturation, light, 1)
+                ]
+                component Wing: PillSpectrum {
+                    required property bool leftSide
+                    readonly property real gap: Prefs.wingSpan === "bleed" ? -Math.min(28, notch.width / 2)
+                        : (leftSide ? wings.leftClearance : wings.rightClearance) + Prefs.wingGap
+                    readonly property real availableWidth: (leftSide ? wings.barLeft : wings.width - wings.barRight) - gap - wings.margin
+                    width: Math.max(0, wings.bounded ? Math.min(Prefs.wingLength, availableWidth) : availableWidth)
+                    x: leftSide ? wings.barLeft - gap - width : wings.barRight + gap
+                    y: root.barTopGap - (["bars", "hybrid"].includes(Prefs.wingStyle) ? 8 : 0)
+                    height: NotchConfig.modeDimensions.idle.height
+                    active: width > 4 && !!wings.audio?.audioSignalActive
+                    points: wings.audio?.points ?? []
+                    normalizationCeiling: wings.audio?.normalizationCeiling ?? 100
+                    reverseFrequency: leftSide
+                    visualizerType: ["bars", "mirror"].includes(Prefs.wingStyle) ? "bars" : "wave"
+                    waveMode: Prefs.wingStyle === "hybrid" ? "fill" : Prefs.wingStyle
+                    barsOrigin: ["mirror", "ribbon"].includes(Prefs.wingStyle) ? "mirror" : "bottom"
+                    edgeInset: 6
+                    edgeSoftness: 0.36
+                    spectrumColors: leftSide ? wings.palette.slice().reverse() : wings.palette
+                    smoothing: Prefs.wingSmoothing
+                    pixelsPerBar: Prefs.wingDensity
+                    spectrumColor: Theme.accent
+                    spectrumOpacity: Prefs.wingOpacity / 100
+                    fillRatio: Prefs.wingHeight / 100
+                    startOpacity: leftSide ? 1 - Prefs.wingFade / 100 : 1
+                    endOpacity: leftSide ? 1 : 1 - Prefs.wingFade / 100
+                    startTaper: leftSide ? Math.min(width / 2, 66) : 0
+                    endTaper: leftSide ? 0 : Math.min(width / 2, 66)
+                    threadedRendering: true
+                }
+                Wing { leftSide: true }
+                Wing { leftSide: false }
+            }
+        }
+
+        // Iris trailing Controls piece, paired with the media disc.
+        AbstractButton {
+            id: irisControl
+            readonly property real offset: visible ? width + panel.activityBubbleGap : 0
+            visible: opacity > 0.001
+            opacity: Prefs.controlBubble && root.isDashMode && !root.notchHidden
+                && (root.notificationIsland || !root.dashMod?.isIslandActive || root.dashMod?.currentIslandType === "workspace")
+                ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
+            y: root.barTopGap + 4
+            z: 4
+            width: 32
+            height: 32
+            Accessible.name: "Control Center"
+            enabled: root.isDashMode && Prefs.controlBubble
+            onHoveredChanged: if (hovered) autoCollapseTimer.stop()
+            onClicked: Qt.callLater(() => {
+                root.requestedUtilitySection = ""
+                root.switchMode("utility", true)
+            })
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            background: Rectangle {
+                radius: width / 2
+                color: irisControl.down ? Theme.accent : irisControl.hovered
+                    ? Qt.tint(root.notchSurfaceColor, Qt.alpha(Theme.accent, 0.18)) : root.notchSurfaceColor
+                Behavior on color { ColorAnimation { duration: 120 } }
+            }
+            ShellWidgets.MaterialSymbol {
+                anchors.centerIn: parent
+                text: "wifi"
+                iconSize: 18
+                color: irisControl.down ? root.notchSurfaceColor : Theme.m3.on_surface
+            }
+        }
+
         ActivityStatus {
             id: liveStatus
             z: 3
-            x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
+            x: irisControl.x + irisControl.offset
             y: root.barTopGap + 4
             shown: root.isDashMode && !root.notchHidden && !root.notificationIsland && !root.dashMod?.isIslandActive
             onHoveredChanged: {
@@ -2373,7 +2470,7 @@ for f, mtime in files_with_mtime:
         Row {
             id: floatingRightBubbles
             z: 2
-            x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
+            x: irisControl.x + irisControl.offset
             anchors.top: parent.top
             anchors.topMargin: root.notchHidden ? -50 : root.barTopGap + 4
             spacing: 6
@@ -2839,8 +2936,7 @@ for f, mtime in files_with_mtime:
             }
 
             visible: opacity > 0.001
-            opacity: mediaActive && root.isDashMode && !root.notchHidden
-                && (root.activeMode !== "idle" || !Common.Config.options.bar.showMediaLyrics) ? 1.0 : 0.0
+            opacity: mediaActive && root.isDashMode && !root.notchHidden ? 1.0 : 0.0
             scale: mediaActive ? 1.0 : 0.75
             transformOrigin: Item.Center
 

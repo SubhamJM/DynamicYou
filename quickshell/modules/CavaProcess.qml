@@ -7,6 +7,10 @@ Item {
     id: root
     
     property bool active: false
+    property bool wings: false
+    property real response: 0
+    readonly property real attack: wings ? 0.28 + 0.72 * response : 0.48
+    readonly property real release: wings ? 0.08 + 0.92 * response * response : 0.14
     property int bars: 5
     property var points: []
     property var peaks: []
@@ -24,7 +28,7 @@ Item {
         running: root.active
         command: [
             Qt.resolvedUrl("../scripts/cava_runner.sh").toString().replace(/^file:\/\//, "") || (Quickshell.env("HOME") + "/.config/quickshell/scripts/cava_runner.sh"),
-            root.bars.toString()
+            root.bars.toString(), root.wings ? "wings" : "standard"
         ]
         
         stdout: SplitParser {
@@ -61,9 +65,6 @@ Item {
                         if (rawPeak === 0 && root._zeroSent) return;
                     }
 
-                    // Sekai-Pop Asymmetric Attack/Release Filter
-                    // Rising (attack): 0.48 multiplier for instant punch on drums and beats
-                    // Falling (release): 0.14 multiplier for smooth natural logarithmic decay
                     var newSmooth = [];
                     var newPeaks = [];
                     var curSmooth = root._smoothed || [];
@@ -75,9 +76,9 @@ Item {
                         var prev = (curSmooth.length > b) ? curSmooth[b] : 0;
                         var s = 0;
                         if (target > prev) {
-                            s = prev + (target - prev) * 0.48;
+                            s = prev + (target - prev) * root.attack;
                         } else {
-                            s = prev + (target - prev) * 0.14;
+                            s = prev + (target - prev) * root.release;
                         }
                         if (s < 0.05) s = 0;
                         else anyNonZero = true;

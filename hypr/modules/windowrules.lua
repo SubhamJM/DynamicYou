@@ -142,6 +142,15 @@ hl.window_rule({
 --  Workspaces
 -- ==================================================
 
+-- Keep background activation requests from revealing either special workspace.
+for _, ws in ipairs({ "music", "comms" }) do
+    hl.window_rule({
+        name = "quiet-special-" .. ws,
+        match = { workspace = "special:" .. ws },
+        focus_on_activate = false
+    })
+end
+
 hl.window_rule({
     match = { initial_class = "(?i)spotify" },
     workspace = "special:music silent"
