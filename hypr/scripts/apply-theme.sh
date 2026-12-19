@@ -91,7 +91,9 @@ EOF
     mkdir -p "$HOME/.local/state/nvim"
     printf '%s\n' "$NVIM_THEME" > "$HOME/.local/state/nvim/active_colorscheme"
 
-    # Theme changes never touch the wallpaper; use the wallpaper picker to change it.
+    # Keep the desktop and picker on the same preset folder.
+    python3 "$CONFIG_DIR/quickshell/scripts/wallpaper_library.py" --apply-theme "$TARGET_THEME" ||
+        printf 'Could not apply the wallpaper for %s.\n' "$TARGET_THEME" >&2
 
     # A full reload reapplies the preferred monitor mode and resets the selected Hz.
     if command -v hyprctl >/dev/null && [[ -f "$ACTIVE_DIR/hypr-colors.lua" ]]; then

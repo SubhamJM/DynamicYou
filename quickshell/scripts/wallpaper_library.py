@@ -1,0 +1,101 @@
+"""Resolve the same wallpaper collection for the cache and carousel."""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+LIBRARY = HOME / "Pictures/Wallpapers"
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+ACTIVE = CONFIG / "active-theme"
+EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".mp4", ".webm", ".mkv", ".mov", ".m4v")
+
+
+def read_value(path):
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def folder_for(theme, library=LIBRARY):
+    if not theme or theme in (".", "..") or "/" in theme:
+        return library
+    for candidate in (library / theme, library / theme.lower()):
+        if candidate.is_dir():
+            return candidate
+    # Unsorted libraries can still show loose files, never other themes.
+    return library
+
+
+def active_wallpaper():
+    saved = read_value(ACTIVE / "current-wallpaper.txt")
+    if saved and os.path.isfile(saved):
+        return saved
+    try:
+        output = subprocess.check_output(["awww", "query"], text=True,
+                                         stderr=subprocess.DEVNULL, timeout=1)
+        for line in output.splitlines():
+            if "image:" in line:
+                return line.partition("image:")[2].strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def scan(theme, custom):
+    if not theme or theme.lower() == "default":
+        theme = read_value(ACTIVE / "theme-name.txt")
+    folder = Path(custom).expanduser().absolute() if custom else folder_for(theme)
+    thumbs = HOME / ".cache/lucid/wallpaper-thumbs/680x422"
+    index = {p.stem.rpartition("-")[0]: str(p) for p in thumbs.glob("*.jpg")}
+    entries = []
+    for parent, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith(".")] if custom or folder != LIBRARY else []
+        for name in files:
+            if name.startswith(".") or not name.lower().endswith(EXTENSIONS):
+                continue
+            path = Path(parent) / name
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            thumb = index.get(f"{stat.st_ino}-{stat.st_size}", "")
+            entries.append(dict(name=path.stem, path=str(path), thumb=thumb,
+                                mtime=int(stat.st_mtime), temp=False))
+    entries.sort(key=lambda item: (-item["mtime"], item["path"]))
+    return dict(folder=str(folder), active=active_wallpaper(), entries=entries)
+
+
+def apply_theme(theme):
+    """Restore the last choice within this preset, even after switching away."""
+    folder = folder_for(theme)
+    if folder == LIBRARY:
+        return
+    history = ACTIVE / "wallpapers"
+    history.mkdir(exist_ok=True)
+    current = Path(active_wallpaper())
+    if current.is_file() and current.is_relative_to(LIBRARY):
+        parts = current.relative_to(LIBRARY).parts
+        if len(parts) > 1:
+            (history / (parts[0] + ".txt")).write_text(str(current) + "\n", encoding="utf-8")
+
+    saved = read_value(history / (folder.name + ".txt"))
+    entries = scan(theme, "")["entries"]
+    if not entries:
+        return
+    paths = [entry["path"] for entry in entries]
+    selected = saved if saved in paths else paths[0]
+    if Path(selected) == current:
+        return
+    transition = read_value(ACTIVE / "wallpaper-transition.txt") or "simple"
+    subprocess.run(["bash", str(Path(__file__).with_name("apply_wallpaper.sh")),
+                    selected, transition, str(folder)], check=True)
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "--apply-theme":
+        apply_theme(sys.argv[2])
+    else:
+        print(json.dumps(scan(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "")))

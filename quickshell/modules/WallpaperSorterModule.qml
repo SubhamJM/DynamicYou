@@ -41,14 +41,31 @@ FocusScope {
     readonly property bool busy: sorting || browsingFolder
 
     // Ordered chromatically so the centerpiece reads as one continuous spectrum
+    property var accents: ({})
     readonly property var themes: [
-        { name: "Abyss",     top: "#2ec7f2", bottom: "#0f4c75" },
-        { name: "Verdant",   top: "#6de0a3", bottom: "#1d5c45" },
-        { name: "Solstice",  top: "#fcc268", bottom: "#8c4a1c" },
-        { name: "Crimson",   top: "#fb6f8a", bottom: "#7a1f3d" },
-        { name: "Afterglow", top: "#eda0c8", bottom: "#5f2c6e" },
-        { name: "Frost",     top: "#d9effa", bottom: "#4d617a" }
-    ]
+        { name: "Abyss",     fallback: "#78aeeb" },
+        { name: "Verdant",   fallback: "#a6c981" },
+        { name: "Solstice",  fallback: "#eeb46e" },
+        { name: "Crimson",   fallback: "#f08189" },
+        { name: "Afterglow", fallback: "#c39bea" },
+        { name: "Frost",     fallback: "#b2d6ed" }
+    ].map(t => {
+        const top = sorter.accents[t.name] || t.fallback;
+        return { name: t.name, top: top, bottom: Qt.darker(top, 1.55) };
+    })
+
+    Process {
+        running: true
+        command: ["python3", NotchConfig.scriptsDir + "/theme_scanner.py"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!text.trim()) return;
+                const colors = {};
+                for (const preset of JSON.parse(text)) colors[preset.rawName] = preset.accentColor;
+                sorter.accents = colors;
+            }
+        }
+    }
 
     property int current: 0
     property int total: 0

@@ -688,135 +688,25 @@ ShellRoot {
 
     // Deferred Launcher compilation until requested by the user.
 
-    // Background Global Wallpaper Scanner
+    // Only cache the current preset. Custom directories belong to the picker.
+    property string cachedWallpaperTheme: ""
     function refreshWallpaperCache() {
+        root.cachedWallpaperTheme = "";
         root.cachedWallpapers = [];
         globalWallpaperScanTimer.restart();
     }
 
     Process {
         id: globalWallpaperScanner
-        running: false
-        command: ["sh", "-c", `python3 -c "
-import os, subprocess
-
-home = os.path.expanduser('~')
-theme = '${Theme.currentThemeName}'.strip()
-if not theme or theme.lower() == 'default':
-    name_file = os.path.join(home, '.config/active-theme/theme-name.txt')
-    if os.path.exists(name_file):
-        try:
-            with open(name_file, 'r') as f:
-                t = f.read().strip()
-                if t: theme = t
-        except Exception:
-            pass
-
-theme_lower = theme.lower()
-wall_dir = ''
-for c in [os.path.join(home, f'Pictures/Wallpapers/{theme}'), os.path.join(home, f'Pictures/Wallpapers/{theme_lower}')]:
-    if os.path.isdir(c):
-        wall_dir = c
-        break
-
-active_wall = ''
-try:
-    p = subprocess.run(['awww', 'query'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    for line in p.stdout.splitlines():
-        if 'image:' in line.lower():
-            active_wall = line.split('image:', 1)[1].strip()
-            break
-        elif line.strip():
-            active_wall = line.strip().split()[-1]
-            break
-except Exception:
-    pass
-
-exts = ('.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mkv', '.mov', '.m4v')
-files = []
-if wall_dir and os.path.exists(wall_dir):
-    for root_dir, dirs, fnames in os.walk(wall_dir):
-        dirs[:] = [d for d in dirs if not d.startswith('.')]
-        for fn in fnames:
-            if fn.lower().endswith(exts) and not fn.startswith('.'):
-                files.append(os.path.join(root_dir, fn))
-
-if not files:
-    base = os.path.join(home, 'Pictures/Wallpapers')
-    if os.path.isdir(base):
-        for root_dir, dirs, fnames in os.walk(base):
-            dirs[:] = [d for d in dirs if not d.startswith('.')]
-            for fn in fnames:
-                if fn.lower().endswith(exts) and not fn.startswith('.'):
-                    files.append(os.path.join(root_dir, fn))
-
-saved = os.path.join(home, '.config/active-theme/current-wallpaper.txt')
-try:
-    with open(saved, encoding='utf-8') as state:
-        selected = state.readline().strip()
-    if selected and os.path.isfile(selected):
-        active_wall = selected
-except OSError:
-    pass
-if active_wall and os.path.isfile(active_wall) and active_wall not in files:
-    files.append(active_wall)
-
-def safe_mtime(p):
-    try: return os.path.getmtime(p)
-    except Exception: return 0
-
-files_with_mtime = [(f, safe_mtime(f)) for f in set(files) if os.path.isfile(f)]
-files_with_mtime.sort(key=lambda x: x[1], reverse=True)
-
-thumbs_dir = os.path.join(home, '.cache/lucid/wallpaper-thumbs/680x422')
-thumbs_map = {}
-if os.path.isdir(thumbs_dir):
-    try:
-        for t in os.listdir(thumbs_dir):
-            if t.endswith('.jpg'):
-                parts = t.rsplit('-', 1)
-                if len(parts) == 2:
-                    thumbs_map[parts[0]] = os.path.join(thumbs_dir, t)
-    except Exception:
-        pass
-
-for f, mtime in files_with_mtime:
-    name = os.path.splitext(os.path.basename(f))[0]
-    thumb_path = ''
-    try:
-        st = os.stat(f)
-        thumb_path = thumbs_map.get(f'{st.st_ino}-{st.st_size}', '')
-    except Exception:
-        pass
-    print(f'{name}|||{f}|||{thumb_path}|||{active_wall}|||{int(mtime)}')
-"
-        `]
+        property string scanTheme: ""
+        command: ["python3", Quickshell.shellPath("scripts/wallpaper_library.py"), scanTheme]
         stdout: StdioCollector {
             onStreamFinished: {
-                var raw = this.text.trim();
-                var lines = raw === "" ? [] : raw.split("\n");
-                var temp = [];
-                var activeFromQuery = "";
-
-                for (var i = 0; i < lines.length; i++) {
-                    var parts = lines[i].split("|||");
-                    if (parts.length >= 2) {
-                        var act = parts.length >= 4 ? parts[3].trim() : "";
-                        if (act !== "") activeFromQuery = act;
-                        temp.push({
-                            "name": parts[0],
-                            "path": parts[1],
-                            "thumb": parts.length >= 3 ? parts[2] : "",
-                            "mtime": parts.length >= 5 ? (parseInt(parts[4]) || 0) : 0,
-                            "temp": false
-                        });
-                    }
-                }
-
-                if (temp.length > 0) {
-                    root.cachedWallpapers = temp;
-                    if (activeFromQuery !== "") root.cachedActiveWallpaper = activeFromQuery;
-                }
+                if (!text.trim() || globalWallpaperScanner.scanTheme !== Theme.currentThemeName) return;
+                const data = JSON.parse(text);
+                root.cachedWallpapers = data.entries;
+                root.cachedActiveWallpaper = data.active;
+                root.cachedWallpaperTheme = globalWallpaperScanner.scanTheme;
             }
         }
     }
@@ -825,18 +715,19 @@ for f, mtime in files_with_mtime:
         id: globalWallpaperScanTimer
         interval: 250
         running: true
-        repeat: false
-        triggeredOnStart: false
         onTriggered: {
-            if (!globalWallpaperScanner.running) globalWallpaperScanner.running = true;
+            if (globalWallpaperScanner.running) {
+                restart();
+                return;
+            }
+            globalWallpaperScanner.scanTheme = Theme.currentThemeName;
+            globalWallpaperScanner.running = true;
         }
     }
 
     Connections {
         target: Theme
-        function onCurrentThemeNameChanged() {
-            if (!globalWallpaperScanner.running) globalWallpaperScanner.running = true;
-        }
+        function onCurrentThemeNameChanged() { root.refreshWallpaperCache(); }
     }
 
     function getModuleSource(mode) {
@@ -986,8 +877,6 @@ for f, mtime in files_with_mtime:
                 if (root.activeMode === "lockscreen" && moduleLoader.item)
                     moduleLoader.item.switchTab("lockscreen");
             });
-        } else if (activeMode === "wallpaper") {
-            if (root.cachedWallpapers.length === 0 && !globalWallpaperScanner.running) globalWallpaperScanner.running = true;
         }
 
         Qt.callLater(() => {
