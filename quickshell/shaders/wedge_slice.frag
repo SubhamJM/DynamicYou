@@ -15,13 +15,14 @@ layout(std140, binding = 0) uniform buf {
     vec4 wedge;
     // x: image aspect (w/h); y: dimFactor (0..1 brightness); z: edgeAlpha (0..1); w: tiltFactor (0..1)
     vec4 style;
-    // x: activeMix (0..1, 1 for hero wedge); y: hovered (0..1); z: emptySlot (1 if no image); w: reserved
+    // x: activeMix (0..1, 1 for hero wedge); y: hovered (0..1); z: emptySlot (1 if no image); w: hiResMix (0..1)
     vec4 state;
     // rgb: accent color for active wedge rim highlight
     vec4 accent;
 } u;
 
 layout(binding = 1) uniform sampler2D sourceTex;
+layout(binding = 2) uniform sampler2D hiResTex;
 
 void main() {
     vec2 res = max(u.geom.xy, vec2(1.0));
@@ -68,7 +69,7 @@ void main() {
     float tilt = u.wedge.x * u.style.w * (1.0 - u.state.x * 0.92);
     float ct = cos(-tilt);
     float st = sin(-tilt);
-    float zoom = mix(1.22, 1.0, u.state.x) + abs(sin(tilt)) * 0.30;
+    float zoom = mix(1.12, 1.0, u.state.x) + abs(sin(tilt)) * 0.22;
     vec2 qr = vec2(q.x * ct - q.y * st, q.x * st + q.y * ct) / zoom;
 
     vec2 uv = qr / res + vec2(0.5);
@@ -82,9 +83,16 @@ void main() {
     }
 
     vec2 clampedUv = clamp(uv, vec2(0.0), vec2(1.0));
-    vec3 col = u.state.z > 0.5
-        ? mix(vec3(0.07, 0.075, 0.095), vec3(0.11, 0.12, 0.15), clampedUv.y)
-        : texture(sourceTex, clampedUv).rgb;
+    vec3 col;
+    if (u.state.z > 0.5) {
+        col = mix(vec3(0.07, 0.075, 0.095), vec3(0.11, 0.12, 0.15), clampedUv.y);
+    } else {
+        col = texture(sourceTex, clampedUv).rgb;
+        if (u.state.w > 0.001) {
+            vec3 hiCol = texture(hiResTex, clampedUv).rgb;
+            col = mix(col, hiCol, clamp(u.state.w, 0.0, 1.0));
+        }
+    }
 
     // Soft dim & subtle vignette toward the hub for depth.
     float dim = clamp(u.style.y + u.state.y * 0.14, 0.0, 1.12);

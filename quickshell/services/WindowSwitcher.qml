@@ -522,7 +522,10 @@ end, { timeout = ${root.instantSwitchMs}, type = "oneshot" })`]);
         const y0 = Math.round(entry.y);
         const x1 = Math.round(entry.x + entry.width);
         const y1 = Math.round(entry.y + entry.height);
-        return `hl.dispatch(hl.dsp.focus({ window = "address:${entry.address}" }))
+        const clearSpecial = entry.special
+            ? `hl.dispatch(hl.dsp.window.set_prop({ prop = "no_focus", value = "unset", window = "address:${entry.address}" }))\n`
+            : "";
+        return `${clearSpecial}hl.dispatch(hl.dsp.focus({ window = "address:${entry.address}" }))
 if hl.get_config("input.follow_mouse") == 1 and not hl.get_config("cursor.no_warps") then
   local p = hl.get_cursor_pos()
   if p and (p.x < ${x0} or p.x >= ${x1} or p.y < ${y0} or p.y >= ${y1}) then

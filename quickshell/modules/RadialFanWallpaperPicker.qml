@@ -51,7 +51,11 @@ PanelWindow {
     property bool closing: false
     property bool userScrolledThisOpen: false
     property bool hiResReady: false
+    property real hiResMix: 0
     property string settledFullPath: ""
+    readonly property int slotThumbW: 640
+    readonly property int slotThumbH: Math.max(240, Math.round(640 * Math.max(1, fanWin.height) / Math.max(1, fanWin.width)))
+    readonly property real fanSpread: 0.30 + 0.70 * fanWin.openProgress
 
     readonly property int count: fanWin.entries.length
     readonly property int slotCount: 15
@@ -64,19 +68,29 @@ PanelWindow {
     readonly property int displayNumber: fanWin.count > 0 ? (fanWin.activeRawIndex + 1) : 0
     readonly property bool isActiveVideo: Boolean(fanWin.activeEntry && /\.(mp4|webm|mkv|mov|m4v|avi)$/i.test(fanWin.activeEntry.path))
 
-    // Cumulative positive angular boundaries (radians from straight-left -x axis).
-    // Measured 1:1 from liixini/skwd-wall README showcase: ~42.4 deg hero wedge tapering smoothly past vertical.
-    readonly property var wedgeEdges: [0.37, 0.69, 0.95, 1.17, 1.35, 1.50, 1.63, 1.75, 1.86]
+    // Monotone cubic Hermite spline matching liixini/skwd-wall README proportions with zero slope kinks.
+    readonly property var edgeXs: [0.0, 0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5]
+    readonly property var edgeYs: [0.0, 0.37, 0.69, 0.95, 1.17, 1.35, 1.50, 1.63, 1.75, 1.86]
+    readonly property var edgeMs: [0.74, 0.49, 0.29, 0.24, 0.20, 0.165, 0.14, 0.125, 0.115, 0.105]
 
     function edgeAngle(u: real): real {
         if (u < 0) return -fanWin.edgeAngle(-u)
-        if (u <= 0.5) return fanWin.wedgeEdges[0] * (u / 0.5)
-        const idx = Math.floor(u - 0.5)
-        const frac = (u - 0.5) - idx
-        const e = fanWin.wedgeEdges
-        if (idx + 1 < e.length)
-            return e[idx] + (e[idx + 1] - e[idx]) * frac
-        return e[e.length - 1] + (idx + 1 - e.length + frac) * 0.095
+        const xs = fanWin.edgeXs
+        const ys = fanWin.edgeYs
+        const ms = fanWin.edgeMs
+        const last = xs.length - 1
+        if (u >= xs[last])
+            return ys[last] + (u - xs[last]) * ms[last]
+        let i = 0
+        while (i < last - 1 && u > xs[i + 1]) i++
+        const h = xs[i + 1] - xs[i]
+        const t = (u - xs[i]) / h
+        const t2 = t * t
+        const t3 = t2 * t
+        return (2 * t3 - 3 * t2 + 1) * ys[i]
+            + (t3 - 2 * t2 + t) * h * ms[i]
+            + (-2 * t3 + 3 * t2) * ys[i + 1]
+            + (t3 - t2) * h * ms[i + 1]
     }
 
     function slotDeltaFor(slotIndex: int): int {
@@ -130,10 +144,11 @@ PanelWindow {
             hiResTimer.restart()
             return
         }
+        hiResTimer.stop()
+        hiResFadeAnim.stop()
         scrollAnim.from = fanWin.scrollPos
         scrollAnim.to = nextPos
         scrollAnim.start()
-        hiResTimer.restart()
     }
 
     function step(delta: int): void {
@@ -157,6 +172,9 @@ PanelWindow {
         fanWin.sortOpen = false
         fanWin.folderOpen = false
         fanWin.closing = true
+        hiResTimer.stop()
+        hiResFadeAnim.stop()
+        scrollAnim.stop()
         openAnim.stop()
         closeAnim.restart()
     }
@@ -240,6 +258,8 @@ PanelWindow {
             fanWin.hoveredDelta = -999
             fanWin.hoveredHub = false
             fanWin.hiResReady = false
+            fanWin.hiResMix = 0
+            hiResFadeAnim.stop()
             fanWin.settledFullPath = ""
             fanWin.userScrolledThisOpen = false
             if (fanWin.entries.length === 0 && fanWin.shellRoot && fanWin.shellRoot.cachedWallpapers && fanWin.shellRoot.cachedWallpapers.length > 0 && !fanWin.customBrowsePath) {
@@ -258,6 +278,8 @@ PanelWindow {
     }
 
     onActiveRawIndexChanged: {
+        hiResFadeAnim.stop()
+        fanWin.hiResMix = 0
         fanWin.hiResReady = false
         hiResTimer.restart()
         hubCanvas.requestPaint()
@@ -271,7 +293,7 @@ PanelWindow {
         property: "openProgress"
         from: 0
         to: 1
-        duration: 260
+        duration: 240
         easing.type: Easing.OutCubic
     }
 
@@ -280,7 +302,7 @@ PanelWindow {
         target: fanWin
         property: "openProgress"
         to: 0
-        duration: 180
+        duration: 160
         easing.type: Easing.InCubic
         onFinished: {
             fanWin.closing = false
@@ -293,27 +315,44 @@ PanelWindow {
         id: scrollAnim
         target: fanWin
         property: "scrollPos"
-        duration: 240
-        easing.type: Easing.OutCubic
+        duration: 280
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: [0.22, 0.10, 0.25, 1.0, 1.0, 1.0]
         onFinished: hiResTimer.restart()
     }
 
-    // Load crisp native image for the settled center wedge only (neighbors stay lightweight WebP thumbs).
+    NumberAnimation {
+        id: hiResFadeAnim
+        target: fanWin
+        property: "hiResMix"
+        to: 1
+        duration: 200
+        easing.type: Easing.OutCubic
+    }
+
+    // Load crisp native image for the settled center wedge only and cross-fade smoothly over the WebP thumb.
     Timer {
         id: hiResTimer
-        interval: 120
+        interval: 50
         repeat: false
         onTriggered: {
             if (!fanWin.open || !fanWin.activeEntry || fanWin.isActiveVideo) {
+                hiResFadeAnim.stop()
+                fanWin.hiResMix = 0
                 fanWin.settledFullPath = ""
                 fanWin.hiResReady = false
                 return
             }
             const p = fanWin.activeEntry.path
             if (hiResImg.source.toString() === ("file://" + p) && hiResImg.status === Image.Ready) {
+                fanWin.settledFullPath = p
                 fanWin.hiResReady = true
+                hiResSrc.scheduleUpdate()
+                hiResFadeAnim.restart()
                 return
             }
+            hiResFadeAnim.stop()
+            fanWin.hiResMix = 0
             fanWin.hiResReady = false
             fanWin.settledFullPath = p
         }
@@ -400,14 +439,15 @@ PanelWindow {
             }
         }
 
-        // Matte obsidian backdrop behind the fan wedges (visible in far-right corners behind the wheel)
+        // Matte obsidian backdrop behind the fan wedges (fades in slightly faster so desktop never flashes through seams)
         Rectangle {
             anchors.fill: parent
+            opacity: Math.min(1.0, fanWin.openProgress * 1.65)
             color: Qt.rgba(0.02, 0.024, 0.032, 0.94)
         }
 
         // Hidden single hi-res image loader for the settled hero wedge.
-        // Keep visible: true and opacity: 1 so Qt 6 SceneGraph always renders into hiResTex;
+        // Keep visible: true and opacity: 1 so Qt 6 SceneGraph always renders into hiResSrc;
         // ShaderEffectSource.hideSource hides it from direct screen output.
         Image {
             id: hiResImg
@@ -423,21 +463,23 @@ PanelWindow {
             sourceSize: Qt.size(Math.round(fanWin.width), Math.round(fanWin.height))
             onStatusChanged: {
                 if (status === Image.Ready && fanWin.activeEntry && fanWin.settledFullPath === fanWin.activeEntry.path) {
-                    hiResTex.scheduleUpdate()
+                    hiResSrc.scheduleUpdate()
                     fanWin.hiResReady = true
+                    hiResFadeAnim.restart()
                 }
             }
             onSourceChanged: {
                 Qt.callLater(() => {
                     if (hiResImg.status === Image.Ready && fanWin.activeEntry && fanWin.settledFullPath === fanWin.activeEntry.path) {
-                        hiResTex.scheduleUpdate()
+                        hiResSrc.scheduleUpdate()
                         fanWin.hiResReady = true
+                        hiResFadeAnim.restart()
                     }
                 })
             }
         }
         ShaderEffectSource {
-            id: hiResTex
+            id: hiResSrc
             sourceItem: hiResImg
             live: false
             hideSource: true
@@ -459,13 +501,19 @@ PanelWindow {
                 readonly property bool slotVisible: fanWin.isDeltaVisible(wedgeSlot.delta) && entry !== null
 
                 readonly property real fracDelta: (Math.round(fanWin.scrollPos) + wedgeSlot.delta) - fanWin.scrollPos
-                readonly property real a0: fanWin.edgeAngle(fracDelta - 0.5)
-                readonly property real a1: fanWin.edgeAngle(fracDelta + 0.5)
+                // Scale both boundaries together around straight-left so blades unfold as a seamless solid fan (no gaps).
+                readonly property real a0: fanWin.edgeAngle(fracDelta - 0.5) * fanWin.fanSpread
+                readonly property real a1: fanWin.edgeAngle(fracDelta + 0.5) * fanWin.fanSpread
                 readonly property real centerAng: (a0 + a1) * 0.5
                 readonly property real halfSpan: Math.max(0.002, (a1 - a0) * 0.5)
                 readonly property real distAbs: Math.abs(fracDelta)
-                readonly property real activeMix: Math.max(0.0, 1.0 - distAbs * 1.15)
-                readonly property bool useHiRes: wedgeSlot.delta === 0 && fanWin.hiResReady && !wedgeSlot.isVideo && hiResImg.status === Image.Ready
+                readonly property real activeMix: Math.pow(Math.max(0.0, 1.0 - Math.min(1.0, distAbs)), 1.35)
+                readonly property bool useHiRes: wedgeSlot.delta === 0
+                    && fanWin.hiResReady
+                    && !wedgeSlot.isVideo
+                    && wedgeSlot.entry !== null
+                    && fanWin.settledFullPath === wedgeSlot.entry.path
+                    && hiResImg.status === Image.Ready
 
                 property string loadedUrl: ""
                 property bool fallbackTried: false
@@ -484,8 +532,8 @@ PanelWindow {
 
                 Image {
                     id: slotImg
-                    width: 640
-                    height: 400
+                    width: fanWin.slotThumbW
+                    height: fanWin.slotThumbH
                     visible: true
                     opacity: 1
                     source: wedgeSlot.targetThumbUrl
@@ -493,7 +541,7 @@ PanelWindow {
                     cache: true
                     smooth: true
                     fillMode: Image.PreserveAspectCrop
-                    sourceSize: Qt.size(640, 400)
+                    sourceSize: Qt.size(fanWin.slotThumbW, fanWin.slotThumbH)
                     onStatusChanged: {
                         if (status === Image.Ready) {
                             slotTex.scheduleUpdate()
@@ -516,7 +564,7 @@ PanelWindow {
                     sourceItem: slotImg
                     live: false
                     hideSource: true
-                    textureSize: Qt.size(640, 400)
+                    textureSize: Qt.size(fanWin.slotThumbW, fanWin.slotThumbH)
                 }
 
                 ShaderEffect {
@@ -524,18 +572,17 @@ PanelWindow {
                     blending: true
                     fragmentShader: Qt.resolvedUrl("../shaders/wedge_slice.frag.qsb")
 
-                    property var sourceTex: wedgeSlot.useHiRes ? hiResTex : slotTex
+                    property var sourceTex: slotTex
+                    property var hiResTex: hiResSrc
                     property vector4d geom: Qt.vector4d(fanWin.width, fanWin.height, fanWin.pivotX, fanWin.pivotY)
                     property vector4d wedge: Qt.vector4d(
                         wedgeSlot.centerAng,
                         wedgeSlot.halfSpan,
                         fanWin.hubRadius,
-                        Math.max(0.05, fanWin.openProgress)
+                        1.0
                     )
                     property vector4d style: Qt.vector4d(
-                        wedgeSlot.useHiRes
-                            ? (fanWin.width / Math.max(1, fanWin.height))
-                            : (640.0 / 400.0),
+                        fanWin.width / Math.max(1, fanWin.height),
                         Math.max(0.32, 1.0 - wedgeSlot.distAbs * 0.12),
                         0.36 + wedgeSlot.activeMix * 0.48,
                         0.26
@@ -543,8 +590,8 @@ PanelWindow {
                     property vector4d state: Qt.vector4d(
                         wedgeSlot.activeMix,
                         fanWin.hoveredDelta === wedgeSlot.delta ? 1.0 : 0.0,
-                        (wedgeSlot.targetThumbUrl === "" && !wedgeSlot.useHiRes) ? 1.0 : 0.0,
-                        0.0
+                        wedgeSlot.targetThumbUrl === "" ? 1.0 : 0.0,
+                        wedgeSlot.useHiRes ? fanWin.hiResMix : 0.0
                     )
                     property vector4d accent: Qt.vector4d(Theme.accent.r, Theme.accent.g, Theme.accent.b, 1.0)
                 }
@@ -608,6 +655,7 @@ PanelWindow {
             y: fanWin.pivotY - fanWin.hubRadius - 4
             width: (fanWin.hubRadius + 4) * 2
             height: (fanWin.hubRadius + 4) * 2
+            scale: 0.86 + 0.14 * fanWin.openProgress
 
             Canvas {
                 id: hubCanvas

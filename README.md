@@ -161,7 +161,7 @@ With the native engine, press **M** and click a mark to select it. Drag to move,
 | Mode | Module | What it provides | Default trigger |
 | --- | --- | --- | --- |
 | `theme` | Theme Selector (`ThemeSelector.qml`) | 6 presets (`Abyss`, `Afterglow`, `Crimson`, `Frost`, `Solstice`, `Verdant`) and shades | `Super + T` |
-| `wallpaper` | Wallpaper Picker (`WallpaperSelector.qml`) | Local images and videos from `~/Pictures/Wallpapers` | `Super + W` |
+| `wallpaper` | Wallpaper Picker (`WallpaperSelector.qml` / `RadialFanWallpaperPicker.qml`) | Local images and videos from `~/Pictures/Wallpapers` in **Carousel** or **Radial fan** style (switch in Quick Settings → Wallpaper or toolbar) | `Super + W` |
 | `wallsort` | Wallpaper Sorter (`WallpaperSorterModule.qml`) | Scan and organize wallpapers into theme-color folders | Wallpaper Picker |
 | `lockscreen` | Lockscreen Wallpaper (`ThemeWallpaperSelector.qml`) | Select lockscreen background | `Super + Alt + L` / `Super + Shift + L` |
 | `transition` | Wallpaper Transition (`TransitionSelector.qml`) | Choose a Skwd transition | `Super + Shift + W` |

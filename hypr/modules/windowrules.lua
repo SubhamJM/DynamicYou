@@ -274,6 +274,69 @@ for _, ws in ipairs({ "music", "comms" }) do
     })
 end
 
+-- Keep windows on hidden special workspaces from being auto-focused by Hyprland's
+-- layer-release / refocusLastWindow fallback (FocusState.cpp calls changeWorkspace()
+-- on a hidden special workspace unless no_focus is checked first). Explicit opens
+-- via toggle_special or WindowSwitcher clear no_focus immediately.
+local hidden_special_nofocus = {}
+
+local function set_window_nofocus(addr, val)
+    hl.dispatch(hl.dsp.window.set_prop({
+        prop = "no_focus",
+        value = val,
+        window = "address:" .. addr
+    }))
+end
+
+local function sync_hidden_special_focus()
+    for _, w in ipairs(hl.get_windows() or {}) do
+        local ws = w.workspace
+        local addr = w.address
+        if ws and addr and addr ~= "" then
+            if ws.special and not ws.visible then
+                if not hidden_special_nofocus[addr] then
+                    hidden_special_nofocus[addr] = true
+                    set_window_nofocus(addr, "true")
+                end
+            elseif hidden_special_nofocus[addr] then
+                hidden_special_nofocus[addr] = nil
+                set_window_nofocus(addr, "unset")
+            end
+        end
+    end
+end
+
+hl.on("workspace.special_active", function(ws, _mon)
+    sync_hidden_special_focus()
+    -- Monitor.cpp emits special_active right after its focus attempt, so focus the
+    -- newly shown special workspace's last window once no_focus has been cleared.
+    if ws and ws.special and ws.visible and ws.last_window and ws.last_window.address then
+        hl.dispatch(hl.dsp.focus({ window = "address:" .. ws.last_window.address }))
+    end
+end)
+hl.on("window.move_to_workspace", function() sync_hidden_special_focus() end)
+hl.on("window.open", function() sync_hidden_special_focus() end)
+hl.on("window.destroy", function(w)
+    if w and w.address then
+        hidden_special_nofocus[w.address] = nil
+    end
+end)
+hl.on("config.reloaded", function()
+    hidden_special_nofocus = {}
+    for _, w in ipairs(hl.get_windows() or {}) do
+        local ws = w.workspace
+        local addr = w.address
+        if ws and addr and addr ~= "" then
+            if ws.special and not ws.visible then
+                hidden_special_nofocus[addr] = true
+                set_window_nofocus(addr, "true")
+            else
+                set_window_nofocus(addr, "unset")
+            end
+        end
+    end
+end)
+
 hl.window_rule({
     match = { initial_class = "(?i)spotify" },
     workspace = "special:music silent"
