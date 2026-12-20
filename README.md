@@ -43,13 +43,11 @@ The preview needs Python 3. On Arch, the interactive dependency installer can bo
 
 Run updates from inside your cloned `DynamicYou` checkout as your desktop user (without `sudo`). Every update backs up your existing configs first, preserves your preferences, and reloads Hyprland and Quickshell automatically when run inside a Hyprland session.
 
+Preview incoming commits and config changes without writing anything, then update and reload the live session:
+
 ```bash
 cd DynamicYou
-
-# Preview incoming commits and config changes without writing anything
 ./install.sh --update --dry-run
-
-# Update configs and reload the live session
 ./install.sh --update
 ```
 

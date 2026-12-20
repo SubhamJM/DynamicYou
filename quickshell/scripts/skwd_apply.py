@@ -74,9 +74,43 @@ def wire_kind(path: str) -> str:
     return "static"
 
 
+def _ensure_daemon_started() -> None:
+    res = subprocess.run(
+        ["systemctl", "--user", "start", "skwd-walld.service"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    if res.returncode == 5:
+        subprocess.run(
+            ["systemctl", "--user", "daemon-reload"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+            check=False,
+        )
+        res = subprocess.run(
+            ["systemctl", "--user", "start", "skwd-walld.service"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    if res.returncode != 0:
+        detail = (res.stderr or res.stdout).strip()
+        if res.returncode == 5:
+            raise SystemExit(
+                "skwd-walld.service not found. Install skwd-deck-bin and skwd-paper-bin, "
+                "then run: systemctl --user daemon-reload && systemctl --user enable --now skwd-walld.service"
+            )
+        raise SystemExit(f"Could not start skwd-walld.service: {detail or f'exit {res.returncode}'}")
+
+
 def connect() -> socket.socket:
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     endpoint = os.environ.get("SKWD_WALL_V2_SOCK") or os.path.join(
-        os.environ["XDG_RUNTIME_DIR"], "skwd-wall-v2/wall.sock"
+        runtime_dir, "skwd-wall-v2/wall.sock"
     )
     for attempt in range(51):
         client = socket.socket(socket.AF_UNIX)
@@ -89,11 +123,7 @@ def connect() -> socket.socket:
             if attempt == 50:
                 raise
             if attempt == 0:
-                subprocess.run(
-                    ["systemctl", "--user", "start", "skwd-walld.service"],
-                    check=True,
-                    timeout=10,
-                )
+                _ensure_daemon_started()
             time.sleep(0.1)
     raise RuntimeError("Could not connect to skwd-walld socket")
 
