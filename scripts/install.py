@@ -418,7 +418,7 @@ def install_deps(selected, browser):
             browser_package = package
     if needed:
         subprocess.run(["sudo", "pacman", "-S", "--needed", *needed], check=True)
-    if not all(shutil.which(tool) for tool in ("skwd-walld", "skwd-helm", "skwd-wall-still", "skwd-wall-vk")):
+    if not all(shutil.which(tool) for tool in ("skwd-walld", "skwd-helm", "skwd-wall-still", "skwd-wall-vk", "skwd-paper-v2")):
         helper = shutil.which("paru") or shutil.which("yay")
         if not helper:
             raise ValueError("Install skwd-deck-bin and skwd-paper-bin from the AUR or install paru/yay.")
@@ -456,6 +456,85 @@ def configure_services(explicit, interactive):
                 print(f"Could not start {label}. Check systemctl status {unit}.", file=sys.stderr)
         else:
             print(f"When ready, start {label} with: sudo systemctl enable --now {unit}")
+    user_unit = "skwd-walld.service"
+    has_user_unit = subprocess.run(
+        ["systemctl", "--user", "list-unit-files", user_unit],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+    ).returncode == 0
+    if has_user_unit and subprocess.run(
+        ["systemctl", "--user", "is-active", "--quiet", user_unit], check=False
+    ).returncode != 0:
+        if explicit or (interactive and confirm("Enable and start skwd-walld for wallpapers?")):
+            result = subprocess.run(["systemctl", "--user", "enable", "--now", user_unit], check=False)
+            if result.returncode:
+                print(f"Could not start {user_unit}. Check systemctl --user status {user_unit}.", file=sys.stderr)
+        else:
+            print(f"When ready, start wallpapers with: systemctl --user enable --now {user_unit}")
+
+
+def pull_updates(dry_run):
+    if not (ROOT / ".git").exists():
+        raise ValueError(f"{ROOT} is not a git checkout. Clone the repository or pass --no-pull to deploy local files.")
+    if not shutil.which("git"):
+        raise ValueError("git is required for --update.")
+    branch = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--abbrev-ref", "HEAD"],
+                            text=True, capture_output=True, check=True).stdout.strip()
+    upstream = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+                              text=True, capture_output=True)
+    if upstream.returncode != 0:
+        raise ValueError(f"Branch '{branch}' has no upstream tracking branch. Pull manually or pass --no-pull.")
+    dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no"],
+                           text=True, capture_output=True, check=True).stdout.strip()
+    if dirty:
+        raise ValueError(
+            "Repository has uncommitted changes to tracked files. Commit or stash them first, "
+            "or run with --update --no-pull to deploy local files."
+        )
+    before = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+                            text=True, capture_output=True, check=True).stdout.strip()
+    print(f"Checking {upstream.stdout.strip()} for updates...")
+    subprocess.run(["git", "-C", str(ROOT), "fetch", "--quiet"], check=True)
+    incoming = subprocess.run(["git", "-C", str(ROOT), "log", "--oneline", "HEAD..@{u}"],
+                              text=True, capture_output=True, check=True).stdout.strip()
+    if not incoming:
+        print(f"Already up to date at {before}.")
+        return False
+    print("Incoming commits:")
+    for line in incoming.splitlines():
+        print(f"  {line}")
+    if dry_run:
+        return False
+    subprocess.run(["git", "-C", str(ROOT), "pull", "--ff-only"], check=True)
+    after = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+                           text=True, capture_output=True, check=True).stdout.strip()
+    print(f"Updated checkout: {before} -> {after}")
+    return True
+
+
+def post_deploy_refresh(updating, deps):
+    skwd_helper = CONFIG / "quickshell/scripts/skwd_catalog.py"
+    if skwd_helper.is_file() and (CONFIG / "skwd-wall-v2/config.json").is_file():
+        subprocess.run([sys.executable, "-B", str(skwd_helper), "sync-config"],
+                       stdout=subprocess.DEVNULL, check=False)
+    if deps:
+        # Optional Qt plugin. Keep the QML/Pillow tools usable if compilation fails.
+        builder = CONFIG / "quickshell/scripts/snip-native/build.sh"
+        if subprocess.run(["bash", str(builder)]).returncode:
+            print("Native screenshot tools unavailable. Using the built-in editor.", file=sys.stderr)
+    if updating and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        if shutil.which("hyprctl"):
+            res = subprocess.run(["hyprctl", "reload"], capture_output=True, text=True, check=False)
+            if res.returncode == 0:
+                print("Reloaded Hyprland configuration.")
+            else:
+                print("Could not reload Hyprland automatically; run 'hyprctl reload'.", file=sys.stderr)
+        reloader = CONFIG / "quickshell/reload.sh"
+        if reloader.is_file():
+            res = subprocess.run(["bash", str(reloader), "--restart"], check=False)
+            if res.returncode == 0:
+                print("Restarted Quickshell.")
+            else:
+                print("Could not restart Quickshell automatically; run '~/.config/quickshell/reload.sh --restart'.", file=sys.stderr)
 
 
 def package_installed(name):
@@ -507,11 +586,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="show the changes without writing files")
     parser.add_argument("--yes", "-y", action="store_true", help="accept the preview and retain saved app choices by default")
+    parser.add_argument("--update", "-u", action="store_true",
+                        help="pull latest changes (fast-forward), redeploy configs preserving preferences, and reload the live session")
+    parser.add_argument("--no-pull", action="store_true",
+                        help="with --update, skip git pull and redeploy the current checkout")
+    parser.add_argument("--from-pull", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--deps", "--install", "-i", action="store_true", help="also install missing Arch dependencies")
     parser.add_argument("--no-deps", dest="deps", action="store_false", help="deploy configs only (the default)")
     parser.set_defaults(deps=False)
     parser.add_argument("--enable-services", action="store_true",
-                        help="after --deps, start NetworkManager and BlueZ if no competing network manager is active")
+                        help="after --deps, start NetworkManager, BlueZ and skwd-walld if eligible")
     parser.add_argument("--browser", "-b", choices=("zen", "helium"), help="set the Dynamic You browser shortcut")
     parser.add_argument("--shell-scale", type=float, help="set this user's Quickshell multiplier (default 1.00 on fresh installs)")
     parser.add_argument("--apps", help=f"comma-separated choices ({', '.join(APPS)}), all, or none")
@@ -521,6 +605,8 @@ def main():
         parser.error("Use a positive shell scale between 0.01 and 10.")
     if args.enable_services and not args.deps:
         parser.error("--enable-services requires --deps")
+    if args.no_pull and not args.update:
+        parser.error("--no-pull requires --update")
     if os.geteuid() == 0:
         raise ValueError("Run the installer as the desktop user, without sudo.")
     if is_tape() and not args.dry_run:
@@ -533,7 +619,13 @@ def main():
                 rollback(args.rollback, False, args.yes)
         return
 
-    print(f"Dynamic You · extras · {ROOT}")
+    if args.update and not args.no_pull and not args.from_pull:
+        if pull_updates(args.dry_run):
+            # Re-exec the newly pulled installer so updates always use current logic and package lists.
+            os.execv(sys.executable, [sys.executable, str(ROOT / "scripts/install.py"), *sys.argv[1:], "--from-pull"])
+
+    mode_label = "update" if args.update else "install"
+    print(f"Dynamic You · extras ({mode_label}) · {ROOT}")
     if args.shell_scale is not None:
         print(f"  Shell scale: {args.shell_scale:.2f}")
     prefs = preferences()
@@ -543,12 +635,14 @@ def main():
         browser = None
     changes = install_plan(args.deps, args.shell_scale)
     print_plan(changes, choices, args.deps)
+    if args.update:
+        print("  Live reload: reload Hyprland and restart Quickshell if running")
     if browser:
         print(f"  Browser shortcut: {browser}")
     if args.dry_run:
         return
-    if not args.yes and not confirm("Install Dynamic You using this plan?"):
-        print("Installation cancelled.")
+    if not args.yes and not confirm(f"{'Update' if args.update else 'Install'} Dynamic You using this plan?"):
+        print(f"{'Update' if args.update else 'Installation'} cancelled.")
         return
     if args.deps:
         install_deps(choices, browser)
@@ -582,13 +676,13 @@ def main():
                 backup.status("failed")
                 raise
             backup.status("complete")
+    post_deploy_refresh(args.update, args.deps)
     if args.deps:
-        # Optional Qt plugin. Keep the QML/Pillow tools usable if compilation fails.
-        builder = CONFIG / "quickshell/scripts/snip-native/build.sh"
-        if subprocess.run(["bash", str(builder)]).returncode:
-            print("Native screenshot tools unavailable. Using the built-in editor.", file=sys.stderr)
         configure_services(args.enable_services, sys.stdin.isatty() and not args.yes)
-    print("Installed. Start a Hyprland session to apply the desktop and selected app colors.")
+    if args.update:
+        print("Updated. Live changes reload automatically when inside Hyprland.")
+    else:
+        print("Installed. Start a Hyprland session to apply the desktop and selected app colors.")
     print(f"Rollback: ./install.sh --rollback {backup.directory.name}")
 
 

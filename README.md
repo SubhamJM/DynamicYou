@@ -2,7 +2,7 @@
 
 A Hyprland desktop built around a Quickshell bar. Open the bar for quick settings, music, reminders, downloads and system controls. Pin widgets to the desktop, follow a song with synced lyrics, or copy text from a screen region.
 
-[Install](#install) · [First login](#first-login) · [Modules](#modules) · [Shortcuts](#shortcuts) · [Recovery](#recovery)
+[Install](#install) · [Update](#update) · [First login](#first-login) · [Modules](#modules) · [Shortcuts](#shortcuts) · [Recovery](#recovery)
 
 ## Install
 
@@ -33,9 +33,44 @@ The preview needs Python 3. On Arch, the interactive dependency installer can bo
 
 **Dependencies** are installed by pacman on supported Arch systems. Explicitly requesting a missing Zen or Helium with `--deps` also requires paru or yay. Otherwise the installer looks for Helium, Firefox, then Zen. On other distributions, supply compatible packages yourself before using config-only mode. See the [package list](scripts/install.py) for the complete set.
 
-**Wallpaper backend** — Dynamic You uses Skwd Deck and Paper v2 for images and video. Install `skwd-deck-bin` and `skwd-paper-bin` with yay or paru and run `systemctl --user enable --now skwd-walld.service`. The picker starts the service on demand. New installations leave theme colors and indexing to Dynamic You. On recent Intel laptops, install `intel-media-driver` for VAAPI video decoding.
+**Wallpaper backend** — Dynamic You uses Skwd Deck and Paper v2 for images and video. Install `skwd-deck-bin` and `skwd-paper-bin` with yay or paru and run `systemctl --user enable --now skwd-walld.service` (`--deps --enable-services` enables it automatically when available). The picker also starts the service on demand. New installations leave theme colors and indexing to Dynamic You. On recent Intel laptops, install `intel-media-driver` for VAAPI video decoding.
 
 **Storage** — A new wallpaper library uses about 21 MiB (one sample wallpaper per theme). The local RapidOCR runtime installed by `--deps` needs roughly 411 MB and downloads pinned wheels from PyPI. OCR runs during scans. Tesseract provides an English fallback.
+
+## Update
+
+Run updates from inside your cloned `DynamicYou` checkout as your desktop user (without `sudo`). Every update backs up your existing configs first, preserves your preferences, and reloads Hyprland and Quickshell automatically when run inside a Hyprland session.
+
+```bash
+cd DynamicYou
+
+# Preview incoming commits and config changes without writing anything
+./install.sh --update --dry-run
+
+# Update configs and reload the live session
+./install.sh --update
+```
+
+| If you want to… | Run |
+| --- | --- |
+| Update configs and reload automatically | `./install.sh --update` |
+| Update and install any newly added dependencies (recommended after major releases or Qt upgrades) | `./install.sh --update --deps` |
+| Unattended update including services (`NetworkManager`, `BlueZ`, `skwd-walld`) | `./install.sh --update --deps --enable-services --yes` |
+| Redeploy your current checkout without running `git pull` | `./install.sh --update --no-pull` |
+| Preview incoming commits and file changes only | `./install.sh --update --dry-run` |
+
+If you prefer to update manually:
+
+```bash
+cd DynamicYou
+git pull --ff-only
+./install.sh --dry-run
+./install.sh
+hyprctl reload
+~/.config/quickshell/reload.sh --restart
+```
+
+**What stays untouched on update:** `monitors.lua`, `shell-scale`, `lucidprefs/prefs.json` (including wallpaper picker style, Skwd transition settings and glass options), `lucidprefs/widgets.json`, `skwd-wall-v2/config.json`, custom `.zshrc` files, saved app color choices, and `~/Pictures/Wallpapers`. If your checkout has uncommitted edits to tracked files, `--update` stops before pulling—commit or stash them first, or pass `--no-pull`.
 
 ## First login
 
@@ -311,7 +346,7 @@ Shell IPC targets available via `qs ipc call <target> ...`:
 
 ## Recovery
 
-For updates, pull the same branch and preview the installer again. Backups live under `${XDG_STATE_HOME:-$HOME/.local/state}/dynamic-you/install-backups/`. Each successful install prints a rollback command with its snapshot ID.
+To update an existing installation, see [Update](#update). Backups live under `${XDG_STATE_HOME:-$HOME/.local/state}/dynamic-you/install-backups/`. Each successful install or update prints a rollback command with its snapshot ID.
 
 ```bash
 ./install.sh --dry-run --rollback
