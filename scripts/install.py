@@ -320,7 +320,16 @@ def print_plan(changes, selected, deps):
         backup = " (back up existing)" if change.action not in ("keep", "link") and exists(change.target) else ""
         print(f"  {change.action:16} {change.target}{backup}")
     print("  App colors: " + (", ".join(app for app in APPS if selected[app]) or "none"))
-    print("  Arch packages: " + ("install missing packages" if deps else "no package changes"))
+    if deps:
+        missing_skwd = not all(has_command(t) for t in SKWD_TOOLS)
+        aur_helper = shutil.which("paru") or shutil.which("yay")
+        print("  Arch packages: install missing packages (prompts once for sudo)")
+        if missing_skwd:
+            how = f"via {Path(aur_helper).name}" if aur_helper else "bootstrapping yay-bin first"
+            print(f"  AUR packages: skwd-deck-bin, skwd-paper-bin ({how})")
+        print("  User service: skwd-walld.service (daemon-reload + enable --now)")
+    else:
+        print("  Arch packages: no package changes")
     print(f"  Backups: {backup_root()}")
 
 
@@ -514,9 +523,47 @@ def runtime_version(prog):
     return tuple(map(int, version.groups())) if version else ()
 
 
-def install_deps(selected, browser):
+SKWD_TOOLS = ("skwd-walld", "skwd-wall-scan", "skwd-helm", "skwd-wall-still", "skwd-wall-vk", "skwd-paper-v2")
+
+
+def missing_required_deps():
+    return (
+        not shutil.which("Hyprland")
+        or runtime_version("qs") < (0, 3, 2)
+        or not all(has_command(tool) for tool in SKWD_TOOLS)
+        or not hyprglass_ready()
+    )
+
+
+def ensure_aur_helper(yes=False):
+    helper = shutil.which("paru") or shutil.which("yay")
+    if helper:
+        return helper
+    print("No AUR helper found; bootstrapping yay-bin from the AUR...")
+    pac_flags = ["--needed", "--noconfirm"] if yes else ["--needed"]
+    subprocess.run(["sudo", "pacman", "-S", *pac_flags, "base-devel", "git"], check=True)
+    with tempfile.TemporaryDirectory(prefix="dy-yay-bin-") as tmp:
+        yay_dir = Path(tmp) / "yay-bin"
+        subprocess.run(
+            ["git", "clone", "--depth", "1", "https://aur.archlinux.org/yay-bin.git", str(yay_dir)],
+            check=True,
+        )
+        mk_flags = ["-si", "--needed", "--noconfirm"] if yes else ["-si", "--needed"]
+        subprocess.run(["makepkg", *mk_flags], cwd=yay_dir, check=True)
+    helper = shutil.which("yay") or shutil.which("paru")
+    if not helper:
+        raise ValueError("yay-bin build finished, but yay is still not on PATH.")
+    return helper
+
+
+def install_deps(selected, browser, yes=False):
     if not (shutil.which("pacman") and Path("/etc/arch-release").exists()):
         raise ValueError("--deps is available on Arch-based distributions. Install dependencies with your package manager.")
+    if not shutil.which("sudo"):
+        raise ValueError("sudo is required to install system packages. Install sudo and add your user to wheel.")
+    print("Requesting sudo access to install required packages...")
+    subprocess.run(["sudo", "-v"], check=True)
+    pac_flags = ["--needed", "--noconfirm"] if yes else ["--needed"]
     core = ("hyprland hyprlock hypridle hyprpicker hyprlauncher hyprpolkitagent hyprsunset "
             "xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xorg-xwayland xdg-utils "
             "sddm qt6-svg qt6-declarative gcc make binutils pkgconf pixman libdrm wayland "
@@ -544,24 +591,25 @@ def install_deps(selected, browser):
                           stderr=subprocess.DEVNULL).returncode != 0:
             raise ValueError(f"Arch package {pkg} is unavailable in the configured repositories. Enable Core and Extra and bring Arch fully up to date.")
     browsers = {"zen": ("zen-browser", "zen-browser-bin"), "helium": ("helium-browser", "helium-browser-bin")}
-    helper = None
     browser_package = None
     if browser:
         executable, package = browsers[browser]
         if not shutil.which(executable) and not package_installed(package):
-            helper = shutil.which("paru") or shutil.which("yay")
-            if not helper:
-                raise ValueError(f"{browser} was requested and {package} requires an AUR helper. Install the browser first or omit --browser to use Firefox.")
             browser_package = package
     if needed:
-        subprocess.run(["sudo", "pacman", "-S", "--needed", *needed], check=True)
-    if not all(has_command(tool) for tool in ("skwd-walld", "skwd-wall-scan", "skwd-helm", "skwd-wall-still", "skwd-wall-vk", "skwd-paper-v2")):
-        helper = shutil.which("paru") or shutil.which("yay")
-        if not helper:
-            raise ValueError("Install skwd-deck-bin and skwd-paper-bin from the AUR or install paru/yay.")
-        subprocess.run([helper, "-S", "--needed", "skwd-deck-bin", "skwd-paper-bin"], check=True)
-    if browser_package:
-        subprocess.run([helper, "-S", "--needed", browser_package], check=True)
+        subprocess.run(["sudo", "pacman", "-S", *pac_flags, *needed], check=True)
+    need_skwd = not all(has_command(tool) for tool in SKWD_TOOLS)
+    if need_skwd or browser_package:
+        helper = ensure_aur_helper(yes=yes)
+        aur_flags = ["-S", "--needed", "--noconfirm"] if yes else ["-S", "--needed"]
+        if need_skwd:
+            print("Installing Skwd wallpaper backend (skwd-deck-bin, skwd-paper-bin)...")
+            subprocess.run([helper, *aur_flags, "skwd-deck-bin", "skwd-paper-bin"], check=True)
+            still_missing = [tool for tool in SKWD_TOOLS if not has_command(tool)]
+            if still_missing:
+                raise ValueError(f"Skwd installation completed but missing tools: {', '.join(still_missing)}")
+        if browser_package:
+            subprocess.run([helper, *aur_flags, browser_package], check=True)
     if runtime_version("qs") < (0, 3, 2):
         raise ValueError("Install Quickshell 0.3.2 or later with Quickshell.Networking support, then run the installer again.")
     build_hyprglass()
@@ -610,25 +658,30 @@ def configure_services(explicit, interactive):
     )
     if not has_user_unit:
         if unit_on_disk:
-            print(
-                f"User systemd session is not active yet. After logging in, run: "
-                f"systemctl --user daemon-reload && systemctl --user enable --now {user_unit}"
-            )
+            # Enable even without a running user session bus so it starts automatically on login.
+            res = subprocess.run(["systemctl", "--user", "enable", user_unit], check=False)
+            if res.returncode == 0:
+                print(f"Enabled {user_unit} (will start on next graphical login).")
+            else:
+                print(
+                    f"User systemd session is not active yet. After logging in, run: "
+                    f"systemctl --user daemon-reload && systemctl --user enable --now {user_unit}"
+                )
         else:
             print(
-                f"{user_unit} was not found (note the 'd' in {user_unit}). Install skwd-deck-bin, "
-                f"then run: systemctl --user daemon-reload && systemctl --user enable --now {user_unit}",
+                f"{user_unit} was not found (note the 'd' in {user_unit}). Re-run ./install.sh --deps "
+                "to install skwd-deck-bin, then check systemctl --user status skwd-walld.service.",
                 file=sys.stderr,
             )
     elif subprocess.run(
         ["systemctl", "--user", "is-active", "--quiet", user_unit], check=False
     ).returncode != 0:
-        if explicit or (interactive and confirm("Enable and start skwd-walld for wallpapers?")):
-            result = subprocess.run(["systemctl", "--user", "enable", "--now", user_unit], check=False)
-            if result.returncode:
-                print(f"Could not start {user_unit}. Check systemctl --user status {user_unit}.", file=sys.stderr)
+        # skwd-walld is required for Dynamic You wallpapers; enable and start it automatically.
+        result = subprocess.run(["systemctl", "--user", "enable", "--now", user_unit], check=False)
+        if result.returncode == 0:
+            print(f"Enabled and started {user_unit}.")
         else:
-            print(f"When ready, start wallpapers with: systemctl --user enable --now {user_unit}")
+            print(f"Could not start {user_unit} right now. Check systemctl --user status {user_unit}.", file=sys.stderr)
 
 
 def pull_updates(dry_run):
@@ -675,6 +728,8 @@ def post_deploy_refresh(updating, deps):
     if skwd_helper.is_file() and (CONFIG / "skwd-wall-v2/config.json").is_file():
         subprocess.run([sys.executable, "-B", str(skwd_helper), "sync-config"],
                        stdout=subprocess.DEVNULL, check=False)
+    if shutil.which("fc-cache"):
+        subprocess.run(["fc-cache", "-f"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     if deps:
         # Optional Qt plugin. Keep the QML/Pillow tools usable if compilation fails.
         builder = CONFIG / "quickshell/scripts/snip-native/build.sh"
@@ -750,9 +805,10 @@ def main():
     parser.add_argument("--no-pull", action="store_true",
                         help="with --update, skip git pull and redeploy the current checkout")
     parser.add_argument("--from-pull", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--deps", "--install", "-i", action="store_true", help="also install missing Arch dependencies")
-    parser.add_argument("--no-deps", dest="deps", action="store_false", help="deploy configs only (the default)")
-    parser.set_defaults(deps=False)
+    parser.add_argument("--deps", "--install", "-i", dest="deps", action="store_true",
+                        help="install missing Arch/AUR dependencies, build hyprglass and enable skwd-walld (default on fresh Arch installs)")
+    parser.add_argument("--no-deps", dest="deps", action="store_false", help="deploy configs only")
+    parser.set_defaults(deps=None)
     parser.add_argument("--enable-services", action="store_true",
                         help="after --deps, start NetworkManager, BlueZ and skwd-walld if eligible")
     parser.add_argument("--browser", "-b", choices=("zen", "helium"), help="set the Dynamic You browser shortcut")
@@ -762,6 +818,9 @@ def main():
     args = parser.parse_args()
     if args.shell_scale is not None and not 0.01 <= args.shell_scale <= 10:
         parser.error("Use a positive shell scale between 0.01 and 10.")
+    if args.deps is None:
+        on_arch = bool(shutil.which("pacman") and Path("/etc/arch-release").exists())
+        args.deps = bool(on_arch and not args.update and missing_required_deps())
     if args.enable_services and not args.deps:
         parser.error("--enable-services requires --deps")
     if args.no_pull and not args.update:
@@ -800,11 +859,11 @@ def main():
         print(f"  Browser shortcut: {browser}")
     if args.dry_run:
         return
-    if not args.yes and not confirm(f"{'Update' if args.update else 'Install'} Dynamic You using this plan?"):
+    if not args.yes and not confirm(f"{'Update' if args.update else 'Install'} Dynamic You using this plan?", default=True):
         print(f"{'Update' if args.update else 'Installation'} cancelled.")
         return
     if args.deps:
-        install_deps(choices, browser)
+        install_deps(choices, browser, yes=args.yes)
 
     with locked():
         changes = install_plan(args.deps, args.shell_scale)

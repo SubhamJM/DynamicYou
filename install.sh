@@ -23,8 +23,8 @@ if ! command -v python3 >/dev/null; then
             printf 'Install Python 3 first or pass --yes to approve installing it.\n' >&2
             exit 1
         fi
-        read -r -p 'Install Python 3 to start the Dynamic You installer? [y/N] ' answer
-        [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]] || exit 1
+        read -r -p 'Install Python 3 to start the Dynamic You installer? [Y/n] ' answer
+        [[ -z "$answer" || "$answer" == [yY] || "$answer" == [yY][eE][sS] ]] || exit 1
     fi
     sudo pacman -S --needed python
 fi
