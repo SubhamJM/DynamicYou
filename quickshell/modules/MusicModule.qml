@@ -261,6 +261,7 @@ Item {
         }
     }
     onEffectiveIsPlayingChanged: {
+        Qt.callLater(requestPosition);
         if (effectiveIsPlaying && effectiveArtUrl !== "") {
             Theme.currentArtSource = effectiveArtUrl;
         } else if (!effectiveIsPlaying) {
@@ -357,87 +358,70 @@ Item {
         const known = knownLengths[activePlayer.dbusName];
         return known && known.key === trackKey ? known.length : 0;
     }
-    onTrackKeyChanged: rememberLength()
+    onTrackKeyChanged: {
+        rememberLength();
+        resetPosition();
+    }
     Connections {
         target: musicModule.activePlayer
         function onLengthChanged() { musicModule.rememberLength(); }
         function onLengthSupportedChanged() { musicModule.rememberLength(); }
     }
 
-    readonly property real posSec: activePlayer ? (activePlayer.position ?? 0) : 0
-    property real livePosSec: posSec
-    property real posBase: posSec
-    property double posTimestamp: Date.now()
+    // PlaybackState can stay Playing during a network stall. Only a confirmed
+    // MPRIS sample advances the clock, including at nonstandard playback rates.
+    property real sampledPosition: 0
+    property int positionSerial: 0
     property bool showRemaining: false
+    readonly property real effectivePosition: timelineScrubber.dragValue >= 0
+        ? timelineScrubber.dragValue * effectiveLength
+        : Math.max(0, effectiveLength > 0 ? Math.min(effectiveLength, sampledPosition) : sampledPosition)
 
-    onPosSecChanged: {
-        if (!timelineScrubber.isDragging) {
-            posBase = posSec;
-            posTimestamp = Date.now();
-            livePosSec = posSec;
-        }
+    function resetPosition() {
+        ++positionSerial;
+        sampledPosition = 0;
+        Qt.callLater(requestPosition);
     }
 
     onActivePlayerChanged: {
         rememberLength();
-        posBase = posSec;
-        posTimestamp = Date.now();
-        livePosSec = posSec;
+        resetPosition();
     }
 
-    Timer {
-        interval: 1000
-        running: musicModule.visible && musicModule.effectiveIsPlaying
-        repeat: true
-        onTriggered: {
-            if (activePlayer && typeof activePlayer.positionChanged === "function") {
-                activePlayer.positionChanged();
-            }
-        }
+    function requestPosition() {
+        if (!positionProbe.running || positionProbe.pending || !activePlayer || timelineScrubber.isDragging) return;
+        positionProbe.pending = true;
+        positionProbe.write((++positionSerial) + " " + activePlayer.dbusName + "\n");
     }
 
-    Timer {
-        interval: 3000
-        running: root.activeMode === "music" && musicModule.effectiveIsPlaying && !!musicModule.activePlayer
-        repeat: true
-        onTriggered: {
-            if (!positionProbe.running && musicModule.activePlayer) {
-                positionProbe.player = musicModule.activePlayer;
-                positionProbe.running = true;
-            }
-        }
-    }
     Process {
         id: positionProbe
-        property var player: null
-        command: ["busctl", "--user", "get-property", player?.dbusName ?? "", "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Position"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const match = /^x\s+(-?\d+)/.exec(text.trim());
-                if (!match || positionProbe.player !== musicModule.activePlayer || timelineScrubber.isDragging) return;
-                const actual = Number(match[1]) / 1000000;
-                if (actual === 0 && musicModule.effectivePosition > 2) return;
-                if (Math.abs(actual - musicModule.effectivePosition) > 1.5) {
-                    musicModule.posBase = actual;
-                    musicModule.posTimestamp = Date.now();
-                    musicModule.livePosSec = actual;
-                }
+        property bool pending: false
+        command: ["python3", Quickshell.shellPath("scripts/mpris-position.py")]
+        stdinEnabled: true
+        running: root.activeMode === "music" && !!musicModule.activePlayer
+        onRunningChanged: {
+            pending = false;
+            if (running) Qt.callLater(musicModule.requestPosition);
+            else ++musicModule.positionSerial;
+        }
+        stdout: SplitParser {
+            onRead: line => {
+                positionProbe.pending = false;
+                const [serial, micros] = line.trim().split(" ").map(Number);
+                if (serial !== musicModule.positionSerial || timelineScrubber.isDragging) return;
+                if (Number.isFinite(micros) && micros >= 0)
+                    musicModule.sampledPosition = micros / 1000000;
             }
         }
     }
 
-    FrameAnimation {
-        running: musicModule.visible && musicModule.effectiveIsPlaying && !timelineScrubber.isDragging
-        onTriggered: {
-            if (effectiveLength > 0) {
-                musicModule.livePosSec = Math.min(effectiveLength, posBase + (Date.now() - posTimestamp) / 1000);
-            } else {
-                musicModule.livePosSec = posBase + (Date.now() - posTimestamp) / 1000;
-            }
-        }
+    Timer {
+        interval: musicModule.effectiveIsPlaying ? 400 : 1200
+        running: positionProbe.running && !timelineScrubber.isDragging
+        repeat: true
+        onTriggered: musicModule.requestPosition()
     }
-
-    readonly property real effectivePosition: Math.max(0, Math.min(effectiveLength > 0 ? effectiveLength : 86400, livePosSec))
 
     function fmt(sec) {
         const s = Math.max(0, Math.floor(sec || 0));
@@ -488,12 +472,10 @@ Item {
 
     function seek(seconds) {
         const s = Math.max(0, Math.min(effectiveLength > 0 ? effectiveLength : 86400, seconds));
-        posBase = s;
-        posTimestamp = Date.now();
-        livePosSec = s;
-        if (activePlayer && activePlayer.canSeek) {
-            try { activePlayer.position = s; return; } catch(e) {}
-        }
+        if (!activePlayer?.canSeek) return;
+        ++positionSerial;
+        activePlayer.position = s;
+        sampledPosition = s;
     }
 
     // ========================================================
@@ -700,7 +682,9 @@ Item {
     Behavior on paper { ColorAnimation { duration: 320 } }
     Behavior on edge { ColorAnimation { duration: 320 } }
     readonly property color white: "#f8f7fa"
-    readonly property color quiet: Qt.alpha(white, 0.68)
+    readonly property color quiet: Qt.alpha(white, 0.80)
+    readonly property color playbackAccent: Qt.tint(white, Qt.alpha(
+        coverImage.status === Image.Ready ? coverTone : artTint, 0.38))
     readonly property int inset: 14
 
     component SymbolButton: Rectangle {
@@ -714,7 +698,8 @@ Item {
         width: 40
         height: 40
         radius: width / 2
-        color: Qt.alpha(ink, pointer.pressed ? 0.2 : pointer.containsMouse ? 0.10 : 0)
+        property color base: "transparent"
+        color: Qt.tint(base, Qt.alpha(ink, pointer.pressed ? 0.2 : pointer.containsMouse ? 0.10 : 0))
         opacity: enabled ? 1 : 0.34
         Accessible.role: Accessible.Button
         Accessible.name: label
@@ -778,10 +763,10 @@ Item {
         topLeftRadius: Prefs.barAttached ? 0 : radius
         topRightRadius: topLeftRadius
         color: "transparent"
-        visible: musicModule.glassMode && coverImage.status === Image.Ready
+        visible: coverImage.status === Image.Ready
         Rectangle {
             anchors.fill: parent
-            opacity: musicModule.glassMode ? (0.14 - 0.06 * musicModule.sheetProgress) : 1
+            opacity: musicModule.glassMode ? 0.42 : 1
             gradient: Gradient {
                 GradientStop { position: 0; color: musicModule.edge }
                 GradientStop { position: 0.5 - 0.14 * musicModule.sheetProgress; color: musicModule.paper }
@@ -794,9 +779,9 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: -32
             width: parent.width + 64
-            height: 552 + 64
+            height: Math.max(playback.height, parent.height) + 64
             source: coverImage.source
-            sourceSize: Qt.size(128, 128)
+            sourceSize: Qt.size(196, 196)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             visible: false
@@ -808,18 +793,16 @@ Item {
             autoPaddingEnabled: false
             blurEnabled: true
             blurMax: 48
-            blur: 0.9
-            opacity: musicModule.glassMode
-                ? (0.18 - 0.06 * musicModule.sheetProgress)
-                : (0.48 - 0.26 * musicModule.sheetProgress)
+            blur: 1
+            opacity: (musicModule.glassMode ? 0.58 : 0.86) - 0.30 * musicModule.sheetProgress
         }
         Rectangle {
             anchors.fill: parent
-            opacity: musicModule.glassMode ? 0.20 : 1
+            opacity: 1
             gradient: Gradient {
                 GradientStop { position: 0; color: "#44000000" }
-                GradientStop { position: 0.56; color: "#99060a10" }
-                GradientStop { position: 1; color: "#aa09090c" }
+                GradientStop { position: 0.50; color: "#b0090b10" }
+                GradientStop { position: 1; color: "#92060910" }
             }
         }
     }
@@ -829,7 +812,7 @@ Item {
         id: artwork
         readonly property real t: musicModule.sheetProgress
         readonly property real ratio: coverImage.implicitWidth / Math.max(1, coverImage.implicitHeight)
-        readonly property real heroHeight: Math.min(284, Math.max(226, musicModule.width / (ratio || 1)))
+        readonly property real heroHeight: Math.min(234, Math.max(212, musicModule.width / (ratio || 1)))
         width: musicModule.width + (60 - musicModule.width) * t
         height: heroHeight + (60 - heroHeight) * t
         x: musicModule.inset * t
@@ -854,7 +837,7 @@ Item {
         Image {
             id: coverImage
             layer.enabled: true
-            layer.textureSize: Qt.size(448, 368)
+            layer.textureSize: Qt.size(560, 384)
             layer.effect: FX.OpacityMask { maskSource: coverMask }
             anchors.fill: parent
             source: musicModule.effectiveArtUrl
@@ -926,19 +909,21 @@ Item {
         }
 
         Column {
-            y: 219
+            y: 228 - height / 2
             anchors.horizontalCenter: parent.horizontalCenter
             width: parent.width - 2 * musicModule.inset
-            spacing: 2
+            spacing: 4
             TrackTitle {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                fontSizeMode: Text.HorizontalFit
-                minimumPixelSize: 18
+                font.pixelSize: 18
+                maximumLineCount: 2
+                wrapMode: Text.Wrap
             }
             Artist {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: 14
             }
         }
 
@@ -949,41 +934,10 @@ Item {
             width: parent.width - 2 * x
             seekable: musicModule.hasPlayer && musicModule.activePlayer.canSeek && musicModule.effectiveLength > 0
             value: musicModule.effectiveLength > 0 ? musicModule.effectivePosition / musicModule.effectiveLength : 0
-            fillColor: "transparent"
-            trackColor: Qt.alpha(musicModule.white, 0.19)
-            readonly property color trailColor: coverImage.status === Image.Ready
-                ? Qt.tint(musicModule.white, Qt.alpha(musicModule.coverTone, 0.48)) : musicModule.artTint
-
-            // Both layers follow the same clamped position, including while dragging.
-            Rectangle {
-                id: played
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width * timelineScrubber.shownValue
-                height: timelineScrubber.engaged ? 6 : 4
-                radius: height / 2
-                Behavior on height { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: timelineScrubber.trailColor }
-                    GradientStop { position: Math.max(0, 1 - 58 / Math.max(1, played.width)); color: timelineScrubber.trailColor }
-                    GradientStop { position: 1; color: "#ffffff" }
-                }
-                FX.RadialGradient {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.right: parent.right
-                    width: Math.min(56, played.width)
-                    height: 18
-                    horizontalRadius: Math.max(1, width / 2)
-                    verticalRadius: 9
-                    opacity: Math.min(1, played.width / 56)
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: Qt.alpha(timelineScrubber.trailColor, 0.48) }
-                        GradientStop { position: 1; color: Qt.alpha(timelineScrubber.trailColor, 0) }
-                    }
-                }
-            }
+            fillColor: musicModule.playbackAccent
+            trackColor: Qt.alpha(musicModule.white, 0.24)
+            knob: engaged
             onSeekRequested: next => musicModule.seek(next * musicModule.effectiveLength)
-            onMoved: next => musicModule.livePosSec = next * musicModule.effectiveLength
         }
         RowLayout {
             y: 293
@@ -1016,7 +970,11 @@ Item {
             SymbolButton {
                 glyph: musicModule.effectiveIsPlaying ? "pause" : "play_arrow"
                 label: musicModule.effectiveIsPlaying ? "Pause" : "Play"
-                size: 33
+                width: 66
+                radius: height / 2
+                size: 28
+                base: musicModule.playbackAccent
+                ink: "#11131a"
                 onClicked: musicModule.togglePlaying()
             }
             SymbolButton { glyph: "skip_next"; label: "Next"; size: 25; onClicked: musicModule.next() }
@@ -1024,8 +982,8 @@ Item {
 
         RowLayout {
             y: 362
-            width: parent.width - 28
-            x: 14
+            width: parent.width - 2 * musicModule.inset
+            x: musicModule.inset
             spacing: 4
             SymbolButton {
                 width: 32; height: 32

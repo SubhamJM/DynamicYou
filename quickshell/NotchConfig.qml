@@ -6,20 +6,20 @@ QtObject {
     id: config
 
     // ==========================================
-    // 1. INIR-INSPIRED MOTION CURVES & EASINGS
+    // 1. SHARED MOTION CURVES
     // ==========================================
-    // Rounded starts and stops for the expanding and collapsing bar.
-    readonly property var curveMorph: [0.30, 0, 0.20, 1, 1, 1]
-    readonly property var curveAccel: [0.38, 0, 0.42, 1, 1, 1]
+    // Keep the panel inside its target bounds, including when reversing direction.
+    readonly property var curveMorph: [0.22, 0.72, 0.24, 1, 1, 1]
+    readonly property var curveAccel: [0.32, 0.0, 0.24, 1.0, 1, 1]
 
     // Emphasized deceleration for short effects.
     readonly property var curveDecel: [0.05, 0.7, 0.1, 1, 1, 1]
 
-    // Expressive spatial overshoot: cubic-bezier(0.38, 1.21, 0.22, 1)
-    readonly property var curveSpatial: [0.38, 1.21, 0.22, 1, 1, 1]
+    // Gentle expressive spatial curve (for micro-controls like pills & indicators)
+    readonly property var curveSpatial: [0.28, 1.12, 0.22, 1.0, 1, 1]
 
     // Non-overshooting smooth effects curve for fades, colors, and opacity transitions
-    readonly property var curveEffects: [0.34, 0.80, 0.34, 1, 1, 1]
+    readonly property var curveEffects: [0.25, 0.1, 0.25, 1.0, 1, 1]
 
     // Backward-compatibility alias
     readonly property var motionCurve: curveMorph
@@ -28,36 +28,36 @@ QtObject {
     // 2. CONTEXTUAL & INTUITION-BASED ANIMATION DURATIONS (ms)
     // ==========================================
     // Opening / expansion.
-    readonly property int animNotchEnter: 260
+    readonly property int animNotchEnter: 280
 
-    readonly property var curveFloating: [0.22, 1, 0.36, 1, 1, 1]
-    readonly property var curveBarStretch: [0.26, 0.68, 0.24, 1, 1, 1]
-    readonly property int animBarStretch: 285
-    readonly property var curvePanelOpen: [0.23, 0.62, 0.22, 1, 1, 1]
-    readonly property var curvePanelSwitch: [0.28, 0.36, 0.20, 1, 1, 1]
-    readonly property int animFloatingOpen: 345
-    readonly property int animFloatingClose: 270
-    readonly property int animFloatingSwitch: 280
+    readonly property var curveFloating: curveAccel
+    readonly property var curveBarStretch: [0.22, 1.0, 0.36, 1.0, 1, 1]
+    readonly property int animBarStretch: 230
+    readonly property var curvePanelOpen: curveMorph
+    readonly property var curvePanelSwitch: [0.26, 0.48, 0.20, 1, 1, 1]
+    readonly property int animFloatingOpen: 295
+    readonly property int animFloatingClose: 215
+    readonly property int animFloatingSwitch: 255
 
     // Closing / collapse to idle.
-    readonly property int animNotchExit: 210
+    readonly property int animNotchExit: 215
 
     // Keep the frame and content on the same timing during a direct switch.
-    readonly property int animNotchSwitch: 280
-    readonly property int animContentSwitch: 260
+    readonly property int animNotchSwitch: 255
+    readonly property int animContentSwitch: 220
 
     // OSD Toast mode: Snappy compact toast morph (180ms)
-    readonly property int animOsdMorph: 180
+    readonly property int animOsdMorph: 185
 
-    // Content fade-in when expanding: starts with graceful deceleration
-    readonly property int animContentEnter: 185
+    // Content fade-in when expanding: blooms smoothly alongside the frame
+    readonly property int animContentEnter: 210
 
-    // Content fade-out when closing: dissolves fast before notch collapses so cards don't clip
-    readonly property int animContentExit: 135
+    // Content fade-out when closing: dissolves cleanly before the frame narrows
+    readonly property int animContentExit: 105
 
     // Dash idle layer fade transitions
-    readonly property int animDashEnter: 220
-    readonly property int animDashExit: 140
+    readonly property int animDashEnter: 190
+    readonly property int animDashExit: 100
 
     // Backward compatibility aliases
     readonly property int animNotchResize: 360
@@ -94,7 +94,7 @@ QtObject {
         "idle":          { width: 180, height: 40,  radius: 20 },
 		"hover":         { width: 440, height: 44,  radius: 22 },
 		"switcher":      { width: 800, height: 420, radius: 22 },
-        "launcher":      { width: 620, height: 208, radius: 24 },
+        "launcher":      { width: 476, height: 208, radius: 24 },
         "theme":         { width: 600, height: 184, radius: 24 },
         "wallpaper":     { width: 880, height: 453, radius: 24 },
         "wallsort":      { width: 488, height: 298, radius: 28 },
@@ -132,7 +132,7 @@ QtObject {
 
     function popupOpenDuration(width, height) {
         const span = Math.max(height, width * 0.55);
-        return animNotchEnter + Math.round(Math.max(-32, Math.min(34, (span - 350) * 0.15)));
+        return Math.max(250, Math.min(320, animNotchEnter + Math.round((span - 380) * 0.10)));
     }
 
     function popupReveal(mode, width, height, inset, surfaceWidth, surfaceHeight) {
@@ -144,16 +144,13 @@ QtObject {
         case "lockscreen":
         case "transition":
         case "switcher":
-            // The preview is centered, with controls on both sides or below it.
-            return Math.min(revealBetween(widthRatio, 0.71, 0.97), revealBetween(heightRatio, 0.56, 0.94));
+            return Math.min(revealBetween(widthRatio, 0.50, 0.90), revealBetween(heightRatio, 0.40, 0.86));
         case "powermenu":
-            // The short action row appears together.
-            return Math.min(revealBetween(widthRatio, 0.70, 0.94), revealBetween(heightRatio, 0.55, 0.91));
+            return Math.min(revealBetween(widthRatio, 0.48, 0.88), revealBetween(heightRatio, 0.38, 0.84));
         default:
-            // Keep the top controls in place and let the surface expose the rest of the panel.
-            const start = Math.min(height * 0.5, inset + 44);
-            const end = Math.max(start + 1, Math.min(height * 0.9, inset + 145));
-            return Math.min(revealBetween(widthRatio, 0.60, 0.95), revealBetween(surfaceHeight, start, end));
+            const start = Math.min(height * 0.42, inset + 32);
+            const end = Math.max(start + 1, Math.min(height * 0.82, inset + 125));
+            return Math.min(revealBetween(widthRatio, 0.44, 0.88), revealBetween(surfaceHeight, start, end));
         }
     }
 

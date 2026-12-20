@@ -206,6 +206,8 @@ FocusScope {
     }
 
     component Caption: Text {
+        renderType: font.family === Theme.fontFamilyIcon ? Text.CurveRendering : Text.NativeRendering
+        font.hintingPreference: Font.PreferNoHinting
         font.family: Matus.Theming.fontFamily
         font.pixelSize: 13
         color: Theme.text
@@ -222,7 +224,7 @@ FocusScope {
         readonly property bool canDec: !!show && (show.watched || 0) > 0
         readonly property bool canInc: !!show && (!show.episodes || (show.watched || 0) < show.episodes)
         readonly property bool complete: tracker.isComplete(show)
-        readonly property real h: compact ? 28 : 30
+        readonly property int h: 32
 
         implicitHeight: h
         implicitWidth: row.implicitWidth
@@ -234,7 +236,7 @@ FocusScope {
 
             AbstractButton {
                 id: decBtn
-                width: group.compact ? 26 : 28
+                width: group.h
                 height: group.h
                 enabled: group.canDec
                 hoverEnabled: true
@@ -295,7 +297,7 @@ FocusScope {
 
             AbstractButton {
                 id: incBtn
-                width: group.compact ? 26 : 28
+                width: group.h
                 height: group.h
                 enabled: group.canInc
                 hoverEnabled: true
@@ -341,8 +343,8 @@ FocusScope {
         readonly property bool marked: tracker.isSaved(show)
         readonly property bool calmSaved: marked && quietWhenSaved
 
-        implicitWidth: 30
-        implicitHeight: 30
+        implicitWidth: 32
+        implicitHeight: 32
         padding: 0
         hoverEnabled: true
         Accessible.name: marked ? "Remove from watchlist" : "Save to watchlist"
@@ -434,8 +436,8 @@ FocusScope {
             Rectangle {
                 id: tabs
                 implicitWidth: 224
-                implicitHeight: 36
-                radius: 18
+                implicitHeight: 38
+                radius: 19
                 color: Matus.Theming.surfaceContainerLow
                 border.width: 1
                 border.color: tracker.hairline
@@ -445,8 +447,8 @@ FocusScope {
                     x: tracker.library ? 3 : 3 + tabs.slotWidth
                     y: 3
                     width: tabs.slotWidth
-                    height: 30
-                    radius: 15
+                    height: 32
+                    radius: 16
                     color: Theme.accent
                     visible: !tracker.query
                     Behavior on x { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
@@ -463,7 +465,7 @@ FocusScope {
                         x: 3 + index * tabs.slotWidth
                         y: 3
                         width: tabs.slotWidth
-                        height: 30
+                        height: 32
                         padding: 0
                         hoverEnabled: true
                         text: mine ? "Watchlist" : "Airing"
@@ -603,7 +605,7 @@ FocusScope {
             Layout.preferredHeight: 142
             active: !!tracker.next
             visible: active
-            sourceComponent: ClippingRectangle {
+            sourceComponent: Rectangle {
                 id: feature
                 readonly property var show: tracker.next
                 readonly property bool hasBanner: !!(show?.bannerImage)
@@ -613,34 +615,28 @@ FocusScope {
                 border.width: 1
                 border.color: tracker.hairline
 
-                // Real wide banner fades gently into the dark tonal card
-                Image {
+                // Only the backdrop needs a rounded texture. Paint text and controls
+                // directly into the window at the screen's native resolution.
+                ClippingRectangle {
                     anchors.fill: parent
-                    visible: feature.hasBanner
-                    source: feature.show?.bannerImage || ""
-                    fillMode: Image.PreserveAspectCrop
-                    sourceSize.width: 820
-                    asynchronous: true
-                    opacity: 0.78
-                }
-                // Soft ambient backdrop when only a portrait cover exists
-                Image {
-                    anchors.fill: parent
-                    visible: !feature.hasBanner
-                    source: feature.show?.coverImage?.large || ""
-                    fillMode: Image.PreserveAspectCrop
-                    sourceSize.width: 220
-                    asynchronous: true
-                    opacity: 0.22
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: Qt.alpha(Theme.m3.surface_container_low ?? Theme.bg, 0.96) }
-                        GradientStop { position: 0.56; color: Qt.alpha(Theme.m3.surface_container ?? Theme.bg, 0.88) }
-                        GradientStop { position: 1.0; color: Qt.alpha(Theme.m3.surface_container ?? Theme.bg, feature.hasBanner ? 0.14 : 0.70) }
+                    radius: feature.radius
+                    color: "transparent"
+                    Image {
+                        anchors.fill: parent
+                        source: feature.show?.bannerImage || feature.show?.coverImage?.large || ""
+                        fillMode: Image.PreserveAspectCrop
+                        sourceSize.width: feature.hasBanner ? 820 : 220
+                        asynchronous: true
+                        opacity: feature.hasBanner ? 0.78 : 0.22
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: Qt.alpha(Theme.m3.surface_container_low ?? Theme.bg, 0.96) }
+                            GradientStop { position: 0.56; color: Qt.alpha(Theme.m3.surface_container ?? Theme.bg, 0.88) }
+                            GradientStop { position: 1; color: Qt.alpha(Theme.m3.surface_container ?? Theme.bg, feature.hasBanner ? 0.14 : 0.70) }
+                        }
                     }
                 }
 
@@ -746,7 +742,7 @@ FocusScope {
                             visible: !tracker.browsing && feature.show?.episodes > 0
                             Layout.fillWidth: true
                             Layout.preferredHeight: 4
-                            Layout.maximumWidth: feature.hasBanner ? 180 : 210
+                            Layout.maximumWidth: feature.hasBanner ? 180 : Infinity
                             value: tracker.progressOf(feature.show)
                             complete: tracker.isComplete(feature.show)
                         }
@@ -846,7 +842,7 @@ FocusScope {
                 readonly property bool complete: tracker.isComplete(show)
 
                 width: list.width
-                height: 68
+                height: Math.min(70, Math.max(64, Math.floor((list.height - 3 * list.spacing) / 4)))
                 radius: 6
                 topLeftRadius: isFirst ? 18 : radius
                 topRightRadius: topLeftRadius
@@ -864,8 +860,8 @@ FocusScope {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
                     spacing: 11
 
                     ClippingRectangle {
@@ -942,7 +938,7 @@ FocusScope {
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 4
-            Layout.rightMargin: 2
+            Layout.rightMargin: 4
             spacing: 8
 
             Caption {

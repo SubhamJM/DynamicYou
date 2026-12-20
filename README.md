@@ -13,16 +13,17 @@ Run as your desktop user. On an existing desktop, review the preview carefully. 
 ```bash
 git clone --depth 1 --branch extras https://github.com/SubhamJM/DynamicYou.git
 cd DynamicYou
-./install.sh --dry-run --deps
-./install.sh --deps
+./install.sh
 ```
 
-The preview needs Python 3. On Arch, the interactive dependency installer can bootstrap Python with sudo. It checks packages, asks which apps should follow the theme, validates the staged Hyprland configuration when Hyprland is installed, then deploys the files and sets the default `ii-pixel` SDDM theme (via [sddm/install.sh](sddm/install.sh)). The built-in Quickshell lockscreen (`irislock`) is the default (`Super + L`), with `hyprlock` as fallback. Select **Hyprland** at the next login.
+**On Arch, this starts installation immediately.** Run `./install.sh --dry-run` first for a read-only preview if Python is installed. The normal installer can bootstrap Python. Enter your password only at the terminal’s sudo prompt. Packages and AUR builds run without confirmation. Review the installer and AUR packages before running it.
+
+The installer validates the staged Hyprland configuration and keeps saved app color choices. New installs leave optional app colors off unless you pass `--apps`. It sets up the ii-pixel SDDM greeter on first install when no other display manager is enabled. Select **Hyprland** at login.
 
 | If you want to… | Run |
 | --- | --- |
-| Preview a configuration-only install | `./install.sh --dry-run` |
-| Install with dependencies already available | `./install.sh` |
+| Preview a configuration-only install | `./install.sh --dry-run --no-deps` |
+| Install with dependencies already available | `./install.sh --no-deps` |
 | Install configs without app color integrations | `./install.sh --apps none` |
 | Apply colors to selected apps | `./install.sh --apps kitty,gtk,starship` |
 | Explicitly choose the browser shortcut | `./install.sh --browser zen` or `--browser helium` |
@@ -31,7 +32,7 @@ The preview needs Python 3. On Arch, the interactive dependency installer can bo
 
 **App colors** only controls theme integrations. Zen Browser theming has been removed and browser profiles are never modified; `--browser` only sets the **Super + B** shortcut. The configuration files listed in the preview are still installed. The installer updates the previous unmodified Dynamic You Zsh config. It keeps custom Zsh startup files, monitor rules, nonconflicting files, `shell-scale`, and wallpaper libraries. Kitty starts Zsh without changing the account login shell.
 
-**Dependencies** are installed automatically on Arch Linux when required tools are missing (pass `--no-deps` for config-only mode). The installer prompts for your `sudo` password once upfront, installs repo packages via `pacman`, automatically bootstraps `yay-bin` from the AUR if neither `paru` nor `yay` is installed, installs `skwd-deck-bin` and `skwd-paper-bin`, builds `hyprglass`, builds `snip-native`, and enables `skwd-walld.service`. On other distributions, supply compatible packages yourself before using `--no-deps`. See the [package list](scripts/install.py) for the complete set.
+**Dependencies** are installed automatically on Arch Linux during installation and updates (pass `--no-deps` for config-only mode). The installer requests sudo access, installs repo packages via `pacman`, automatically bootstraps `yay-bin` from the AUR if neither `paru` nor `yay` is installed, installs `skwd-deck-bin` and `skwd-paper-bin`, builds `hyprglass`, builds `snip-native`, and enables `skwd-walld.service`. On other distributions, supply compatible packages yourself before using `--no-deps`. See the [package list](scripts/install.py) for the complete set.
 
 **Wallpaper backend** — Dynamic You uses Skwd Deck and Paper v2 for images and video. The user service is **`skwd-walld.service`** (with a `d`, not `skwd-wall.service`). `--deps` installs `skwd-deck-bin` and `skwd-paper-bin` (bootstrapping `yay-bin` if needed), runs `systemctl --user daemon-reload`, and enables/starts `skwd-walld.service` automatically. The picker also starts the service on demand. New installations leave theme colors and indexing to Dynamic You. On recent Intel laptops, install `intel-media-driver` for VAAPI video decoding.
 
@@ -54,8 +55,8 @@ cd DynamicYou
 | If you want to… | Run |
 | --- | --- |
 | Update configs and reload automatically | `./install.sh --update` |
-| Update and install/rebuild dependencies (`hyprglass`, `snip-native`, RapidOCR; recommended after Hyprland or Qt upgrades) | `./install.sh --update --deps` |
-| Unattended update including services (`NetworkManager`, `BlueZ`, `skwd-walld`) | `./install.sh --update --deps --enable-services --yes` |
+| Update configs only, without packages or services | `./install.sh --update --no-deps` |
+| Preview a configuration-only update | `./install.sh --update --no-deps --dry-run` |
 | Redeploy your current checkout without running `git pull` | `./install.sh --update --no-pull` |
 | Preview incoming commits and file changes only | `./install.sh --update --dry-run` |
 
@@ -70,7 +71,7 @@ hyprctl reload
 ~/.config/quickshell/reload.sh --restart
 ```
 
-**What stays untouched on update:** `monitors.lua`, `shell-scale`, `lucidprefs/prefs.json` (including wallpaper picker style, Skwd transition settings and glass options), `lucidprefs/widgets.json`, `skwd-wall-v2/config.json`, custom `.zshrc` files, saved app color choices, and `~/Pictures/Wallpapers`. If your checkout has uncommitted edits to tracked files, `--update` stops before pulling—commit or stash them first, or pass `--no-pull`.
+**What stays untouched on update:** `monitors.lua`, `shell-scale`, `lucidprefs/prefs.json` (including wallpaper picker style, Skwd transition settings and glass options), `lucidprefs/widgets.json`, `skwd-wall-v2/config.json`, custom `.zshrc` files, saved app color choices, and existing wallpaper folders. Missing preset folders are seeded from the checkout. If your checkout has uncommitted edits to tracked files, `--update` stops before pulling—commit or stash them first, or pass `--no-pull`.
 
 ## First login
 
@@ -82,7 +83,7 @@ Press **Super + U** to open the control center.
 | Weather | The shell estimates your city from your public IP using ipapi.co or ipwho.is, then requests an Open-Meteo forecast. A VPN may place you in another city. In Date & Time, disable **Auto-detect location** to enter a city manually. Automatic system time-zone changes are off by default. |
 | Displays | New setups use each display's preferred mode and automatic placement. Adjust scaling in `~/.config/hypr/modules/monitors.lua`. The shell defaults to 1.00. See [Display scaling](#display-scaling). |
 | Battery | Charge limits require a supported kernel interface. The dependency installer skips the limit service on unsupported hardware. |
-| Networking | The installer offers NetworkManager and BlueZ when inactive. It checks for competing network managers. For unattended service setup, use `--deps --enable-services`. |
+| Networking | NetworkManager and BlueZ start automatically when eligible. An active competing network manager is preserved. |
 
 ### Display scaling
 

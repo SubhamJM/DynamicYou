@@ -560,9 +560,9 @@ ShellRoot {
     readonly property bool isPopupMode: activeMode !== "idle" && activeMode !== "osd"
 
     // Set the exit timing before activeMode updates the geometry bindings.
-    property bool closingLauncher: false
+    property bool closingPanel: false
     function collapseToIdle() {
-        if (root.activeMode === "launcher") root.closingLauncher = true;
+        root.closingPanel = root.isExpanding;
         root.isWorkspacePeeking = false;
         root.openedViaShortcut = false;
         root.activeMode = "idle";
@@ -619,15 +619,8 @@ ShellRoot {
                 root.powerMenuReturnMode = root.isExpanding ? root.activeMode : "idle";
             root.openedViaShortcut = fromShortcut;
             root.activeMode = newMode;
-            if (typeof GlobalStates !== "undefined") {
-                if (newMode === "launcher") {
-                    if (typeof GlobalStates !== "undefined") {
-                GlobalStates.overviewOpen = true;
-            }
-                } else {
-                    GlobalStates.overviewOpen = false;
-                }
-            }
+            if (typeof GlobalStates !== "undefined")
+                GlobalStates.overviewOpen = newMode === "launcher";
             if (root.isWindowFullscreen) {
                 root.barHoverRevealed = true;
             }
@@ -679,13 +672,12 @@ ShellRoot {
 
     Timer {
         id: moduleUnloadTimer
-        interval: 900 // Release the panel after the closing morph and rapid reopens.
+        interval: 4000 // Keep recently closed panels warm so rapid reopens are instant and stutter-free.
         repeat: false
         onTriggered: {
             if (root.activeMode === "idle" || root.activeMode === "hover" || root.activeMode === "osd") {
                 root.loadedExpandedMode = "";
-                root.closingLauncher = false;
-                Qt.callLater(gc);
+                root.closingPanel = false;
             }
         }
     }
@@ -914,10 +906,10 @@ ShellRoot {
         pageExit.stop();
         modulesContainer.pendingPage = "";
         modulesContainer.exitProgress = 0;
+        if (activeMode !== "idle") root.closingPanel = false;
         const launcherWasLoaded = root.launcherMod !== null;
         if (activeMode !== "idle" && activeMode !== "hover" && activeMode !== "osd") {
             root.previousExpandedMode = activeMode;
-            root.closingLauncher = false;
             moduleUnloadTimer.stop();
             if (root.loadedExpandedMode !== activeMode)
                 modulesContainer.transitionToNextPage();
@@ -942,7 +934,9 @@ ShellRoot {
             }
         }
 
-        if (activeMode === "launcher") {
+        if (activeMode === "theme" && root.themeMod) {
+            root.themeMod.resetSelection();
+        } else if (activeMode === "launcher") {
             if (launcherWasLoaded && root.launcherMod) {
                 root.launcherMod.searchInput.clear();
                 root.launcherMod.onOpened();
@@ -957,7 +951,6 @@ ShellRoot {
         Qt.callLater(() => {
             root.regainFocus();
             // Keep the query stable while the launcher folds back into the bar.
-            if (activeMode !== "theme" && root.themeMod) root.themeMod.resetSearch();
             if (activeMode !== "clipboard" && root.clipMod) root.clipMod.searchInput.text = "";
             if (activeMode !== "taskmanager" && root.taskMgrMod) root.taskMgrMod.searchInput.text = "";
         });
@@ -1923,7 +1916,8 @@ ShellRoot {
             width: notch.width + (root.cornerCurveRadius * 2)
             height: notch.height
 
-            y: root.notchHidden ? (-notchContainer.height - root.cornerCurveRadius - 32) : root.barTopGap
+            // A constant exit target avoids restarting the slide on every height change.
+            y: root.notchHidden ? -50 : root.barTopGap
             opacity: root.notchHidden ? 0.0 : 1.0
             visible: opacity > 0.001
 
@@ -2005,6 +1999,18 @@ ShellRoot {
                 sourceSize: Qt.size(Math.max(1, Math.round(panel.width)), Math.max(1, Math.round(panel.height)))
             }
 
+            // One continuous falloff. Match the live radius throughout the morph.
+            RectangularShadow {
+                anchors.fill: barBgRect
+                z: -3
+                visible: NotchConfig.shadowEnabled && !root.barAttached && !root.surfaceGlassActive && !root.compositorGlassLayerActive
+                radius: barBgRect.radius
+                offset: Qt.vector2d(NotchConfig.shadowHorizontalOffset, NotchConfig.shadowVerticalOffset)
+                blur: 10
+                color: Qt.alpha(NotchConfig.shadowColor, NotchConfig.shadowOpacity)
+                cached: false
+            }
+
             // Floating bar surface follows the existing body dimensions.
             Rectangle {
                 id: barBgRect
@@ -2017,14 +2023,6 @@ ShellRoot {
                 antialiasing: true
                 color: root.surfaceGlassActive ? "transparent" : root.notchSurfaceColor
                 Behavior on color { ColorAnimation { duration: NotchConfig.animColor } }
-                layer.enabled: NotchConfig.shadowEnabled && !root.surfaceGlassActive && !root.compositorGlassLayerActive
-                layer.effect: MultiEffect {
-                    shadowEnabled: true
-                    shadowColor: NotchConfig.shadowColor
-                    shadowOpacity: NotchConfig.shadowOpacity
-                    shadowBlur: NotchConfig.shadowBlur
-                    shadowVerticalOffset: NotchConfig.shadowVerticalOffset
-                }
 
                 Loader {
                     anchors.fill: parent
@@ -2063,20 +2061,7 @@ ShellRoot {
                 }
             }
 
-            Rectangle {
-                id: popupCornerMask
-                width: notch.width
-                height: notch.height
-                radius: notch.bottomLeftRadius
-                visible: false
-                layer.enabled: true
-                layer.smooth: true
-                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio)),
-                    Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
-                color: "white"
-            }
-
-            // Notch Surface
+            // Notch Surface — plain Rectangle keeps glyphs razor-sharp at native DPR with zero FBO reallocations.
             Rectangle {
                 id: notch
                 anchors.top: parent.top
@@ -2176,36 +2161,29 @@ ShellRoot {
                 radius: bottomLeftRadius
                 topLeftRadius: root.barAttached ? 0 : bottomLeftRadius
                 topRightRadius: topLeftRadius
-                // Mask moving edges only. At rest, draw glyphs directly to the window.
-                layer.enabled: !root.barAttached && (root.isExpanding || modulesContainer.visible)
-                    && (!root.isExpanding || width !== root.targetWidth || height !== root.targetHeight
-                        || bottomLeftRadius !== root.targetRadius || modulesContainer.pageBlend < 1)
-                layer.smooth: true
-                layer.textureSize: Qt.size(Math.max(1, Math.ceil(width * Screen.devicePixelRatio)),
-                    Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
-                layer.effect: MultiEffect {
-                    maskEnabled: true
-                    maskSource: popupCornerMask
-                    maskThresholdMin: 0.5
-                    maskSpreadAtMin: 1
-                }
                 bottomLeftRadius: root.targetRadius
                 bottomRightRadius: bottomLeftRadius
 
-                readonly property bool launcherMorph: root.activeMode === "launcher"
-                    || (root.loadedExpandedMode === "launcher" && root.isDashMode)
-                readonly property int morphDuration: launcherMorph ? (root.closingLauncher ? 240 : 500) : root.isOsdMode ? NotchConfig.animOsdMorph
+                // Preserve the launcher's own opening and closing choreography.
+                readonly property bool panelMotion: root.isExpanding ? root.activeMode !== "launcher"
+                    : root.closingPanel && root.loadedExpandedMode !== "launcher"
+                readonly property bool isDirectSwitch: root.isExpanding && pageReveal.running
+                readonly property int morphDuration: panelMotion ? (root.closingPanel ? 215 : isDirectSwitch ? 220 : 265)
+                    : root.closingPanel ? NotchConfig.animNotchExit
+                    : root.isOsdMode ? NotchConfig.animOsdMorph
                     : !root.barAttached && root.activeMode === "hover" ? NotchConfig.animBarStretch
                     : !root.barAttached ? (root.isExpanding
-                        ? (pageReveal.running ? NotchConfig.animFloatingSwitch : NotchConfig.animFloatingOpen)
+                        ? (isDirectSwitch ? NotchConfig.animFloatingSwitch : NotchConfig.animFloatingOpen)
                         : NotchConfig.animFloatingClose)
-                    : root.isExpanding && pageReveal.running ? NotchConfig.animNotchSwitch
+                    : isDirectSwitch ? NotchConfig.animNotchSwitch
                     : root.isExpanding ? NotchConfig.popupOpenDuration(root.targetWidth, root.targetHeight)
                     : NotchConfig.animNotchExit
-                readonly property var morphCurve: launcherMorph ? (root.closingLauncher ? [0.2, 0, 0, 1, 1, 1] : [0.38, 1.21, 0.22, 1, 1, 1])
+                readonly property var morphCurve: panelMotion
+                    ? (root.closingPanel ? [0.32, 0.08, 0.26, 1, 1, 1] : [0.27, 0.16, 0.18, 1, 1, 1])
+                    : root.closingPanel ? NotchConfig.curveAccel
                     : !root.barAttached && root.isDashMode
                     ? NotchConfig.curveBarStretch
-                    : !root.barAttached && root.isExpanding ? (pageReveal.running
+                    : !root.barAttached && root.isExpanding ? (isDirectSwitch
                         ? NotchConfig.curvePanelSwitch : NotchConfig.curvePanelOpen)
                     : !root.barAttached ? NotchConfig.curveFloating
                     : root.isExpanding ? NotchConfig.curveMorph : NotchConfig.curveAccel
@@ -2248,33 +2226,34 @@ ShellRoot {
                 // Keep the clock and dash controls at bar height while the panel expands.
                 Item {
                     id: dashContainer
-                    property int dashHeight: NotchConfig.modeDimensions["idle"].height
+                    property size dashSize: Qt.size(NotchConfig.modeDimensions.idle.width, NotchConfig.modeDimensions.idle.height)
 
                     anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    height: Math.min(notch.height, dashHeight)
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(notch.width, dashSize.width)
+                    height: Math.min(notch.height, dashSize.height)
                     z: 5
 
                     Binding {
                         target: dashContainer
-                        property: "dashHeight"
-                        value: root.targetHeight
+                        property: "dashSize"
+                        value: Qt.size(root.targetWidth, root.targetHeight)
                         when: root.isDashMode && !root.notificationIsland
                         restoreMode: Binding.RestoreNone
                     }
 
                     property real dashBlend: root.isDashMode && !root.notificationIsland ? 1 : 0
-                    readonly property real surfaceReveal: root.barAttached || !root.isDashMode ? 1
-                        : Math.min(NotchConfig.revealBetween(root.targetHeight / Math.max(1, notch.height), 0.24, 0.95),
-                            NotchConfig.revealBetween(root.targetWidth / Math.max(1, notch.width), 0.52, 0.96))
+                    readonly property real surfaceReveal: !root.isDashMode ? 1
+                        : notch.panelMotion ? 1 - NotchConfig.revealBetween(modulesContainer.expansion, 0.01, 0.27)
+                        : Math.min(NotchConfig.revealBetween(root.targetHeight / Math.max(1, notch.height), 0.14, 0.85),
+                            NotchConfig.revealBetween(root.targetWidth / Math.max(1, notch.width), 0.35, 0.90))
                     opacity: dashBlend * surfaceReveal
                     visible: opacity > 0.01
                     Behavior on dashBlend {
                         NumberAnimation {
                             duration: root.notificationIsland ? 85 : root.isDashMode ? NotchConfig.animDashEnter
-                                : root.barAttached ? NotchConfig.animDashExit : 90
-                            easing.type: Easing.OutQuad
+                                : root.barAttached ? NotchConfig.animDashExit : 85
+                            easing.type: Easing.OutCubic
                         }
                     }
 
@@ -2296,14 +2275,20 @@ ShellRoot {
                     property size layoutSize: Qt.size(0, 0)
                     readonly property bool fullBleed: ["switcher", "music", "battery", "launcher", "theme", "wallpaper", "wallsort", "utility", "powermenu", "calendar", "activities", "anime", "deviceHub", "clipboard", "shelf", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
                     readonly property int inset: fullBleed ? 0 : ["wifi", "hotspot", "bluetooth"].includes(root.loadedExpandedMode) ? 14 : 12
-                    readonly property real revealProgress: root.barAttached
+                    readonly property real expansion: Math.max(0, Math.min(1,
+                        (notch.height - NotchConfig.modeDimensions.idle.height)
+                        / Math.max(1, layoutSize.height - NotchConfig.modeDimensions.idle.height)))
+                    readonly property real revealProgress: notch.panelMotion
+                        ? Math.min(NotchConfig.revealBetween(expansion, 0.12, 0.84),
+                            NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.68, 0.99))
+                        : root.barAttached
                         ? NotchConfig.popupReveal(root.loadedExpandedMode,
                             layoutSize.width, layoutSize.height, inset, notch.width, notch.height)
                         : !root.isExpanding ? Math.min(
-                            NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.45, 0.90),
-                            NotchConfig.revealBetween(notch.height / Math.max(1, layoutSize.height), 0.17, 0.82))
-                        : Math.min(NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.68, 0.98),
-                            NotchConfig.revealBetween(notch.height / Math.max(1, layoutSize.height), 0.33, 0.94))
+                            NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.42, 0.86),
+                            NotchConfig.revealBetween(notch.height / Math.max(1, layoutSize.height), 0.20, 0.78))
+                        : Math.min(NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.44, 0.90),
+                            NotchConfig.revealBetween(notch.height / Math.max(1, layoutSize.height), 0.22, 0.84))
                     property real contentBlend: root.isExpanding ? 1 : 0
                     property real pageBlend: 1
                     property real exitProgress: 0
@@ -2326,7 +2311,7 @@ ShellRoot {
                     }
 
                     function transitionToNextPage() {
-                        const switching = root.loadedExpandedMode !== "" && contentBlend >= 0.85;
+                        const switching = root.loadedExpandedMode !== "" && contentBlend > 0.1;
                         pageReveal.stop();
                         entryDirection = !switching ? 0 : root.activeMode === "utility" ? -1
                             : root.loadedExpandedMode === "utility" ? 1 : 0
@@ -2349,7 +2334,7 @@ ShellRoot {
                         restoreMode: Binding.RestoreNone
                     }
 
-                    opacity: contentBlend * revealProgress * pageBlend * (1 - exitProgress)
+                    opacity: (notch.panelMotion ? 1 : contentBlend) * revealProgress * pageBlend * (1 - exitProgress)
                     visible: opacity > 0.001
                     enabled: root.isExpanding
 
@@ -2382,10 +2367,10 @@ ShellRoot {
                         id: moduleLoader
                         anchors.fill: parent
                         transform: Translate {
-                            x: Math.round(12 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
-                                + (modulesContainer.pendingPage === "utility" ? 7 : -7) * modulesContainer.exitProgress)
-                            y: modulesContainer.entryDirection && root.isExpanding ? 0 : root.barAttached ? 4 * (1 - modulesContainer.pageBlend)
-                                : root.isExpanding ? 4 * (1 - modulesContainer.pageBlend * modulesContainer.revealProgress) : 0
+                            x: Math.round(10 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
+                                + (modulesContainer.pendingPage === "utility" ? 6 : -6) * modulesContainer.exitProgress)
+                            y: notch.panelMotion || modulesContainer.entryDirection ? 0
+                                : Math.round(6 * (1 - modulesContainer.pageBlend * modulesContainer.revealProgress))
                         }
                         asynchronous: false
                         source: root.getModuleSource(root.loadedExpandedMode)
@@ -3033,7 +3018,8 @@ ShellRoot {
             }
 
             visible: opacity > 0.001
-            opacity: mediaActive && root.isDashMode && !root.notchHidden ? 1.0 : 0.0
+            opacity: mediaActive && root.isDashMode && !root.notchHidden
+                && (!notch.panelMotion || modulesContainer.expansion < 0.18) ? 1.0 : 0.0
             scale: mediaActive ? 1.0 : 0.75
             transformOrigin: Item.Center
 

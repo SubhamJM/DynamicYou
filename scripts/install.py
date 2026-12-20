@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install Dynamic You with a preview, per-application consent and rollback."""
+"""Install Dynamic You with a preview, saved app choices and rollback."""
 
 import argparse
 from contextlib import contextmanager
@@ -84,10 +84,6 @@ def integration_choices(args, previous):
         if names - APPS.keys():
             raise ValueError(f"Unknown app integration(s): {', '.join(sorted(names - APPS.keys()))}")
         return {app: app in names for app in APPS}
-    if sys.stdin.isatty() and not (args.yes or args.dry_run):
-        print("Choose which apps should follow the Dynamic You theme.")
-        for app, label in APPS.items():
-            enabled[app] = confirm(f"Use Dynamic You colors for {label}?", enabled[app])
     return enabled
 
 
@@ -304,6 +300,10 @@ def install_plan(deps=False, shell_scale=None):
     # A standalone desktop must still work after the checkout is moved.
     wallpapers = HOME / "Pictures/Wallpapers"
     changes.append(Change(wallpapers, ROOT / "Wallpapers", "keep" if exists(wallpapers) else "install"))
+    if wallpapers.is_dir() and not wallpapers.is_symlink():
+        for folder in sorted((ROOT / "Wallpapers").iterdir()):
+            if folder.is_dir() and not exists(wallpapers / folder.name):
+                changes.append(Change(wallpapers / folder.name, folder, "install"))
     optional_links = {
         BIN / "lock-screen.sh": CONFIG / "hypr/scripts/lock-screen.sh",
         BIN / "hotspot": CONFIG / "scripts/hotspot.sh",
@@ -321,9 +321,9 @@ def print_plan(changes, selected, deps):
         print(f"  {change.action:16} {change.target}{backup}")
     print("  App colors: " + (", ".join(app for app in APPS if selected[app]) or "none"))
     if deps:
-        missing_skwd = not all(has_command(t) for t in SKWD_TOOLS)
+        missing_skwd = bool(skwd_missing())
         aur_helper = shutil.which("paru") or shutil.which("yay")
-        print("  Arch packages: install missing packages (prompts once for sudo)")
+        print("  Arch packages: install missing packages (sudo required)")
         if missing_skwd:
             how = f"via {Path(aur_helper).name}" if aur_helper else "bootstrapping yay-bin first"
             print(f"  AUR packages: skwd-deck-bin, skwd-paper-bin ({how})")
@@ -395,7 +395,7 @@ def initialize_theme(stage, old):
         recorded = stage / "current-wallpaper.txt"
         chosen = Path(recorded.read_text().strip()) if recorded.is_file() else None
         library = HOME / "Pictures/Wallpapers"
-        if not chosen and not exists(library) and preset.name == "Afterglow":
+        if not chosen and not library.is_symlink() and not exists(library / "Afterglow") and preset.name == "Afterglow":
             chosen = library / "Afterglow/wallhaven-9o833w_3840x2400.png"
             if (ROOT / "Wallpapers" / chosen.relative_to(library)).is_file():
                 recorded.unlink(missing_ok=True)
@@ -526,21 +526,22 @@ def runtime_version(prog):
 SKWD_TOOLS = ("skwd-walld", "skwd-wall-scan", "skwd-helm", "skwd-wall-still", "skwd-wall-vk", "skwd-paper-v2")
 
 
-def missing_required_deps():
-    return (
-        not shutil.which("Hyprland")
-        or runtime_version("qs") < (0, 3, 2)
-        or not all(has_command(tool) for tool in SKWD_TOOLS)
-        or not hyprglass_ready()
-    )
+def skwd_missing():
+    # Local binaries alone do not provide the systemd service used by the picker.
+    missing = [name for name in SKWD_TOOLS if not has_command(name)]
+    unit = "skwd-walld.service"
+    if not any((base / unit).is_file() for base in
+               (CONFIG / "systemd/user", Path("/etc/systemd/user"), Path("/usr/lib/systemd/user"))):
+        missing.append(unit)
+    return missing
 
 
-def ensure_aur_helper(yes=False):
+def ensure_aur_helper():
     helper = shutil.which("paru") or shutil.which("yay")
     if helper:
         return helper
     print("No AUR helper found; bootstrapping yay-bin from the AUR...")
-    pac_flags = ["--needed", "--noconfirm"] if yes else ["--needed"]
+    pac_flags = ["--needed", "--noconfirm"]
     subprocess.run(["sudo", "pacman", "-S", *pac_flags, "base-devel", "git"], check=True)
     with tempfile.TemporaryDirectory(prefix="dy-yay-bin-") as tmp:
         yay_dir = Path(tmp) / "yay-bin"
@@ -548,7 +549,7 @@ def ensure_aur_helper(yes=False):
             ["git", "clone", "--depth", "1", "https://aur.archlinux.org/yay-bin.git", str(yay_dir)],
             check=True,
         )
-        mk_flags = ["-si", "--needed", "--noconfirm"] if yes else ["-si", "--needed"]
+        mk_flags = ["-si", "--needed", "--noconfirm"]
         subprocess.run(["makepkg", *mk_flags], cwd=yay_dir, check=True)
     helper = shutil.which("yay") or shutil.which("paru")
     if not helper:
@@ -556,14 +557,14 @@ def ensure_aur_helper(yes=False):
     return helper
 
 
-def install_deps(selected, browser, yes=False):
+def install_deps(selected, browser, updating=False):
     if not (shutil.which("pacman") and Path("/etc/arch-release").exists()):
         raise ValueError("--deps is available on Arch-based distributions. Install dependencies with your package manager.")
     if not shutil.which("sudo"):
         raise ValueError("sudo is required to install system packages. Install sudo and add your user to wheel.")
     print("Requesting sudo access to install required packages...")
     subprocess.run(["sudo", "-v"], check=True)
-    pac_flags = ["--needed", "--noconfirm"] if yes else ["--needed"]
+    pac_flags = ["--needed", "--noconfirm"]
     core = ("hyprland hyprlock hypridle hyprpicker hyprlauncher hyprpolkitagent hyprsunset "
             "xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xorg-xwayland xdg-utils "
             "sddm qt6-svg qt6-declarative gcc make binutils pkgconf pixman libdrm wayland "
@@ -576,8 +577,7 @@ def install_deps(selected, browser, yes=False):
             "neovim eza git zsh zsh-autosuggestions zsh-syntax-highlighting direnv zoxide lazygit").split()
     if runtime_version("qs") < (0, 3, 2):
         core.append("quickshell")
-    if selected["starship"]:
-        core.append("starship")
+    core.append("starship")
     if selected["kde"]:
         core.append("plasma-integration")
     if selected["qt6ct"]:
@@ -598,14 +598,21 @@ def install_deps(selected, browser, yes=False):
             browser_package = package
     if needed:
         subprocess.run(["sudo", "pacman", "-S", *pac_flags, *needed], check=True)
-    need_skwd = not all(has_command(tool) for tool in SKWD_TOOLS)
+    missing = skwd_missing()
+    need_skwd = bool(missing)
     if need_skwd or browser_package:
-        helper = ensure_aur_helper(yes=yes)
-        aur_flags = ["-S", "--needed", "--noconfirm"] if yes else ["-S", "--needed"]
+        helper = ensure_aur_helper()
+        aur_flags = ["-S", "--needed", "--noconfirm"]
         if need_skwd:
             print("Installing Skwd wallpaper backend (skwd-deck-bin, skwd-paper-bin)...")
-            subprocess.run([helper, *aur_flags, "skwd-deck-bin", "skwd-paper-bin"], check=True)
-            still_missing = [tool for tool in SKWD_TOOLS if not has_command(tool)]
+            # A missing package file needs a reinstall even if pacman reports the current version.
+            packages = []
+            if any(tool.startswith(("skwd-walld", "skwd-helm", "skwd-wall-scan")) for tool in missing):
+                packages.append("skwd-deck-bin")
+            if any(tool in missing for tool in ("skwd-paper-v2", "skwd-wall-still", "skwd-wall-vk")):
+                packages.append("skwd-paper-bin")
+            subprocess.run([helper, "-S", "--noconfirm", *packages], check=True)
+            still_missing = skwd_missing()
             if still_missing:
                 raise ValueError(f"Skwd installation completed but missing tools: {', '.join(still_missing)}")
         if browser_package:
@@ -619,11 +626,13 @@ def install_deps(selected, browser, yes=False):
     else:
         print("Skipping the charge-limit service. No supported battery control or systemd session.")
     sddm_installer = ROOT / "sddm/install.sh"
-    if sddm_installer.is_file():
+    manager = Path("/etc/systemd/system/display-manager.service")
+    other_manager = manager.is_symlink() and manager.resolve().name != "sddm.service"
+    if not updating and sddm_installer.is_file() and not other_manager:
         subprocess.run(["sudo", "bash", str(sddm_installer)], check=True)
 
 
-def configure_services(explicit, interactive):
+def configure_services():
     for unit, label in (("NetworkManager.service", "NetworkManager for Wi-Fi"),
                         ("bluetooth.service", "BlueZ for Bluetooth")):
         result = subprocess.run(["systemctl", "is-active", "--quiet", unit], check=False)
@@ -636,52 +645,17 @@ def configure_services(explicit, interactive):
         if active_other_network:
             print(f"Keeping the existing network service. To use Wi-Fi in the bar, configure {unit} when you switch network managers.")
             continue
-        if explicit or (interactive and confirm(f"Enable and start {label}?")):
-            result = subprocess.run(["sudo", "systemctl", "enable", "--now", unit], check=False)
-            if result.returncode:
-                print(f"Could not start {label}. Check systemctl status {unit}.", file=sys.stderr)
-        else:
-            print(f"When ready, start {label} with: sudo systemctl enable --now {unit}")
-    user_unit = "skwd-walld.service"
-    # skwd-deck-bin does not call daemon-reload on install; reload so systemd sees newly installed units.
-    subprocess.run(
-        ["systemctl", "--user", "daemon-reload"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
-    )
-    has_user_unit = subprocess.run(
-        ["systemctl", "--user", "list-unit-files", user_unit],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
-    ).returncode == 0
-    unit_on_disk = (
-        Path("/usr/lib/systemd/user", user_unit).is_file()
-        or (CONFIG / "systemd/user" / user_unit).is_file()
-    )
-    if not has_user_unit:
-        if unit_on_disk:
-            # Enable even without a running user session bus so it starts automatically on login.
-            res = subprocess.run(["systemctl", "--user", "enable", user_unit], check=False)
-            if res.returncode == 0:
-                print(f"Enabled {user_unit} (will start on next graphical login).")
-            else:
-                print(
-                    f"User systemd session is not active yet. After logging in, run: "
-                    f"systemctl --user daemon-reload && systemctl --user enable --now {user_unit}"
-                )
-        else:
-            print(
-                f"{user_unit} was not found (note the 'd' in {user_unit}). Re-run ./install.sh --deps "
-                "to install skwd-deck-bin, then check systemctl --user status skwd-walld.service.",
-                file=sys.stderr,
-            )
-    elif subprocess.run(
-        ["systemctl", "--user", "is-active", "--quiet", user_unit], check=False
-    ).returncode != 0:
-        # skwd-walld is required for Dynamic You wallpapers; enable and start it automatically.
-        result = subprocess.run(["systemctl", "--user", "enable", "--now", user_unit], check=False)
-        if result.returncode == 0:
-            print(f"Enabled and started {user_unit}.")
-        else:
-            print(f"Could not start {user_unit} right now. Check systemctl --user status {user_unit}.", file=sys.stderr)
+        subprocess.run(["sudo", "systemctl", "enable", "--now", unit], check=True)
+
+    # A running service can still be disabled for subsequent logins.
+    unit = "skwd-walld.service"
+    online = subprocess.run(["systemctl", "--user", "daemon-reload"], check=False).returncode == 0
+    if online:
+        subprocess.run(["systemctl", "--user", "enable", "--now", unit], check=True)
+        subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit], check=True)
+    else:
+        subprocess.run(["systemctl", "--user", "--no-reload", "enable", unit], check=True)
+        print(f"Enabled {unit} for next login. No user bus is available yet.")
 
 
 def pull_updates(dry_run):
@@ -735,6 +709,7 @@ def post_deploy_refresh(updating, deps):
         builder = CONFIG / "quickshell/scripts/snip-native/build.sh"
         if subprocess.run(["bash", str(builder)]).returncode:
             print("Native screenshot tools unavailable. Using the built-in editor.", file=sys.stderr)
+        configure_services()
     if updating and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         if shutil.which("hyprctl"):
             res = subprocess.run(["hyprctl", "reload"], capture_output=True, text=True, check=False)
@@ -799,14 +774,14 @@ def rollback(name, dry_run, yes):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="show the changes without writing files")
-    parser.add_argument("--yes", "-y", action="store_true", help="accept the preview and retain saved app choices by default")
+    parser.add_argument("--yes", "-y", action="store_true", help="skip confirmation when restoring a backup")
     parser.add_argument("--update", "-u", action="store_true",
                         help="pull latest changes (fast-forward), redeploy configs preserving preferences, and reload the live session")
     parser.add_argument("--no-pull", action="store_true",
                         help="with --update, skip git pull and redeploy the current checkout")
     parser.add_argument("--from-pull", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--deps", "--install", "-i", dest="deps", action="store_true",
-                        help="install missing Arch/AUR dependencies, build hyprglass and enable skwd-walld (default on fresh Arch installs)")
+                        help="install missing Arch/AUR dependencies, build hyprglass and enable skwd-walld (default on Arch installs and updates)")
     parser.add_argument("--no-deps", dest="deps", action="store_false", help="deploy configs only")
     parser.set_defaults(deps=None)
     parser.add_argument("--enable-services", action="store_true",
@@ -820,7 +795,7 @@ def main():
         parser.error("Use a positive shell scale between 0.01 and 10.")
     if args.deps is None:
         on_arch = bool(shutil.which("pacman") and Path("/etc/arch-release").exists())
-        args.deps = bool(on_arch and not args.update and missing_required_deps())
+        args.deps = on_arch
     if args.enable_services and not args.deps:
         parser.error("--enable-services requires --deps")
     if args.no_pull and not args.update:
@@ -859,11 +834,8 @@ def main():
         print(f"  Browser shortcut: {browser}")
     if args.dry_run:
         return
-    if not args.yes and not confirm(f"{'Update' if args.update else 'Install'} Dynamic You using this plan?", default=True):
-        print(f"{'Update' if args.update else 'Installation'} cancelled.")
-        return
     if args.deps:
-        install_deps(choices, browser, yes=args.yes)
+        install_deps(choices, browser, args.update)
 
     with locked():
         changes = install_plan(args.deps, args.shell_scale)
@@ -895,8 +867,6 @@ def main():
                 raise
             backup.status("complete")
     post_deploy_refresh(args.update, args.deps)
-    if args.deps:
-        configure_services(args.enable_services, sys.stdin.isatty() and not args.yes)
     if args.update:
         print("Updated. Live changes reload automatically when inside Hyprland.")
     else:

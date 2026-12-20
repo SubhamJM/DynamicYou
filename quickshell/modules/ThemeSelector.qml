@@ -18,14 +18,12 @@ FocusScope {
     property string applyError: ""
     property bool scanFailed: false
     property bool stripReady: false
-    property int refreshGeneration: 0
-    property string activeName: Theme.currentThemeName
 
     readonly property bool glassOn: typeof Prefs !== "undefined" && Boolean(Prefs.modulesGlassEnabled)
-    readonly property bool opening: scanner.running || activeNameReader.running
+    readonly property bool opening: scanner.running && !themes.length
     readonly property var results: themes
     readonly property var activeTheme: themes.find(theme => {
-        const active = picker.activeName.toLowerCase().trim();
+        const active = Theme.currentThemeName.toLowerCase().trim();
         return theme.rawName.toLowerCase() === active || theme.themeName.toLowerCase().trim() === active;
     }) ?? null
     readonly property var selected: results[strip.currentIndex] ?? null
@@ -37,11 +35,10 @@ FocusScope {
     }
 
     function forceThemeFocus(): void {
-        if (picker.notch && picker.notch.activeMode === "theme") activeNameReader.running = true;
         picker.forceActiveFocus();
     }
 
-    function resetSearch(): void {
+    function resetSelection(): void {
         applyError = "";
         centerActive();
     }
@@ -50,13 +47,6 @@ FocusScope {
         const active = activeTheme?.rawName ?? "";
         const index = results.findIndex(theme => theme.rawName === active);
         strip.selectIndex(results.length ? Math.max(0, index) : -1, false);
-    }
-
-    function refreshStrip(): void {
-        const generation = ++refreshGeneration;
-        Qt.callLater(() => {
-            if (generation === picker.refreshGeneration) picker.centerActive();
-        });
     }
 
     function applyTheme(name: string): void {
@@ -69,12 +59,12 @@ FocusScope {
         if (notch) notch.collapseToIdle();
     }
 
-    onResultsChanged: {
-        if (stripReady) refreshStrip();
-    }
+    // Wait until both the theme list and the active preset binding have settled.
+    onResultsChanged: if (stripReady) Qt.callLater(picker.centerActive)
+    onActiveThemeChanged: if (stripReady) Qt.callLater(picker.centerActive)
     Component.onCompleted: {
         stripReady = true;
-        refreshStrip();
+        centerActive();
         forceThemeFocus();
     }
     Keys.onLeftPressed: event => { strip.step(-1); event.accepted = true; }
@@ -87,10 +77,6 @@ FocusScope {
 
     Connections {
         target: Theme
-        function onCurrentThemeNameChanged() {
-            picker.activeName = Theme.currentThemeName;
-            if (picker.notch && picker.notch.activeMode === "theme") picker.centerActive();
-        }
         function onPresetApplyFinished(success) {
             if (!success) {
                 picker.applyError = "Couldn’t apply this theme. Try again.";
@@ -100,22 +86,6 @@ FocusScope {
         }
     }
 
-    Process {
-        id: activeNameReader
-        command: ["cat", Theme.activeThemeDir + "/theme-name.txt"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                picker.activeName = text.trim() || Theme.currentThemeName;
-                picker.centerActive();
-            }
-        }
-        onExited: code => {
-            if (code !== 0) {
-                picker.activeName = Theme.currentThemeName;
-                picker.centerActive();
-            }
-        }
-    }
     Process {
         id: scanner
         running: true
@@ -196,7 +166,11 @@ FocusScope {
 
                 Behavior on x {
                     enabled: strip.movingSelection && !picker.opening
-                    Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
+                    NumberAnimation {
+                        duration: 220
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: NotchConfig.curvePanelSwitch
+                    }
                 }
 
                 Repeater {
@@ -226,7 +200,7 @@ FocusScope {
                         focusPolicy: Qt.NoFocus
                         hoverEnabled: true
                         enabled: !Theme.presetApplying
-                        padding: 13
+                        padding: 14
                         HoverHandler { cursorShape: swatch.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
                         // Pure M3 tonal elevation — depth from surface contrast, zero loud outlines.
@@ -335,9 +309,21 @@ FocusScope {
 
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                property real travel: 0
+                onActiveChanged: if (!active) travel = 0
                 onWheel: event => {
-                    const delta = event.angleDelta.x || event.angleDelta.y || event.pixelDelta.x || event.pixelDelta.y;
-                    if (delta !== 0) strip.step(delta < 0 ? 1 : -1);
+                    // A wheel detent is 120 units. A touchpad sends many small deltas.
+                    const pixels = event.pixelDelta;
+                    const angle = event.angleDelta;
+                    const delta = pixels.x || pixels.y
+                        ? (Math.abs(pixels.x) > Math.abs(pixels.y) ? pixels.x : pixels.y) / 64
+                        : (Math.abs(angle.x) > Math.abs(angle.y) ? angle.x : angle.y) / 120;
+                    if (delta * travel < 0) travel = 0;
+                    travel += delta;
+                    if (Math.abs(travel) >= 1) {
+                        strip.step(travel < 0 ? 1 : -1);
+                        travel %= 1;
+                    }
                     event.accepted = true;
                 }
             }
@@ -358,7 +344,7 @@ FocusScope {
 
                 Controls.AbstractButton {
                     id: prevBtn
-                    width: 28
+                    width: 32
                     height: 32
                     padding: 0
                     hoverEnabled: true
@@ -406,7 +392,7 @@ FocusScope {
 
                 Controls.AbstractButton {
                     id: nextBtn
-                    width: 28
+                    width: 32
                     height: 32
                     padding: 0
                     hoverEnabled: true
@@ -445,7 +431,7 @@ FocusScope {
                 opacity: 0.78
                 text: picker.applyError || (Theme.presetApplying ? "Applying…"
                     : picker.opening || !picker.selected ? ""
-                    : picker.selectedIsActive ? "Current theme" : "Enter to apply")
+                    : picker.selectedIsActive ? "←  →   Browse themes" : "Enter to apply")
             }
 
             Controls.AbstractButton {
