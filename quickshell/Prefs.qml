@@ -667,7 +667,8 @@ Singleton {
     property alias dockGlassBehind: s.dockGlassBehind
     property alias barGlassEnabled: s.barGlassEnabled
     property alias barGlassBehind: s.barGlassBehind
-    property alias modulesGlassEnabled: s.modulesGlassEnabled
+    // Keep existing module bindings on the same persisted switch as the bar.
+    readonly property bool modulesGlassEnabled: s.barGlassEnabled
     property alias dockGlassBlur: s.dockGlassBlur
     property alias dockGlassTint: s.dockGlassTint
     property alias dockGlassBevel: s.dockGlassBevel
@@ -1204,7 +1205,6 @@ Singleton {
         "dockGlassBehind": "compositor",
         "barGlassEnabled": true,
         "barGlassBehind": "compositor",
-        "modulesGlassEnabled": true,
         "dockGlassBlur": 13,
         "dockGlassTint": 0,
         "dockGlassBevel": 64,
@@ -1975,7 +1975,6 @@ Singleton {
             property string dockGlassBehind: "compositor"
             property bool barGlassEnabled: true
             property string barGlassBehind: "compositor"
-            property bool modulesGlassEnabled: true
             property int dockGlassBlur: 13
             property int dockGlassTint: 0
             property int dockGlassBevel: 64

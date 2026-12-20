@@ -41,7 +41,7 @@ hl.layer_rule({
 -- Read current glass toggles from Quickshell prefs so disabling glass cleanly excludes the layer
 -- (preventing hyprglass bevel/fresnel rims from drawing a whitish border on solid dark bars).
 local function read_glass_prefs()
-    local res = { bar = true, bar_behind = "compositor", modules = true, dock = true, dock_behind = "compositor" }
+    local res = { bar = true, bar_behind = "compositor", dock = true, dock_behind = "compositor" }
     local path = (os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")) .. "/quickshell/lucidprefs/prefs.json"
     local f = io.open(path, "r")
     if not f then return res end
@@ -58,7 +58,6 @@ local function read_glass_prefs()
     end
     res.bar = bool_key("barGlassEnabled", true)
     res.bar_behind = str_key("barGlassBehind", "compositor")
-    res.modules = bool_key("modulesGlassEnabled", true)
     res.dock = bool_key("dockGlassEnabled", true)
     res.dock_behind = str_key("dockGlassBehind", "compositor")
     return res
@@ -66,7 +65,7 @@ end
 
 local glass_prefs = read_glass_prefs()
 local dock_compositor_glass = glass_prefs.dock and glass_prefs.dock_behind == "compositor"
-local bar_compositor_glass = (glass_prefs.bar or glass_prefs.modules) and glass_prefs.bar_behind == "compositor"
+local bar_compositor_glass = glass_prefs.bar and glass_prefs.bar_behind == "compositor"
 
 hl.layer_rule({
     name = "dynamic-you-dock-blur",

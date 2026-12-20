@@ -506,7 +506,7 @@ ShellRoot {
     readonly property bool barGlassActive: Prefs.barGlassEnabled && (root.isDashMode || root.activeMode === "osd")
     readonly property bool modulesGlassActive: Prefs.modulesGlassEnabled && root.isExpanding
     readonly property bool surfaceGlassActive: root.barGlassActive || root.modulesGlassActive
-    readonly property bool compositorGlassLayerActive: (Prefs.barGlassEnabled || Prefs.modulesGlassEnabled) && Prefs.barGlassBehind === "compositor"
+    readonly property bool compositorGlassLayerActive: Prefs.barGlassEnabled && Prefs.barGlassBehind === "compositor"
     readonly property bool dockCompositorGlassActive: Prefs.dockGlassEnabled && Prefs.dockGlassBehind === "compositor"
     property bool _glassSyncReady: false
     Timer {
@@ -519,12 +519,14 @@ ShellRoot {
         target: Prefs
         function onBarGlassEnabledChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
         function onBarGlassBehindChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
-        function onModulesGlassEnabledChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
         function onDockGlassEnabledChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
         function onDockGlassBehindChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
     }
     Timer { interval: 800; running: true; repeat: false; onTriggered: root._glassSyncReady = true }
     readonly property real barGlassTintOpacity: {
+        // Live backgrounds need more contrast behind dense panel text.
+        if (root.compositorGlassLayerActive && Prefs.dockGlassTint === 0)
+            return root.modulesGlassActive ? 0.64 : 0.48;
         const base = (Prefs.dockGlassTint > 0 ? Prefs.dockGlassTint : 22) / 100;
         return root.modulesGlassActive ? Math.max(0.22, base) : base;
     }
@@ -2000,6 +2002,7 @@ ShellRoot {
                         backdrop: barWallpaper
                         tint: root.notchSurfaceColor
                         tintPercent: Math.round(root.barGlassTintOpacity * 100)
+                        rimStrength: Prefs.dockGlassRim / 100
                         readable: true
                     }
                 }
@@ -2187,6 +2190,7 @@ ShellRoot {
                 Behavior on height {
                     // The disclosure already animates the measured height for these panels.
                     enabled: (!initialLayout.running || !root.isDashMode)
+                        && !(root.activeMode === "utility" && root.utilMod?.resizingRows)
                         && !(root.activeMode === "wifi" && root.wifiMod?.resizingRows)
                         && !(root.activeMode === "bluetooth" && root.btMod?.resizingRows)
                         && !(root.activeMode === "music" && root.musicMod?.resizingRows)
