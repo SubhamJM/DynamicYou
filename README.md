@@ -33,7 +33,9 @@ The preview needs Python 3. On Arch, the interactive dependency installer can bo
 
 **Dependencies** are installed by pacman on supported Arch systems. Explicitly requesting a missing Zen or Helium with `--deps` also requires paru or yay. Otherwise the installer looks for Helium, Firefox, then Zen. On other distributions, supply compatible packages yourself before using config-only mode. See the [package list](scripts/install.py) for the complete set.
 
-**Wallpaper backend** — Dynamic You uses Skwd Deck and Paper v2 for images and video. Install `skwd-deck-bin` and `skwd-paper-bin` with yay or paru and run `systemctl --user enable --now skwd-walld.service` (`--deps --enable-services` enables it automatically when available). The picker also starts the service on demand. New installations leave theme colors and indexing to Dynamic You. On recent Intel laptops, install `intel-media-driver` for VAAPI video decoding.
+**Wallpaper backend** — Dynamic You uses Skwd Deck and Paper v2 for images and video. The user service is **`skwd-walld.service`** (with a `d`, not `skwd-wall.service`). Install `skwd-deck-bin` and `skwd-paper-bin` with yay or paru, then run `systemctl --user daemon-reload && systemctl --user enable --now skwd-walld.service` (`--deps` reloads the user daemon automatically, and `--deps --enable-services` enables the unit). The picker also starts the service on demand. New installations leave theme colors and indexing to Dynamic You. On recent Intel laptops, install `intel-media-driver` for VAAPI video decoding.
+
+**Liquid glass (HyprGlass)** — Dynamic refractive blur on the dock and bar uses [hyprnux/hyprglass](https://github.com/hyprnux/hyprglass) loaded from `~/.local/lib/hyprglass/hyprglass.so`. `--deps` clones and builds the matching `hyprland-X.Y` branch automatically (and `--update --deps` rebuilds it after Hyprland upgrades). Without the plugin, the shell falls back to standard compositor blur. For a config-only install, clone the branch matching your Hyprland version, run `make`, and copy `hyprglass.so` to `~/.local/lib/hyprglass/hyprglass.so`.
 
 **Storage** — A new wallpaper library uses about 21 MiB (one sample wallpaper per theme). The local RapidOCR runtime installed by `--deps` needs roughly 411 MB and downloads pinned wheels from PyPI. OCR runs during scans. Tesseract provides an English fallback.
 
@@ -54,7 +56,7 @@ cd DynamicYou
 | If you want to… | Run |
 | --- | --- |
 | Update configs and reload automatically | `./install.sh --update` |
-| Update and install any newly added dependencies (recommended after major releases or Qt upgrades) | `./install.sh --update --deps` |
+| Update and install/rebuild dependencies (`hyprglass`, `snip-native`, RapidOCR; recommended after Hyprland or Qt upgrades) | `./install.sh --update --deps` |
 | Unattended update including services (`NetworkManager`, `BlueZ`, `skwd-walld`) | `./install.sh --update --deps --enable-services --yes` |
 | Redeploy your current checkout without running `git pull` | `./install.sh --update --no-pull` |
 | Preview incoming commits and file changes only | `./install.sh --update --dry-run` |

@@ -30,6 +30,10 @@ SETTINGS = CONFIG / "dynamic-you/install.json"
 LEGACY_SETTINGS = CONFIG / "dynamic-you/matugen.json"
 OCR_RUNTIME = DATA / "dynamic-you/ocr-venv"
 OCR_HELPER = ROOT / "quickshell/scripts/image_text.py"
+HYPRGLASS_REPO = "https://github.com/hyprnux/hyprglass.git"
+HYPRGLASS_SO = HOME / ".local/lib/hyprglass/hyprglass.so"
+HYPRGLASS_META = HOME / ".local/lib/hyprglass/build-meta.json"
+HYPRGLASS_CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "dynamic-you/hyprglass"
 SHELL_FONTS = DATA / "fonts/dynamic-you"
 EXECUTABLE_SUBDIRS = {
     "hypr": ("scripts",),
@@ -109,6 +113,138 @@ class Change:
     action: str
 
 
+def has_command(name):
+    if shutil.which(name):
+        return True
+    candidate = BIN / name
+    return candidate.is_file() and os.access(candidate, os.X_OK)
+
+
+def installed_hyprland_version():
+    if shutil.which("pkg-config"):
+        result = subprocess.run(
+            ["pkg-config", "--modversion", "hyprland"],
+            text=True, capture_output=True, check=False,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            match = re.search(r"(\d+\.\d+\.\d+)", result.stdout.strip())
+            if match:
+                return match.group(1)
+    ver = runtime_version("Hyprland")
+    return ".".join(map(str, ver)) if ver else ""
+
+
+def hyprglass_ready(hypr_ver=None):
+    if not HYPRGLASS_SO.is_file():
+        return False
+    ver = installed_hyprland_version() if hypr_ver is None else hypr_ver
+    if not ver:
+        return False
+    if HYPRGLASS_META.is_file():
+        try:
+            meta = json.loads(HYPRGLASS_META.read_text())
+            return isinstance(meta, dict) and meta.get("hyprlandVersion") == ver
+        except (OSError, ValueError):
+            pass
+    # Recognize pre-existing manual builds compiled against the same Hyprland release.
+    needle = f"\x00v{ver}\x00".encode()
+    try:
+        overlap = b""
+        with HYPRGLASS_SO.open("rb") as handle:
+            while chunk := handle.read(1024 * 1024):
+                buf = overlap + chunk
+                if needle in buf:
+                    return True
+                overlap = buf[-len(needle):]
+    except OSError:
+        return False
+    return False
+
+
+def build_hyprglass():
+    ver = installed_hyprland_version()
+    if not ver:
+        print("Skipping hyprglass dynamic blur: could not determine Hyprland version.", file=sys.stderr)
+        return False
+    if hyprglass_ready(ver):
+        return True
+    branch = "hyprland-" + ".".join(ver.split(".")[:2])
+    probe = subprocess.run(
+        ["git", "ls-remote", "--heads", HYPRGLASS_REPO, f"refs/heads/{branch}"],
+        text=True, capture_output=True, check=False,
+    )
+    if probe.returncode != 0 or not probe.stdout.strip():
+        print(
+            f"Skipping hyprglass dynamic blur: no {branch} branch found for Hyprland {ver}. "
+            "Falling back to standard blur.",
+            file=sys.stderr,
+        )
+        return False
+    previously_loaded = False
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl"):
+        loaded = subprocess.run(["hyprctl", "plugin", "list"], text=True, capture_output=True, check=False)
+        previously_loaded = loaded.returncode == 0 and "Plugin hyprglass" in loaded.stdout
+    try:
+        HYPRGLASS_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        if (HYPRGLASS_CACHE / ".git").exists():
+            subprocess.run(
+                ["git", "-C", str(HYPRGLASS_CACHE), "fetch", "--depth", "1", "origin", branch],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(HYPRGLASS_CACHE), "checkout", "--force", "--detach", "FETCH_HEAD"],
+                check=True,
+            )
+            subprocess.run(["make", "-C", str(HYPRGLASS_CACHE), "clean"], check=True)
+        else:
+            if HYPRGLASS_CACHE.exists():
+                shutil.rmtree(HYPRGLASS_CACHE)
+            subprocess.run(
+                ["git", "clone", "--depth", "1", "--branch", branch, HYPRGLASS_REPO, str(HYPRGLASS_CACHE)],
+                check=True,
+            )
+        jobs = str(max(1, os.cpu_count() or 2))
+        print(f"Building hyprglass ({branch}) for Hyprland {ver}...")
+        subprocess.run(["make", "-C", str(HYPRGLASS_CACHE), f"-j{jobs}"], check=True)
+        built_so = HYPRGLASS_CACHE / "hyprglass.so"
+        if not built_so.is_file():
+            raise OSError(f"Build completed without {built_so}")
+        commit = subprocess.run(
+            ["git", "-C", str(HYPRGLASS_CACHE), "rev-parse", "HEAD"],
+            text=True, capture_output=True, check=True,
+        ).stdout.strip()
+        HYPRGLASS_SO.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_so = tempfile.mkstemp(prefix=".hyprglass-", suffix=".so", dir=HYPRGLASS_SO.parent)
+        os.close(fd)
+        try:
+            shutil.copy2(built_so, tmp_so)
+            os.chmod(tmp_so, 0o755)
+            os.replace(tmp_so, HYPRGLASS_SO)
+        except BaseException:
+            Path(tmp_so).unlink(missing_ok=True)
+            raise
+        fd, tmp_meta = tempfile.mkstemp(prefix=".build-meta-", suffix=".json", dir=HYPRGLASS_META.parent)
+        os.close(fd)
+        try:
+            Path(tmp_meta).write_text(
+                json.dumps({"hyprlandVersion": ver, "branch": branch, "commit": commit}, indent=2) + "\n"
+            )
+            os.replace(tmp_meta, HYPRGLASS_META)
+        except BaseException:
+            Path(tmp_meta).unlink(missing_ok=True)
+            raise
+        print(f"Installed hyprglass plugin to {HYPRGLASS_SO}")
+        if previously_loaded:
+            print("Restart your Hyprland session to load the updated hyprglass plugin.")
+        return True
+    except (OSError, subprocess.SubprocessError) as error:
+        print(
+            f"Dynamic liquid glass (hyprglass) unavailable: {error}. Falling back to standard blur.",
+            file=sys.stderr,
+        )
+        return False
+
+
 def rapid_runtime_ready():
     python = OCR_RUNTIME / "bin/python"
     if not python.is_file():
@@ -164,6 +300,7 @@ def install_plan(deps=False, shell_scale=None):
             changes.append(Change(shade, None, "seed shade"))
     if deps:
         changes.append(Change(OCR_RUNTIME, None, "keep" if rapid_runtime_ready() else "provision OCR"))
+        changes.append(Change(HYPRGLASS_SO, None, "keep" if hyprglass_ready() else "build hyprglass"))
     # A standalone desktop must still work after the checkout is moved.
     wallpapers = HOME / "Pictures/Wallpapers"
     changes.append(Change(wallpapers, ROOT / "Wallpapers", "keep" if exists(wallpapers) else "install"))
@@ -282,7 +419,7 @@ def make_scripts_executable(root_dir):
 def prepare(changes, stage, prefs, backup, browser, shell_scale=None):
     prepared = []
     for number, change in enumerate(changes):
-        if change.action in ("keep", "provision OCR"):
+        if change.action in ("keep", "provision OCR", "build hyprglass"):
             continue
         payload = stage / str(number)
         if change.action == "install":
@@ -382,7 +519,7 @@ def install_deps(selected, browser):
         raise ValueError("--deps is available on Arch-based distributions. Install dependencies with your package manager.")
     core = ("hyprland hyprlock hypridle hyprpicker hyprlauncher hyprpolkitagent hyprsunset "
             "xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xorg-xwayland xdg-utils "
-            "sddm qt6-svg qt6-declarative gcc pkgconf "
+            "sddm qt6-svg qt6-declarative gcc make binutils pkgconf pixman libdrm wayland "
             "imagemagick wl-clipboard cliphist grim slurp swappy ffmpeg qt6-5compat qt6-multimedia qt6-multimedia-ffmpeg wf-recorder "
             "kitty yazi playerctl brightnessctl pamixer cava upower networkmanager iw bluez bluez-utils "
             "pipewire pipewire-pulse wireplumber power-profiles-daemon gnome-keyring libsecret dnsmasq iptables "
@@ -418,7 +555,7 @@ def install_deps(selected, browser):
             browser_package = package
     if needed:
         subprocess.run(["sudo", "pacman", "-S", "--needed", *needed], check=True)
-    if not all(shutil.which(tool) for tool in ("skwd-walld", "skwd-helm", "skwd-wall-still", "skwd-wall-vk", "skwd-paper-v2")):
+    if not all(has_command(tool) for tool in ("skwd-walld", "skwd-wall-scan", "skwd-helm", "skwd-wall-still", "skwd-wall-vk", "skwd-paper-v2")):
         helper = shutil.which("paru") or shutil.which("yay")
         if not helper:
             raise ValueError("Install skwd-deck-bin and skwd-paper-bin from the AUR or install paru/yay.")
@@ -427,6 +564,7 @@ def install_deps(selected, browser):
         subprocess.run([helper, "-S", "--needed", browser_package], check=True)
     if runtime_version("qs") < (0, 3, 2):
         raise ValueError("Install Quickshell 0.3.2 or later with Quickshell.Networking support, then run the installer again.")
+    build_hyprglass()
     battery = runpy.run_path(str(ROOT / "quickshell/scripts/battery_telemetry.py"))
     if Path("/run/systemd/system").is_dir() and battery["find_charge_threshold_control"]():
         subprocess.run(["sudo", "bash", str(ROOT / "scripts/install-battery-limit.sh")], check=True)
@@ -457,11 +595,32 @@ def configure_services(explicit, interactive):
         else:
             print(f"When ready, start {label} with: sudo systemctl enable --now {unit}")
     user_unit = "skwd-walld.service"
+    # skwd-deck-bin does not call daemon-reload on install; reload so systemd sees newly installed units.
+    subprocess.run(
+        ["systemctl", "--user", "daemon-reload"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+    )
     has_user_unit = subprocess.run(
         ["systemctl", "--user", "list-unit-files", user_unit],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
     ).returncode == 0
-    if has_user_unit and subprocess.run(
+    unit_on_disk = (
+        Path("/usr/lib/systemd/user", user_unit).is_file()
+        or (CONFIG / "systemd/user" / user_unit).is_file()
+    )
+    if not has_user_unit:
+        if unit_on_disk:
+            print(
+                f"User systemd session is not active yet. After logging in, run: "
+                f"systemctl --user daemon-reload && systemctl --user enable --now {user_unit}"
+            )
+        else:
+            print(
+                f"{user_unit} was not found (note the 'd' in {user_unit}). Install skwd-deck-bin, "
+                f"then run: systemctl --user daemon-reload && systemctl --user enable --now {user_unit}",
+                file=sys.stderr,
+            )
+    elif subprocess.run(
         ["systemctl", "--user", "is-active", "--quiet", user_unit], check=False
     ).returncode != 0:
         if explicit or (interactive and confirm("Enable and start skwd-walld for wallpapers?")):
