@@ -678,6 +678,14 @@ Singleton {
     property alias dockGlassBulge: s.dockGlassBulge
     property alias dockGlassAdapt: s.dockGlassAdapt
     property alias dockGlassRim: s.dockGlassRim
+    property alias wallTransitionEnabled: s.wallTransitionEnabled
+    property alias wallTransitionShader: s.wallTransitionShader
+    property alias wallTransitionDurationMs: s.wallTransitionDurationMs
+    property alias wallTransitionFps: s.wallTransitionFps
+    property alias wallTransitionSandFps: s.wallTransitionSandFps
+    property alias wallTransitionPresetTiming: s.wallTransitionPresetTiming
+    property alias wallPauseOnFullscreen: s.wallPauseOnFullscreen
+    property alias wallPickerStyle: s.wallPickerStyle
     property alias clipboardEnabled: s.clipboardEnabled
 
     property alias widgetsEnabled: s.widgetsEnabled
@@ -1214,6 +1222,14 @@ Singleton {
         "dockGlassBulge": 5,
         "dockGlassAdapt": 35,
         "dockGlassRim": 100,
+        "wallTransitionEnabled": true,
+        "wallTransitionShader": "crossfade",
+        "wallTransitionDurationMs": 900,
+        "wallTransitionFps": 144,
+        "wallTransitionSandFps": 60,
+        "wallTransitionPresetTiming": true,
+        "wallPauseOnFullscreen": true,
+        "wallPickerStyle": "carousel",
         "clipboardEnabled": true,
         "widgetsEnabled": true,
         "widgetSnap": true,
@@ -1984,6 +2000,14 @@ Singleton {
             property int dockGlassBulge: 5
             property int dockGlassAdapt: 35
             property int dockGlassRim: 100
+            property bool wallTransitionEnabled: true
+            property string wallTransitionShader: "crossfade"
+            property int wallTransitionDurationMs: 900
+            property int wallTransitionFps: 144
+            property int wallTransitionSandFps: 60
+            property bool wallTransitionPresetTiming: true
+            property bool wallPauseOnFullscreen: true
+            property string wallPickerStyle: "carousel"
             property bool clipboardEnabled: true
             property bool widgetsEnabled: true
             property bool widgetSnap: true

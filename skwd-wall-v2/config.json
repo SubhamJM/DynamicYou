@@ -1,0 +1,33 @@
+{
+  "theme": {
+    "policy": "off"
+  },
+  "library": {
+    "folders": [
+      "~/Pictures/Wallpapers"
+    ]
+  },
+  "features": {
+    "matugen": false
+  },
+  "general": {
+    "notifyOnWallpaperChange": false
+  },
+  "restoreOnStartup": false,
+  "paper": {
+    "wallpaperLayer": "background"
+  },
+  "playback": {
+    "fullscreen": true,
+    "fullscreenScope": "display"
+  },
+  "transition": {
+    "enabled": true,
+    "shader": "crossfade",
+    "family": "fade",
+    "durationMs": 900,
+    "fps": 144,
+    "sandFps": 60,
+    "presetTiming": true
+  }
+}

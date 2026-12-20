@@ -41,7 +41,7 @@ Singleton {
     property real batteryHealth: -1
     property real batteryRateW: NaN
 
-    // Shared desktop wallpaper & user avatar cache (eliminates per-card sh/awww forks)
+    // Shared desktop wallpaper & user avatar cache
     property string wallpaperPath: ""
     property string avatarUrl: ""
     property int _pollTick: 0
@@ -142,14 +142,9 @@ Singleton {
             "av=''; for f in \"$HOME/.face\" \"$HOME/.face.icon\" \"/var/lib/AccountsService/icons/$USER\"; do " +
             "  if [ -f \"$f\" ]; then av=\"file://$f\"; break; fi; " +
             "done; " +
-            "wp=$(awww query 2>/dev/null | sed -n 's/.*currently displaying: image: //p' | head -n1); " +
-            "if [ -z \"$wp\" ] || [ ! -f \"$wp\" ]; then " +
-            "  cfg=\"${XDG_CONFIG_HOME:-$HOME/.config}/active-theme\"; " +
-            "  for f in \"$cfg/current-wallpaper.txt\" \"$HOME/.cache/current_wallpaper\"; do " +
-            "    if [ -f \"$f\" ]; then c=$(head -n1 \"$f\"); [ -f \"$c\" ] && wp=\"$c\" && break; fi; " +
-            "  done; " +
-            "  if [ -z \"$wp\" ] && [ -e \"$cfg/current-wallpaper\" ]; then wp=$(realpath -e -- \"$cfg/current-wallpaper\" 2>/dev/null || true); fi; " +
-            "fi; " +
+            "cfg=\"${XDG_CONFIG_HOME:-$HOME/.config}/active-theme\"; " +
+            "wp=$(realpath -e -- \"$cfg/current-wallpaper\" 2>/dev/null || true); " +
+            "if [ -z \"$wp\" ]; then wp=$(head -n1 \"$cfg/current-wallpaper.txt\" 2>/dev/null); fi; " +
             "printf '%s\\n%s' \"$av\" \"$wp\""
         ]
         stdout: StdioCollector {

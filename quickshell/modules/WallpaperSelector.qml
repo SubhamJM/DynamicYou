@@ -441,6 +441,19 @@ FocusScope {
         }
     }
 
+    Timer {
+        id: thumbsPollTimer
+        interval: 2200
+        repeat: true
+        running: thumbsRunner.running
+        onTriggered: {
+            if (!wallpaperScanner.running) {
+                wallpaperScanner.refreshThumbnails = false;
+                wallpaperScanner.running = true;
+            }
+        }
+    }
+
     Process {
         id: thumbsRunner
         running: false
@@ -450,46 +463,22 @@ FocusScope {
         ]
         onExited: {
             if (wallpaperScanner.running) return;
-            for (let i = 0; i < fullWallpaperModel.count; i++) {
-                if (!fullWallpaperModel.get(i).thumb) {
-                    wallpaperScanner.refreshThumbnails = false;
-                    wallpaperScanner.running = true;
-                    break;
-                }
-            }
-        }
-    }
-
-    Process {
-        id: wallpaperApply
-        property string selectedPath: ""
-        stderr: StdioCollector { id: applyErrors }
-        onExited: (code, status) => {
-            if (code !== 0 || status !== 0) {
-                const detail = applyErrors.text.trim().split("\n").pop();
-                Quickshell.execDetached(["notify-send", "Could not apply wallpaper",
-                    detail || "Check that the selected file is readable."]);
-                return;
-            }
-            wallModule.lastAppliedWallpaper = wallpaperApply.selectedPath;
-            if (typeof root !== "undefined") {
-                root.cachedActiveWallpaper = wallpaperApply.selectedPath;
-                if (root.activeMode === "wallpaper") root.collapseToIdle();
-            }
+            wallpaperScanner.refreshThumbnails = false;
+            wallpaperScanner.running = true;
         }
     }
 
     function applyWallpaperPath(path: string): void {
-        if (!path || wallpaperApply.running) return;
-        wallpaperApply.selectedPath = path;
-        const trans = (Theme.activeTransition && Theme.activeTransition.trim()) || "simple";
-        wallpaperApply.command = [
-            Quickshell.shellPath("scripts/apply_wallpaper.sh"),
-            path,
-            trans,
-            wallModule.customBrowsePath
-        ];
-        wallpaperApply.running = true;
+        if (!path || Theme.wallpaperApplying) return;
+        wallModule.lastAppliedWallpaper = path;
+        if (typeof root !== "undefined") {
+            root.cachedActiveWallpaper = path;
+        }
+        Theme.applyWallpaper(path, Theme.effectiveTransition, wallModule.customBrowsePath);
+        // Collapse immediately so the full Skwd GPU transition plays unobstructed.
+        if (typeof root !== "undefined" && root.activeMode === "wallpaper") {
+            root.collapseToIdle();
+        }
     }
 
     component Action: Matus.MatusButton {
@@ -581,6 +570,19 @@ FocusScope {
                         wallModule.sortOpen = !wallModule.sortOpen;
                     }
                 }
+                Tool {
+                    iconName: "donut_large"
+                    bgColor: wallModule.cCardRaised
+                    Accessible.name: "Switch to radial fan picker"
+                    onClicked: {
+                        wallModule.sortOpen = false;
+                        wallModule.sourcesOpen = false;
+                        Prefs.wallPickerStyle = "radial";
+                        if (typeof root !== "undefined" && typeof root.openRadialWallpaper === "function") {
+                            root.openRadialWallpaper();
+                        }
+                    }
+                }
 
             }
 
@@ -658,7 +660,7 @@ FocusScope {
                     text: "Apply"
                     customColor: wallModule.cAccent
                     customTextColor: wallModule.cOnAccent
-                    enabled: displayModel.count > 0 && wallStrip.activeEntry !== null && !wallpaperApply.running
+                    enabled: displayModel.count > 0 && wallStrip.activeEntry !== null && !Theme.wallpaperApplying
                     onClicked: wallStrip.activateCurrent()
                 }
             }

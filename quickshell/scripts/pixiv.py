@@ -483,9 +483,15 @@ def run(opts):
         target_dir.mkdir(parents=True, exist_ok=True)
         path = image(urls["original"], target_dir / (name + ext))
         if action == "apply":
+            trans = ""
+            trans_file = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "active-theme/wallpaper-transition.txt"
+            try:
+                trans = trans_file.read_text(encoding="utf-8").strip()
+            except OSError:
+                pass
             script = Path(__file__).with_name("apply_wallpaper.sh")
             if subprocess.run(
-                ["bash", script, path, "simple"], capture_output=True, check=False
+                ["bash", script, path, trans], capture_output=True, check=False
             ).returncode:
                 raise Notice("Saved, but the wallpaper could not be applied.")
         label = folder or "Pictures/Wallpapers"

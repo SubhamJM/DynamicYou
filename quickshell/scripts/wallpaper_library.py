@@ -1,4 +1,8 @@
-"""Resolve the same wallpaper collection for the cache and carousel."""
+"""Resolve the same wallpaper collection for the cache and carousel.
+
+Prefers Skwd v2's 640px GPU-encoded WebP thumbnail cache (matching matushell's
+thumbNameFor convention) and falls back to the Lucid 680x422 JPEG cache.
+"""
 import json
 import os
 import subprocess
@@ -8,8 +12,11 @@ from pathlib import Path
 HOME = Path.home()
 LIBRARY = HOME / "Pictures/Wallpapers"
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache")
 ACTIVE = CONFIG / "active-theme"
-EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".mp4", ".webm", ".mkv", ".mov", ".m4v")
+SKWD_CACHE = CACHE / "skwd-wall-v2"
+EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".mp4", ".webm", ".mkv", ".mov", ".m4v")
+VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi")
 
 
 def read_value(path):
@@ -33,14 +40,23 @@ def active_wallpaper():
     saved = read_value(ACTIVE / "current-wallpaper.txt")
     if saved and os.path.isfile(saved):
         return saved
+    poster = ACTIVE / "current-wallpaper"
+    return str(poster.resolve()) if poster.is_file() else ""
+
+
+def skwd_thumb_for(path: Path, lib_root: Path) -> str:
+    """Mirror matushell's thumbNameFor: relative stem with '/' joined by '--'."""
     try:
-        output = subprocess.check_output(["awww", "query"], text=True,
-                                         stderr=subprocess.DEVNULL, timeout=1)
-        for line in output.splitlines():
-            if "image:" in line:
-                return line.partition("image:")[2].strip()
-    except (OSError, subprocess.SubprocessError):
-        pass
+        rel = path.relative_to(lib_root)
+    except ValueError:
+        return ""
+    stem = str(rel.with_suffix("")).replace(os.sep, "--")
+    if not stem:
+        return ""
+    subdir = "video-thumbs" if path.suffix.lower() in VIDEO_EXTS else "thumbs"
+    candidate = SKWD_CACHE / subdir / f"{stem}.webp"
+    if candidate.is_file():
+        return str(candidate)
     return ""
 
 
@@ -48,8 +64,9 @@ def scan(theme, custom):
     if not theme or theme.lower() == "default":
         theme = read_value(ACTIVE / "theme-name.txt")
     folder = Path(custom).expanduser().absolute() if custom else folder_for(theme)
-    thumbs = HOME / ".cache/lucid/wallpaper-thumbs/680x422"
-    index = {p.stem.rpartition("-")[0]: str(p) for p in thumbs.glob("*.jpg")}
+    lib_root = LIBRARY.resolve()
+    thumbs = CACHE / "lucid/wallpaper-thumbs/680x422"
+    index = {p.stem.rpartition("-")[0]: str(p) for p in thumbs.glob("*.jpg")} if thumbs.is_dir() else {}
     entries = []
     for parent, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.startswith(".")] if custom or folder != LIBRARY else []
@@ -61,7 +78,13 @@ def scan(theme, custom):
                 stat = path.stat()
             except OSError:
                 continue
-            thumb = index.get(f"{stat.st_ino}-{stat.st_size}", "")
+            try:
+                resolved = path.resolve()
+            except OSError:
+                resolved = path
+            thumb = skwd_thumb_for(resolved, lib_root)
+            if not thumb:
+                thumb = index.get(f"{stat.st_ino}-{stat.st_size}", "")
             entries.append(dict(name=path.stem, path=str(path), thumb=thumb,
                                 mtime=int(stat.st_mtime), temp=False))
     entries.sort(key=lambda item: (-item["mtime"], item["path"]))
@@ -89,7 +112,7 @@ def apply_theme(theme):
     selected = saved if saved in paths else paths[0]
     if Path(selected) == current:
         return
-    transition = read_value(ACTIVE / "wallpaper-transition.txt") or "simple"
+    transition = read_value(ACTIVE / "wallpaper-transition.txt")
     subprocess.run(["bash", str(Path(__file__).with_name("apply_wallpaper.sh")),
                     selected, transition, str(folder)], check=True)
 

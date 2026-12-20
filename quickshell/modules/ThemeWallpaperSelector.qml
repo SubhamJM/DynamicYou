@@ -416,7 +416,7 @@ Item {
         id: wallpaperScanner
         running: false
         command: ["sh", "-c", `python3 -c "
-import os, glob, subprocess
+import os, glob
 
 theme = '${Theme.currentThemeName}'.strip()
 if not theme or theme.lower() == 'default':
@@ -451,18 +451,12 @@ if not wall_dir:
         if wall_dir:
             break
 
-active_wall = ''
+config_home = os.getenv('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
 try:
-    p = subprocess.run(['awww', 'query'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    for line in p.stdout.splitlines():
-        if 'image:' in line.lower():
-            active_wall = line.split('image:', 1)[1].strip()
-            break
-        elif line.strip():
-            active_wall = line.strip().split()[-1]
-            break
-except Exception:
-    pass
+    with open(os.path.join(config_home, 'active-theme/current-wallpaper.txt')) as f:
+        active_wall = f.read().strip()
+except OSError:
+    active_wall = ''
 
 exts = ('.jpg', '.jpeg', '.png', '.webp')
 files = []
@@ -579,7 +573,7 @@ for f in sorted_files:
             if (typeof root !== "undefined") {
                 root.cachedActiveWallpaper = path;
             }
-            var trans = (Theme.activeTransition && Theme.activeTransition.trim()) || "simple";
+            var trans = Theme.effectiveTransition;
             Quickshell.execDetached([
                 Quickshell.env("HOME") + "/.config/quickshell/scripts/apply_wallpaper.sh",
                 path,

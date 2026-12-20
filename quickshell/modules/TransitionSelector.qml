@@ -1,278 +1,533 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Io
 import "../"
+import "matusnip" as Matus
+import "matusctrl" as MatusCtrl
+import "SkwdTransitions.js" as Skwd
 
 FocusScope {
     id: transModule
     focus: true
-    Keys.forwardTo: [transitionGrid]
     Layout.fillWidth: true
     Layout.fillHeight: true
 
-    property alias transitionGrid: transitionGrid
+    readonly property var catalog: (Theme.skwdCatalog && Theme.skwdCatalog.length > 0)
+        ? Theme.skwdCatalog
+        : Skwd.families
+    readonly property string currentShader: Prefs.wallTransitionShader || Theme.activeTransition || "crossfade"
+    readonly property string currentFamily: Skwd.familyFor(currentShader, catalog)
+    readonly property var activeFamilyObj: Skwd.familyItem(currentFamily, catalog)
+    readonly property var familyShaders: activeFamilyObj && activeFamilyObj.shaders ? activeFamilyObj.shaders : []
+    readonly property int studioPresetMs: Skwd.shaderDurationMs(currentShader, catalog)
 
-    readonly property var allTransitions: [
-        { "name": "fade",    "label": "Fade",    "type": "fade" },
-        { "name": "left",    "label": "Left",    "type": "left" },
-        { "name": "right",   "label": "Right",   "type": "right" },
-        { "name": "top",     "label": "Top",     "type": "top" },
-        { "name": "bottom",  "label": "Bottom",  "type": "bottom" },
-        { "name": "wipe",    "label": "Wipe",    "type": "wipe" },
-        { "name": "wave",    "label": "Wave",    "type": "wave" },
-        { "name": "outer",   "label": "Outer",   "type": "outer" },
-        { "name": "random",  "label": "Random",  "type": "random" }
-    ]
+    readonly property color cAccent: Theme.accent
+    readonly property color cOnAccent: Theme.onAccent
+    readonly property color cText: Theme.colors.text_primary ?? Theme.text
+    readonly property color cSubtext: Matus.Theming.surfaceVariantOn
+    readonly property color cCard: Theme.glassLow
+    readonly property color cCardHover: Theme.glassHigh
+    readonly property color cSelected: Qt.alpha(Theme.accent, 0.20)
 
-    ListModel { id: transitionModel }
+    Component.onCompleted: Theme.refreshSkwdCatalog()
 
-    Component.onCompleted: {
-        transitionModel.clear();
-        for (var i = 0; i < allTransitions.length; i++) {
-            transitionModel.append(allTransitions[i]);
+    function selectFamily(key: string): void {
+        if (key === "random") {
+            Theme.setWallpaperTransition("random")
+            return
         }
+        if (transModule.currentFamily === key) return
+        const fam = Skwd.familyItem(key, transModule.catalog)
+        const defId = (fam && fam.shaders && fam.shaders.length > 0) ? fam.shaders[0].id : "crossfade"
+        Theme.setWallpaperTransition(defId)
     }
 
-    Process { 
-        id: transitionWriter
-        running: false
-        onExited: Theme.reload()
+    function stepFamily(delta: int): void {
+        const list = transModule.catalog
+        if (!list || list.length === 0) return
+        let idx = 0
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].key === transModule.currentFamily) { idx = i; break }
+        }
+        const next = (idx + delta + list.length) % list.length
+        transModule.selectFamily(list[next].key)
+    }
+
+    Keys.onEscapePressed: event => {
+        if (typeof root !== "undefined") root.collapseToIdle()
+        event.accepted = true
+    }
+    Keys.onLeftPressed: event => { transModule.stepFamily(-1); event.accepted = true }
+    Keys.onRightPressed: event => { transModule.stepFamily(1); event.accepted = true }
+    Keys.onReturnPressed: event => {
+        if (Prefs.wallTransitionEnabled) {
+            Theme.testWallpaperTransition(transModule.currentShader)
+            if (typeof root !== "undefined") root.collapseToIdle()
+        }
+        event.accepted = true
     }
 
     ColumnLayout {
         anchors.fill: parent
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        anchors.topMargin: 10
+        anchors.bottomMargin: 12
         spacing: 10
 
-        // Header
-    RowLayout {
-        Layout.fillWidth: true
-		Layout.preferredHeight: 24
-		Layout.leftMargin: 8
-        Layout.rightMargin: 8
+        // Header Row
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 32
+            spacing: 8
 
-        Text {
-            text: "Wallpaper Transitions"
-            font.family: "Noto Sans"
-            font.pixelSize: 15
-            font.bold: true
-            color: Theme.colors.text_primary ?? "white"
-        }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
 
-        Item { Layout.fillWidth: true }
+                Text {
+                    text: "Skwd Transitions"
+                    font.family: Matus.Theming.fontFamily
+                    font.pixelSize: 15
+                    font.weight: Font.Medium
+                    font.hintingPreference: Font.PreferNoHinting
+                    renderType: Text.QtRendering
+                    color: transModule.cText
+                }
 
-        Text {
-            text: "Active: " + Theme.activeTransition
-            font.family: "Noto Sans"
-            font.pixelSize: 11
-            font.bold: true
-            color: Theme.colors.accent ?? "#7aa2f7"
-        }
-    }
+                Text {
+                    text: Prefs.wallTransitionEnabled
+                        ? (Skwd.shaderLabel(transModule.currentShader, transModule.catalog)
+                            + " · " + ((Prefs.wallTransitionPresetTiming && transModule.studioPresetMs > 0)
+                                ? (transModule.studioPresetMs + " ms preset")
+                                : (Prefs.wallTransitionDurationMs + " ms"))
+                            + " · " + Prefs.wallTransitionFps + " FPS")
+                        : "Transitions disabled (instant swap)"
+                    font.family: Matus.Theming.fontFamily
+                    font.pixelSize: 11
+                    font.hintingPreference: Font.PreferNoHinting
+                    renderType: Text.QtRendering
+                    color: transModule.cSubtext
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+            }
 
-    // 3-Column Visual Grid
-    GridView {
-        id: transitionGrid
-        focus: true
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        clip: true
-        cellWidth: width / 3
-        cellHeight: 76
-        model: transitionModel
+            // Enable/Disable toggle pill (32dp)
+            Rectangle {
+                Layout.preferredWidth: toggleRow.implicitWidth + 18
+                Layout.preferredHeight: 32
+                radius: 16
+                color: Prefs.wallTransitionEnabled ? transModule.cSelected : transModule.cCard
+                border.width: 1
+                border.color: Prefs.wallTransitionEnabled ? transModule.cAccent : Qt.alpha(transModule.cText, 0.10)
 
-        boundsBehavior: Flickable.DragAndOvershootBounds
+                RowLayout {
+                    id: toggleRow
+                    anchors.centerIn: parent
+                    spacing: 4
+                    Text {
+                        text: Prefs.wallTransitionEnabled ? "animation" : "block"
+                        font.family: Matus.Theming.fontFamilyIcon
+                        font.pixelSize: 15
+                        renderType: Text.NativeRendering
+                        color: Prefs.wallTransitionEnabled ? transModule.cAccent : transModule.cSubtext
+                    }
+                    Text {
+                        text: Prefs.wallTransitionEnabled ? "On" : "Off"
+                        font.family: Matus.Theming.fontFamily
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        font.hintingPreference: Font.PreferNoHinting
+                        renderType: Text.QtRendering
+                        color: Prefs.wallTransitionEnabled ? transModule.cAccent : transModule.cSubtext
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Prefs.wallTransitionEnabled = !Prefs.wallTransitionEnabled
+                }
+            }
 
-        Keys.onEscapePressed: root.collapseToIdle()
-        Keys.onLeftPressed: if (currentIndex > 0) currentIndex--
-        Keys.onRightPressed: if (currentIndex < count - 1) currentIndex++
-        Keys.onUpPressed: if (currentIndex - 3 >= 0) currentIndex -= 3
-        Keys.onDownPressed: if (currentIndex + 3 < count) currentIndex += 3
-        Keys.onReturnPressed: applyTransition(currentIndex)
-        Keys.onEnterPressed: applyTransition(currentIndex)
+            // Test live transition button (32dp, high-contrast primary)
+            Rectangle {
+                Layout.preferredWidth: testRow.implicitWidth + 20
+                Layout.preferredHeight: 32
+                radius: 16
+                color: Prefs.wallTransitionEnabled
+                    ? (testMa.containsMouse ? Qt.lighter(transModule.cAccent, 1.08) : transModule.cAccent)
+                    : transModule.cCard
+                opacity: Prefs.wallTransitionEnabled ? 1.0 : 0.45
 
-        function applyTransition(idx) {
-            if (idx >= 0 && idx < count) {
-                var trans = transitionModel.get(idx).name;
-                Theme.activeTransition = trans;
-                Quickshell.execDetached([
-                    "sh", "-c", 
-                    "mkdir -p $HOME/.config/active-theme && printf '%s' '" + trans + "' > $HOME/.config/active-theme/wallpaper-transition.txt"
-                ]);
-                root.activeMode = "idle";
+                RowLayout {
+                    id: testRow
+                    anchors.centerIn: parent
+                    spacing: 4
+                    Text {
+                        text: "play_arrow"
+                        font.family: Matus.Theming.fontFamilyIcon
+                        font.pixelSize: 16
+                        font.variableAxes: ({ "FILL": 1 })
+                        renderType: Text.NativeRendering
+                        color: Prefs.wallTransitionEnabled ? transModule.cOnAccent : transModule.cSubtext
+                    }
+                    Text {
+                        text: "Test"
+                        font.family: Matus.Theming.fontFamily
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        font.hintingPreference: Font.PreferNoHinting
+                        renderType: Text.QtRendering
+                        color: Prefs.wallTransitionEnabled ? transModule.cOnAccent : transModule.cSubtext
+                    }
+                }
+                MouseArea {
+                    id: testMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: Prefs.wallTransitionEnabled
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        Theme.testWallpaperTransition(transModule.currentShader)
+                        if (typeof root !== "undefined") root.collapseToIdle()
+                    }
+                }
+            }
+
+            // Settings jump button (32dp circle)
+            Rectangle {
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                radius: 16
+                color: settingsMa.containsMouse ? transModule.cCardHover : transModule.cCard
+                Text {
+                    anchors.centerIn: parent
+                    text: "tune"
+                    font.family: Matus.Theming.fontFamilyIcon
+                    font.pixelSize: 16
+                    renderType: Text.NativeRendering
+                    color: transModule.cText
+                }
+                MouseArea {
+                    id: settingsMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (typeof root !== "undefined" && typeof root.openUtility === "function")
+                            root.openUtility("settings", false)
+                    }
+                }
             }
         }
 
-        delegate: Item {
-            width: GridView.view.cellWidth
-            height: GridView.view.cellHeight
-            property bool isCurrent: name === Theme.activeTransition
-            property bool isSelected: GridView.isCurrentItem
+        // Tier 1: 7 Skwd Transition Families + Instant (balanced 4x2 grid)
+        GridLayout {
+            id: familyGrid
+            Layout.fillWidth: true
+            columns: 4
+            columnSpacing: 6
+            rowSpacing: 6
 
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 4
-                radius: 12
-                color: isCurrent 
-                    ? Qt.rgba((Theme.colors.accent ?? "#7aa2f7").r, (Theme.colors.accent ?? "#7aa2f7").g, (Theme.colors.accent ?? "#7aa2f7").b, 0.16)
-                    : (transMouse.containsMouse ? Theme.glassHigh : Theme.glassLow)
-                
-                border.width: isCurrent ? 2 : (isSelected ? 1.5 : (transMouse.containsMouse ? 1 : 0))
-                border.color: isCurrent 
-                    ? (Theme.colors.accent ?? "#7aa2f7") 
-                    : (isSelected ? (Theme.colors.border_hover ?? "#7aa2f7") : Qt.rgba(1, 1, 1, 0.12))
-                
-                scale: transMouse.pressed ? 0.96 : (transMouse.containsMouse ? 1.02 : 1.0)
-                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
-                Behavior on border.color { ColorAnimation { duration: 150 } }
-                Behavior on color { ColorAnimation { duration: 150 } }
+            Repeater {
+                model: transModule.catalog.concat([{
+                    key: "none",
+                    label: "Instant",
+                    icon: "block",
+                    description: "Switch immediately with no animation.",
+                    shaders: []
+                }])
+                delegate: Rectangle {
+                    id: famTile
+                    required property var modelData
+                    readonly property bool isNone: modelData.key === "none"
+                    readonly property bool active: isNone
+                        ? !Prefs.wallTransitionEnabled
+                        : (Prefs.wallTransitionEnabled && transModule.currentFamily === modelData.key)
+                    readonly property int count: modelData.shaders ? modelData.shaders.length : 0
 
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 6
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 58
+                    radius: 12
+                    color: famTile.active
+                        ? transModule.cSelected
+                        : (famMa.containsMouse ? transModule.cCardHover : transModule.cCard)
+                    border.width: famTile.active ? 1.5 : 1
+                    border.color: famTile.active ? transModule.cAccent : Qt.alpha(transModule.cText, 0.08)
 
-                    // Accurate Visual Canvas Icon
-                    Canvas {
-                        id: iconCanvas
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: 34
-                        Layout.preferredHeight: 20
-                        renderTarget: Canvas.FramebufferObject
+                    Behavior on color { ColorAnimation { duration: 130 } }
+                    Behavior on border.color { ColorAnimation { duration: 130 } }
 
-                        property color iconColor: isCurrent ? (Theme.colors.accent ?? "#7aa2f7") : (Theme.colors.text_primary ?? "white")
-                        property color mutedColor: Qt.rgba(iconColor.r, iconColor.g, iconColor.b, 0.28)
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 8
 
-                        onIconColorChanged: requestPaint()
-                        Component.onCompleted: requestPaint()
+                        Rectangle {
+                            Layout.preferredWidth: 30
+                            Layout.preferredHeight: 30
+                            radius: 9
+                            color: famTile.active ? transModule.cAccent : Qt.alpha(transModule.cAccent, 0.14)
 
-                        onPaint: {
-                            var ctx = getContext("2d");
-                            ctx.reset();
-                            var w = width, h = height;
-
-                            // Outer viewport frame
-                            ctx.strokeStyle = mutedColor;
-                            ctx.lineWidth = 1.2;
-                            ctx.strokeRect(1, 1, w - 2, h - 2);
-
-                            ctx.fillStyle = iconColor;
-                            ctx.strokeStyle = iconColor;
-                            ctx.lineWidth = 1.6;
-                            ctx.lineCap = "round";
-
-                            
-                            if (type === "fade") {
-                                // Smooth Opacity Gradient
-                                var grad = ctx.createLinearGradient(2, 0, w - 2, 0);
-                                grad.addColorStop(0, "transparent");
-                                grad.addColorStop(1, iconColor);
-                                ctx.fillStyle = grad;
-                                ctx.fillRect(2, 2, w - 4, h - 4);
+                            Text {
+                                anchors.centerIn: parent
+                                text: famTile.modelData.icon || Skwd.familyIcon(famTile.modelData.key)
+                                font.family: Matus.Theming.fontFamilyIcon
+                                font.pixelSize: 16
+                                font.variableAxes: famTile.active ? ({ "FILL": 1 }) : ({})
+                                renderType: Text.NativeRendering
+                                color: famTile.active ? transModule.cOnAccent : transModule.cAccent
                             }
-                            else if (type === "left") {
-                                // Slide Left Arrow
-                                ctx.beginPath();
-                                ctx.moveTo(w * 0.7, h * 0.5); ctx.lineTo(w * 0.3, h * 0.5);
-                                ctx.moveTo(w * 0.45, h * 0.25); ctx.lineTo(w * 0.3, h * 0.5); ctx.lineTo(w * 0.45, h * 0.75);
-                                ctx.stroke();
-                            }
-                            else if (type === "right") {
-                                // Slide Right Arrow
-                                ctx.beginPath();
-                                ctx.moveTo(w * 0.3, h * 0.5); ctx.lineTo(w * 0.7, h * 0.5);
-                                ctx.moveTo(w * 0.55, h * 0.25); ctx.lineTo(w * 0.7, h * 0.5); ctx.lineTo(w * 0.55, h * 0.75);
-                                ctx.stroke();
-                            }
-                            else if (type === "top") {
-                                // Slide Top Arrow
-                                ctx.beginPath();
-                                ctx.moveTo(w * 0.5, h * 0.75); ctx.lineTo(w * 0.5, h * 0.25);
-                                ctx.moveTo(w * 0.35, h * 0.45); ctx.lineTo(w * 0.5, h * 0.25); ctx.lineTo(w * 0.65, h * 0.45);
-                                ctx.stroke();
-                            }
-                            else if (type === "bottom") {
-                                // Slide Bottom Arrow
-                                ctx.beginPath();
-                                ctx.moveTo(w * 0.5, h * 0.25); ctx.lineTo(w * 0.5, h * 0.75);
-                                ctx.moveTo(w * 0.35, h * 0.55); ctx.lineTo(w * 0.5, h * 0.75); ctx.lineTo(w * 0.65, h * 0.55);
-                                ctx.stroke();
-                            }
-                            else if (type === "wipe") {
-                                // 45° Diagonal Wipe
-                                ctx.beginPath();
-                                ctx.moveTo(w * 0.75, 2);
-                                ctx.lineTo(w * 0.25, h - 2);
-                                ctx.stroke();
+                        }
 
-                                ctx.beginPath();
-                                ctx.moveTo(2, 2);
-                                ctx.lineTo(w * 0.75, 2);
-                                ctx.lineTo(w * 0.25, h - 2);
-                                ctx.lineTo(2, h - 2);
-                                ctx.closePath();
-                                ctx.fillStyle = Qt.rgba(iconColor.r, iconColor.g, iconColor.b, 0.45);
-                                ctx.fill();
-                            }
-                            else if (type === "wave") {
-                                // Sine Wave Wipe Contour
-                                ctx.beginPath();
-                                ctx.moveTo(w * 0.5, 2);
-                                ctx.bezierCurveTo(w * 0.75, h * 0.3, w * 0.25, h * 0.7, w * 0.5, h - 2);
-                                ctx.stroke();
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
 
-                                ctx.beginPath();
-                                ctx.moveTo(2, 2);
-                                ctx.lineTo(w * 0.5, 2);
-                                ctx.bezierCurveTo(w * 0.75, h * 0.3, w * 0.25, h * 0.7, w * 0.5, h - 2);
-                                ctx.lineTo(2, h - 2);
-                                ctx.closePath();
-                                ctx.fillStyle = Qt.rgba(iconColor.r, iconColor.g, iconColor.b, 0.45);
-                                ctx.fill();
+                            Text {
+                                text: famTile.modelData.label || famTile.modelData.key
+                                font.family: Matus.Theming.fontFamily
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                font.hintingPreference: Font.PreferNoHinting
+                                renderType: Text.QtRendering
+                                color: famTile.active ? transModule.cAccent : transModule.cText
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
-                            else if (type === "outer") {
-                                // Expanding Outer Circle Ripple
-                                ctx.beginPath();
-                                ctx.arc(w * 0.5, h * 0.5, h * 0.38, 0, 2 * Math.PI);
-                                ctx.stroke();
-                                ctx.beginPath();
-                                ctx.arc(w * 0.5, h * 0.5, h * 0.18, 0, 2 * Math.PI);
-                                ctx.fill();
-                            }
-                            else if (type === "random") {
-                                // Shuffle / Dice Vector
-                                ctx.beginPath();
-                                ctx.arc(w * 0.32, h * 0.35, 1.8, 0, 2 * Math.PI);
-                                ctx.arc(w * 0.68, h * 0.35, 1.8, 0, 2 * Math.PI);
-                                ctx.arc(w * 0.50, h * 0.50, 1.8, 0, 2 * Math.PI);
-                                ctx.arc(w * 0.32, h * 0.65, 1.8, 0, 2 * Math.PI);
-                                ctx.arc(w * 0.68, h * 0.65, 1.8, 0, 2 * Math.PI);
-                                ctx.fill();
+
+                            Text {
+                                text: famTile.isNone ? "No animation" : (famTile.count === 1 ? "Auto pick" : (famTile.count + " presets"))
+                                font.family: Matus.Theming.fontFamily
+                                font.pixelSize: 10
+                                font.hintingPreference: Font.PreferNoHinting
+                                renderType: Text.QtRendering
+                                color: transModule.cSubtext
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                         }
                     }
 
-                    // Label
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: name
-                        color: isCurrent ? (Theme.colors.accent ?? "#7aa2f7") : (Theme.colors.text_primary ?? "white")
-                        font.family: "Noto Sans"
-                        font.pixelSize: 11
-                        font.weight: isCurrent ? Font.Bold : Font.Medium
-                        elide: Text.ElideRight
+                    MouseArea {
+                        id: famMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (famTile.isNone) {
+                                Prefs.wallTransitionEnabled = false
+                            } else {
+                                Prefs.wallTransitionEnabled = true
+                                transModule.selectFamily(famTile.modelData.key)
+                            }
+                        }
                     }
-                }
-
-                MouseArea {
-                    id: transMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onEntered: transitionGrid.currentIndex = index
-                    onClicked: transitionGrid.applyTransition(index)
                 }
             }
         }
-    }
+
+        // Tier 2: Shader Presets within Selected Family
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: 12
+            color: transModule.cCard
+            border.width: 1
+            border.color: Qt.alpha(transModule.cText, 0.08)
+            clip: true
+            opacity: Prefs.wallTransitionEnabled ? 1.0 : 0.45
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text {
+                        text: (transModule.activeFamilyObj?.label || transModule.currentFamily) + " shaders"
+                        font.family: Matus.Theming.fontFamily
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        font.hintingPreference: Font.PreferNoHinting
+                        renderType: Text.QtRendering
+                        color: transModule.cText
+                    }
+                    Text {
+                        text: transModule.activeFamilyObj?.description || ""
+                        font.family: Matus.Theming.fontFamily
+                        font.pixelSize: 11
+                        font.hintingPreference: Font.PreferNoHinting
+                        renderType: Text.QtRendering
+                        color: transModule.cSubtext
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
+
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    contentWidth: width
+                    contentHeight: shaderFlow.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Flow {
+                        id: shaderFlow
+                        width: parent.width
+                        spacing: 6
+
+                        Repeater {
+                            model: transModule.familyShaders
+                            delegate: Rectangle {
+                                id: chip
+                                required property var modelData
+                                readonly property bool selected: transModule.currentShader === modelData.id
+                                implicitWidth: chipLabel.implicitWidth + 20
+                                height: 30
+                                radius: 15
+                                color: chip.selected
+                                    ? transModule.cAccent
+                                    : (chipMa.containsMouse ? transModule.cCardHover : Qt.alpha(transModule.cText, 0.06))
+
+                                Behavior on color { ColorAnimation { duration: 120 } }
+
+                                Text {
+                                    id: chipLabel
+                                    anchors.centerIn: parent
+                                    text: chip.modelData.duration_ms > 0
+                                        ? (chip.modelData.label + " · " + (chip.modelData.duration_ms / 1000).toFixed(1) + "s")
+                                        : chip.modelData.label
+                                    font.family: Matus.Theming.fontFamily
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                    font.hintingPreference: Font.PreferNoHinting
+                                    renderType: Text.QtRendering
+                                    color: chip.selected ? transModule.cOnAccent : transModule.cText
+                                }
+
+                                MouseArea {
+                                    id: chipMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        Prefs.wallTransitionEnabled = true
+                                        Theme.setWallpaperTransition(chip.modelData.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom Tuning Strip: Duration + FPS + Studio Timing
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 32
+            spacing: 10
+            opacity: Prefs.wallTransitionEnabled ? 1.0 : 0.45
+
+            Text {
+                text: "Duration"
+                font.family: Matus.Theming.fontFamily
+                font.pixelSize: 12
+                font.hintingPreference: Font.PreferNoHinting
+                renderType: Text.QtRendering
+                color: transModule.cSubtext
+            }
+
+            MatusCtrl.MatusSlider {
+                Layout.fillWidth: true
+                trackHeight: 16
+                handleHeight: 24
+                iconClickable: false
+                icon: ""
+                value: Math.max(0, Math.min(1, (Prefs.wallTransitionDurationMs - 200) / (2500 - 200)))
+                onMoved: val => {
+                    Prefs.wallTransitionDurationMs = Math.round((200 + val * (2500 - 200)) / 50) * 50
+                }
+            }
+
+            Text {
+                Layout.preferredWidth: 50
+                horizontalAlignment: Text.AlignRight
+                text: Prefs.wallTransitionDurationMs + "ms"
+                font.family: Matus.Theming.fontFamilyMono
+                font.pixelSize: 11
+                renderType: Text.QtRendering
+                color: transModule.cText
+            }
+
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 16
+                color: Qt.alpha(transModule.cText, 0.14)
+            }
+
+            Row {
+                spacing: 4
+                Repeater {
+                    model: [60, 120, 144]
+                    delegate: Rectangle {
+                        required property int modelData
+                        readonly property bool activeFps: Prefs.wallTransitionFps === modelData
+                        width: 38
+                        height: 30
+                        radius: 10
+                        color: activeFps ? transModule.cAccent : transModule.cCard
+                        Text {
+                            anchors.centerIn: parent
+                            text: String(parent.modelData)
+                            font.family: Matus.Theming.fontFamilyMono
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            renderType: Text.QtRendering
+                            color: parent.activeFps ? transModule.cOnAccent : transModule.cText
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Prefs.wallTransitionFps = parent.modelData
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.preferredWidth: studioTimingLbl.implicitWidth + 16
+                Layout.preferredHeight: 30
+                radius: 10
+                color: Prefs.wallTransitionPresetTiming ? transModule.cSelected : transModule.cCard
+                border.width: 1
+                border.color: Prefs.wallTransitionPresetTiming ? transModule.cAccent : Qt.alpha(transModule.cText, 0.08)
+                Text {
+                    id: studioTimingLbl
+                    anchors.centerIn: parent
+                    text: "Studio timing"
+                    font.family: Matus.Theming.fontFamily
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    font.hintingPreference: Font.PreferNoHinting
+                    renderType: Text.QtRendering
+                    color: Prefs.wallTransitionPresetTiming ? transModule.cAccent : transModule.cSubtext
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Prefs.wallTransitionPresetTiming = !Prefs.wallTransitionPresetTiming
+                }
+            }
+        }
     }
 }

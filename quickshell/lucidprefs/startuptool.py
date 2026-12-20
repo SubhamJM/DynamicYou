@@ -41,7 +41,7 @@ DROPPED = "-- taken out by Lucid Settings > Startup, it started twice: "
 ENVIRONMENT_PAGE = {"XCURSOR_THEME", "XCURSOR_SIZE", "QS_ICON_THEME", "QT_QPA_PLATFORMTHEME"}
 # what Lucid's own autostart.lua starts: the wallpaper daemon, and the cursor
 # plugin and the shell through the locals that hold their scripts
-LUCID_PROGRAMS = {"awww-daemon", "swww-daemon", "quickshell", "qs"}
+LUCID_PROGRAMS = {"skwd-walld", "swww-daemon", "quickshell", "qs"}
 LUCID_LOCALS = re.compile(r"\.\.\s*(cursor|launcher)\b")
 
 # one call on one line with one plain string, the shape the page can move

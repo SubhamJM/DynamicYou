@@ -33,6 +33,8 @@ The preview needs Python 3. On Arch, the interactive dependency installer can bo
 
 **Dependencies** are installed by pacman on supported Arch systems. Explicitly requesting a missing Zen or Helium with `--deps` also requires paru or yay. Otherwise the installer looks for Helium, Firefox, then Zen. On other distributions, supply compatible packages yourself before using config-only mode. See the [package list](scripts/install.py) for the complete set.
 
+**Wallpaper backend** — Dynamic You uses Skwd Deck and Paper v2 for images and video. Install `skwd-deck-bin` and `skwd-paper-bin` with yay or paru and run `systemctl --user enable --now skwd-walld.service`. The picker starts the service on demand. New installations leave theme colors and indexing to Dynamic You. On recent Intel laptops, install `intel-media-driver` for VAAPI video decoding.
+
 **Storage** — A new wallpaper library uses about 21 MiB (one sample wallpaper per theme). The local RapidOCR runtime installed by `--deps` needs roughly 411 MB and downloads pinned wheels from PyPI. OCR runs during scans. Tesseract provides an English fallback.
 
 ## First login
@@ -162,7 +164,7 @@ With the native engine, press **M** and click a mark to select it. Drag to move,
 | `wallpaper` | Wallpaper Picker (`WallpaperSelector.qml`) | Local images and videos from `~/Pictures/Wallpapers` | `Super + W` |
 | `wallsort` | Wallpaper Sorter (`WallpaperSorterModule.qml`) | Scan and organize wallpapers into theme-color folders | Wallpaper Picker |
 | `lockscreen` | Lockscreen Wallpaper (`ThemeWallpaperSelector.qml`) | Select lockscreen background | `Super + Alt + L` / `Super + Shift + L` |
-| `transition` | Wallpaper Transition (`TransitionSelector.qml`) | Choose `awww` transition style | `Super + Shift + W` |
+| `transition` | Wallpaper Transition (`TransitionSelector.qml`) | Choose a Skwd transition | `Super + Shift + W` |
 | `pixiv` | Pixiv (`PixivModule.qml`) | Browse and fetch Pixiv wallpapers | `Super + Shift + P` |
 | `wallhaven` | Wallhaven (`WallhavenModule.qml`) | Browse and fetch Wallhaven wallpapers | Control Center |
 

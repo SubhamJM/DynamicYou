@@ -223,7 +223,7 @@ Item {
             nextSaved[target] = true
             root.savedInPreviewFolders = nextSaved
             if (root.applyAfterDownload) {
-                const trans = (Theme.activeTransition && Theme.activeTransition.trim()) || "simple"
+                const trans = Theme.effectiveTransition
                 wallpaperApply.command = ["bash", Quickshell.env("HOME") + "/.config/quickshell/scripts/apply_wallpaper.sh", root.pendingDownloadPath, trans]
                 wallpaperApply.running = true
             } else {

@@ -34,8 +34,35 @@ import qs.modules.common as Common
 ShellRoot {
     id: root
 
-    LiveWallpaperController { id: liveWallpaperController }
     ScreenSnip { id: screenSnip; barGap: root.barTopGap }
+
+    property bool radialWallOpen: false
+    property bool radialWallKeepAlive: false
+
+    function openRadialWallpaper() {
+        root.collapseToIdle();
+        root.radialWallKeepAlive = true;
+        root.radialWallOpen = true;
+        Qt.callLater(() => {
+            if (radialWallLoader.item) radialWallLoader.item.open = true;
+        });
+    }
+
+    function toggleRadialWallpaper() {
+        if (root.radialWallOpen && radialWallLoader.item) {
+            radialWallLoader.item.closeOverlay();
+        } else {
+            root.openRadialWallpaper();
+        }
+    }
+
+    function closeRadialWallpaperImmediate() {
+        root.radialWallOpen = false;
+        if (radialWallLoader.item) {
+            radialWallLoader.item.open = false;
+        }
+        root.radialWallKeepAlive = false;
+    }
 
     Binding {
         target: ShellTranslator
@@ -557,6 +584,13 @@ ShellRoot {
 
     function switchMode(newMode, fromShortcut = false) {
         if (newMode === "engine") return;
+        if (newMode === "wallpaper" && Prefs.wallPickerStyle === "radial") {
+            root.toggleRadialWallpaper();
+            return;
+        }
+        if (root.radialWallOpen && newMode !== "idle") {
+            root.closeRadialWallpaperImmediate();
+        }
         pageExit.stop();
         modulesContainer.pendingPage = "";
         modulesContainer.exitProgress = 0;
@@ -837,6 +871,9 @@ ShellRoot {
             root.openClockTab("timer");
             return;
         }
+        if (root.radialWallOpen) {
+            root.closeRadialWallpaperImmediate();
+        }
         root.isWorkspacePeeking = false;
         if (root.activeMode === "utility" && root.utilMod && root.utilMod.activeSection === section) {
             root.collapseToIdle();
@@ -862,7 +899,7 @@ ShellRoot {
             else if (typeof root.wallMod.forceActiveFocus === "function") root.wallMod.forceActiveFocus();
             else root.wallMod.focus = true;
         }
-        else if (activeMode === "transition" && root.transMod) root.transMod.transitionGrid.forceActiveFocus();
+        else if (activeMode === "transition" && root.transMod) root.transMod.forceActiveFocus();
         else if (activeMode === "clipboard" && root.clipMod) root.clipMod.searchInput.forceActiveFocus();
         else if (activeMode === "powermenu" && root.powerMod) root.powerMod.forceActiveFocus();
         else if (activeMode === "notes" && root.notesMod) root.notesMod.forceNotesFocus();
@@ -1165,7 +1202,7 @@ ShellRoot {
     GlobalShortcut { name: "togglePixivNotch"; onPressed: root.switchMode("pixiv", true) }
     GlobalShortcut { name: "toggleWallpaperNotch"; onPressed: root.switchMode("wallpaper", true) }
     GlobalShortcut { name: "toggleTransitionNotch"; onPressed: root.switchMode("transition", true) }
-    GlobalShortcut { name: "resetNotchToIdle"; onPressed: { altTab.finish(false); root.collapseToIdle() } }
+    GlobalShortcut { name: "resetNotchToIdle"; onPressed: { altTab.finish(false); if (root.radialWallOpen && radialWallLoader.item) radialWallLoader.item.closeOverlay(); root.collapseToIdle() } }
     GlobalShortcut { name: "toggleBatteryNotch"; onPressed: root.switchMode("battery", true) }
     GlobalShortcut { name: "togglePowerMenuNotch"; onPressed: root.switchMode("powermenu", true) }
     GlobalShortcut { name: "toggleCalendarNotch"; onPressed: root.switchMode("calendar", true) }
@@ -3193,6 +3230,26 @@ ShellRoot {
     WidgetSidebarWindow {
         id: widgetSidebar
         notchRoot: root
+    }
+
+    LazyLoader {
+        id: radialWallLoader
+        active: root.radialWallOpen || root.radialWallKeepAlive
+        RadialFanWallpaperPicker {
+            shellRoot: root
+            Component.onCompleted: {
+                if (root.radialWallOpen) open = true;
+            }
+            onPickerClosed: {
+                root.radialWallOpen = false;
+                root.radialWallKeepAlive = false;
+            }
+            onSwitchToCarouselRequested: {
+                root.radialWallOpen = false;
+                root.radialWallKeepAlive = false;
+                Qt.callLater(() => root.commitMode("wallpaper", true));
+            }
+        }
     }
 
     IrisLockManager {

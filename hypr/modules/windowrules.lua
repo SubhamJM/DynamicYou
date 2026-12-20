@@ -27,10 +27,11 @@ hl.window_rule({
 --  Layer Rules (Blur)
 -- ==================================================
 
--- Keep the video behind desktop widgets but above awww's poster frame.
-hl.layer_rule({ match = { namespace = "awww-daemon" }, order = 2 })
-hl.layer_rule({ match = { namespace = "dynamic-you-live" }, order = 1 })
+-- Both Skwd renderers belong behind desktop widgets and must skip Hyprland popin/fade layer animations.
+hl.layer_rule({ name = "skwd-paper-noanim", match = { namespace = "^skwd-paper.*" }, order = 2, no_anim = true, blur = false })
+hl.layer_rule({ name = "skwd-wall-noanim", match = { namespace = "^skwd-wall.*" }, order = 2, no_anim = true, blur = false })
 hl.layer_rule({ name = "dynamic-you-snip-noanim", match = { namespace = "^(dynamic-you-snip(-preview)?|matushell:(snip|snippreview))$" }, no_anim = true, blur = false })
+hl.layer_rule({ name = "dynamic-you-radial-wall-noanim", match = { namespace = "^dynamic-you-radial-wall$" }, no_anim = true, blur = false })
 
 hl.layer_rule({
     name = "quickshell-popups-no-blur",

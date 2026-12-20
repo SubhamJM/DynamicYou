@@ -54,7 +54,7 @@ fi
 case "${1:-}" in
     insert)
         if [[ ! -e $state ]]; then
-            awww query | awk -F 'currently displaying: image: ' 'NF==2 { split($1, parts, ": "); print parts[2] "\t" $2 }' > "$state"
+            skwd-helm current --json | jq -r '.outputs[] | select(.path != "") | [.name,.path] | @tsv' > "$state"
         fi
         reload_hypr
         stop_config "$lucid"
@@ -81,7 +81,7 @@ case "${1:-}" in
         if [[ -f $state ]]; then
             while IFS=$'\t' read -r output image; do
                 if [[ -n $output && -f $image ]]; then
-                    awww img "$image" --outputs "$output" --transition-type none
+                    skwd-helm apply "$image" -o "$output"
                 fi
             done < "$state"
             rm -- "$state"

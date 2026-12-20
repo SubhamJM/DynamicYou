@@ -4,23 +4,16 @@ set -euo pipefail
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 active="$config/active-theme"
 library="$HOME/Pictures/Wallpapers"
-[[ -d "$library" ]] || exit 0
-library_root=$(realpath -e -- "$library")
-
-wallpaper=
-saved=
-if [[ -f "$active/current-wallpaper.txt" ]]; then
-    saved=$(<"$active/current-wallpaper.txt")
-fi
-for candidate in "$saved" "$active/current-wallpaper"; do
-    [[ -f "$candidate" ]] || continue
-    resolved=$(realpath -e -- "$candidate") || continue
-    if [[ "$resolved" == "$library_root/"* ]]; then
-        wallpaper=$resolved
-        break
+# Restore external picker folders as well as the preset library.
+if [[ -s "$active/current-wallpaper.txt" ]]; then
+    selected=$(<"$active/current-wallpaper.txt")
+    if [[ "$selected" == /* && -f "$selected" ]]; then
+        exec bash "$config/quickshell/scripts/apply_wallpaper.sh" "$selected" none "$(dirname "$(realpath -e -- "$selected")")"
     fi
-done
-if [[ -z "$wallpaper" ]]; then
+fi
+[[ -d "$library" ]] || exit 0
+wallpaper=$(realpath -e -- "$active/current-wallpaper" 2>/dev/null || true)
+if [[ ! -f "$wallpaper" || "$wallpaper" != "$(realpath -e -- "$library")/"* ]]; then
     wallpaper=$(find -H "$library" -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -print -quit)
 fi
 [[ -n "$wallpaper" ]] || exit 0

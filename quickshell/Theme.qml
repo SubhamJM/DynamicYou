@@ -135,7 +135,71 @@ QtObject {
     readonly property string materialPalettePath: activeThemeDir + "/material.json"
     readonly property bool presetApplying: presetApplyProcess.running
     property string currentThemeName: "default"
-    property string activeTransition: "simple"
+    property string activeTransition: "crossfade"
+    property var skwdCatalog: []
+    readonly property string effectiveTransition: Prefs.wallTransitionEnabled
+        ? (Prefs.wallTransitionShader || theme.activeTransition || "crossfade")
+        : "none"
+    readonly property bool wallpaperApplying: wallApplyProc.running
+
+    function refreshSkwdCatalog(): void {
+        if (skwdCatalogProc.running) return;
+        skwdCatalogProc.running = true;
+    }
+
+    function setWallpaperTransition(shaderId: string): void {
+        const clean = String(shaderId || "crossfade").trim() || "crossfade";
+        Prefs.wallTransitionShader = clean;
+        theme.activeTransition = clean;
+        Quickshell.execDetached([
+            "sh", "-c",
+            "mkdir -p \"$1\" && printf '%s' \"$2\" > \"$1/wallpaper-transition.txt\"",
+            "sh", theme.activeThemeDir, clean
+        ]);
+        theme.queueSkwdConfigSync();
+    }
+
+    function queueSkwdConfigSync(): void {
+        skwdSyncTimer.restart();
+    }
+
+    function applyWallpaper(path: string, transitionOverride = "", customFolder = ""): void {
+        if (!path || wallApplyProc.running) return;
+        const trans = (transitionOverride && String(transitionOverride).trim())
+            ? String(transitionOverride).trim()
+            : theme.effectiveTransition;
+        wallApplyProc.selectedPath = path;
+        wallApplyProc.command = [
+            "bash",
+            Quickshell.shellPath("scripts/apply_wallpaper.sh"),
+            path,
+            trans,
+            customFolder || ""
+        ];
+        wallApplyProc.running = true;
+    }
+
+    function testWallpaperTransition(shaderId = ""): void {
+        if (wallTestProc.running) return;
+        const trans = (shaderId && String(shaderId).trim())
+            ? String(shaderId).trim()
+            : (Prefs.wallTransitionShader || theme.activeTransition || "crossfade");
+        wallTestProc.command = [
+            "python3", "-c",
+            "import os, subprocess, sys\n"
+            + "sys.path.insert(0, os.path.expanduser('~/.config/quickshell/scripts'))\n"
+            + "import wallpaper_library as wl\n"
+            + "cur = wl.active_wallpaper()\n"
+            + "data = wl.scan('', '')\n"
+            + "paths = [e['path'] for e in data['entries'] if not e['path'].lower().endswith(('.mp4','.webm','.mkv','.mov','.m4v'))]\n"
+            + "if not paths: raise SystemExit(1)\n"
+            + "target = paths[(paths.index(cur) + 1) % len(paths)] if cur in paths else paths[0]\n"
+            + "script = os.path.expanduser('~/.config/quickshell/scripts/apply_wallpaper.sh')\n"
+            + "subprocess.run(['bash', script, target, sys.argv[1], data['folder']], check=True)\n",
+            trans
+        ];
+        wallTestProc.running = true;
+    }
 
     property var m3: defaultPalette
     readonly property var defaultPalette: Object.assign({
@@ -219,7 +283,11 @@ QtObject {
         });
     }
 
-    Component.onCompleted: theme.reload()
+    Component.onCompleted: {
+        theme.reload();
+        theme.refreshSkwdCatalog();
+        theme.queueSkwdConfigSync();
+    }
 
     // The palette writer atomically replaces this file after updating the preset.
     // Observe the file directly even if another shell instance receives the IPC.
@@ -278,9 +346,89 @@ QtObject {
         stdout: StdioCollector {
             onStreamFinished: {
                 var trans = this.text.trim();
-                if (trans !== "") theme.activeTransition = trans;
+                if (trans !== "") {
+                    theme.activeTransition = trans;
+                    if (Prefs.loaded && trans !== "none" && Prefs.wallTransitionShader === "crossfade" && trans !== "fade" && trans !== "simple") {
+                        Prefs.wallTransitionShader = trans;
+                    }
+                }
             }
         }
+    }
+
+    property Process skwdCatalogProc: Process {
+        running: false
+        command: ["python3", Quickshell.shellPath("scripts/skwd_catalog.py"), "catalog"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!this.text || !this.text.trim()) return;
+                try {
+                    const parsed = JSON.parse(this.text);
+                    if (Array.isArray(parsed) && parsed.length > 0)
+                        theme.skwdCatalog = parsed;
+                } catch (e) {
+                    console.warn("[Quickshell Theme] Failed to parse skwd catalog:", e);
+                }
+            }
+        }
+    }
+
+    property Process skwdSyncProc: Process {
+        running: false
+        command: ["python3", Quickshell.shellPath("scripts/skwd_catalog.py"), "sync-config"]
+    }
+
+    property Timer skwdSyncTimer: Timer {
+        interval: 260
+        repeat: false
+        onTriggered: {
+            if (!skwdSyncProc.running)
+                skwdSyncProc.running = true;
+        }
+    }
+
+    signal wallpaperApplied(string path)
+    property Process wallApplyProc: Process {
+        property string selectedPath: ""
+        stderr: StdioCollector { id: wallApplyErrors }
+        onExited: (code, status) => {
+            if (code !== 0 || status !== 0) {
+                const detail = wallApplyErrors.text.trim().split("\n").pop();
+                Quickshell.execDetached(["notify-send", "Could not apply wallpaper",
+                    detail || "Check that the selected file is readable."]);
+                return;
+            }
+            theme.wallpaperApplied(wallApplyProc.selectedPath);
+        }
+    }
+
+    property Process wallTestProc: Process {
+        onExited: (code, status) => {
+            if (code !== 0 || status !== 0) {
+                Quickshell.execDetached(["notify-send", "Could not preview transition",
+                    "Make sure Skwd is running and the wallpaper folder has images."]);
+            }
+        }
+    }
+
+    property Connections skwdPrefsWatcher: Connections {
+        target: Prefs
+        function onWallTransitionEnabledChanged() { theme.queueSkwdConfigSync(); }
+        function onWallTransitionShaderChanged() {
+            theme.activeTransition = Prefs.wallTransitionShader;
+            theme.queueSkwdConfigSync();
+        }
+        function onLoadedChanged() {
+            if (Prefs.loaded) {
+                theme.activeTransition = Prefs.wallTransitionShader || "crossfade";
+                theme.queueSkwdConfigSync();
+            }
+        }
+        function onWallTransitionDurationMsChanged() { theme.queueSkwdConfigSync(); }
+        function onWallTransitionFpsChanged() { theme.queueSkwdConfigSync(); }
+        function onWallTransitionSandFpsChanged() { theme.queueSkwdConfigSync(); }
+        function onWallTransitionPresetTimingChanged() { theme.queueSkwdConfigSync(); }
+        function onWallPauseOnFullscreenChanged() { theme.queueSkwdConfigSync(); }
     }
 
     // ==========================================

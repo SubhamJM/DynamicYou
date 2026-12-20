@@ -9,6 +9,7 @@ import qs.services
 import "../"
 import "matusnip" as Matus
 import "matusctrl" as MatusCtrl
+import "SkwdTransitions.js" as Skwd
 
 Item {
     id: utilModule
@@ -34,7 +35,7 @@ Item {
         else activeSection = "";
     }
     readonly property bool resizingRows: showingQuickSettings &&
-        (dockDetails.moving || glassDetails.moving || visualizerDetails.moving)
+        (dockDetails.moving || glassDetails.moving || visualizerDetails.moving || wallTransDetails.moving)
     property string dockTab: "icons" // "icons" | "glass"
     readonly property var dockGlassFactory: ({
         blur: 13, tint: 0, bevel: 64, depth: 210, ior: 152, dispersion: 40, bulge: 5, adapt: 35, rim: 100
@@ -2805,6 +2806,207 @@ Item {
                                     onMoved: val => Prefs[option.modelData[1]] = Math.round(option.modelData[2] + val * (option.modelData[3] - option.modelData[2]))
                                 }
                                 CrispText { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Prefs[option.modelData[1]] + option.modelData[4]; color: utilModule.colSubtext; font.pixelSize: 12 }
+                            }
+                        }
+                    }
+                }
+
+                SettingsGroup {
+                    heading: "Wallpaper"
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 14
+                        Layout.rightMargin: 14
+                        Layout.topMargin: 6
+                        Layout.bottomMargin: 6
+                        spacing: 6
+                        CrispText {
+                            Layout.fillWidth: true
+                            text: "Picker style"
+                            color: utilModule.colText
+                            font.pixelSize: 13
+                        }
+                        MatusCtrl.MatusExpressiveButton {
+                            Layout.preferredWidth: 108
+                            buttonHeight: 32
+                            horizontalPadding: 12
+                            fontSize: 11
+                            text: "Carousel"
+                            iconName: "view_carousel"
+                            active: Prefs.wallPickerStyle !== "radial"
+                            onClicked: Prefs.wallPickerStyle = "carousel"
+                        }
+                        MatusCtrl.MatusExpressiveButton {
+                            Layout.preferredWidth: 116
+                            buttonHeight: 32
+                            horizontalPadding: 12
+                            fontSize: 11
+                            text: "Radial fan"
+                            iconName: "donut_large"
+                            active: Prefs.wallPickerStyle === "radial"
+                            onClicked: Prefs.wallPickerStyle = "radial"
+                        }
+                    }
+                    QuickSettingSwitch {
+                        glyph: "transition_fade"
+                        id: wallTransRow
+                        text: "Wallpaper transitions"
+                        detail: text
+                        summary: Prefs.wallTransitionEnabled
+                            ? Skwd.shaderLabel(Prefs.wallTransitionShader || Theme.activeTransition || "crossfade", Theme.skwdCatalog)
+                            : "Off"
+                        checked: Prefs.wallTransitionEnabled
+                        onToggled: Prefs.wallTransitionEnabled = checked
+                    }
+                    InlineOptions {
+                        id: wallTransDetails
+                        expanded: wallTransRow.expanded
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 4
+                            columnSpacing: 4
+                            rowSpacing: 4
+                            Repeater {
+                                model: (Theme.skwdCatalog && Theme.skwdCatalog.length > 0) ? Theme.skwdCatalog : Skwd.families
+                                MatusCtrl.MatusExpressiveButton {
+                                    required property var modelData
+                                    readonly property string curFam: Skwd.familyFor(Prefs.wallTransitionShader || Theme.activeTransition || "crossfade", Theme.skwdCatalog)
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    buttonHeight: 32
+                                    horizontalPadding: 4
+                                    fontSize: 11
+                                    text: modelData.label === "Break up" ? "Break" : modelData.label
+                                    active: Prefs.wallTransitionEnabled && curFam === modelData.key
+                                    onClicked: {
+                                        Prefs.wallTransitionEnabled = true;
+                                        if (modelData.key === "random") {
+                                            Theme.setWallpaperTransition("random");
+                                        } else if (curFam !== modelData.key && modelData.shaders && modelData.shaders.length > 0) {
+                                            Theme.setWallpaperTransition(modelData.shaders[0].id);
+                                        }
+                                    }
+                                }
+                            }
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                buttonHeight: 32
+                                horizontalPadding: 4
+                                fontSize: 11
+                                text: "Picker"
+                                iconName: "open_in_new"
+                                active: false
+                                onClicked: root.switchMode("transition", false)
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            visible: Prefs.wallTransitionEnabled
+                            CrispText { Layout.preferredWidth: 74; text: "Duration"; color: utilModule.colText; font.pixelSize: 13 }
+                            MatusCtrl.MatusSlider {
+                                Layout.fillWidth: true
+                                trackHeight: 22
+                                handleHeight: 30
+                                iconClickable: false
+                                icon: ""
+                                value: Math.max(0, Math.min(1, (Prefs.wallTransitionDurationMs - 200) / (2500 - 200)))
+                                onMoved: val => Prefs.wallTransitionDurationMs = Math.round((200 + val * (2500 - 200)) / 50) * 50
+                            }
+                            CrispText { Layout.preferredWidth: 50; horizontalAlignment: Text.AlignRight; text: Prefs.wallTransitionDurationMs + " ms"; color: utilModule.colSubtext; font.pixelSize: 12 }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            visible: Prefs.wallTransitionEnabled
+                            CrispText { Layout.preferredWidth: 74; text: "Sand FPS"; color: utilModule.colText; font.pixelSize: 13 }
+                            MatusCtrl.MatusSlider {
+                                Layout.fillWidth: true
+                                trackHeight: 22
+                                handleHeight: 30
+                                iconClickable: false
+                                icon: ""
+                                value: Math.max(0, Math.min(1, (Prefs.wallTransitionSandFps - 30) / (120 - 30)))
+                                onMoved: val => Prefs.wallTransitionSandFps = Math.round((30 + val * (120 - 30)) / 6) * 6
+                            }
+                            CrispText { Layout.preferredWidth: 50; horizontalAlignment: Text.AlignRight; text: Prefs.wallTransitionSandFps + " fps"; color: utilModule.colSubtext; font.pixelSize: 12 }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            visible: Prefs.wallTransitionEnabled
+                            Repeater {
+                                model: [60, 120, 144]
+                                MatusCtrl.MatusExpressiveButton {
+                                    required property int modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    buttonHeight: 32
+                                    fontSize: 12
+                                    text: modelData + " FPS"
+                                    active: Prefs.wallTransitionFps === modelData
+                                    onClicked: Prefs.wallTransitionFps = modelData
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                buttonHeight: 32
+                                fontSize: 12
+                                text: "Studio timing"
+                                active: Prefs.wallTransitionPresetTiming
+                                onClicked: Prefs.wallTransitionPresetTiming = !Prefs.wallTransitionPresetTiming
+                            }
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                buttonHeight: 32
+                                fontSize: 12
+                                text: "Pause fullscreen"
+                                active: Prefs.wallPauseOnFullscreen
+                                onClicked: Prefs.wallPauseOnFullscreen = !Prefs.wallPauseOnFullscreen
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                buttonHeight: 32
+                                fontSize: 12
+                                text: "Test transition"
+                                iconName: "play_arrow"
+                                active: true
+                                onClicked: {
+                                    Theme.testWallpaperTransition(Prefs.wallTransitionShader);
+                                    root.collapseToIdle();
+                                }
+                            }
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                buttonHeight: 32
+                                fontSize: 12
+                                text: "Rebuild thumbs"
+                                iconName: "refresh"
+                                active: false
+                                onClicked: Quickshell.execDetached([
+                                    "python3",
+                                    Quickshell.shellPath("scripts/skwd_catalog.py"),
+                                    "scan"
+                                ])
                             }
                         }
                     }

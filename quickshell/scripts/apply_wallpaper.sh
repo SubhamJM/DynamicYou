@@ -15,6 +15,10 @@ if [[ -n ${3:-} && "$selected" == /* ]]; then
 else
     target="${source_folder%/}/${target#"${source_dir%/}/"}"
 fi
+# Serialize the renderer handoff and saved state across all picker entry points.
+exec 9>"${XDG_RUNTIME_DIR:?}/dynamic-you-wallpaper.lock"
+flock -w 35 9
+# Keep a still for lock screen, glass and widgets even when Skwd plays video.
 display="$target"
 case "${target,,}" in
     *.mp4|*.webm|*.mkv|*.mov|*.m4v)
@@ -35,47 +39,7 @@ case "${target,,}" in
         ;;
 esac
 
-command -v awww >/dev/null || { printf 'awww is not installed\n' >&2; exit 1; }
-command -v awww-daemon >/dev/null || { printf 'awww-daemon is not installed\n' >&2; exit 1; }
-
-ensure_awww() {
-    if awww query >/dev/null 2>&1; then
-        return 0
-    fi
-    # Scope process check to the current user so another logged-in user's daemon never blocks ours.
-    if ! pgrep -u "$UID" -x awww-daemon >/dev/null 2>&1; then
-        local runtime="${XDG_RUNTIME_DIR:-/run/user/$UID}"
-        local sock="$runtime/${WAYLAND_DISPLAY:-wayland-1}-awww-daemon.sock"
-        if [[ -S "$sock" && -O "$sock" ]]; then
-            rm -f "$sock"
-        fi
-        if command -v setsid >/dev/null 2>&1; then
-            setsid -f awww-daemon </dev/null >/dev/null 2>&1
-        else
-            nohup awww-daemon </dev/null >/dev/null 2>&1 &
-        fi
-    fi
-    local attempt
-    for ((attempt = 0; attempt < 50; attempt++)); do
-        if awww query >/dev/null 2>&1; then
-            return 0
-        fi
-        sleep 0.1
-    done
-    return 1
-}
-
-if ! ensure_awww; then
-    printf 'Wallpaper daemon (awww-daemon) did not become ready.\n' >&2
-    exit 1
-fi
-
-transition="${2:-simple}"
-if [[ $transition == random ]]; then
-    transitions=(simple fade left right top bottom wipe wave outer)
-    transition="${transitions[RANDOM % ${#transitions[@]}]}"
-fi
-awww img "$display" --transition-type "$transition" --transition-fps 144
+python3 "$(dirname "$0")/skwd_apply.py" "$target" "${2:-}"
 active_dir="${XDG_CONFIG_HOME:-$HOME/.config}/active-theme"
 mkdir -p "$active_dir"
 ln -sfn -- "$display" "$active_dir/current-wallpaper"

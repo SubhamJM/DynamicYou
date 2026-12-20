@@ -81,7 +81,7 @@ PanelWindow {
 
     function applyWallpaper(path) {
         if (!path) return;
-        const trans = (Theme.activeTransition && Theme.activeTransition.trim()) || "simple";
+        const trans = Theme.effectiveTransition;
         Quickshell.execDetached([
             Quickshell.env("HOME") + "/.config/quickshell/scripts/apply_wallpaper.sh",
             path,

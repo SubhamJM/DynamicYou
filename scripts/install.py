@@ -130,6 +130,9 @@ def install_plan(deps=False, shell_scale=None):
     ]
     changes = [Change(CONFIG / name, ROOT / name, "install")
                for name in module_names if (ROOT / name).exists()]
+    skwd_config = CONFIG / "skwd-wall-v2/config.json"
+    if not exists(skwd_config):
+        changes.append(Change(skwd_config, ROOT / "skwd-wall-v2/config.json", "install"))
     zsh_directory = Path(os.environ.get("ZDOTDIR") or HOME)
     for name in ("zshrc", "zshenv"):
         target = zsh_directory / f".{name}"
@@ -380,7 +383,7 @@ def install_deps(selected, browser):
     core = ("hyprland hyprlock hypridle hyprpicker hyprlauncher hyprpolkitagent hyprsunset "
             "xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xorg-xwayland xdg-utils "
             "sddm qt6-svg qt6-declarative gcc pkgconf "
-            "awww imagemagick wl-clipboard cliphist grim slurp swappy ffmpeg qt6-5compat qt6-multimedia qt6-multimedia-ffmpeg wf-recorder "
+            "imagemagick wl-clipboard cliphist grim slurp swappy ffmpeg qt6-5compat qt6-multimedia qt6-multimedia-ffmpeg wf-recorder "
             "kitty yazi playerctl brightnessctl pamixer cava upower networkmanager iw bluez bluez-utils "
             "pipewire pipewire-pulse wireplumber power-profiles-daemon gnome-keyring libsecret dnsmasq iptables "
             "curl dbus jq socat libnotify python python-dbus python-gobject python-pillow python-pygments python-pyudev qrencode translate-shell "
@@ -415,6 +418,11 @@ def install_deps(selected, browser):
             browser_package = package
     if needed:
         subprocess.run(["sudo", "pacman", "-S", "--needed", *needed], check=True)
+    if not all(shutil.which(tool) for tool in ("skwd-walld", "skwd-helm", "skwd-wall-still", "skwd-wall-vk")):
+        helper = shutil.which("paru") or shutil.which("yay")
+        if not helper:
+            raise ValueError("Install skwd-deck-bin and skwd-paper-bin from the AUR or install paru/yay.")
+        subprocess.run([helper, "-S", "--needed", "skwd-deck-bin", "skwd-paper-bin"], check=True)
     if browser_package:
         subprocess.run([helper, "-S", "--needed", browser_package], check=True)
     if runtime_version("qs") < (0, 3, 2):

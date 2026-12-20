@@ -220,6 +220,8 @@ Item {
             required property bool temp
             required property int index
             readonly property Item visualCard: cardFrame
+            readonly property string slotPath: slot.path
+            onSlotPathChanged: img.fallbackTried = false
 
             readonly property bool isCurrent: strip.currentIndex === slot.index
             readonly property bool isApplied: strip.appliedPath !== "" && strip.appliedPath === slot.path
@@ -299,15 +301,25 @@ Item {
 
                     Image {
                         id: img
+                        property bool fallbackTried: false
                         anchors.fill: parent
-                        source: slot.thumb !== ""
-                            ? "file://" + slot.thumb
-                            : (slot.isVideo ? "" : "file://" + slot.path)
+                        source: {
+                            if (!fallbackTried && slot.thumb !== "")
+                                return "file://" + slot.thumb;
+                            return slot.isVideo ? "" : "file://" + slot.path;
+                        }
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         cache: true
                         smooth: true
                         sourceSize: strip.decodeSize
+                        opacity: status === Image.Ready ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        onStatusChanged: {
+                            if (status === Image.Error && !fallbackTried && !slot.isVideo && slot.thumb !== "") {
+                                fallbackTried = true;
+                            }
+                        }
                     }
 
                     Rectangle {
