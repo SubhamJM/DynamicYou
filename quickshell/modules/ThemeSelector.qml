@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import Quickshell.Io
+import Quickshell.Widgets
 import qs
 import "matusnip" as Matus
 
@@ -13,65 +14,59 @@ FocusScope {
     focus: true
 
     property var notch: null
-    property alias searchInput: searchInput
     property var themes: []
     property string applyError: ""
     property bool scanFailed: false
     property bool stripReady: false
     property int refreshGeneration: 0
     property string activeName: Theme.currentThemeName
+
+    readonly property bool glassOn: typeof Prefs !== "undefined" && Boolean(Prefs.modulesGlassEnabled)
     readonly property bool opening: scanner.running || activeNameReader.running
-    readonly property var results: {
-        const query = searchInput.text.trim().toLowerCase().replace(/^(>themes?|>)/, "").trim();
-        return themes.filter(theme => !query || [theme.themeName, theme.rawName].some(name => name.toLowerCase().includes(query)));
-    }
+    readonly property var results: themes
     readonly property var activeTheme: themes.find(theme => {
         const active = picker.activeName.toLowerCase().trim();
         return theme.rawName.toLowerCase() === active || theme.themeName.toLowerCase().trim() === active;
     }) ?? null
     readonly property var selected: results[strip.currentIndex] ?? null
+    readonly property bool selectedIsActive: !!selected && selected.rawName === activeTheme?.rawName
 
-    function forceThemeFocus() {
-        if (picker.notch && picker.notch.activeMode === "theme") activeNameReader.running = true;
-        searchInput.forceActiveFocus();
+    function formatShade(raw: string): string {
+        if (!raw) return "";
+        return raw.split("-").map(w => w ? w.charAt(0).toUpperCase() + w.slice(1) : "").join(" ");
     }
 
-    function resetSearch() {
-        searchInput.clear();
+    function forceThemeFocus(): void {
+        if (picker.notch && picker.notch.activeMode === "theme") activeNameReader.running = true;
+        picker.forceActiveFocus();
+    }
+
+    function resetSearch(): void {
         applyError = "";
         centerActive();
     }
 
-    function centerActive() {
-        const activeName = activeTheme?.rawName ?? "";
-        const index = results.findIndex(theme => theme.rawName === activeName);
+    function centerActive(): void {
+        const active = activeTheme?.rawName ?? "";
+        const index = results.findIndex(theme => theme.rawName === active);
         strip.selectIndex(results.length ? Math.max(0, index) : -1, false);
     }
 
-    function refreshStrip() {
+    function refreshStrip(): void {
         const generation = ++refreshGeneration;
         Qt.callLater(() => {
             if (generation === picker.refreshGeneration) picker.centerActive();
         });
     }
 
-    function applyTheme(name) {
+    function applyTheme(name: string): void {
         if (!name || Theme.presetApplying) return;
         applyError = "";
         Theme.applyPreset(name);
     }
 
-    function dismiss() {
-        if (searchInput.text !== "") {
-            searchInput.clear();
-            searchInput.forceActiveFocus();
-        } else if (notch) {
-            notch.collapseToIdle();
-        }
-    }
-
-    function openWallpapers() {
-        if (notch) notch.switchMode("wallpaper", true);
+    function dismiss(): void {
+        if (notch) notch.collapseToIdle();
     }
 
     onResultsChanged: {
@@ -84,6 +79,8 @@ FocusScope {
     }
     Keys.onLeftPressed: event => { strip.step(-1); event.accepted = true; }
     Keys.onRightPressed: event => { strip.step(1); event.accepted = true; }
+    Keys.onUpPressed: event => { strip.step(-1); event.accepted = true; }
+    Keys.onDownPressed: event => { strip.step(1); event.accepted = true; }
     Keys.onEscapePressed: event => { dismiss(); event.accepted = true; }
     Keys.onReturnPressed: event => { strip.activateCurrent(); event.accepted = true; }
     Keys.onEnterPressed: event => { strip.activateCurrent(); event.accepted = true; }
@@ -140,7 +137,7 @@ FocusScope {
     }
 
     component PickerLabel: Text {
-        font.family: Theme.fontFamilyBody
+        font.family: Matus.Theming.fontFamily
         font.pixelSize: 13
         color: Matus.Theming.surfaceOn
         textFormat: Text.PlainText
@@ -154,104 +151,19 @@ FocusScope {
         renderType: Text.CurveRendering
     }
 
-    Item {
-        id: layout
+    ColumnLayout {
         anchors.fill: parent
         anchors.margins: 14
+        spacing: 12
 
-        Rectangle {
-            id: searchBar
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: 44
-            radius: 14
-            color: Matus.Theming.surfaceContainerHigh
-            border.width: 1
-            border.color: searchInput.activeFocus ? Qt.alpha(Theme.accent, 0.28)
-                : Qt.alpha(Theme.text, 0.07)
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 14
-                anchors.rightMargin: 8
-                spacing: 10
-
-                PickerIcon {
-                    text: "search"
-                }
-
-                Controls.TextField {
-                    id: searchInput
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    padding: 0
-                    background: null
-                    placeholderText: "Search themes…"
-                    placeholderTextColor: Matus.Theming.surfaceVariantOn
-                    font.family: Theme.fontFamilyBody
-                    font.pixelSize: 15
-                    color: Matus.Theming.surfaceOn
-                    selectionColor: Theme.accent
-                    selectedTextColor: Theme.onAccent
-
-                    Keys.onLeftPressed: event => {
-                        if (cursorPosition === 0) {
-                            strip.step(-1);
-                            event.accepted = true;
-                        }
-                    }
-                    Keys.onRightPressed: event => {
-                        if (cursorPosition === text.length) {
-                            strip.step(1);
-                            event.accepted = true;
-                        }
-                    }
-                    Keys.onUpPressed: event => { strip.step(-1); event.accepted = true; }
-                    Keys.onDownPressed: event => { strip.step(1); event.accepted = true; }
-                    Keys.onTabPressed: event => {
-                        if (picker.notch) {
-                            picker.openWallpapers();
-                            event.accepted = true;
-                        }
-                    }
-                    Keys.onEscapePressed: event => { picker.dismiss(); event.accepted = true; }
-                    Keys.onReturnPressed: event => { strip.activateCurrent(); event.accepted = true; }
-                    Keys.onEnterPressed: event => { strip.activateCurrent(); event.accepted = true; }
-                    onTextEdited: {
-                        if (/^>wall(?:paper(?:s)?)?$/i.test(text.trim())) picker.openWallpapers();
-                    }
-                }
-
-                Matus.MatusIconButton {
-                    visible: searchInput.text.length > 0
-                    flat: true
-                    nudgeOnHover: false
-                    buttonSize: 28
-                    iconSize: 15
-                    iconName: "close"
-                    iconColor: Matus.Theming.surfaceVariantOn
-                    hoverIconColor: Matus.Theming.surfaceOn
-                    Accessible.name: "Clear search"
-                    onClicked: {
-                        searchInput.clear();
-                        searchInput.forceActiveFocus();
-                    }
-                }
-            }
-        }
-
+        // ── Borderless Tonal Theme Cards ────────────────────────────────────
         Item {
             id: strip
-            anchors.top: searchBar.bottom
-            anchors.topMargin: 8
-            anchors.bottom: footer.top
-            anchors.bottomMargin: 8
-            anchors.left: parent.left
-            anchors.right: parent.right
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             clip: true
 
-            readonly property int gap: 8
+            readonly property int gap: 10
             readonly property int visibleCards: width >= 450 ? 3 : width >= 280 ? 2 : 1
             readonly property int cardWidth: Math.max(1, Math.floor((width - (visibleCards - 1) * gap) / visibleCards))
             property int currentIndex: -1
@@ -284,7 +196,7 @@ FocusScope {
 
                 Behavior on x {
                     enabled: strip.movingSelection && !picker.opening
-                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                    Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
                 }
 
                 Repeater {
@@ -294,73 +206,109 @@ FocusScope {
                         id: swatch
                         required property var modelData
                         required property int index
+
                         readonly property bool highlighted: index === strip.currentIndex
                         readonly property bool applied: modelData.rawName === picker.activeTheme?.rawName
                         readonly property var variant: modelData.shades?.find(v => v.label === modelData.savedShade)
-                        readonly property color previewSurface: variant?.colors[5] ?? modelData.cardBg ?? Theme.bgTile
-                        readonly property var colors: variant ? variant.colors : modelData.shellPalette?.length > 0 ? modelData.shellPalette
+                        readonly property var rawColors: variant ? variant.colors
+                            : modelData.shellPalette?.length > 0 ? modelData.shellPalette
                             : [modelData.accentColor || Theme.accent].concat(modelData.palette || [])
+                        readonly property color swatchPrimary: rawColors[0] ?? modelData.accentColor ?? Theme.accent
+                        readonly property color previewSurface: rawColors[5] ?? modelData.cardBg ?? Theme.bgTile
+                        // Keep the 5 distinguishable roles (primary, secondary, tertiary, text, elevated surface).
+                        readonly property var barColors: rawColors.length >= 5 ? rawColors.slice(0, 5) : rawColors
 
                         width: strip.cardWidth
-                        height: 84
+                        height: 112
                         text: modelData.themeName
                         Accessible.name: swatch.applied ? swatch.text + ", active theme" : swatch.text
                         Accessible.selected: swatch.highlighted
                         focusPolicy: Qt.NoFocus
                         hoverEnabled: true
                         enabled: !Theme.presetApplying
-                        padding: 12
+                        padding: 13
+                        HoverHandler { cursorShape: swatch.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
+                        // Pure M3 tonal elevation — depth from surface contrast, zero loud outlines.
                         background: Rectangle {
-                            radius: 13
-                            color: swatch.highlighted ? Matus.Theming.primaryContainer
-                                : swatch.hovered ? Matus.Theming.surfaceContainerHigh : Matus.Theming.surfaceContainer
-                            Behavior on color { ColorAnimation { duration: 130 } }
+                            radius: swatch.highlighted ? 20 : 16
+                            color: {
+                                const base = swatch.previewSurface;
+                                if (swatch.highlighted) return Qt.tint(base, Qt.alpha(swatch.swatchPrimary, 0.18));
+                                if (swatch.hovered) return Qt.tint(base, Qt.alpha(swatch.swatchPrimary, 0.10));
+                                return Qt.alpha(base, picker.glassOn ? 0.72 : 1.0);
+                            }
+                            opacity: swatch.highlighted || swatch.hovered ? 1.0 : 0.86
+                            Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                            Behavior on color { Matus.MatusColorAnim { duration: 160 } }
+                            Behavior on opacity { NumberAnimation { duration: 150 } }
                         }
 
                         contentItem: ColumnLayout {
-                            spacing: 8
+                            spacing: 12
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 5
+                                spacing: 8
 
-                                PickerLabel {
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    text: swatch.text
-                                    elide: Text.ElideRight
-                                    font.weight: swatch.highlighted ? Font.DemiBold : Font.Medium
-                                    color: swatch.highlighted ? Matus.Theming.primaryContainerOn : Matus.Theming.surfaceOn
+                                    Layout.minimumWidth: 0
+                                    spacing: 2
+
+                                    PickerLabel {
+                                        Layout.fillWidth: true
+                                        text: swatch.text
+                                        elide: Text.ElideRight
+                                        font.pixelSize: 15
+                                        font.weight: swatch.highlighted ? Font.DemiBold : Font.Medium
+                                        color: Theme.text
+                                    }
+
+                                    PickerLabel {
+                                        Layout.fillWidth: true
+                                        visible: text.length > 0
+                                        text: picker.formatShade(swatch.modelData.savedShade || "")
+                                        elide: Text.ElideRight
+                                        font.pixelSize: 11
+                                        color: swatch.highlighted ? Qt.alpha(swatch.swatchPrimary, 0.92) : Theme.subtext
+                                    }
                                 }
 
-                                PickerIcon {
+                                Rectangle {
                                     visible: swatch.applied
-                                    text: "check"
-                                    font.pixelSize: 14
-                                    color: swatch.highlighted ? Matus.Theming.primaryContainerOn : Theme.accent
+                                    implicitWidth: 20
+                                    implicitHeight: 20
+                                    radius: 10
+                                    color: swatch.swatchPrimary
+                                    PickerIcon {
+                                        anchors.centerIn: parent
+                                        text: "check"
+                                        font.pixelSize: 13
+                                        color: "#151210"
+                                    }
                                 }
                             }
 
-                            Rectangle {
+                            // Seamless, borderless M3 tonal palette bar (primary weighted 2x)
+                            ClippingRectangle {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 28
-                                radius: 7
+                                Layout.preferredHeight: 36
+                                radius: 11
                                 color: swatch.previewSurface
 
-                                Row {
-                                    id: paletteBar
+                                RowLayout {
                                     anchors.fill: parent
-                                    anchors.margins: 5
-                                    spacing: 3
+                                    spacing: 0
 
                                     Repeater {
-                                        model: swatch.colors
+                                        model: swatch.barColors
                                         Rectangle {
                                             required property color modelData
-                                            width: Math.max(0, (paletteBar.width - paletteBar.spacing * (swatch.colors.length - 1))
-                                                / swatch.colors.length)
-                                            height: paletteBar.height
-                                            radius: 3
+                                            required property int index
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            Layout.preferredWidth: index === 0 ? 2 : 1
                                             color: modelData
                                         }
                                     }
@@ -381,7 +329,7 @@ FocusScope {
                 visible: picker.opening || picker.results.length === 0
                 text: picker.opening ? "Loading themes…"
                     : picker.scanFailed ? "Couldn’t load themes"
-                    : searchInput.text.trim() !== "" ? "No matching themes" : "No installed themes"
+                    : "No installed themes"
                 color: Matus.Theming.surfaceVariantOn
             }
 
@@ -395,30 +343,98 @@ FocusScope {
             }
         }
 
+        // ── Minimal Footer ──────────────────────────────────────────────────
         RowLayout {
             id: footer
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 32
-            spacing: 8
+            Layout.fillWidth: true
+            Layout.preferredHeight: 32
+            spacing: 10
 
-            PickerButton {
-                glyph: "chevron_left"
-                Layout.preferredWidth: 32
-                Accessible.name: "Previous theme"
+            // Connected borderless M3 pill stepper (<  5/6  >)
+            Row {
                 visible: picker.results.length > 1
-                enabled: strip.currentIndex > 0 && !picker.opening && !Theme.presetApplying
-                onClicked: strip.step(-1)
-            }
+                height: 32
+                spacing: 2
 
-            PickerButton {
-                glyph: "chevron_right"
-                Layout.preferredWidth: 32
-                Accessible.name: "Next theme"
-                visible: picker.results.length > 1
-                enabled: strip.currentIndex < picker.results.length - 1 && !picker.opening && !Theme.presetApplying
-                onClicked: strip.step(1)
+                Controls.AbstractButton {
+                    id: prevBtn
+                    width: 28
+                    height: 32
+                    padding: 0
+                    hoverEnabled: true
+                    enabled: strip.currentIndex > 0 && !picker.opening && !Theme.presetApplying
+                    Accessible.name: "Previous theme"
+                    onClicked: strip.step(-1)
+                    HoverHandler { cursorShape: prevBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    background: Rectangle {
+                        topLeftRadius: 16
+                        bottomLeftRadius: 16
+                        topRightRadius: prevBtn.down ? 9 : 4
+                        bottomRightRadius: topRightRadius
+                        color: prevBtn.down || prevBtn.hovered
+                            ? Qt.alpha(Theme.text, 0.14)
+                            : Qt.alpha(Theme.text, 0.06)
+                        opacity: prevBtn.enabled ? 1 : 0.35
+                        Behavior on color { Matus.MatusColorAnim { duration: 120 } }
+                    }
+                    contentItem: Item {
+                        PickerIcon {
+                            anchors.centerIn: parent
+                            text: "chevron_left"
+                            font.pixelSize: 17
+                            color: prevBtn.enabled ? Matus.Theming.surfaceOn : Matus.Theming.surfaceVariantOn
+                            opacity: prevBtn.enabled ? 0.92 : 0.45
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 32
+                    width: Math.max(44, countText.implicitWidth + 16)
+                    radius: 4
+                    color: Qt.alpha(Theme.text, 0.06)
+                    PickerLabel {
+                        id: countText
+                        anchors.centerIn: parent
+                        text: picker.opening || !picker.selected ? "" : (strip.currentIndex + 1) + "/" + picker.results.length
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        font.features: ({ "tnum": 1 })
+                        color: Matus.Theming.surfaceVariantOn
+                    }
+                }
+
+                Controls.AbstractButton {
+                    id: nextBtn
+                    width: 28
+                    height: 32
+                    padding: 0
+                    hoverEnabled: true
+                    enabled: strip.currentIndex < picker.results.length - 1 && !picker.opening && !Theme.presetApplying
+                    Accessible.name: "Next theme"
+                    onClicked: strip.step(1)
+                    HoverHandler { cursorShape: nextBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    background: Rectangle {
+                        topLeftRadius: nextBtn.down ? 9 : 4
+                        bottomLeftRadius: topLeftRadius
+                        topRightRadius: 16
+                        bottomRightRadius: 16
+                        color: nextBtn.down || nextBtn.hovered
+                            ? Qt.alpha(Theme.text, 0.14)
+                            : Qt.alpha(Theme.text, 0.06)
+                        opacity: nextBtn.enabled ? 1 : 0.35
+                        Behavior on color { Matus.MatusColorAnim { duration: 120 } }
+                    }
+                    contentItem: Item {
+                        PickerIcon {
+                            anchors.centerIn: parent
+                            text: "chevron_right"
+                            font.pixelSize: 17
+                            color: nextBtn.enabled ? Matus.Theming.surfaceOn : Matus.Theming.surfaceVariantOn
+                            opacity: nextBtn.enabled ? 0.92 : 0.45
+                        }
+                    }
+                }
             }
 
             PickerLabel {
@@ -426,52 +442,60 @@ FocusScope {
                 font.pixelSize: 12
                 color: picker.applyError ? Theme.error : Matus.Theming.surfaceVariantOn
                 elide: Text.ElideRight
+                opacity: 0.78
                 text: picker.applyError || (Theme.presetApplying ? "Applying…"
                     : picker.opening || !picker.selected ? ""
-                    : (strip.currentIndex + 1) + " of " + picker.results.length
-                        + (picker.selected.rawName === picker.activeTheme?.rawName ? " · Active" : ""))
+                    : picker.selectedIsActive ? "Current theme" : "Enter to apply")
             }
 
-            PickerButton {
-                text: "Wallpapers"
-                visible: picker.notch !== null
-                onClicked: picker.openWallpapers()
-            }
-
-            PickerButton {
-                text: "Apply"
-                primary: true
+            Controls.AbstractButton {
+                id: applyBtn
+                implicitHeight: 32
+                implicitWidth: applyRow.implicitWidth + 24
+                padding: 0
+                focusPolicy: Qt.NoFocus
+                hoverEnabled: true
                 enabled: picker.selected !== null && !Theme.presetApplying && !picker.opening
+                opacity: enabled ? 1 : 0.45
+                Accessible.name: picker.selectedIsActive ? "Applied" : "Apply"
                 onClicked: strip.activateCurrent()
+                HoverHandler { cursorShape: applyBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
+
+                background: Rectangle {
+                    radius: applyBtn.down ? 10 : 16
+                    color: picker.selectedIsActive
+                        ? (applyBtn.down ? Qt.alpha(Theme.accent, 0.24)
+                            : applyBtn.hovered ? Qt.alpha(Theme.accent, 0.18)
+                            : Qt.alpha(Theme.accent, 0.12))
+                        : (applyBtn.down ? Qt.tint(Theme.accent, Qt.alpha(Theme.onAccent, 0.16))
+                            : applyBtn.hovered ? Qt.tint(Theme.accent, Qt.alpha(Theme.onAccent, 0.08))
+                            : Theme.accent)
+                    Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                    Behavior on color { Matus.MatusColorAnim { duration: 130 } }
+                }
+
+                contentItem: Item {
+                    Row {
+                        id: applyRow
+                        anchors.centerIn: parent
+                        spacing: 6
+                        PickerIcon {
+                            visible: picker.selectedIsActive
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "check"
+                            font.pixelSize: 15
+                            color: Theme.accent
+                        }
+                        PickerLabel {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Theme.presetApplying ? "Applying…" : picker.selectedIsActive ? "Applied" : "Apply"
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: picker.selectedIsActive ? Theme.accent : Theme.onAccent
+                        }
+                    }
+                }
             }
-        }
-    }
-
-    component PickerButton: Controls.Button {
-        id: button
-        property bool primary: false
-        property string glyph: ""
-        implicitHeight: 32
-        leftPadding: glyph ? 0 : 14
-        rightPadding: leftPadding
-        focusPolicy: Qt.NoFocus
-        hoverEnabled: true
-
-        contentItem: PickerLabel {
-            text: button.glyph || button.text
-            font.family: button.glyph ? Theme.fontFamilyIcon : Theme.fontFamilyBody
-            font.pixelSize: button.glyph ? 18 : 12
-            color: button.primary && button.enabled ? Theme.onAccent : Matus.Theming.surfaceOn
-            opacity: button.enabled ? 1 : 0.45
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-        background: Rectangle {
-            radius: 10
-            color: button.primary && button.enabled
-                ? (button.hovered ? Qt.tint(Theme.accent, Qt.alpha(Theme.onAccent, 0.08)) : Theme.accent)
-                : button.hovered && button.enabled ? Matus.Theming.surfaceContainerHighest : Matus.Theming.surfaceContainerHigh
-            Behavior on color { ColorAnimation { duration: 130 } }
         }
     }
 }
