@@ -14,5 +14,7 @@ MatusButton 1.0 MatusButton.qml
 MatusIconButton 1.0 MatusIconButton.qml
 MatusFabMenu 1.0 MatusFabMenu.qml
 AreaPickerOverlay 1.0 AreaPickerOverlay.qml
+SnipColorWheel 1.0 SnipColorWheel.qml
 SnipThumbnail 1.0 SnipThumbnail.qml
 ScreenSnip 1.0 ScreenSnip.qml
+SnipRegionSelection 1.0 SnipRegionSelection.qml

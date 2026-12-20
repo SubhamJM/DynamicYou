@@ -4,14 +4,28 @@ set -euo pipefail
 # Clear any lingering screenshot preview/island before a new capture starts.
 qs ipc call notch dismissScreenshotIsland >/dev/null 2>&1 || true
 
-if [[ ${1:-} == snip ]]; then
-    monitor=$(hyprctl monitors -j | jq -r '[.[] | select(.focused) | .name][0] // .[0].name // empty')
-    [[ -n $monitor ]] || exit 1
+open_studio() {
+    local monitor runtime frozen reply
+    monitor=$(hyprctl monitors -j | jq -r '[.[] | select(.focused) | .name][0] // .[0].name // empty') || return 1
+    [[ -n $monitor ]] || return 1
     runtime="${XDG_RUNTIME_DIR:-/tmp}/dynamic-you-snip"
-    mkdir -p "$runtime"
-    frozen="$runtime/frozen.png"
-    grim -l 0 -o "$monitor" "$frozen"
-    qs ipc call notch showSnip "$frozen" "$monitor"
+    mkdir -p -m 700 "$runtime" || return 1
+    frozen=$(mktemp "$runtime/frozen-XXXXXXXX.png") || return 1
+    if grim -l 0 -o "$monitor" "$frozen" && reply=$(qs ipc call notch showSnip "$frozen" "$monitor"); then
+        if [[ $reply == OK ]]; then
+            return 0
+        fi
+        rm -f -- "$frozen"
+        # A second key press must not open another picker above the active one.
+        [[ $reply == BUSY ]]
+        return
+    fi
+    rm -f -- "$frozen"
+    return 1
+}
+
+if [[ ${1:-} == snip ]]; then
+    open_studio
     exit
 fi
 
@@ -28,13 +42,7 @@ case "${1:-area}" in
         grim -g "$geometry" "$file"
         ;;
     hub|area)
-        monitor=$(hyprctl monitors -j | jq -r '[.[] | select(.focused) | .name][0] // .[0].name // empty')
-        runtime="${XDG_RUNTIME_DIR:-/tmp}/dynamic-you-snip"
-        mkdir -p "$runtime"
-        frozen="$runtime/frozen.png"
-        if [[ -n $monitor ]] && grim -l 0 -o "$monitor" "$frozen" && qs ipc call notch showSnip "$frozen" "$monitor" >/dev/null 2>&1; then
-            exit 0
-        fi
+        if open_studio; then exit 0; fi
         geometry=$(slurp </dev/null) || exit 0
         [[ -n $geometry ]] || exit 0
         sleep 0.1

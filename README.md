@@ -129,9 +129,30 @@ Dynamic You organizes its shell panels as notch modules (mode names in `quickshe
 
 | Mode | Module | What it provides | Default trigger |
 | --- | --- | --- | --- |
+| `snip` | Screenshot Studio | Select, annotate, redact, copy or save from the top bar | `Print` or `Super + Shift + S` |
 | `recorder` | Screen Recorder (`RecorderModule.qml`) | Screen/region recording controls and recordings folder shortcut | Control Center |
 | `translate` | Translate (`TranslateModule.qml`) | Highlight and clipboard translation | Control Center / IPC |
 | `imageText` | Extract Text (`ImageTextModule.qml`) | Screen region and clipboard OCR (RapidOCR with Tesseract fallback) | Control Center |
+
+#### Keyboard screenshots
+
+Press **Print**, use **Tab** or **Shift + Tab** to choose a window, then press **Enter** to copy or **Shift + Enter** to save a PNG and copy it. Press **?** or **F1** for shortcuts in the top bar.
+
+| Action | Keys |
+| --- | --- |
+| Select the full screen or return to area selection | `F` or `R` |
+| Move the crop or drawing cursor | Arrow keys for 1 pixel, hold `Shift` for 20 |
+| Resize from the right or bottom edge | `Ctrl + arrows` |
+| Resize from the left or top edge | `Alt + arrows` |
+| Select, pen, highlighter, line, arrow | `M`, `P`, `H`, `L`, `D` |
+| Rectangle, ellipse, text, numbered pin, pixelate, blur | `E`, `O`, `T`, `N`, `X`, `B` |
+| Draw or place a mark | `Space` to start, arrows to draw, `Space` to finish. For text, type and press `Enter` to commit. |
+| Color, size and fill | `1–4` for presets, `W` for the wheel, `+` or `-` for size or strength, `G` for shape fill or text background |
+| Undo, redo, cancel | `Ctrl + Z`, `Ctrl + Shift + Z`, `Esc` |
+
+The dependency installer builds [Caelestia’s annotation engine](quickshell/scripts/snip-native/README.md) in the user cache. For a configuration-only install or after a Qt upgrade, run `bash ~/.config/quickshell/scripts/snip-native/build.sh` with Qt 6 development files, a C++20 compiler and pkg-config installed, then reload the shell. The QML editor remains available without the plugin.
+
+With the native engine, press **M** and click a mark to select it. Drag to move, double-click text to edit, or use **Delete**, **Ctrl + D** to duplicate and **Ctrl + C/V** to copy and paste a mark. **Esc** deselects. **Enter** copies the whole crop.
 
 ### Appearance & wallpapers
 
@@ -258,11 +279,11 @@ Spotify opens silently in `special:music`; Discord, WebCord, Vesktop, Karere and
 
 | Keys | Action |
 | --- | --- |
-| `Print` | Area screenshot |
+| `Print` | Screenshot Studio (area or window) |
 | `Shift + Print` | Full screen screenshot |
-| `Super + Print` | Screenshot annotation hub (area crop + actions) |
+| `Super + Print` | Screenshot Studio |
 | `Super + Ctrl + Print` | Active window screenshot |
-| `Super + Shift + S` | Snip screenshot |
+| `Super + Shift + S` | Screenshot Studio |
 | `XF86AudioRaiseVolume` / `XF86AudioLowerVolume` / `XF86AudioMute` | Volume up / down / mute (works when locked) |
 | `XF86MonBrightnessUp` / `XF86MonBrightnessDown` | Display brightness up / down (works when locked) |
 | `XF86KbdBrightnessUp` / `XF86KbdBrightnessDown` | Keyboard backlight up / down (works when locked) |

@@ -35,7 +35,7 @@ ShellRoot {
     id: root
 
     LiveWallpaperController { id: liveWallpaperController }
-    ScreenSnip { id: screenSnip }
+    ScreenSnip { id: screenSnip; barGap: root.barTopGap }
 
     Binding {
         target: ShellTranslator
@@ -530,7 +530,10 @@ ShellRoot {
     }
     readonly property bool isPopupMode: activeMode !== "idle" && activeMode !== "osd"
 
+    // Set the exit timing before activeMode updates the geometry bindings.
+    property bool closingLauncher: false
     function collapseToIdle() {
+        if (root.activeMode === "launcher") root.closingLauncher = true;
         root.isWorkspacePeeking = false;
         root.openedViaShortcut = false;
         root.activeMode = "idle";
@@ -640,12 +643,13 @@ ShellRoot {
 
     Timer {
         id: moduleUnloadTimer
-        interval: 8000 // 8s grace period: promptly unloads modules and releases memory
+        interval: 900 // Release the panel after the closing morph and rapid reopens.
         repeat: false
         onTriggered: {
             if (root.activeMode === "idle" || root.activeMode === "hover" || root.activeMode === "osd") {
                 root.loadedExpandedMode = "";
-                gc();
+                root.closingLauncher = false;
+                Qt.callLater(gc);
             }
         }
     }
@@ -874,6 +878,7 @@ ShellRoot {
         const launcherWasLoaded = root.launcherMod !== null;
         if (activeMode !== "idle" && activeMode !== "hover" && activeMode !== "osd") {
             root.previousExpandedMode = activeMode;
+            root.closingLauncher = false;
             moduleUnloadTimer.stop();
             if (root.loadedExpandedMode !== activeMode)
                 modulesContainer.transitionToNextPage();
@@ -882,7 +887,7 @@ ShellRoot {
             root.loadedExpandedMode = activeMode;
         } else {
             pageReveal.stop();
-            moduleUnloadTimer.restart();
+            if (root.loadedExpandedMode !== "") moduleUnloadTimer.restart();
         }
 
         if (activeMode === "idle") {
@@ -899,7 +904,10 @@ ShellRoot {
         }
 
         if (activeMode === "launcher") {
-            if (launcherWasLoaded && root.launcherMod) root.launcherMod.onOpened();
+            if (launcherWasLoaded && root.launcherMod) {
+                root.launcherMod.searchInput.clear();
+                root.launcherMod.onOpened();
+            }
         } else if (activeMode === "lockscreen") {
             Qt.callLater(() => {
                 if (root.activeMode === "lockscreen" && moduleLoader.item)
@@ -909,7 +917,7 @@ ShellRoot {
 
         Qt.callLater(() => {
             root.regainFocus();
-            if (activeMode !== "launcher" && root.launcherMod) root.launcherMod.searchInput.text = "";
+            // Keep the query stable while the launcher folds back into the bar.
             if (activeMode !== "theme" && root.themeMod) root.themeMod.resetSearch();
             if (activeMode !== "clipboard" && root.clipMod) root.clipMod.searchInput.text = "";
             if (activeMode !== "taskmanager" && root.taskMgrMod) root.taskMgrMod.searchInput.text = "";
@@ -1380,7 +1388,7 @@ ShellRoot {
             if (root.activeMode === "clipboard" && root.clipMod && typeof root.clipMod.activateSelected === "function") {
                 return "res=" + root.clipMod.activateSelected();
             }
-            if (root.launcherMod && typeof root.launcherMod.activateSelected === "function") {
+            if (root.activeMode === "launcher" && root.launcherMod && typeof root.launcherMod.activateSelected === "function") {
                 return "res=" + root.launcherMod.activateSelected();
             }
             return "no target";
@@ -1389,7 +1397,7 @@ ShellRoot {
             if (root.activeMode === "clipboard" && root.clipMod && typeof root.clipMod.navDown === "function") {
                 return "res=" + root.clipMod.navDown();
             }
-            if (root.launcherMod && root.launcherMod.searchWidget && root.launcherMod.searchWidget.searchKeyRouter) {
+            if (root.activeMode === "launcher" && root.launcherMod && root.launcherMod.searchWidget && root.launcherMod.searchWidget.searchKeyRouter) {
                 return "res=" + root.launcherMod.searchWidget.searchKeyRouter.dispatch("navigateDown");
             }
             return "no router";
@@ -1398,7 +1406,7 @@ ShellRoot {
             if (root.activeMode === "clipboard" && root.clipMod && typeof root.clipMod.navUp === "function") {
                 return "res=" + root.clipMod.navUp();
             }
-            if (root.launcherMod && root.launcherMod.searchWidget && root.launcherMod.searchWidget.searchKeyRouter) {
+            if (root.activeMode === "launcher" && root.launcherMod && root.launcherMod.searchWidget && root.launcherMod.searchWidget.searchKeyRouter) {
                 return "res=" + root.launcherMod.searchWidget.searchKeyRouter.dispatch("navigateUp");
             }
             return "no router";
@@ -1559,8 +1567,7 @@ ShellRoot {
         }
         function showSnip(filePath: string, outputName: string): string {
             root.dismissScreenshotIsland();
-            screenSnip.open(filePath, outputName);
-            return "OK";
+            return screenSnip.open(filePath, outputName) ? "OK" : "BUSY";
         }
         function dismissScreenshotIsland(): string {
             root.dismissScreenshotIsland();
@@ -2145,7 +2152,9 @@ ShellRoot {
                 bottomLeftRadius: root.targetRadius
                 bottomRightRadius: bottomLeftRadius
 
-                readonly property int morphDuration: root.isOsdMode ? NotchConfig.animOsdMorph
+                readonly property bool launcherMorph: root.activeMode === "launcher"
+                    || (root.loadedExpandedMode === "launcher" && root.isDashMode)
+                readonly property int morphDuration: launcherMorph ? (root.closingLauncher ? 240 : 500) : root.isOsdMode ? NotchConfig.animOsdMorph
                     : !root.barAttached && root.activeMode === "hover" ? NotchConfig.animBarStretch
                     : !root.barAttached ? (root.isExpanding
                         ? (pageReveal.running ? NotchConfig.animFloatingSwitch : NotchConfig.animFloatingOpen)
@@ -2153,7 +2162,8 @@ ShellRoot {
                     : root.isExpanding && pageReveal.running ? NotchConfig.animNotchSwitch
                     : root.isExpanding ? NotchConfig.popupOpenDuration(root.targetWidth, root.targetHeight)
                     : NotchConfig.animNotchExit
-                readonly property var morphCurve: !root.barAttached && root.isDashMode
+                readonly property var morphCurve: launcherMorph ? (root.closingLauncher ? [0.2, 0, 0, 1, 1, 1] : [0.38, 1.21, 0.22, 1, 1, 1])
+                    : !root.barAttached && root.isDashMode
                     ? NotchConfig.curveBarStretch
                     : !root.barAttached && root.isExpanding ? (pageReveal.running
                         ? NotchConfig.curvePanelSwitch : NotchConfig.curvePanelOpen)

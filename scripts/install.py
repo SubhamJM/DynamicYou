@@ -379,7 +379,7 @@ def install_deps(selected, browser):
         raise ValueError("--deps is available on Arch-based distributions. Install dependencies with your package manager.")
     core = ("hyprland hyprlock hypridle hyprpicker hyprlauncher hyprpolkitagent hyprsunset "
             "xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xorg-xwayland xdg-utils "
-            "sddm qt6-svg qt6-declarative "
+            "sddm qt6-svg qt6-declarative gcc pkgconf "
             "awww imagemagick wl-clipboard cliphist grim slurp swappy ffmpeg qt6-5compat qt6-multimedia qt6-multimedia-ffmpeg wf-recorder "
             "kitty yazi playerctl brightnessctl pamixer cava upower networkmanager iw bluez bluez-utils "
             "pipewire pipewire-pulse wireplumber power-profiles-daemon gnome-keyring libsecret dnsmasq iptables "
@@ -575,6 +575,10 @@ def main():
                 raise
             backup.status("complete")
     if args.deps:
+        # Optional Qt plugin. Keep the QML/Pillow tools usable if compilation fails.
+        builder = CONFIG / "quickshell/scripts/snip-native/build.sh"
+        if subprocess.run(["bash", str(builder)]).returncode:
+            print("Native screenshot tools unavailable. Using the built-in editor.", file=sys.stderr)
         configure_services(args.enable_services, sys.stdin.isatty() and not args.yes)
     print("Installed. Start a Hyprland session to apply the desktop and selected app colors.")
     print(f"Rollback: ./install.sh --rollback {backup.directory.name}")

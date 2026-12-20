@@ -23,6 +23,7 @@ Item {
     readonly property string snipDir: (Quickshell.env("XDG_RUNTIME_DIR") ? Quickshell.env("XDG_RUNTIME_DIR") : "/tmp") + "/matushell/snip"
     readonly property string cropPath: root.snipDir + "/crop.png"
     readonly property alias isOpen: root.snipOpen
+    property int barGap: 0
     property int currentMode: ScreenSnip.Mode.Region
     property bool snipOpen: false
     property bool closing: false
@@ -35,13 +36,34 @@ Item {
     property int snipWidth: 0
     property int snipHeight: 0
     property string frozenPath: ""
+    readonly property string engineDir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/dynamic-you/snip"
+    property url sessionEngine: ""
+    property bool engineAvailable: false
+
+    // Resolve the optional plugin once. Never change drawing engines mid-capture.
+    FileView {
+        path: root.engineDir + "/version"
+        printErrors: false
+        onLoaded: root.engineAvailable = true
+    }
+
+    function ownsFrame(path) {
+        const dir = (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/dynamic-you-snip/"
+        return path.startsWith(dir) && /^frozen-[A-Za-z0-9]+\.png$/.test(path.slice(dir.length))
+    }
 
     property int _pendingWidth: 0
     property int _pendingHeight: 0
     property var _pendingCommand: []
+    property string _pendingExportPayload: ""
+    readonly property bool busy: exportProcess.running || captureProcess.running || root.snipOpen
 
     function open(filePath, outputName) {
+        if (root.busy) return false
+        root.lastSnipScreen = null
         root.frozenPath = filePath || ""
+        root.sessionEngine = root.engineAvailable && root.ownsFrame(root.frozenPath)
+            ? "file://" + root.engineDir + "/Native.qml" : ""
         if (outputName && outputName.length > 0) {
             for (let i = 0; i < Quickshell.screens.length; i++) {
                 const s = Quickshell.screens[i]
@@ -53,6 +75,7 @@ Item {
             }
         }
         root.openMode(ScreenSnip.Mode.Region)
+        return true
     }
 
     function openMode(mode) {
@@ -117,6 +140,26 @@ Item {
             root.closeInstant()
             delayedCaptureTimer.restart()
         }
+    }
+
+    function exportSnip(job, screenItem) {
+        if (!job || exportProcess.running || !root.snipOpen)
+            return
+        if (screenItem)
+            root.lastSnipScreen = screenItem
+        const payload = Object.assign({}, job)
+        // A selection on another display must never crop the first monitor's PNG.
+        payload.cleanupSource = !!payload.source && root.ownsFrame(payload.source)
+        if (!payload.source && root.ownsFrame(root.frozenPath))
+            Quickshell.execDetached(["rm", "-f", "--", root.frozenPath])
+        root._pendingExportPayload = JSON.stringify(payload)
+        root.frozenPath = ""
+        root.previewOpen = false
+        root.closeInstant()
+        const scriptPath = (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/quickshell/scripts/export_snip.py"
+        exportProcess.command = ["python3", scriptPath, "-"]
+        exportProcess.stdinEnabled = true
+        exportProcess.running = true
     }
 
     function dismissPreview() {
@@ -194,7 +237,7 @@ Item {
             root.snipOpen = false
             root.initialized = false
             if (root.frozenPath && root.frozenPath.length > 0) {
-                Quickshell.execDetached(["rm", "-f", root.frozenPath])
+                if (root.ownsFrame(root.frozenPath)) Quickshell.execDetached(["rm", "-f", "--", root.frozenPath])
                 root.frozenPath = ""
             }
         }
@@ -206,6 +249,29 @@ Item {
         onTriggered: {
             captureProcess.command = root._pendingCommand
             captureProcess.running = true
+        }
+    }
+
+    Process {
+        id: exportProcess
+        stdinEnabled: false
+        onStarted: {
+            if (root._pendingExportPayload.length > 0) {
+                exportProcess.write(root._pendingExportPayload)
+                root._pendingExportPayload = ""
+            }
+            exportProcess.stdinEnabled = false
+        }
+        stderr: StdioCollector {
+            id: exportStderr
+        }
+        onExited: function (code, status) {
+            exportProcess.stdinEnabled = false
+            root._pendingExportPayload = ""
+            if (code !== 0) {
+                Quickshell.execDetached(["notify-send", "Screenshot", "Export failed. Check the Quickshell log."])
+                MatusLogger.error("Snip", "Export failed (" + code + "): " + exportStderr.text)
+            }
         }
     }
 
@@ -232,7 +298,7 @@ Item {
 
     Connections {
         function onSnipRequested() {
-            root.openMode(ScreenSnip.Mode.Region)
+            if (!root.busy) root.openMode(ScreenSnip.Mode.Region)
         }
 
         target: MatusOverlays
@@ -266,11 +332,16 @@ Item {
 
             screen: modelData
             host: root
+            barGap: root.barGap
             freezeFrame: true
+            engineUrl: root.sessionEngine
             windowNamespace: "matushell:snip"
             onCancelled: root.close()
             onConfirmed: function (screenItem, monitorName, cropX, cropY, cropWidth, cropHeight, globalX, globalY) {
                 root.confirmSnip(screenItem, monitorName, cropX, cropY, cropWidth, cropHeight, globalX, globalY)
+            }
+            onExportRequested: function (job, screenItem) {
+                root.exportSnip(job, screenItem)
             }
         }
     }

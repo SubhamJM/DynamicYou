@@ -1,0 +1,6 @@
+import QtQuick
+import "./engine"
+
+StudioCanvas {
+    document: StudioDocument {}
+}

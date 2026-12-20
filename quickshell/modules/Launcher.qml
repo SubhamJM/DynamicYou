@@ -19,16 +19,9 @@ FocusScope {
     readonly property color cOnAccent: Dynamic.Theme.onAccent
     readonly property color cText: Dynamic.Theme.text
     readonly property color cSubtext: Dynamic.Theme.subtext
-    readonly property bool glassCards: typeof Prefs !== "undefined" && Boolean(Prefs.modulesGlassEnabled)
-    readonly property color cCardBg: glassCards ? Qt.alpha(Dynamic.Theme.m3.surface_container_low, 0.30) : Dynamic.Theme.m3.surface_container_low
-    readonly property color cRaised: glassCards ? Qt.rgba(
-        Dynamic.Theme.text.r * 0.08 + Dynamic.Theme.m3.surface_container.r * 0.92,
-        Dynamic.Theme.text.g * 0.08 + Dynamic.Theme.m3.surface_container.g * 0.92,
-        Dynamic.Theme.text.b * 0.08 + Dynamic.Theme.m3.surface_container.b * 0.92,
-        0.38
-    ) : Dynamic.Theme.m3.surface_container
-    readonly property color cPressed: glassCards ? Qt.alpha(Dynamic.Theme.text, 0.14) : Dynamic.Theme.m3.surface_container_high
-    readonly property color cSelected: Qt.alpha(Dynamic.Theme.accent, 0.12)
+    readonly property bool glassCards: Dynamic.Prefs.modulesGlassEnabled
+    readonly property color cRaised: glassCards ? Dynamic.Theme.glassCard : Dynamic.Theme.m3.surface_container
+    readonly property color cPressed: glassCards ? Qt.alpha(cText, 0.14) : Dynamic.Theme.m3.surface_container_high
     readonly property color cOnSelected: Dynamic.Theme.text
 
     // ========================================================
@@ -42,7 +35,6 @@ FocusScope {
     readonly property string effectiveMode: resolveMode(searchInputField.text, activeMode)
 
     function resolveMode(raw: string, selected: string): string {
-        if (raw.startsWith(">")) return "commands";
         if (raw.startsWith("?")) return "web";
         if (raw.startsWith("=")) return "calc";
         return selected;
@@ -50,18 +42,17 @@ FocusScope {
     readonly property int calculatedCount: resultsModel.count
     readonly property bool browsing: searchInputField.text.trim() === ""
     readonly property int selectedIndex: resultsList.currentIndex
-    readonly property int visibleRowLimit: 8
+    readonly property int visibleRowLimit: 7
 
     property real calculatedListHeight: 48
-    property var rowRawEntries: []
+    readonly property var searchApps: allApps.map(app => Object.assign({}, app, {result: appResult(app)}))
     readonly property real targetWidth: 476
-    property string pinMenuId: ""
-    onVisibleChanged: if (!visible) pinMenuId = ""
     readonly property int panelMargin: 14
-    readonly property int sectionGap: 8
-    readonly property int searchHeight: 44
-    readonly property int resultsInset: 4
-    readonly property int resultHeight: 48
+    readonly property int sectionGap: 14
+    readonly property int searchHeight: 48
+    readonly property int resultsInset: 0
+    readonly property int itemGap: 8
+    readonly property int resultHeight: 57
     readonly property int calculationHeight: 64
     readonly property real targetHeight: 2 * panelMargin + searchHeight
         + sectionGap + calculatedListHeight + 2 * resultsInset
@@ -158,6 +149,7 @@ FocusScope {
     }
 
     function moveSelection(step: int): bool {
+        flushMode();
         const count = resultsModel.count;
         if (count === 0) return false;
         const next = (selectedIndex + step + count) % count;
@@ -167,11 +159,12 @@ FocusScope {
     }
 
     function activateSelected(): bool {
+        flushMode();
         var raw = searchInputField.text.trim().toLowerCase();
-        if (["wallhaven", ">wallhaven", "pixiv", ">pixiv"].includes(raw)) {
+        if (["wallhaven", "pixiv"].includes(raw)) {
             searchInputField.clear();
             if (typeof root !== "undefined" && typeof root.switchMode === "function") {
-                root.switchMode(raw.replace(/^>/, ""), true);
+                root.switchMode(raw, true);
                 return true;
             }
         }
@@ -185,7 +178,7 @@ FocusScope {
         if (!row) return false;
 
         var idx = (rowIndex !== undefined && rowIndex >= 0) ? rowIndex : selectedIndex;
-        var rawEntry = (idx >= 0 && idx < launcher.rowRawEntries.length) ? launcher.rowRawEntries[idx] : null;
+        const rawEntry = row.rawEntry;
         var k = row.kind;
         if (k === "app") {
             if (rawEntry && typeof rawEntry.execute === "function") {
@@ -215,13 +208,7 @@ FocusScope {
             }
             return true;
         } else if (k === "cmd") {
-            if (row.payload === "settings") {
-                if (typeof root !== "undefined" && typeof root.openSettings === "function") {
-                    root.openSettings("");
-                }
-            } else {
-                Quickshell.execDetached(["sh", "-c", String(row.payload)]);
-            }
+            Quickshell.execDetached(["sh", "-c", String(row.payload)]);
         }
 
         collapse();
@@ -249,9 +236,10 @@ FocusScope {
         } catch (e) {}
         if (browsing) {
             if (activeMode !== "apps") activeMode = "apps";
+            flushMode();
             searchWidgetProxy.appResults.selectFirst();
         }
-        modeReveal.restart();
+
         searchInputField.forceActiveFocus();
         Qt.callLater(() => {
             searchInputField.forceActiveFocus();
@@ -266,14 +254,19 @@ FocusScope {
 
     function selectMode(mode: string): void {
         const query = searchInputField.text;
-        if (/^[>?=]/.test(query))
+        if (/^[?=]/.test(query))
             searchInputField.text = query.substring(1);
         launcher.activeMode = mode;
         searchInputField.forceActiveFocus();
     }
 
-    onEffectiveModeChanged: {
-        if (resultsList) modeReveal.restart();
+    // Only cross-fade when changing modes. Ordinary typing updates the existing list.
+    property string displayMode: "apps"
+    function flushMode(): void {
+        if (!modeExit.running) return;
+        modeExit.stop();
+        applyResults();
+        modeEnter.restart();
     }
 
     function cycleMode(delta: int): void {
@@ -302,7 +295,18 @@ FocusScope {
         event.accepted = true;
     }
 
-    onAllAppsChanged: rebuildResults()
+    Keys.onPressed: event => {
+        if (!(event.modifiers & Qt.ControlModifier)) return;
+        if (event.key === Qt.Key_J || event.key === Qt.Key_N) {
+            navDown();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_K || event.key === Qt.Key_P) {
+            navUp();
+            event.accepted = true;
+        }
+    }
+
+    onSearchAppsChanged: if (searchInputField && resultsList) rebuildResults()
     onActiveModeChanged: rebuildResults()
 
     Connections {
@@ -318,7 +322,6 @@ FocusScope {
     // ========================================================
     readonly property var systemCommands: [
         { name: "Lock Screen", desc: "Lock desktop session", payload: "hyprlock", glyph: "lock" },
-        { name: "Dynamic You Settings", desc: "Open dynamic notch configuration", payload: "settings", glyph: "settings" },
         { name: "Take Screenshot (Area)", desc: "Capture selective screen region", payload: "grimblast copy area", glyph: "screenshot_monitor" },
         { name: "Take Screenshot (Full)", desc: "Capture full monitor screen", payload: "grimblast copy screen", glyph: "screenshot_monitor" },
         { name: "Open Terminal", desc: "Launch default command line terminal", payload: "xdg-terminal-exec", glyph: "terminal" },
@@ -380,7 +383,22 @@ FocusScope {
         };
     }
 
-    function rebuildResults() {
+    function rebuildResults(): void {
+        if (displayMode !== resolveMode(searchInputField.text, activeMode) && resultsList.visible && root.activeMode === "launcher") {
+            if (!modeExit.running) {
+                modeEnter.stop();
+                modeExit.start();
+            }
+            return;
+        }
+        if (modeExit.running) {
+            modeExit.stop();
+            modeEnter.restart();
+        }
+        applyResults();
+    }
+
+    function applyResults(): void {
         var raw = searchInputField.text;
         var trimmed = raw.trim();
         var q = trimmed.toLowerCase();
@@ -414,7 +432,7 @@ FocusScope {
         }
 
         // 1.5. Wallhaven Online Wallpapers Quick-Action
-        if (q.indexOf("wallhaven") !== -1) {
+        if (!q.startsWith(">") && q.includes("wallhaven")) {
             rows.push({
                 kind: "wallhaven",
                 title: "Wallhaven Wallpapers",
@@ -430,15 +448,11 @@ FocusScope {
 
         // 2. Mode Handling
         if (mode === "apps") {
-            var appsList = launcher.allApps;
-            if (!appsList || appsList.length === 0) {
-                if (typeof root !== "undefined" && root.cachedApps) appsList = root.cachedApps;
-            }
-
+            const appsList = launcher.searchApps;
             if (appsList && appsList.length > 0) {
                 if (q === "") {
                     for (const app of rankedApps(appsList))
-                        rows.push(appResult(app));
+                        rows.push(app.result);
                 } else {
                     var scored = [];
                     for (var s = 0; s < appsList.length; s++) {
@@ -453,7 +467,7 @@ FocusScope {
                         return a.app.name.localeCompare(b.app.name);
                     });
                     for (const result of scored)
-                        rows.push(appResult(result.app));
+                        rows.push(result.app.result);
                 }
             }
 
@@ -471,7 +485,7 @@ FocusScope {
                 });
             }
         } else if (mode === "commands") {
-            var cmdQuery = raw.startsWith(">") ? raw.substring(1).trim() : trimmed;
+            var cmdQuery = trimmed;
             var cmdQ = cmdQuery.toLowerCase();
 
             if (cmdQuery !== "") {
@@ -587,32 +601,21 @@ FocusScope {
             }
         }
 
-        var rawEntries = [];
-        launcher.pinMenuId = "";
-        resultsModel.clear();
-        var visibleCount = Math.min(launcher.visibleRowLimit, rows.length);
-        var measuredH = 0;
-        for (var k = 0; k < rows.length; k++) {
-            var entry = rows[k];
-            rawEntries.push(entry.rawEntry || null);
-            var cleanEntry = Object.assign({}, entry);
-            delete cleanEntry.rawEntry;
-            resultsModel.append(cleanEntry);
-            if (k < visibleCount) {
-                var hero = entry.kind === "calc" && entry.title !== "Calculator ready" && entry.title !== "Invalid expression";
-                measuredH += hero ? launcher.calculationHeight : launcher.resultHeight;
-            }
-        }
-        launcher.rowRawEntries = rawEntries;
-        if (rows.length === 0) measuredH = launcher.resultHeight;
-        launcher.calculatedListHeight = measuredH;
-        if (resultsModel.count > 0) {
-            searchWidgetProxy.appResults.selectFirst();
-        }
+        launcher.displayMode = mode;
+        // ScriptModel retains delegates for the same desktop entries as they move.
+        resultsModel.values = rows;
+        const count = Math.min(visibleRowLimit, rows.length);
+        let measured = Math.max(0, count - 1) * itemGap;
+        for (let i = 0; i < count; ++i)
+            measured += rows[i].kind === "calc" && rows[i].payload !== "" ? calculationHeight : resultHeight;
+        launcher.calculatedListHeight = measured || resultHeight;
+        searchWidgetProxy.appResults.selectFirst();
     }
 
-    ListModel {
+    ScriptModel {
         id: resultsModel
+        readonly property int count: values.length
+        function get(i: int): var { return values[i]; }
     }
 
     Item {
@@ -626,11 +629,11 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             height: launcher.searchHeight
-            radius: 14
+            radius: height / 2
             color: launcher.cRaised
-            border.width: 1
-            border.color: searchInputField.activeFocus ? Qt.alpha(launcher.cAccent, 0.28)
-                : Qt.alpha(launcher.cText, 0.07)
+            border.width: launcher.glassCards ? 1 : 0
+            border.color: Qt.alpha(launcher.cText, 0.10)
+            MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor; onClicked: searchInputField.forceActiveFocus() }
 
             Matus.MatusIconButton {
                 id: modeIcon
@@ -662,7 +665,7 @@ FocusScope {
                 activeFocusOnTab: true
                 font.family: "Google Sans Flex"
                 font.pixelSize: 16
-                font.variableAxes: ({ "wght": 500 })
+                font.weight: Font.Medium
                 color: launcher.cText
                 selectionColor: launcher.cAccent
                 selectedTextColor: launcher.cOnAccent
@@ -679,7 +682,7 @@ FocusScope {
                         case "commands": return "Type a command…";
                         case "calc": return "Enter a calculation…";
                         case "web": return "Search the web…";
-                        default: return "Search apps…";
+                        default: return "Search apps";
                         }
                     }
                     color: launcher.cSubtext
@@ -693,7 +696,7 @@ FocusScope {
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                buttonSize: 28
+                buttonSize: 32
                 iconSize: 15
                 iconName: "close"
                 Accessible.name: "Clear search"
@@ -712,36 +715,71 @@ FocusScope {
 
 
         NumberAnimation {
-            id: modeReveal
+            id: modeExit
             target: resultsList
             property: "opacity"
-            from: 0.55
+            to: 0
+            duration: 200
+            easing.bezierCurve: [0.3, 0, 1, 1, 1, 1]
+            onFinished: {
+                launcher.applyResults();
+                modeEnter.start();
+            }
+        }
+        NumberAnimation {
+            id: modeEnter
+            target: resultsList
+            property: "opacity"
             to: 1
-            duration: 140
-            easing.type: Easing.OutCubic
+            duration: 200
+            easing.bezierCurve: [0, 0, 0, 1, 1, 1]
         }
 
-        Item {
-            id: resultsArea
-            anchors.top: headerBox.bottom
-            anchors.topMargin: launcher.sectionGap
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
+        // Match the calendar and control center panels over the shared bar blur.
+        Rectangle {
+            anchors.fill: resultsList
+            visible: launcher.glassCards
+            radius: 16
+            color: Dynamic.Theme.glassCard
         }
 
         ListView {
             id: resultsList
             property point lastPointerPosition: Qt.point(-1, -1)
-            anchors.fill: resultsArea
-            anchors.margins: launcher.resultsInset
+            anchors.top: headerBox.bottom
+            anchors.topMargin: launcher.sectionGap
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
             clip: true
+            scale: 0.9 + 0.1 * opacity
+            enabled: !modeExit.running
             boundsBehavior: Flickable.StopAtBounds
             model: resultsModel
             currentIndex: 0
             keyNavigationEnabled: false
-            highlightMoveDuration: 140
-            highlightMoveVelocity: -1
+            spacing: launcher.itemGap
+            highlightFollowsCurrentItem: false
+            highlight: Rectangle {
+                width: resultsList.width
+                height: resultsList.currentItem?.height ?? launcher.resultHeight
+                y: resultsList.currentItem?.y ?? 0
+                radius: 16
+                color: launcher.glassCards ? Dynamic.Theme.glassHighest : Qt.alpha(launcher.cText, 0.08)
+                Behavior on y {
+                    enabled: !resultsList.moving
+                    NumberAnimation { duration: 500; easing.bezierCurve: [0.38, 1.21, 0.22, 1, 1, 1] }
+                }
+            }
+            add: Transition {
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 200; easing.bezierCurve: [0.34, 0.8, 0.34, 1, 1, 1] }
+            }
+            move: Transition {
+                NumberAnimation { property: "y"; duration: 500; easing.bezierCurve: [0.38, 1.21, 0.22, 1, 1, 1] }
+            }
+            displaced: Transition {
+                NumberAnimation { property: "y"; duration: 200; easing.bezierCurve: [0.2, 0, 0, 1, 1, 1] }
+            }
 
             ScrollBar.vertical: ScrollBar {
                 active: resultsList.moving || resultsList.contentHeight > resultsList.height
@@ -756,37 +794,25 @@ FocusScope {
 
             delegate: Item {
                 id: rowDelegate
+                required property int index
+                required property var modelData
                 width: resultsList.width
                 height: isCalcHero ? launcher.calculationHeight : launcher.resultHeight
 
                 readonly property bool isSelected: resultsList.currentIndex === index
-                readonly property bool isCalcHero: model.kind === "calc" && model.title !== "Calculator ready" && model.title !== "Invalid expression"
+                readonly property bool isCalcHero: rowDelegate.modelData.kind === "calc" && rowDelegate.modelData.title !== "Calculator ready" && rowDelegate.modelData.title !== "Invalid expression"
 
                 Rectangle {
                     anchors.fill: parent
-                    anchors.margins: 1
-                    radius: 10
-                    color: {
-                        if (rowDelegate.isSelected)
-                            return rowMouse.pressed ? Qt.alpha(launcher.cAccent, 0.18) : launcher.cSelected;
-                        if (rowMouse.pressed)
-                            return launcher.cPressed;
-                        return "transparent";
-                    }
-                    border.width: 1
-                    border.color: rowDelegate.isSelected ? Qt.alpha(launcher.cAccent, 0.24) : "transparent"
-                    Behavior on color {
-                        Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
-                    }
-                    Behavior on border.color {
-                        Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
-                    }
+                    radius: 16
+                    color: rowMouse.pressed ? launcher.cPressed : "transparent"
+                    Behavior on color { ColorAnimation { duration: 120 } }
 
                     Rectangle {
                         id: rowIconSlot
-                        x: 10
-                        width: 32
-                        height: 32
+                        x: 12
+                        width: 34
+                        height: 34
                         radius: 9
                         color: appIconImg.visible ? "transparent"
                             : rowDelegate.isSelected ? Qt.alpha(launcher.cAccent, 0.14)
@@ -797,20 +823,21 @@ FocusScope {
                         IconImage {
                             id: appIconImg
                             anchors.centerIn: parent
-                            width: 27
-                            height: 27
-                            visible: model.iconName !== "" && status === Image.Ready
-                            source: /youtube[\s_-]*music|ytmusic|ytmdesktop|pear[\s_-]*desktop/i.test(model.title + " " + model.iconName)
+                            width: 33
+                            height: 33
+                            asynchronous: true
+                            visible: rowDelegate.modelData.iconName !== "" && status === Image.Ready
+                            source: /youtube[\s_-]*music|ytmusic|ytmdesktop|pear[\s_-]*desktop/i.test(rowDelegate.modelData.title + " " + rowDelegate.modelData.iconName)
                                 ? Qt.resolvedUrl("../assets/icons/youtube-music.svg")
-                                : model.iconName !== "" ? Quickshell.iconPath(model.iconName, true) : ""
+                                : rowDelegate.modelData.iconName !== "" ? Quickshell.iconPath(rowDelegate.modelData.iconName, true) : ""
                         }
 
                         MIcon {
                             anchors.centerIn: parent
                             font.pixelSize: rowDelegate.isCalcHero ? 22 : 19
                             filled: rowDelegate.isSelected || rowDelegate.isCalcHero
-                            visible: model.iconName === "" || appIconImg.status !== Image.Ready
-                            text: model.glyph !== "" ? model.glyph : "apps"
+                            visible: rowDelegate.modelData.iconName === "" || appIconImg.status !== Image.Ready
+                            text: rowDelegate.modelData.glyph !== "" ? rowDelegate.modelData.glyph : "apps"
                             color: rowDelegate.isSelected ? launcher.cOnSelected : launcher.cSubtext
                         }
                     }
@@ -820,14 +847,14 @@ FocusScope {
                         anchors.left: rowIconSlot.right
                         anchors.leftMargin: 12
                         anchors.right: parent.right
-                        anchors.rightMargin: pinAction.visible ? pinAction.width + 18 : 12
+                        anchors.rightMargin: favorite.visible ? 46 : 14
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 1
                         z: 2
 
                         LLabel {
                             width: parent.width
-                            text: model.title
+                            text: rowDelegate.modelData.title
                             color: rowDelegate.isSelected ? launcher.cOnSelected : launcher.cText
                             font.pixelSize: rowDelegate.isCalcHero ? 22 : 14
                             weightAxis: 500
@@ -838,28 +865,29 @@ FocusScope {
 
                         LLabel {
                             width: parent.width
-                            text: model.subtitle
-                            color: rowDelegate.isSelected ? Qt.alpha(launcher.cText, 0.76) : launcher.cSubtext
+                            text: rowDelegate.modelData.subtitle
+                            color: launcher.glassCards ? Qt.alpha(launcher.cText, 0.84) : launcher.cSubtext
                             font.pixelSize: 12
                             textFormat: Text.PlainText
                             weightAxis: 420
                             elide: Text.ElideRight
-                            visible: model.subtitle !== ""
+                            visible: rowDelegate.modelData.subtitle !== ""
                         }
                     }
 
                 }
 
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 55
+                MIcon {
+                    id: favorite
                     anchors.right: parent.right
                     anchors.rightMargin: 14
-                    anchors.bottom: parent.bottom
-                    height: 1
-                    color: Qt.alpha(launcher.cText, 0.055)
-                    visible: index + 1 < resultsModel.count && !rowDelegate.isSelected
-                        && resultsList.currentIndex !== index + 1
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: rowDelegate.modelData.kind === "app"
+                        && root.appDock.pinnedIds.includes(rowDelegate.modelData.appId)
+                    filled: true
+                    text: "favorite"
+                    font.pixelSize: 18
+                    color: launcher.cAccent
                 }
 
                 MouseArea {
@@ -876,37 +904,13 @@ FocusScope {
                     }
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onClicked: event => {
+                        if (index < 0 || !resultsModel.get(index) || rowDelegate.modelData.title !== resultsModel.get(index).title) return;
                         if (event.button === Qt.RightButton) {
-                            launcher.pinMenuId = model.kind === "app" && launcher.pinMenuId !== model.appId ? model.appId : ""
-                        } else if (launcher.pinMenuId) launcher.pinMenuId = ""
-                        else launcher.activateItem(resultsModel.get(index), index)
-                    }
-                }
-                Rectangle {
-                    id: pinAction
-                    z: 5
-                    visible: launcher.pinMenuId !== "" && model.appId === launcher.pinMenuId
-                    anchors.right: parent.right
-                    anchors.rightMargin: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: 32
-                    width: pinLabel.implicitWidth + 24
-                    radius: 11
-                    color: launcher.cAccent
-                    LLabel {
-                        id: pinLabel
-                        anchors.centerIn: parent
-                        text: root.appDock.pinnedIds.includes(model.appId) ? "Unpin from dock" : "Pin to dock"
-                        color: launcher.cOnAccent
-                        font.pixelSize: 13
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.appDock.togglePin(model.appId)
-                            launcher.pinMenuId = ""
+                            if (rowDelegate.modelData.kind === "app")
+                                root.appDock.togglePin(rowDelegate.modelData.appId)
+                            return
                         }
+                        launcher.activateItem(resultsModel.get(index), index)
                     }
                 }
             }
@@ -920,5 +924,5 @@ FocusScope {
         }
     }
 
-    Component.onCompleted: rebuildResults()
+    Component.onCompleted: applyResults()
 }
