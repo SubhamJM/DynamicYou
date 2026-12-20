@@ -683,8 +683,6 @@ Item {
     Behavior on edge { ColorAnimation { duration: 320 } }
     readonly property color white: "#f8f7fa"
     readonly property color quiet: Qt.alpha(white, 0.80)
-    readonly property color playbackAccent: Qt.tint(white, Qt.alpha(
-        coverImage.status === Image.Ready ? coverTone : artTint, 0.38))
     readonly property int inset: 14
 
     component SymbolButton: Rectangle {
@@ -909,7 +907,7 @@ Item {
         }
 
         Column {
-            y: 228 - height / 2
+            y: 235 - height / 2
             anchors.horizontalCenter: parent.horizontalCenter
             width: parent.width - 2 * musicModule.inset
             spacing: 4
@@ -927,29 +925,86 @@ Item {
             }
         }
 
-        IrisScrubber {
-            id: timelineScrubber
-            x: musicModule.inset
-            y: 272
-            width: parent.width - 2 * x
-            seekable: musicModule.hasPlayer && musicModule.activePlayer.canSeek && musicModule.effectiveLength > 0
-            value: musicModule.effectiveLength > 0 ? musicModule.effectivePosition / musicModule.effectiveLength : 0
-            fillColor: musicModule.playbackAccent
-            trackColor: Qt.alpha(musicModule.white, 0.24)
-            knob: engaged
-            onSeekRequested: next => musicModule.seek(next * musicModule.effectiveLength)
-        }
         RowLayout {
-            y: 293
+            y: 268
+            spacing: 6
             x: musicModule.inset
             width: parent.width - 2 * x
             MediaLabel {
-                Layout.fillWidth: true
+                font.pixelSize: 11
                 tabular: true
                 color: musicModule.quiet
                 text: musicModule.fmt(musicModule.effectivePosition)
             }
+            IrisScrubber {
+                id: timelineScrubber
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                seekable: musicModule.hasPlayer && musicModule.activePlayer.canSeek && musicModule.effectiveLength > 0
+                value: musicModule.effectiveLength > 0 ? musicModule.effectivePosition / musicModule.effectiveLength : 0
+                fillColor: "transparent"
+                trackColor: "transparent"
+                property real thickness: engaged ? 6 : 3
+                Behavior on thickness { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+
+                // Interpolate only short, confirmed advances. Dragging and seeks snap.
+                property real tip: shownValue * width
+                Behavior on tip {
+                    enabled: musicModule.effectiveIsPlaying && !timelineScrubber.isDragging
+                        && targetValue > timelineScrubber.tip
+                        && targetValue - timelineScrubber.tip < 5
+                    NumberAnimation { duration: 360; easing.type: Easing.Linear }
+                }
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    height: timelineScrubber.thickness
+                    radius: height / 2
+                    color: Qt.alpha("white", 0.17)
+                }
+
+                // Draw once. Move a soft, asymmetric trail with the confirmed position.
+                Canvas {
+                    width: 76
+                    height: 24
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: timelineScrubber.tip - width
+                    transformOrigin: Item.Right
+                    scale: Math.min(1, timelineScrubber.tip / width)
+                    opacity: Math.min(1, timelineScrubber.tip / 28)
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.reset();
+                        for (let i = 0; i < width; ++i) {
+                            const t = i / width;
+                            const radius = height / 2 * (1 - t * t) + 1.5;
+                            const strength = 0.62 * t * t;
+                            const ramp = ctx.createLinearGradient(0, height / 2 - radius, 0, height / 2 + radius);
+                            ramp.addColorStop(0, "rgba(255,255,255,0)");
+                            ramp.addColorStop(0.5, "rgba(255,255,255," + strength + ")");
+                            ramp.addColorStop(1, "rgba(255,255,255,0)");
+                            ctx.fillStyle = ramp;
+                            ctx.fillRect(i, 0, 1, height);
+                        }
+                    }
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: timelineScrubber.tip
+                    height: timelineScrubber.thickness
+                    radius: height / 2
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: "#acffffff" }
+                        GradientStop { position: Math.max(0, 1 - 56 / Math.max(1, timelineScrubber.tip)); color: "#ceffffff" }
+                        GradientStop { position: 1; color: "white" }
+                    }
+                }
+                onSeekRequested: next => musicModule.seek(next * musicModule.effectiveLength)
+            }
             MediaLabel {
+                font.pixelSize: 11
                 tabular: true
                 color: musicModule.quiet
                 text: musicModule.showRemaining ? "−" + musicModule.fmt(musicModule.effectiveLength - musicModule.effectivePosition)
@@ -963,25 +1018,23 @@ Item {
         }
 
         Row {
-            y: 316
+            y: 299
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 30
+            spacing: 20
             SymbolButton { glyph: "skip_previous"; label: "Previous"; size: 25; onClicked: musicModule.previous() }
             SymbolButton {
                 glyph: musicModule.effectiveIsPlaying ? "pause" : "play_arrow"
                 label: musicModule.effectiveIsPlaying ? "Pause" : "Play"
-                width: 66
-                radius: height / 2
-                size: 28
-                base: musicModule.playbackAccent
-                ink: "#11131a"
+                size: 26
+                base: Qt.alpha("white", 0.22)
+                ink: "white"
                 onClicked: musicModule.togglePlaying()
             }
             SymbolButton { glyph: "skip_next"; label: "Next"; size: 25; onClicked: musicModule.next() }
         }
 
         RowLayout {
-            y: 362
+            y: 352
             width: parent.width - 2 * musicModule.inset
             x: musicModule.inset
             spacing: 4

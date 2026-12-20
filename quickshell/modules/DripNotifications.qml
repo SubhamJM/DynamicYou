@@ -38,6 +38,7 @@ Item {
     property bool anchorHidden: false
     readonly property bool detached: sideMode || travelling || anchorHidden
     property bool suppressed: false
+    property bool glass: false
     property color fillColor: Theme.m3.surface ?? Theme.bg
     property int maxVisible: 3
 
@@ -77,9 +78,9 @@ Item {
     readonly property real cDropSize: 26
     readonly property real cBlend: 24
     readonly property real cGap: 10
-    readonly property real cFirstGap: 14
+    readonly property real cFirstGap: 9
     readonly property real cMaxCardWidth: 440
-    readonly property real cMinCardWidth: 232
+    readonly property real cMinCardWidth: 254
     readonly property real cEntranceSpacing: 0.35
     readonly property real cHoldLimit: 5.0
     readonly property real cTextOpen: 0.80
@@ -243,7 +244,6 @@ Item {
     function accentForKind(kind) {
         if (kind === "critical") return Theme.error ?? "#ef4444";
         if (kind === "warn") return "#f59e0b";
-        if (kind === "ok") return "#22c55e";
         return Theme.accent ?? "#8ab4f8";
     }
 
@@ -350,7 +350,7 @@ Item {
         const body = record.body || "";
         const titleLow = title.toLowerCase();
         const appLow = app.toLowerCase();
-        const redundantApp = titleLow === appLow || titleLow.startsWith(appLow + " ");
+        const redundantApp = ["notify-send", "system"].includes(appLow) || titleLow === appLow || titleLow.startsWith(appLow + " ");
         const detail = redundantApp ? body : (body ? (app + " · " + body) : app);
         const visual = semanticVisual(record);
         const actions = extractActions(record);
@@ -382,8 +382,8 @@ Item {
         const titleLines = Math.min(2, Math.max(1, Math.ceil(rawTitleW / Math.max(1, actualTextW))));
         const detailLines = detail ? Math.min(2, Math.max(1, Math.ceil(rawDetailW / Math.max(1, actualTextW)))) : 0;
         const textH = titleLines * 17 + (detailLines > 0 ? (2 + detailLines * 15) : 0);
-        const cardH = Math.max(54, 22 + Math.max(iconW, textH));
-        const cornerR = (titleLines <= 1 && detailLines <= 1) ? (cardH / 2) : Math.min(cardH / 2, 26);
+        const cardH = Math.max(52, 22 + Math.max(iconW, textH));
+        const cornerR = Math.min(cardH / 2, 24);
 
         return {
             title, detail, app, actions,
@@ -1129,11 +1129,11 @@ Item {
 
         property real uAnchorRadius: dripRoot.anchorRadius
         property real uAnchorBottom: dripRoot.detached ? -100.0 : dripRoot.anchorLocalBottom
-        property real uHasShadow: 1.0
+        property real uHasShadow: dripRoot.glass ? 0.0 : 1.0
         property vector2d uSize: Qt.vector2d(width, height)
         property vector2d _pad0: Qt.vector2d(0, 0)
         property color uFillColor: dripRoot.fillColor
-        property color uBorderColor: Qt.rgba(0.94, 0.96, 1.0, 0.14)
+        property color uBorderColor: Qt.rgba(1, 1, 1, dripRoot.glass ? 0.055 : 0.035)
         property color uShadowColor: Qt.rgba(0, 0, 0, 0.46)
         property vector4d uAnchor: dripRoot.detached
             ? Qt.vector4d(0, 0, 0, 0)
@@ -1289,7 +1289,7 @@ Item {
                     Layout.fillWidth: true
                     visible: text.length > 0
                     text: slotItem.meta?.detail || ""
-                    color: Theme.subtext
+                    color: Qt.tint(Theme.subtext, "#40ffffff")
                     font.family: Theme.fontFamilyBody
                     font.pixelSize: 12
                     textFormat: Text.PlainText
@@ -1315,8 +1315,8 @@ Item {
                         readonly property bool isPrimary: index === (slotItem.meta.actions.length - 1)
                         readonly property real accentLum: 0.299 * slotItem.kindAccent.r + 0.587 * slotItem.kindAccent.g + 0.114 * slotItem.kindAccent.b
                         implicitWidth: Math.min(112, Math.max(52, actLabel.implicitWidth + 22))
-                        implicitHeight: 26
-                        radius: 13
+                        implicitHeight: 32
+                        radius: 11
                         color: {
                             if (isPrimary) {
                                 return actMouse.containsMouse
@@ -1373,10 +1373,10 @@ Item {
                     ShapePath {
                         fillColor: "transparent"
                         strokeColor: Qt.rgba(1, 1, 1, 0.14)
-                        strokeWidth: 2.4
+                        strokeWidth: 2
                         PathAngleArc {
                             centerX: 11; centerY: 11
-                            radiusX: 8.6; radiusY: 8.6
+                            radiusX: 7; radiusY: 7
                             startAngle: -90
                             sweepAngle: 360
                         }
@@ -1386,11 +1386,11 @@ Item {
                     ShapePath {
                         fillColor: "transparent"
                         strokeColor: slotItem.ringColor
-                        strokeWidth: 2.4
+                        strokeWidth: 2
                         capStyle: ShapePath.RoundCap
                         PathAngleArc {
                             centerX: 11; centerY: 11
-                            radiusX: 8.6; radiusY: 8.6
+                            radiusX: 7; radiusY: 7
                             startAngle: -90
                             sweepAngle: Math.max(0.01, 360 * slotItem.geom.ringRatio)
                         }

@@ -1879,12 +1879,13 @@ ShellRoot {
             sideTopY: Math.max(12, root.barTopGap)
             moduleWidth: root.targetWidth
             moduleHeight: root.targetHeight
-            fillColor: Prefs.modulesGlassEnabled
-                ? Qt.rgba(root.notchSurfaceColor.r, root.notchSurfaceColor.g, root.notchSurfaceColor.b, Math.max(0.24, root.barGlassTintOpacity))
+            glass: root.compositorGlassLayerActive
+            fillColor: glass
+                ? Qt.rgba(root.notchSurfaceColor.r, root.notchSurfaceColor.g, root.notchSurfaceColor.b, Math.max(0.57, root.barGlassTintOpacity))
                 : root.notchSurfaceColor
             suppressed: root.isWindowFullscreen || root.activeMode === "notifications"
-            onDripEnterPulse: barDripGlow.triggerEnter()
-            onDripExitPulse: barDripGlow.triggerExit()
+            onDripEnterPulse: dripSignal.play(false)
+            onDripExitPulse: dripSignal.play(true)
             onOpenRequested: record => root.openNotification(record)
             onHistoryRequested: {
                 if (root.activeMode !== "notifications")
@@ -2080,81 +2081,62 @@ ShellRoot {
                     z: -1
                 }
 
-                // A single white highlight at the point of contact, inside the pill.
+                // A short wave travels out from the contact point and back on return.
                 Item {
-                    id: barDripGlow
+                    id: dripSignal
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    width: Math.min(parent.width - 28, 220)
-                    height: 15
+                    anchors.bottomMargin: 1
+                    width: Math.min(132, parent.width - 30)
+                    height: 7
                     z: 30
                     readonly property bool attached: root.isDashMode && !dripNotifications.detached
                         && !dripNotifications.suppressed && !root.notchHidden
-                    readonly property bool hanging: attached && dripNotifications.liveCardCount > 0
-                    property real pulse: 0
-                    property real resting: hanging ? 1 : 0
-                    Behavior on resting { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                    visible: attached && (pulse > 0.001 || resting > 0.001)
-                    onAttachedChanged: if (!attached) {
-                        flash.stop();
-                        pulse = 0;
+                    property real resting: attached && dripNotifications.liveCardCount > 0 ? 1 : 0
+                    property real phase: 1
+                    property bool returning: false
+                    visible: attached && (sweep.running || resting > 0.001)
+                    Behavior on resting { NumberAnimation { duration: 180 } }
+                    function play(exitPulse) {
+                        if (!attached) return;
+                        returning = exitPulse;
+                        sweep.restart();
                     }
-                    function triggerEnter() { if (attached) flash.restart(); }
-                    function triggerExit() { if (attached) flash.restart(); }
-                    SequentialAnimation {
-                        id: flash
-                        NumberAnimation { target: barDripGlow; property: "pulse"; to: 1; duration: 155; easing.type: Easing.OutCubic }
-                        NumberAnimation { target: barDripGlow; property: "pulse"; to: 0; duration: 530; easing.type: Easing.InOutCubic }
+                    NumberAnimation {
+                        id: sweep
+                        target: dripSignal
+                        property: "phase"
+                        from: 0
+                        to: 1
+                        duration: 780
+                        easing.type: Easing.InOutSine
                     }
-                    // A fixed texture stretches horizontally with the live island.
-                    Canvas {
-                        width: 240
-                        height: 16
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        opacity: Math.max(0.18 * barDripGlow.resting, barDripGlow.pulse)
-                        transform: Scale {
-                            origin.x: 120
-                            xScale: barDripGlow.width / 240 * (0.55 + 0.45 * barDripGlow.pulse)
-                        }
-                        onPaint: {
-                            const ctx = getContext("2d");
-                            ctx.reset();
-                            ctx.scale(1, 16 / 120);
-                            const glow = ctx.createRadialGradient(120, 120, 0, 120, 120, 120);
-                            glow.addColorStop(0, "rgba(255,255,255,0.80)");
-                            glow.addColorStop(0.27, "rgba(233,243,255,0.48)");
-                            glow.addColorStop(0.63, "rgba(213,228,255,0.16)");
-                            glow.addColorStop(1, "rgba(213,228,255,0)");
-                            ctx.fillStyle = glow;
-                            ctx.fillRect(0, 0, 240, 120);
-                        }
-                    }
+                    // The center stays lit while the two segmented wings sweep.
                     Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 2
-                        width: 32 + 72 * barDripGlow.pulse
-                        height: 2
-                        radius: 1
-                        opacity: Math.max(barDripGlow.pulse, 0.72 * barDripGlow.resting)
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0; color: "#00ffffff" }
-                            GradientStop { position: 0.30; color: "#f4f7ff" }
-                            GradientStop { position: 0.70; color: "#f4f7ff" }
-                            GradientStop { position: 1; color: "#00ffffff" }
-                        }
-                    }
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 1
-                        width: 8 + 20 * barDripGlow.pulse
-                        height: 4
-                        radius: 2
-                        opacity: barDripGlow.pulse
+                        anchors.centerIn: parent
+                        width: 6
+                        height: 6
+                        radius: 3
                         color: "white"
+                        opacity: dripSignal.resting
+                    }
+                    Repeater {
+                        model: 12
+                        delegate: Rectangle {
+                            required property int index
+                            readonly property int step: index % 6
+                            readonly property real pitch: (dripSignal.width - 12) / 12
+                            readonly property real delay: (dripSignal.returning ? 5 - step : step) * 0.115
+                            readonly property real wave: Math.sin(Math.PI * Math.max(0, Math.min(1, (dripSignal.phase - delay) / 0.425)))
+                            readonly property real offset: 6 + step * pitch
+                            width: Math.max(2, pitch - 2)
+                            height: 3 + 2 * wave
+                            x: dripSignal.width / 2 + (index < 6 ? -offset - width : offset)
+                            anchors.verticalCenter: parent.verticalCenter
+                            radius: height / 2
+                            color: Qt.tint(Theme.accent, Qt.rgba(1, 1, 1, 0.26 + 0.74 * wave))
+                            opacity: Math.max(wave, dripSignal.resting * Math.max(0, 0.96 - step * 0.27))
+                        }
                     }
                 }
 

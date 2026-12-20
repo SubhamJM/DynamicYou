@@ -74,19 +74,17 @@ void main() {
     float belowBar = smoothstep(uAnchorBottom - 1.5, uAnchorBottom + 3.5, p.y);
     float outsideAnchor = smoothstep(-0.5, 1.5, dAnchor);
     float aa = max(fwidth(dField), 0.65);
-    float fillMask = smoothstep(aa, -aa, dField);
+    // The live island already paints its glass. Only draw the extra
+    // area the drop adds to the silhouette, including the liquid neck.
+    float fieldCoverage = 1.0 - smoothstep(-aa, aa, dField);
+    float anchorCoverage = 1.0 - smoothstep(-aa, aa, dAnchor);
+    float fillMask = max(0.0, fieldCoverage - anchorCoverage);
+    float rim = smoothstep(-1.3, -0.2, dField) * outsideAnchor * belowBar;
 
-    // In floating mode, do not redraw the anchor pill above its midline (let the bar own it cleanly)
-    float activeArea = (barAttached > 0.5) ? 1.0 : smoothstep(uAnchor.y - 1.0, uAnchor.y + 3.0, p.y);
-    fillMask *= activeArea;
-
-    // Whisper-soft 1px cool-white contrast rim strictly on dripping cards/necks below the bar
-    float innerEdge = smoothstep(-1.4, -0.15, dField) * fillMask;
-    float rimMask = innerEdge * outsideAnchor * belowBar * uBorderColor.a;
-
-    vec3 straightRgb = mix(uFillColor.rgb, uBorderColor.rgb, rimMask);
-    float srcA = fillMask * uFillColor.a;
-    vec3 srcRgb = straightRgb * srcA;
+    // Qt supplies premultiplied shader colors. Composite the rim once.
+    vec4 surface = uFillColor * (1.0 - uBorderColor.a * rim) + uBorderColor * rim;
+    float srcA = fillMask * surface.a;
+    vec3 srcRgb = fillMask * surface.rgb;
 
     if (uHasShadow > 0.5 && srcA < 0.999) {
         vec2 sp = p - vec2(0.0, 3.0);
