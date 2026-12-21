@@ -777,8 +777,9 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: -32
             width: parent.width + 64
-            height: Math.max(playback.height, parent.height) + 64
+            height: playback.height + 64
             source: coverImage.source
+            retainWhileLoading: true
             sourceSize: Qt.size(196, 196)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
@@ -798,9 +799,9 @@ Item {
             anchors.fill: parent
             opacity: 1
             gradient: Gradient {
-                GradientStop { position: 0; color: "#44000000" }
-                GradientStop { position: 0.50; color: "#b0090b10" }
-                GradientStop { position: 1; color: "#92060910" }
+                GradientStop { position: 0; color: "#18000000" }
+                GradientStop { position: 0.54; color: "#99090b10" }
+                GradientStop { position: 1; color: "#73060910" }
             }
         }
     }
@@ -809,8 +810,15 @@ Item {
     ClippingRectangle {
         id: artwork
         readonly property real t: musicModule.sheetProgress
-        readonly property real ratio: coverImage.implicitWidth / Math.max(1, coverImage.implicitHeight)
-        readonly property real heroHeight: Math.min(234, Math.max(212, musicModule.width / (ratio || 1)))
+        // The shelf stays the same size across tracks. Fit the sharp copy inside
+        // it, leaving the enlarged, blurred copy visible through the margins.
+        readonly property real heroHeight: Math.max(1, Math.min(musicModule.width, playback.height - 242))
+        readonly property real ratio: coverImage.implicitHeight > 0
+            ? coverImage.implicitWidth / coverImage.implicitHeight : 1
+        readonly property real fitWidth: Math.min(musicModule.width, heroHeight * ratio)
+        readonly property real fitHeight: Math.min(heroHeight, musicModule.width / Math.max(0.01, ratio))
+        readonly property real sideFade: Math.max(0, Math.min(0.24, (1 - fitWidth / Math.max(1, musicModule.width)) * 1.2)) * (1 - t)
+        readonly property real topFade: Math.max(0, Math.min(0.24, (1 - fitHeight / heroHeight) * 1.2)) * (1 - t)
         width: musicModule.width + (60 - musicModule.width) * t
         height: heroHeight + (60 - heroHeight) * t
         x: musicModule.inset * t
@@ -819,25 +827,52 @@ Item {
         topLeftRadius: Prefs.barAttached ? 14 * t : radius
         topRightRadius: topLeftRadius
         color: "transparent"
-        // Fade the cover directly into the live blurred copy under the labels.
+        // Feather only the edges where the artwork meets the backdrop.
+        // The bottom always dissolves into the label area.
         Rectangle {
-            id: coverMask
+            id: sideMask
+            width: 256
+            height: 2
+            visible: false
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: Qt.alpha("white", Math.max(0, 1 - artwork.sideFade * 80)) }
+                GradientStop { position: artwork.sideFade; color: "white" }
+                GradientStop { position: 1 - artwork.sideFade; color: "white" }
+                GradientStop { position: 1; color: Qt.alpha("white", Math.max(0, 1 - artwork.sideFade * 80)) }
+            }
+        }
+        Rectangle {
+            id: verticalMask
             width: 2
             height: 256
             visible: false
             gradient: Gradient {
-                GradientStop { position: 0.50; color: "white" }
-                GradientStop { position: 0.66; color: Qt.alpha("white", 0.84 + 0.16 * artwork.t) }
-                GradientStop { position: 0.81; color: Qt.alpha("white", 0.22 + 0.78 * artwork.t) }
+                GradientStop { position: 0; color: Qt.alpha("white", Math.max(0, 1 - artwork.topFade * 80)) }
+                GradientStop { position: artwork.topFade; color: "white" }
+                GradientStop { position: 0.64; color: "white" }
+                GradientStop { position: 0.76; color: Qt.alpha("white", 0.82 + 0.18 * artwork.t) }
+                GradientStop { position: 0.91; color: Qt.alpha("white", 0.14 + 0.86 * artwork.t) }
                 GradientStop { position: 1; color: Qt.alpha("white", artwork.t) }
             }
+        }
+        FX.OpacityMask {
+            id: portraitMask
+            width: 256
+            height: 256
+            source: verticalMask
+            maskSource: sideMask
+            visible: false
         }
         Image {
             id: coverImage
             layer.enabled: true
-            layer.textureSize: Qt.size(560, 384)
-            layer.effect: FX.OpacityMask { maskSource: coverMask }
-            anchors.fill: parent
+            layer.textureSize: Qt.size(512, 512)
+            layer.effect: FX.OpacityMask { maskSource: artwork.sideFade > 0 ? portraitMask : verticalMask }
+            width: artwork.fitWidth + (60 - artwork.fitWidth) * artwork.t
+            height: artwork.fitHeight + (60 - artwork.fitHeight) * artwork.t
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: (artwork.height - height) * 0.44
             source: musicModule.effectiveArtUrl
             sourceSize.width: 768
             fillMode: Image.PreserveAspectCrop
@@ -878,7 +913,8 @@ Item {
         id: playback
         shown: !musicModule.subpage
         reveal: 1 - musicModule.sheetProgress
-        height: NotchConfig.modeDimensions.music.height
+        height: Math.min(NotchConfig.modeDimensions.music.height, Math.max(360, Screen.height - 48))
+        readonly property real artBottom: artwork.heroHeight
         Item {
             anchors.right: parent.right
             anchors.rightMargin: 12
@@ -907,14 +943,16 @@ Item {
         }
 
         Column {
-            y: 235 - height / 2
+            y: playback.artBottom - 17 - height / 2
             anchors.horizontalCenter: parent.horizontalCenter
             width: parent.width - 2 * musicModule.inset
             spacing: 4
             TrackTitle {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: 18
+                font.pixelSize: 21
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 16
                 maximumLineCount: 2
                 wrapMode: Text.Wrap
             }
@@ -925,21 +963,14 @@ Item {
             }
         }
 
-        RowLayout {
-            y: 268
-            spacing: 6
+        Item {
+            y: playback.artBottom + 24
             x: musicModule.inset
             width: parent.width - 2 * x
-            MediaLabel {
-                font.pixelSize: 11
-                tabular: true
-                color: musicModule.quiet
-                text: musicModule.fmt(musicModule.effectivePosition)
-            }
+            height: 26
             IrisScrubber {
                 id: timelineScrubber
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
+                anchors.fill: parent
                 seekable: musicModule.hasPlayer && musicModule.activePlayer.canSeek && musicModule.effectiveLength > 0
                 value: musicModule.effectiveLength > 0 ? musicModule.effectivePosition / musicModule.effectiveLength : 0
                 fillColor: "transparent"
@@ -1003,6 +1034,19 @@ Item {
                 }
                 onSeekRequested: next => musicModule.seek(next * musicModule.effectiveLength)
             }
+        }
+        RowLayout {
+            y: playback.artBottom + 48
+            spacing: 6
+            x: musicModule.inset
+            width: parent.width - 2 * x
+            MediaLabel {
+                Layout.fillWidth: true
+                font.pixelSize: 11
+                tabular: true
+                color: musicModule.quiet
+                text: musicModule.fmt(musicModule.effectivePosition)
+            }
             MediaLabel {
                 font.pixelSize: 11
                 tabular: true
@@ -1018,9 +1062,16 @@ Item {
         }
 
         Row {
-            y: 299
+            y: playback.artBottom + 78
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 20
+            spacing: (parent.width - 2 * musicModule.inset - 5 * 40) / 4
+            SymbolButton {
+                glyph: musicModule.activePlayer?.loopState === MprisLoopState.Track ? "repeat_one" : "repeat"
+                label: "Repeat"
+                enabled: !!musicModule.activePlayer?.loopSupported
+                selected: enabled && musicModule.activePlayer.loopState !== MprisLoopState.None
+                onClicked: musicModule.cycleLoop()
+            }
             SymbolButton { glyph: "skip_previous"; label: "Previous"; size: 25; onClicked: musicModule.previous() }
             SymbolButton {
                 glyph: musicModule.effectiveIsPlaying ? "pause" : "play_arrow"
@@ -1031,10 +1082,17 @@ Item {
                 onClicked: musicModule.togglePlaying()
             }
             SymbolButton { glyph: "skip_next"; label: "Next"; size: 25; onClicked: musicModule.next() }
+            SymbolButton {
+                glyph: "shuffle"
+                label: "Shuffle"
+                enabled: !!musicModule.activePlayer?.shuffleSupported
+                selected: !!musicModule.activePlayer?.shuffle
+                onClicked: musicModule.activePlayer.shuffle = !selected
+            }
         }
 
         RowLayout {
-            y: 352
+            y: playback.artBottom + 139
             width: parent.width - 2 * musicModule.inset
             x: musicModule.inset
             spacing: 4
@@ -1051,7 +1109,7 @@ Item {
                 Layout.fillWidth: true
                 value: musicModule.playerVolume
                 seekable: !!(musicModule.activePlayer?.volumeSupported || Pipewire.defaultAudioSink?.audio)
-                fillColor: musicModule.white
+                fillColor: Qt.alpha(musicModule.white, 0.78)
                 trackColor: Qt.alpha(musicModule.white, 0.22)
                 onMoved: value => musicModule.setPlaybackVolume(value)
                 onSeekRequested: value => musicModule.setPlaybackVolume(value)
@@ -1063,6 +1121,43 @@ Item {
                 glyph: "volume_up"
                 label: "Volume up"
                 onClicked: musicModule.nudgeVolume(0.05)
+            }
+        }
+
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: playback.artBottom + 190
+            width: outputLabel.implicitWidth + 26
+            height: 32
+            radius: 16
+            color: Qt.alpha("white", outputMouse.pressed ? 0.28 : outputMouse.containsMouse ? 0.21 : 0.14)
+            Behavior on color { ColorAnimation { duration: 120 } }
+            Accessible.role: Accessible.Button
+            Accessible.name: "Media output"
+            Accessible.onPressAction: musicModule.togglePanel("outputs")
+            Row {
+                id: outputLabel
+                anchors.centerIn: parent
+                spacing: 7
+                MaterialSymbol {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "airplay"
+                    iconSize: 17
+                    color: musicModule.white
+                }
+                MediaLabel {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Media output"
+                    color: musicModule.white
+                    weightAxis: 540
+                }
+            }
+            MouseArea {
+                id: outputMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: musicModule.togglePanel("outputs")
             }
         }
     }

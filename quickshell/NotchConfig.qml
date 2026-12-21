@@ -116,7 +116,7 @@ QtObject {
         "translate":     { width: 680, height: 395, radius: 24 },
         "imageText":     { width: 480, height: 335, radius: 24 },
         "utility":       { width: 408, height: 452, radius: 28 },
-        "music":         { width: 344, height: 410, radius: 26 },
+        "music":         { width: 344, height: 586, radius: 26 },
         "notes":         { width: 680, height: 480, radius: 22 },
         "cheatsheet":    { width: 800, height: 440, radius: 22 },
         "notifications": { width: 440, height: 380, radius: 22 },
