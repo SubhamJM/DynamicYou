@@ -1,3 +1,4 @@
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import "../"
 import "matusnip" as Matus
@@ -79,8 +80,10 @@ Item {
 
     // Fallback Rounded Rect Backdrop (for callers passing non-circular buttonRadius)
     Rectangle {
+        id: flatFace
         anchors.fill: parent
-        radius: root.buttonRadius
+        radius: mouseArea.containsPress ? Math.min(root.buttonRadius, ButtonShape.pressed(height)) : root.buttonRadius
+        Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
         visible: !root.useCookieShape
         color: {
             if (!root.clickable || !root.enabled) return Qt.rgba(1, 1, 1, 0.03);
@@ -97,7 +100,7 @@ Item {
     Matus.MatusRipple {
         id: ripple
         anchors.fill: parent
-        cornerRadius: root.buttonRadius
+        cornerRadius: root.useCookieShape ? root.buttonRadius : flatFace.radius
         rippleColor: root.active ? root.activeIconColor : Matus.Theming.primary
         z: 1
     }

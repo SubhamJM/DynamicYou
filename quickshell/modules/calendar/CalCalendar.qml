@@ -1,3 +1,4 @@
+import "../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -269,7 +270,8 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 8
+                radius: ButtonShape.radius(height, choice.down, choice.selected)
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 visible: !choice.segmented
                 color: Qt.alpha(page.tone.accent, choice.selected ? 0.17 : choice.hovered ? 0.09 : 0)
                 border.width: choice.visualFocus ? 1 : 0
@@ -374,7 +376,8 @@ Item {
                         onClicked: page.composerOpen ? page.closeComposer() : page.focusName()
 
                         background: Rectangle {
-                            radius: 9
+                            radius: ButtonShape.radius(height, composerToggle.down, page.composerOpen)
+                            Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                             color: page.composerOpen ? Qt.alpha(Theme.text, composerToggle.hovered ? 0.07 : 0)
                                 : composerToggle.hovered ? Qt.tint(page.tone.accent, Qt.alpha(page.tone.onAccent, 0.10)) : page.tone.accent
                             border.width: composerToggle.visualFocus ? 1 : 0

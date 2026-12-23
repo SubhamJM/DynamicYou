@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -256,7 +257,8 @@ Item {
                 visible: card.controlsOpen
                 Layout.fillWidth: true
                 Layout.preferredHeight: 32
-                radius: 8
+                radius: ButtonShape.radius(height, shfMa.containsPress, false)
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 color: shfMa.containsMouse
                     ? (LockPalette.hover)
                     : "transparent"
@@ -288,7 +290,8 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 32
-                radius: 8
+                radius: ButtonShape.radius(height, prevMa.containsPress, false)
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 opacity: (card.player?.canGoPrevious ?? true) ? 1.0 : 0.4
                 color: prevMa.containsMouse
                     ? (LockPalette.hover)
@@ -319,7 +322,7 @@ Item {
             Rectangle {
                 Layout.preferredWidth: 56
                 Layout.preferredHeight: 32
-                radius: card.isPlaying ? 8 : 16
+                radius: ButtonShape.radius(height, playMa.containsPress, card.isPlaying)
                 Behavior on radius { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
                 color: playMa.containsMouse ? LockPalette.ink : LockPalette.lavender
                 scale: playMa.pressed ? 0.94 : 1.0
@@ -349,7 +352,8 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 32
-                radius: 8
+                radius: ButtonShape.radius(height, nextMa.containsPress, false)
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 opacity: (card.player?.canGoNext ?? true) ? 1.0 : 0.4
                 color: nextMa.containsMouse
                     ? (LockPalette.hover)
@@ -380,7 +384,8 @@ Item {
                 visible: card.controlsOpen
                 Layout.fillWidth: true
                 Layout.preferredHeight: 32
-                radius: 8
+                radius: ButtonShape.radius(height, repMa.containsPress, false)
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 color: repMa.containsMouse
                     ? (LockPalette.hover)
                     : "transparent"

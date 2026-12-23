@@ -1,3 +1,4 @@
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import "AudioDevices.js" as AudioDevices
 import QtQuick.Layouts
@@ -864,7 +865,8 @@ Item {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         implicitHeight: 50
-        radius: 18
+        radius: ButtonShape.radius(height, plateMouse.containsPress, iplate.lit)
+        Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
 
         color: iplate.lit
             ? Qt.alpha(iplate.tint, plateMouse.containsMouse ? 0.18 : 0.12)
@@ -1262,7 +1264,8 @@ Item {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         implicitHeight: 44
-        radius: 14
+        radius: ButtonShape.radius(height, pillBodyMouse.containsPress, pill.isActive)
+        Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
 
         color: pill.isActive
             ? Qt.rgba(pill.activeColor.r, pill.activeColor.g, pill.activeColor.b, 0.16)
@@ -1376,7 +1379,8 @@ Item {
 
         implicitWidth: 46
         implicitHeight: 46
-        radius: 23
+        radius: ButtonShape.radius(height, cmouse.containsPress, false)
+        Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         color: cmouse.containsMouse ? cbtn.hoverBg : cbtn.customBg
         border.width: 0
 
@@ -1581,7 +1585,8 @@ Item {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         implicitHeight: 36
-        radius: 12
+        radius: ButtonShape.radius(height, chipMouse.containsPress, chip.lit)
+        Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
 
         color: chip.lit
             ? Qt.rgba(chip.tint.r, chip.tint.g, chip.tint.b, 0.20)
@@ -1687,7 +1692,7 @@ Item {
             Rectangle {
                 id: face
                 anchors.fill: parent
-                radius: tile.down ? 10 : tile.lit ? 16 : height / 2
+                radius: ButtonShape.radius(height, tile.down, tile.lit)
                 Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                 color: tile.lit ? tile.tint : tile.hovered || tile.visualFocus
                     ? Matus.Theming.surfaceContainerHighest : Matus.Theming.surfaceContainerHigh
@@ -1735,8 +1740,9 @@ Item {
                 anchors.centerIn: parent
                 width: 26
                 height: 26
-                radius: 10
-                color: Qt.alpha(hbtn.accent, hbtn.down ? 0.26 : hbtn.engaged ? 0.14 : 0)
+                radius: ButtonShape.radius(height, hbtn.down, hbtn.active)
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                color: Qt.alpha(hbtn.accent, hbtn.down ? 0.24 : hbtn.engaged ? 0.16 : hbtn.active ? 0.10 : 0)
                 Behavior on color { ColorAnimation { duration: 120 } }
             }
         }

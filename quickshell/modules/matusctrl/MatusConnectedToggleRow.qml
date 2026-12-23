@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
@@ -21,8 +22,8 @@ Item {
     property real buttonHeight: 48
     property int spacing: 7
     property real bounceExpand: 5
-    property real squareRadius: 16
-    property real pressedRadius: 9
+    property real squareRadius: ButtonShape.selected(height)
+    property real pressedRadius: ButtonShape.pressed(height)
     property bool fixedRounding: false
     property bool centerContent: false
     property real fixedRadius: 14
@@ -90,7 +91,7 @@ Item {
                 }
 
                 readonly property real pillRadius: height / 2
-                readonly property real targetRadius: root.fixedRounding ? root.fixedRadius : (isPressed ? root.pressedRadius : (isActive ? root.squareRadius : pillRadius))
+                readonly property real targetRadius: isPressed ? root.pressedRadius : root.fixedRounding ? root.fixedRadius : isActive ? root.squareRadius : pillRadius
 
                 width: Math.max(36, baseWidth + widthDelta)
                 height: root.height

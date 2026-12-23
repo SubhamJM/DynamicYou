@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -119,7 +120,8 @@ FocusScope {
             Rectangle {
                 Layout.preferredWidth: toggleRow.implicitWidth + 18
                 Layout.preferredHeight: 32
-                radius: 16
+                radius: ButtonShape.radius(height, togglePointer.containsPress, Prefs.wallTransitionEnabled)
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 color: Prefs.wallTransitionEnabled ? transModule.cSelected : transModule.cCard
                 border.width: 1
                 border.color: Prefs.wallTransitionEnabled ? transModule.cAccent : Qt.alpha(transModule.cText, 0.10)
@@ -146,6 +148,7 @@ FocusScope {
                     }
                 }
                 MouseArea {
+                    id: togglePointer
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: Prefs.wallTransitionEnabled = !Prefs.wallTransitionEnabled
@@ -156,7 +159,8 @@ FocusScope {
             Rectangle {
                 Layout.preferredWidth: testRow.implicitWidth + 20
                 Layout.preferredHeight: 32
-                radius: 16
+                radius: ButtonShape.radius(height, testMa.containsPress, false)
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 color: Prefs.wallTransitionEnabled
                     ? (testMa.containsMouse ? Qt.lighter(transModule.cAccent, 1.08) : transModule.cAccent)
                     : transModule.cCard
@@ -201,7 +205,8 @@ FocusScope {
             Rectangle {
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
-                radius: 16
+                radius: ButtonShape.radius(height, settingsMa.containsPress, false)
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 color: settingsMa.containsMouse ? transModule.cCardHover : transModule.cCard
                 Text {
                     anchors.centerIn: parent
@@ -393,7 +398,8 @@ FocusScope {
                                 readonly property bool selected: transModule.currentShader === modelData.id
                                 implicitWidth: chipLabel.implicitWidth + 20
                                 height: 30
-                                radius: 15
+                                radius: ButtonShape.radius(height, chipMa.containsPress, chip.selected)
+                                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                                 color: chip.selected
                                     ? transModule.cAccent
                                     : (chipMa.containsMouse ? transModule.cCardHover : Qt.alpha(transModule.cText, 0.06))

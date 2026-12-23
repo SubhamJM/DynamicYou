@@ -1,3 +1,4 @@
+import "../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
@@ -1399,7 +1400,7 @@ Item {
                 y: 3
                 width: cgTrack.segW
                 height: parent.height - 6
-                radius: WidgetStore.s(12)
+                radius: ButtonShape.selected(height)
                 color: root.colPrimary
 
                 Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
@@ -1447,7 +1448,8 @@ Item {
         signal triggered()
 
         Layout.preferredHeight: WidgetStore.s(32)
-        radius: WidgetStore.s(16)
+        radius: ButtonShape.radius(height, actMouse.containsPress, false)
+        Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
         clip: true
         color: danger
             ? Qt.alpha(root.colDanger, actMouse.containsMouse ? 0.24 : 0.14)

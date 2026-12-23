@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -26,8 +27,8 @@ Rectangle {
     property color trailingColor: root.active ? root.onAccentColor : root.accentColor
 
     property real buttonHeight: 40
-    property real squareRadius: 15
-    property real pressedRadius: 9
+    property real squareRadius: ButtonShape.selected(height)
+    property real pressedRadius: ButtonShape.pressed(height)
     property bool fixedRounding: false
     property real fixedRadius: 14
     property int fontSize: 13
@@ -40,10 +41,10 @@ Rectangle {
     readonly property bool isPressed: ma.containsPress
     readonly property bool isHovered: ma.containsMouse
     readonly property real targetRadius: {
-        if (root.fixedRounding)
-            return root.fixedRadius;
         if (root.isPressed)
             return root.pressedRadius;
+        if (root.fixedRounding)
+            return root.fixedRadius;
         if (root.active)
             return root.squareRadius;
         return root.height / 2;

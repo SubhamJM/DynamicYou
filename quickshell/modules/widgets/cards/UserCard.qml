@@ -1,3 +1,4 @@
+import "../../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
@@ -236,7 +237,7 @@ Item {
         Layout.preferredHeight: btnSize
         width: btnSize
         height: btnSize
-        radius: btnMouse.containsMouse ? WidgetStore.s(12) : width / 2
+        radius: ButtonShape.radius(height, btnMouse.containsPress, btnMouse.containsMouse)
         Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
         color: btnMouse.containsMouse

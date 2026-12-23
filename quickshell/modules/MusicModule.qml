@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import "AudioDevices.js" as AudioDevices
 import QtQuick.Layouts
@@ -696,9 +697,10 @@ Item {
         signal clicked()
         width: 40
         height: 40
-        radius: width / 2
+        radius: ButtonShape.radius(height, pointer.containsPress, control.selected)
+        Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         property color base: "transparent"
-        color: Qt.tint(base, Qt.alpha(ink, pointer.pressed ? 0.2 : pointer.containsMouse ? 0.10 : 0))
+        color: Qt.tint(base, Qt.alpha(selected ? musicModule.artTint : ink, pointer.containsPress ? 0.18 : pointer.containsMouse ? 0.12 : selected ? 0.10 : 0))
         opacity: enabled ? 1 : 0.34
         Accessible.role: Accessible.Button
         Accessible.name: label

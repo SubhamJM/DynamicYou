@@ -1,3 +1,4 @@
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
@@ -798,7 +799,8 @@ FocusScope {
 
                         width: sortCol.width
                         height: 32
-                        radius: 9
+                        radius: ButtonShape.radius(height, sortRowMa.containsPress, sortRowItem.active)
+                        Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                         color: sortRowItem.active ? wallModule.cSelected
                             : (sortRowMa.containsMouse ? Matus.Theming.surfaceContainerHighest : "transparent")
                         Behavior on color { ColorAnimation { duration: 100 } }

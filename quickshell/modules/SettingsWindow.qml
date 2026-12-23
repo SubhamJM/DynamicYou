@@ -1,3 +1,4 @@
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
@@ -518,7 +519,8 @@ print(json.dumps(res))
 
         width: chipText.implicitWidth + 22
         height: 26
-        radius: 7
+        radius: ButtonShape.radius(height, chipHover.containsPress, chip.active)
+        Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         color: chip.active ? root.alpha(root.cAccent, 0.18)
                            : chipHover.activeFocus ? root.cRowHover
                            : (chipHover.containsMouse ? root.cRowHover : root.tint(lightTheme ? 0.03 : 0.045))
@@ -597,7 +599,8 @@ print(json.dumps(res))
 
         width: btnRow.implicitWidth + 24
         height: 30
-        radius: 8
+        radius: ButtonShape.radius(height, btnHover.containsPress, false)
+        Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         color: primary ? (btnHover.containsMouse ? Qt.lighter(root.cAccent, 1.06) : root.cAccent)
                        : (btnHover.containsMouse || btnHover.activeFocus ? root.cRowHover : root.cRowSurface)
         opacity: enabled ? 1.0 : 0.45

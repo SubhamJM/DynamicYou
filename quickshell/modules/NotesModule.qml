@@ -1,3 +1,4 @@
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -187,7 +188,8 @@ FocusScope {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         opacity: enabled ? 1 : 0.36
         background: Rectangle {
-            radius: 10
+            radius: ButtonShape.radius(height, actionButton.down, actionButton.selected)
+            Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             color: actionButton.selected ? actionButton.tint
                 : actionButton.hovered || actionButton.visualFocus ? Qt.alpha(actionButton.tint, 0.15) : "transparent"
             Behavior on color { ColorAnimation { duration: 125 } }

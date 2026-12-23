@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -257,7 +258,8 @@ Item {
         implicitHeight: size
         width: size
         height: size
-        radius: size / 2
+        radius: ButtonShape.radius(height, cMa.containsPress, false)
+        Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         color: cMa.containsMouse && btnEnabled ? hoverBg : bgColor
         opacity: btnEnabled ? 1.0 : 0.45
         scale: (btnEnabled && cMa.containsPress) ? 0.94 : 1.0
@@ -314,7 +316,8 @@ Item {
         focusPolicy: Qt.NoFocus
 
         background: Rectangle {
-            radius: 11
+            radius: ButtonShape.radius(height, apb.down, false)
+            Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             color: apb.filled
                 ? (apb.hovered && apb.enabled ? Qt.tint(apb.activeBg, Qt.alpha(apb.activeFgColor, 0.08)) : apb.activeBg)
                 : (apb.hovered && apb.enabled ? Matus.Theming.surfaceContainerHighest : apb.restBg)
@@ -325,7 +328,7 @@ Item {
 
             Matus.MatusRipple {
                 anchors.fill: parent
-                cornerRadius: 11
+                cornerRadius: parent.radius
                 rippleColor: apb.filled ? apb.activeFgColor : recorder.cAccent
             }
         }

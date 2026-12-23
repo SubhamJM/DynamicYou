@@ -1,4 +1,5 @@
 pragma ComponentBehavior: Bound
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -352,7 +353,7 @@ FocusScope {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
 
         background: Rectangle {
-            radius: markBtn.down ? 9 : 15
+            radius: ButtonShape.radius(height, markBtn.down, markBtn.marked)
             color: markBtn.calmSaved
                 ? (markBtn.hovered || markBtn.down ? Qt.alpha(Theme.error, 0.16) : "transparent")
                 : markBtn.marked
@@ -521,7 +522,7 @@ FocusScope {
                 onClicked: root.collapseToIdle()
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 background: Rectangle {
-                    radius: closeBtn.down ? 10 : 16
+                    radius: ButtonShape.radius(height, closeBtn.down, false)
                     color: closeBtn.down ? Qt.alpha(Theme.text, 0.18)
                         : closeBtn.hovered ? Qt.alpha(Theme.text, 0.12)
                         : Matus.Theming.surfaceContainerLow

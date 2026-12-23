@@ -1,3 +1,4 @@
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import qs
@@ -107,7 +108,7 @@ FocusScope {
                     y: 3
                     width: tabBar.segW
                     height: parent.height - 6
-                    radius: 10
+                    radius: ButtonShape.selected(height)
                     color: calRoot.tone.accent
 
                     Behavior on x {
@@ -134,15 +135,17 @@ FocusScope {
                             Rectangle {
                                 anchors.fill: parent
                                 anchors.margins: 2
-                                radius: 8
-                                color: Qt.alpha(calRoot.tone.accent, !active && tabM.containsMouse ? 0.12 : 0)
+                                id: tabFace
+                                radius: ButtonShape.radius(height, tabM.containsPress, active)
+                                color: Qt.alpha(active ? calRoot.tone.onAccent : calRoot.tone.accent, ButtonShape.state(tabM.containsPress, tabM.containsMouse))
+                                Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                             }
 
                             Matus.MatusRipple {
                                 id: tabRipple
                                 anchors.fill: parent
-                                cornerRadius: 10
+                                cornerRadius: tabFace.radius
                                 rippleColor: active ? calRoot.tone.onAccent : calRoot.tone.accent
                             }
 

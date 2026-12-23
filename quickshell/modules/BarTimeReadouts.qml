@@ -1,3 +1,4 @@
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Controls as Controls
 import qs
@@ -31,7 +32,12 @@ Row {
         rightPadding: 3
         hoverEnabled: true
         Accessible.name: label + " · " + text
-        background: null
+        background: Rectangle {
+            radius: ButtonShape.radius(height, button.down, false)
+            color: Qt.alpha(Theme.accent, ButtonShape.state(button.down, button.hovered || button.visualFocus))
+            Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: 110 } }
+        }
 
         contentItem: Row {
             spacing: 4

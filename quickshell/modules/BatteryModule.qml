@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -413,7 +414,8 @@ Item {
         Accessible.name: text + ", " + value
         HoverHandler { cursorShape: setting.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
         background: Rectangle {
-            radius: 10
+            radius: ButtonShape.radius(height, setting.down, false)
+            Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             color: Qt.alpha(Theme.text, setting.down ? 0.12 : setting.hovered || setting.visualFocus ? 0.06 : 0)
             Behavior on color { ColorAnimation { duration: 110 } }
         }
@@ -468,7 +470,8 @@ Item {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: batteryModule.activityOpen = true
                 background: Rectangle {
-                    radius: 16
+                    radius: ButtonShape.radius(height, activityButton.down, false)
+                    Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     color: activityButton.hovered || activityButton.visualFocus
                         ? Qt.alpha(batteryModule.tone.accent, 0.22) : batteryModule.tileSurface
                     Behavior on color { ColorAnimation { duration: 120 } }
@@ -699,7 +702,7 @@ Item {
                     height: 32
                     x: 4 + Math.max(0, modes.selection) * width
                     y: 4
-                    radius: 10
+                    radius: ButtonShape.selected(height)
                     color: batteryModule.tone.accent
                     Behavior on x { enabled: modes.visible; Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                 }
@@ -722,8 +725,9 @@ Item {
                             Accessible.checked: index === modes.selection
                             HoverHandler { cursorShape: Qt.PointingHandCursor }
                             background: Rectangle {
-                                radius: 10
-                                color: Qt.alpha(Theme.text, mode.hovered && mode.index !== modes.selection ? 0.07 : 0)
+                                radius: ButtonShape.radius(height, mode.down, mode.index === modes.selection)
+                                color: Qt.alpha(mode.index === modes.selection ? batteryModule.tone.onAccent : Theme.text, ButtonShape.state(mode.down, mode.hovered || mode.visualFocus))
+                                Behavior on color { ColorAnimation { duration: 110 } }
                             }
                             contentItem: Item {
                                 RowLayout {

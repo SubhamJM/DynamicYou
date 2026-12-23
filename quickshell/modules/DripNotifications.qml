@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
@@ -1239,7 +1240,8 @@ Item {
                 // Hover X dismiss disc (exact drip interaction)
                 Rectangle {
                     anchors.fill: parent
-                    radius: 14
+                    radius: ButtonShape.radius(height, closeMouse.containsPress, false)
+                    Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     opacity: cardHover.hovered ? 1 : 0
                     color: closeMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.16)
                     Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
@@ -1318,7 +1320,8 @@ Item {
                         readonly property real accentLum: 0.299 * slotItem.kindAccent.r + 0.587 * slotItem.kindAccent.g + 0.114 * slotItem.kindAccent.b
                         implicitWidth: Math.min(112, Math.max(52, actLabel.implicitWidth + 22))
                         implicitHeight: 32
-                        radius: 11
+                        radius: ButtonShape.radius(height, actMouse.containsPress, false)
+                        Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                         color: {
                             if (isPrimary) {
                                 return actMouse.containsMouse

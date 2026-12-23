@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -30,7 +31,7 @@ Rectangle {
     property color inactiveColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
 
     property real squareRadius: 18
-    property real pressedRadius: 10
+    property real pressedRadius: ButtonShape.pressed(height)
     property real hoverScale: 1.01
     property real pressScale: 0.985
     property real nudgeY: -0.75
@@ -314,14 +315,14 @@ Rectangle {
         anchors.fill: parent
         spacing: 3
 
-        readonly property real restOuterR: root.active ? 16 : (root.chipLit ? root.squareRadius : height / 2)
+        readonly property real restOuterR: root.active ? ButtonShape.selected(height) : (root.chipLit ? root.squareRadius : height / 2)
 
         // 1. Left Power Toggle Cap
         Rectangle {
             id: leftCap
             readonly property bool capPressed: capMouse.containsPress
             readonly property bool capHovered: capMouse.containsMouse
-            readonly property real outerR: capPressed ? 10 : splitRow.restOuterR
+            readonly property real outerR: capPressed ? root.pressedRadius : splitRow.restOuterR
             readonly property real innerR: capPressed ? 5 : 6
 
             Layout.preferredWidth: 50
@@ -390,7 +391,7 @@ Rectangle {
             id: rightBody
             readonly property bool bodyPressed: detailMouse.containsPress
             readonly property bool bodyHovered: detailMouse.containsMouse
-            readonly property real outerR: bodyPressed ? 10 : splitRow.restOuterR
+            readonly property real outerR: bodyPressed ? root.pressedRadius : splitRow.restOuterR
             readonly property real innerR: bodyPressed ? 5 : 6
 
             Layout.fillWidth: true

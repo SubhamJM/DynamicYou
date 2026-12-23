@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import qs
@@ -189,7 +190,7 @@ LockCardFrame {
 
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
-                    radius: confirming ? 8 : 10
+                    radius: ButtonShape.radius(height, pMa.containsPress, confirming)
                     Behavior on radius { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                     color: confirming
                         ? modelData.tintBg

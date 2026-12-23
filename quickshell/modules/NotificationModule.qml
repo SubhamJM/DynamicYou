@@ -1,3 +1,4 @@
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
@@ -401,7 +402,8 @@ ColumnLayout {
                         Layout.preferredWidth: 26
                         Layout.preferredHeight: 26
                         Layout.alignment: Qt.AlignTop
-                        radius: 9
+                        radius: ButtonShape.radius(height, dmsMa.containsPress, false)
+                        Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                         color: dmsMa.containsMouse ? Matus.Theming.surfaceContainerHighest : "transparent"
                         Behavior on color { ColorAnimation { duration: 120 } }
 

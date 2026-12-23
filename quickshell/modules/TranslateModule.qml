@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -32,10 +33,12 @@ FocusScope {
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
-            radius: 9
+            radius: ButtonShape.radius(height, action.down, false)
+            Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             opacity: action.enabled ? 1 : 0.45
-            color: action.primary ? Theme.accent
-                : action.hovered ? Theme.glassHighest : Theme.glassCard
+            color: action.primary ? Qt.tint(Theme.accent, Qt.alpha(Theme.onAccent, ButtonShape.state(action.down, action.hovered)))
+                : action.down || action.hovered ? Theme.glassHighest : Theme.glassCard
+            Behavior on color { ColorAnimation { duration: 110 } }
             border.width: action.visualFocus ? 1 : 0
             border.color: action.primary ? Theme.fgPrimary : Theme.accent
         }
@@ -66,7 +69,8 @@ FocusScope {
             color: Theme.subtext
         }
         background: Rectangle {
-            radius: 9
+            radius: ButtonShape.radius(height, picker.pressed, picker.popup.visible)
+            Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             color: picker.hovered ? Theme.glassHighest : Theme.glassCard
             border.width: picker.visualFocus ? 1 : 0
             border.color: Theme.accent

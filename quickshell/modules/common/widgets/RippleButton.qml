@@ -1,3 +1,4 @@
+import "../../ButtonShape.js" as ButtonShape
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
@@ -18,8 +19,8 @@ Button {
     property string buttonText
     property bool pointingHandCursor: true
     property real buttonRadius: Appearance?.rounding?.small ?? 4
-    property real buttonRadiusPressed: buttonRadius
-    property real buttonEffectiveRadius: root.down ? root.buttonRadiusPressed : root.buttonRadius
+    property real buttonRadiusPressed: Math.min(buttonRadius, ButtonShape.pressed(height))
+    property real buttonEffectiveRadius: root.down ? root.buttonRadiusPressed : root.toggled ? Math.min(root.buttonRadius, ButtonShape.selected(height)) : root.buttonRadius
     readonly property bool isPressed: root.down
     property int rippleDuration: 1200
     property bool rippleEnabled: true

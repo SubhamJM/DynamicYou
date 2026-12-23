@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import qs
@@ -89,7 +90,8 @@ LockCardFrame {
             Rectangle {
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
-                radius: 12
+                radius: ButtonShape.radius(height, dndMa.containsPress, card.dndEnabled)
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 color: card.dndEnabled
                     ? LockPalette.coralBg
                     : (dndMa.containsMouse
@@ -121,7 +123,8 @@ LockCardFrame {
                 visible: card.notifCount > 0
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
-                radius: 12
+                radius: ButtonShape.radius(height, clrMa.containsPress, false)
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 color: clrMa.containsMouse
                     ? LockPalette.coralBg
                     : (LockPalette.raised)
@@ -263,7 +266,8 @@ LockCardFrame {
                             Layout.preferredWidth: 24
                             Layout.preferredHeight: 24
                             Layout.alignment: Qt.AlignTop
-                            radius: 12
+                            radius: ButtonShape.radius(height, clsMa.containsPress, false)
+                            Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                             color: clsMa.containsMouse ? LockPalette.coralBg : (LockPalette.surface)
 
                             Text {

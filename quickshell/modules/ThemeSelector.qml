@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -448,7 +449,7 @@ FocusScope {
                 HoverHandler { cursorShape: applyBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 
                 background: Rectangle {
-                    radius: applyBtn.down ? 10 : 16
+                    radius: ButtonShape.radius(height, applyBtn.down, picker.selectedIsActive)
                     color: picker.selectedIsActive
                         ? (applyBtn.down ? Qt.alpha(Theme.accent, 0.24)
                             : applyBtn.hovered ? Qt.alpha(Theme.accent, 0.18)

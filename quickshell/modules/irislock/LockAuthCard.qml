@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -280,7 +281,7 @@ Item {
                     id: submitBtn
                     Layout.preferredWidth: 40
                     Layout.preferredHeight: 40
-                    radius: submitMa.pressed ? 12 : 20
+                    radius: ButtonShape.radius(height, submitMa.containsPress, false)
                     Behavior on radius { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                     color: (pwdInput.text.length > 0 && !card.authenticating)
                         ? (submitMa.containsMouse ? LockPalette.sky : LockPalette.ink)

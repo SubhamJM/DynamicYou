@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -2076,7 +2077,7 @@ PanelWindow {
 
         Layout.preferredWidth: 36
         Layout.preferredHeight: 32
-        radius: tbMa.pressed ? 8 : active ? 12 : height / 2
+        radius: ButtonShape.radius(height, tbMa.containsPress, tb.active)
         color: tb.active
             ? root.studioActiveBg
             : (tbMa.containsMouse && tb.enabled ? root.studioButtonHover : root.studioButtonBg)
@@ -2117,7 +2118,8 @@ PanelWindow {
 
         implicitWidth: 86
         Layout.preferredHeight: 32
-        radius: 16
+        radius: ButtonShape.radius(height, apMa.containsPress, false)
+        Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         color: ap.primary
             ? (apMa.containsMouse ? Qt.lighter(root.studioActiveBg, 1.08) : root.studioActiveBg)
             : (apMa.containsMouse ? root.studioButtonHover : Theming.mix(Theming.surfaceOn, root.studioBg, 0.14))
@@ -2163,7 +2165,8 @@ PanelWindow {
 
         implicitWidth: mcRow.implicitWidth + 24
         Layout.preferredHeight: 32
-        radius: 16
+        radius: ButtonShape.radius(height, mcMa.containsPress, mc.active)
+        Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         color: mc.active
             ? root.studioActiveBg
             : (mcMa.containsMouse ? root.studioButtonHover : root.studioButtonBg)

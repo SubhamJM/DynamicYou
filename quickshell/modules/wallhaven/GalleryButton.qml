@@ -1,3 +1,4 @@
+import "../ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -24,16 +25,18 @@ AbstractButton {
     opacity: enabled ? 1 : 0.45
     HoverHandler { cursorShape: Qt.PointingHandCursor }
     background: Rectangle {
-        radius: 10
+        radius: ButtonShape.radius(height, button.down, button.active)
+            Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         color: button.primary ? Theme.accent : button.active ? Qt.alpha(Theme.accent, 0.16)
             : button.quiet ? "transparent" : button.surface
         border.width: button.visualFocus ? 1 : 0
-        border.color: Theme.accent
+        border.color: button.primary ? Theme.onAccent : Theme.accent
+        Behavior on color { ColorAnimation { duration: 110 } }
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
             color: button.primary ? Theme.onAccent : Theme.text
-            opacity: button.down ? 0.14 : button.hovered ? 0.07 : 0
+            opacity: ButtonShape.state(button.down, button.hovered || button.visualFocus)
             Behavior on opacity { NumberAnimation { duration: 110 } }
         }
     }

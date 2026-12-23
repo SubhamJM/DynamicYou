@@ -1171,8 +1171,8 @@ Item {
     component BarDivider: Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         width: 1
-        height: 13
-        color: Qt.alpha((Theme.colors.text_primary ?? "#f5f5f7"), 0.18)
+        height: 12
+        color: Qt.alpha(Theme.text, 0.21)
     }
 
     Item {
@@ -1270,7 +1270,7 @@ Item {
                             height: workspace.focused ? 6 : dotSize
                             radius: height / 2
                             color: workspace.focused ? Theme.accent : Qt.alpha(dashRow.fgPrimary,
-                                workspace.containsMouse ? 0.9 : workspace.windowCount > 0 ? 0.66 : 0.26)
+                                workspace.containsMouse ? 0.96 : workspace.windowCount > 0 ? 0.72 : 0.34)
 
                             Behavior on width {
                                 NumberAnimation { duration: Theme.ms(260); easing.type: Easing.OutCubic }
@@ -1309,7 +1309,7 @@ Item {
                 anchors.centerIn: parent
                 scale: centerItem.pressed ? 0.97 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.ms(110); easing.type: Easing.OutCubic } }
-                spacing: 8
+                spacing: 6
 
                 Row {
                     anchors.baseline: hoverClock.baseline
@@ -1336,19 +1336,19 @@ Item {
                     }
                 }
 
-                Text {
-                    anchors.baseline: hoverClock.baseline
-                    text: "•"
-                    color: Qt.alpha(Theme.subtext, 0.5)
-                    font.family: hoverClock.family
-                    font.pixelSize: 11
+                Rectangle {
+                    anchors.verticalCenter: hoverClock.verticalCenter
+                    width: 3
+                    height: 3
+                    radius: 1.5
+                    color: Qt.alpha(Theme.subtext, 0.68)
                 }
 
                 IrisClock {
                     id: hoverClock
                     pixelSize: 16
                     family: "Google Sans Flex"
-                    axisWeight: 610
+                    axisWeight: 560
                     renderType: Text.NativeRendering
                     weight: Font.Medium
                     text: {
@@ -1399,7 +1399,7 @@ Item {
                     anchors.centerIn: parent
                     width: 14
                     height: 14
-                    scale: mixerAction.pressed ? 0.9 : 1
+                    scale: mixerAction.pressed ? 0.9 : mixerAction.containsMouse ? 1.06 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.ms(100) } }
                     Repeater {
                         model: 3

@@ -190,6 +190,7 @@ FocusScope {
                     implicitHeight: content.implicitHeight
                     Accessible.role: Accessible.Button
                     Accessible.name: modelData.label
+                    Accessible.selected: selected
                     Accessible.onPressAction: powerMenu.triggerAction(action.index)
 
                     ColumnLayout {
@@ -197,54 +198,63 @@ FocusScope {
                         anchors.fill: parent
                         spacing: 4
 
-                        Cards.SekaiPill {
-                            id: button
+                        // Lift the face against a fixed base without moving the label or hit area.
+                        Item {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 58
-                            cornerRadius: 15
-                            borderWidth: 0
-                            ringWidth: 0
-                            shadowDx: 2
-                            shadowDy: 4
-                            fillGradient: Gradient {
-                                GradientStop {
-                                    position: 0
-                                    color: Qt.tint(Theme.glassHigh, Qt.alpha(action.accent, action.selected ? 0.25 : 0.09))
-                                    Behavior on color { ColorAnimation { duration: 150 } }
+
+                            Cards.SekaiPill {
+                                id: button
+                                anchors.bottom: parent.bottom
+                                width: parent.width
+                                height: 52 + shadowDy
+                                cornerRadius: 15
+                                borderWidth: 0
+                                ringWidth: 0
+                                shadowDx: 2
+                                shadowDy: action.selected ? 7 : 2
+                                pressed: action.holding
+                                Behavior on shadowDy { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                                fillGradient: Gradient {
+                                    GradientStop {
+                                        position: 0
+                                        color: Qt.tint(Theme.glassHigh, Qt.alpha(action.accent, action.selected ? 0.25 : 0.09))
+                                        Behavior on color { ColorAnimation { duration: 150 } }
+                                    }
+                                    GradientStop {
+                                        position: 1
+                                        color: Qt.tint(Theme.glassLow,
+                                            Qt.alpha(action.accent, action.selected ? 0.08 : 0.02))
+                                        Behavior on color { ColorAnimation { duration: 150 } }
+                                    }
                                 }
-                                GradientStop {
-                                    position: 1
-                                    color: Qt.tint(Theme.glassLow,
-                                        Qt.alpha(action.accent, action.selected ? 0.08 : 0.02))
-                                    Behavior on color { ColorAnimation { duration: 150 } }
+
+                                ClippingRectangle {
+                                    anchors.fill: parent
+                                    visible: action.holdProgress > 0
+                                    color: "transparent"
+                                    radius: button.cornerRadius
+
+                                    Rectangle {
+                                        width: parent.width * action.holdProgress
+                                        height: parent.height
+                                        color: Qt.alpha(action.buttonInk, 0.23)
+                                    }
+                                }
+
+                                Matus.MatusIcon {
+                                    anchors.centerIn: parent
+                                    text: action.modelData.icon
+                                    font.pixelSize: 27
+                                    fill: 1
+                                    color: action.buttonInk
+                                    scale: action.holding ? 0.94 : 1
+                                    Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
                                 }
                             }
 
-                            ClippingRectangle {
-                                anchors.fill: parent
-                                visible: action.holdProgress > 0
-                                color: "transparent"
-                                radius: button.cornerRadius
-
-                                Rectangle {
-                                    width: parent.width * action.holdProgress
-                                    height: parent.height
-                                    color: Qt.alpha(action.buttonInk, 0.23)
-                                }
-                            }
-
-                            Matus.MatusIcon {
-                                anchors.centerIn: parent
-                                text: action.modelData.icon
-                                font.pixelSize: 27
-                                fill: 1
-                                color: action.buttonInk
-                                scale: action.holding ? 0.94 : 1
-                                Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-                            }
                         }
-
                         PLabel {
                             Layout.alignment: Qt.AlignHCenter
                             text: action.modelData.label

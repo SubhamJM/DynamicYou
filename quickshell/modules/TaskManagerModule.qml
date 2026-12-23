@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
@@ -2199,9 +2200,10 @@ FocusScope {
         height: 32
         implicitWidth: width
         implicitHeight: height
-        radius: width / 2
+        radius: ButtonShape.radius(height, pointer.containsPress, false)
+        Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         opacity: enabled ? 1 : 0.35
-        color: "transparent"
+        color: Qt.alpha(destructive ? Theme.error : Theme.text, ButtonShape.state(pointer.containsPress, pointer.containsMouse))
         Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
         Accessible.role: Accessible.Button
         Accessible.name: hint
