@@ -14,7 +14,6 @@ Item {
     property int setup: 300
     readonly property var focused: {
         if (page.focusId === "new") return null;
-        Chrono.now;
         let f = Chrono.timers.find((t) => t.id === page.focusId);
         if (!f) f = Chrono.timers.find((t) => t.running);
         return f || null;
@@ -26,6 +25,19 @@ Item {
     function spanText(ms) {
         const m = Math.round(ms / 60000);
         return m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min";
+    }
+
+    function toggleTimer(timer) {
+        if (!timer) return;
+        if (!timer.running && timer.left <= 0) {
+            Chrono.update(timer.id, t => {
+                t.left = t.total;
+                t.endsAt = Date.now() + t.total;
+                t.running = true;
+            });
+        } else {
+            Chrono.toggle(timer.id);
+        }
     }
 
     function start(seconds) {
@@ -180,9 +192,9 @@ Item {
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width
-                        height: 72
+                        height: 100
                         radius: 14
-                        color: page.tone.container
+                        color: Qt.alpha(page.tone.accent, 0.085)
                     }
                     Row {
                         anchors.fill: parent
@@ -199,13 +211,14 @@ Item {
                                     visible: unit.index > 0
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 1
-                                    height: 36
-                                    color: Qt.alpha(page.tone.onContainer, 0.18)
+                                    height: 48
+                                    color: Qt.alpha(Theme.text, 0.14)
                                 }
                                 readonly property int value: Math.floor(page.setup / modelData) % (index === 0 ? 25 : 60)
                                 readonly property int limit: index === 0 ? 24 : 59
                                 readonly property string label: [I18n.tr("Hours"), I18n.tr("Minutes"), I18n.tr("Seconds")][index]
                                 function change(delta) {
+                                    field.firstDigit = -1;
                                     page.setup = Math.max(0, Math.min(86400, page.setup + delta * modelData));
                                 }
                                 Keys.onUpPressed: change(1)
@@ -225,10 +238,11 @@ Item {
                                         horizontalAlignment: Text.AlignHCenter
                                         text: String(unit.value).padStart(2, "0")
                                         font.family: "Google Sans Flex"
-                                        font.pixelSize: 34
+                                        font.pixelSize: 46
+                                        font.weight: Font.Medium
                                         font.features: ({ "tnum": 1 })
                                         renderType: Text.NativeRendering
-                                        color: page.tone.onContainer
+                                        color: unit.value > 0 || field.activeFocus ? page.tone.accent : Theme.text
                                         selectionColor: page.tone.accent
                                         selectedTextColor: page.tone.onAccent
                                         maximumLength: 2
@@ -252,9 +266,9 @@ Item {
                                                 const digit = event.key - Qt.Key_0;
                                                 const pair = firstDigit * 10 + digit;
                                                 const next = pair >= 0 && pair <= unit.limit ? pair : digit;
+                                                unit.change(next - unit.value);
                                                 firstDigit = pair >= 0 ? -1 : digit;
                                                 digitTimeout.restart();
-                                                unit.change(next - unit.value);
                                                 selectAll();
                                             } else if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) {
                                                 firstDigit = -1;
@@ -267,9 +281,9 @@ Item {
                                     }
                                     CalText {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        font.pixelSize: 11
+                                        font.pixelSize: 12
                                         text: unit.label
-                                        color: page.tone.accent
+                                        color: Theme.subtext
                                     }
                                 }
                                 Repeater {
@@ -278,13 +292,13 @@ Item {
                                         required property int modelData
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         anchors.verticalCenter: parent.verticalCenter
-                                        anchors.verticalCenterOffset: -modelData * 62
+                                        anchors.verticalCenterOffset: -modelData * 76
                                         width: 60
                                         buttonHeight: 32
                                         showText: false
                                         fixedRounding: true
                                         fixedRadius: 16
-                                        inactiveColor: Qt.alpha(page.tone.accent, isHovered ? 0.14 : 0.055)
+                                        inactiveColor: isHovered ? Qt.alpha(page.tone.accent, 0.14) : "transparent"
                                         CalIcon {
                                             anchors.centerIn: parent
                                             text: "keyboard_arrow_up"
@@ -422,9 +436,9 @@ Item {
                     active: true
                     accentColor: page.tone.accent
                     onAccentColor: page.tone.onAccent
-                    iconName: page.focused?.running ? "pause" : "play_arrow"
-                    text: page.focused?.running ? I18n.tr("Pause") : I18n.tr("Resume")
-                    onClicked: Chrono.toggle(page.focused.id)
+                    iconName: page.remainMs <= 0 ? "replay" : page.focused?.running ? "pause" : "play_arrow"
+                    text: page.remainMs <= 0 ? I18n.tr("Restart") : page.focused?.running ? I18n.tr("Pause") : I18n.tr("Resume")
+                    onClicked: page.toggleTimer(page.focused)
                 }
             }
         }
@@ -437,14 +451,20 @@ Item {
             Rectangle {
                 id: pomo
                 property bool tuning: false
-                readonly property real t: Math.max(0, Math.min(1, (pomo.height - 170) / Math.max(1, parent.height - 170)))
+                readonly property int restingHeight: 172
+                readonly property real t: Math.max(0, Math.min(1, (height - restingHeight) / Math.max(1, parent.height - restingHeight)))
                 width: parent.width
-                height: pomo.tuning ? parent.height : 172
+                height: pomo.tuning ? parent.height : restingHeight
                 radius: 15
-                color: pomo.tuning ? Theme.glassLow : page.tone.container
+                color: Theme.glassLow
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: Matus.Theming.mix(page.tone.accent, Theme.glassLow, 0.09) }
+                    GradientStop { position: 1; color: Theme.glassLow }
+                }
 
                 Behavior on height { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                Behavior on color { ColorAnimation { duration: 160 } }
+
 
                 Column {
                     id: pomoHead
@@ -460,7 +480,7 @@ Item {
                             text: Chrono.pomoPhase === "focus" ? "psychiatry" : (Chrono.pomoActive ? "coffee" : "timer")
                             font.pixelSize: 18
                             filled: true
-                            color: Chrono.pomoActive ? page.tone.accent : Theme.subtext
+                            color: page.tone.accent
                         }
 
                         CalText {
@@ -496,8 +516,8 @@ Item {
 
                 Matus.MatusIconButton {
                     anchors.right: parent.right
-                    anchors.rightMargin: 12
-                    y: 12
+                    anchors.rightMargin: 14
+                    y: 14
                     buttonSize: 32
                     iconSize: 16
                     iconName: pomo.tuning ? "close" : "tune"
@@ -524,6 +544,7 @@ Item {
                     anchors.rightMargin: 14
                     visible: opacity > 0
                     opacity: Math.max(0, (pomo.t - 0.35) / 0.65)
+                    enabled: pomo.tuning
                     clip: true
 
                     Column {
@@ -531,13 +552,14 @@ Item {
                         spacing: 8
 
                         Row {
+                            width: parent.width
                             spacing: 6
                             Repeater {
                                 model: Chrono.pomoPresets
                                 delegate: Rectangle {
                                     required property var modelData
                                     readonly property bool sel: Chrono.pomoPreset === modelData.key
-                                    width: ppTxt.implicitWidth + 18
+                                    width: (parent.width - parent.spacing * (Chrono.pomoPresets.length - 1)) / Chrono.pomoPresets.length
                                     height: 32
                                     radius: 9
                                     color: sel ? page.tone.accent : Qt.alpha(Theme.text, 0.06)
@@ -588,17 +610,17 @@ Item {
 
                                 delegate: Rectangle {
                                     required property var modelData
-                                    width: optTxt.implicitWidth + 18
+                                    width: (parent.width - parent.spacing) / 2
                                     height: 32
                                     radius: 9
-                                    color: modelData.active ? page.tone.container : Theme.glassHighest
+                                    color: modelData.active ? page.tone.accent : Theme.glassHighest
 
                                     CalText {
                                         id: optTxt
                                         anchors.centerIn: parent
                                         font.pixelSize: 11
                                         weightAxis: modelData.active ? 620 : 500
-                                        color: modelData.active ? page.tone.accent : Theme.subtext
+                                        color: modelData.active ? page.tone.onAccent : Theme.text
                                         text: modelData.label
                                     }
                                     MouseArea {
@@ -614,11 +636,12 @@ Item {
 
                 CalText {
                     id: pomoCount
+                    color: Theme.text
                     x: 14
                     anchors.bottom: dots.top
                     anchors.bottomMargin: 6
                     renderType: Text.NativeRendering
-                    font.pixelSize: text.length > 5 ? 32 : 38
+                    font.pixelSize: text.length > 5 ? 32 : 42
                     weightAxis: 660
                     tabular: true
                     text: Chrono.countdown(Chrono.pomoActive ? Chrono.pomoRemaining : Prefs.pomodoroFocus * 60000)
@@ -629,16 +652,16 @@ Item {
                     x: 14
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 18
-                    spacing: 6
+                    spacing: 5
 
                     Repeater {
                         model: Prefs.pomodoroRounds
                         delegate: Rectangle {
                             required property int index
-                            readonly property bool done: index < Chrono.pomoRound % Math.max(1, Prefs.pomodoroRounds)
+                            readonly property bool done: Chrono.pomoPhase === "long" || index < Chrono.pomoRound % Math.max(1, Prefs.pomodoroRounds)
                             readonly property bool current: Chrono.pomoPhase === "focus" && index === Chrono.pomoRound % Math.max(1, Prefs.pomodoroRounds)
                             anchors.verticalCenter: parent.verticalCenter
-                            width: current ? 24 : 12
+                            width: current ? 22 : 10
                             height: 4
                             radius: 2
                             color: done || current ? page.tone.accent : Qt.alpha(Theme.text, 0.18)
@@ -682,7 +705,7 @@ Item {
                     Rectangle {
                         id: pomoPlayPill
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 46
+                        width: 60
                         height: 32
                         readonly property real targetRad: pomoPlayMouse.pressed ? 7 : (Chrono.pomoRunning ? 9 : 12)
                         topLeftRadius: targetRad
@@ -735,6 +758,7 @@ Item {
                 width: parent.width
                 visible: opacity > 0
                 opacity: 1 - Math.min(1, pomo.t * 2.5)
+                enabled: !pomo.tuning
                 radius: 15
                 color: Theme.glassLow
 
@@ -780,6 +804,7 @@ Item {
                 Column {
                     visible: !Chrono.timers.length
                     anchors.centerIn: parent
+                    anchors.verticalCenterOffset: listHead.height / 2
                     spacing: 8
                     CalIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -886,7 +911,7 @@ Item {
                                         iconColor: Theme.text
                                         hoverIconColor: Theme.text
                                         rippleColor: page.tone.accent
-                                        onClicked: Chrono.toggle(modelData.id)
+                                        onClicked: page.toggleTimer(modelData)
                                     }
 
                                     Matus.MatusIconButton {

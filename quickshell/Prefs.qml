@@ -480,6 +480,7 @@ Singleton {
     property alias wingFade: s.wingFade
     property alias wingDensity: s.wingDensity
     property alias barAttached: s.barAttached
+    property alias clockInBar: s.clockInBar
     property alias barEnabled: s.barEnabled
     property alias barPopupMode: s.barPopupMode
     property alias barPopupGap: s.barPopupGap
@@ -1065,6 +1066,7 @@ Singleton {
         "wingFade": 92,
         "wingDensity": 8,
         "barAttached": false,
+        "clockInBar": false,
         "barEnabled": true,
         "barPopupMode": false,
         "barPopupGap": 10,
@@ -1843,6 +1845,7 @@ Singleton {
             property int wingFade: 92
             property int wingDensity: 8
             property bool barAttached: false
+            property bool clockInBar: false
             property bool barEnabled: true
             property bool barPopupMode: false
             property int barPopupGap: 10

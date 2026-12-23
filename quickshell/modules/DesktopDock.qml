@@ -73,14 +73,33 @@ PanelWindow {
         return icons.size ? "file://" + iconDir + "application-default-icon.svg" : ""
     }
 
+    // The desktop catalog changes infrequently. Share one index with Alt+Tab.
+    readonly property var entriesById: {
+        const index = new Map()
+        for (const entry of DesktopEntries.applications.values)
+            if (!index.has(entry.id)) index.set(entry.id, entry)
+        return index
+    }
+
+    function mappedId(raw: string): string {
+        switch (raw.toLowerCase()) {
+        case "dev.ardia.browser": return "ardia"
+        case "spotify": return "spotify"
+        case "zen-browser": return "zen"
+        default: return raw
+        }
+    }
+
+    function lookup(mapped: string): var {
+        return entriesById.get(mapped) ?? DesktopEntries.heuristicLookup(mapped)
+    }
+
     readonly property var apps: {
         const groups = new Map()
-        const entries = DesktopEntries.applications.values
         function add(raw, window) {
             if (!raw) return
-            const key = raw.toLowerCase()
-            const mapped = ({"dev.ardia.browser":"ardia", "spotify":"spotify", "zen-browser":"zen"})[key] || raw
-            const entry = entries.find(e => e.id === mapped) ?? DesktopEntries.heuristicLookup(mapped)
+            const mapped = dock.mappedId(raw)
+            const entry = dock.lookup(mapped)
             if (!window && !entry) return
             const id = entry?.id || mapped
             if (!groups.has(id))

@@ -1056,7 +1056,9 @@ Item {
             stillMoving = true;
         }
 
-        dripRoot._slotData = nextSlotData;
+        // Countdown and spring frames change geometry, rarely the card content.
+        if (nextSlotData[0] !== _slotData[0] || nextSlotData[1] !== _slotData[1] || nextSlotData[2] !== _slotData[2])
+            dripRoot._slotData = nextSlotData;
         dripRoot._slotGeom = nextSlotGeom;
         dripRoot._ovGeom = nextOv;
         dripRoot.uCard0 = cardVecs[0];

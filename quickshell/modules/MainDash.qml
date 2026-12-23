@@ -218,13 +218,13 @@ Item {
         if (!btConnected) {
             dash.btConnectedMac = "";
             dash.btDeviceName = "";
-            dash.btIslandBattery = "";
             dash.btIslandExpanded = false;
         }
     }
 
     property bool btIslandExpanded: false
-    property string btIslandBattery: ""
+    readonly property string btIslandBattery: connectedBtDevice?.batteryAvailable
+        ? Math.round(connectedBtDevice.battery * 100) + "%" : ""
     Timer { id: btPopupTimer; interval: NotchConfig.timerBtPopup; onTriggered: dash.btIslandExpanded = false }
     Timer { id: powerPopupTimer; interval: NotchConfig.timerPowerPopup; onTriggered: dash.powerIslandExpanded = false }
     Timer { id: netPopupTimer; interval: NotchConfig.timerNetPopup; onTriggered: dash.netIslandExpanded = false }
@@ -245,21 +245,16 @@ Item {
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            netPoller.running = true;
+            if (!wifiSignal.running) netPoller.running = true;
         }
     }
 
     Process {
         id: netPoller
-        command: ["sh", "-c", "nmcli -t -f TYPE,CONNECTION,STATE dev | grep -E '^(ethernet|wifi):.*:connected'; echo '---'; nmcli -t -f IN-USE,SIGNAL dev wifi list --rescan no 2>/dev/null | grep '^\\*' | cut -d: -f2"]
+        command: ["nmcli", "-t", "-f", "TYPE,CONNECTION,STATE", "dev"]
         stdout: StdioCollector {
             onStreamFinished: {
-                var rawText = this.text.trim();
-                var sections = rawText.split("---");
-                var devSection = sections[0] ? sections[0].trim() : "";
-                var sigStr = sections[1] ? sections[1].trim() : "0";
-
-                var devLines = devSection.length > 0 ? devSection.split("\n") : [];
+                const devLines = text.trim().split("\n");
                 var ethConn = null;
                 var wifiClientConn = null;
                 var hotspotConn = null;
@@ -267,10 +262,10 @@ Item {
                 for (var i = 0; i < devLines.length; i++) {
                     var l = devLines[i].trim();
                     if (l.length === 0) continue;
-                    var parts = l.split(":");
-                    if (parts.length >= 3 && parts[2].indexOf("connected") !== -1) {
-                        var type = parts[0].toLowerCase();
-                        var conName = parts[1];
+                    const parts = /^(ethernet|wifi):(.*):connected/.exec(l);
+                    if (parts) {
+                        var type = parts[1];
+                        var conName = parts[2].replace(/\\([:\\])/g, "$1");
                         if (type.indexOf("ethernet") !== -1) {
                             ethConn = conName;
                         } else if (type.indexOf("wifi") !== -1 || type.indexOf("wireless") !== -1) {
@@ -289,9 +284,10 @@ Item {
                     dash.activeNetName = ethConn;
                     dash.activeNetSignal = 100;
                 } else if (wifiClientConn !== null) {
-                    dash.activeNetType = "wifi";
-                    dash.activeNetName = wifiClientConn;
-                    dash.activeNetSignal = parseInt(sigStr) || 0;
+                    // Preserve the previous reading until the cached signal arrives.
+                    wifiSignal.network = wifiClientConn;
+                    wifiSignal.running = true;
+                    return;
                 } else if (hotspotConn !== null) {
                     dash.activeNetType = "wifi";
                     dash.activeNetName = hotspotConn;
@@ -301,6 +297,22 @@ Item {
                     dash.activeNetName = "";
                     dash.activeNetSignal = 0;
                 }
+                dash.isNetInitialized = true;
+            }
+        }
+    }
+
+    // Ethernet, hotspot and offline states never need a Wi-Fi access point list.
+    Process {
+        id: wifiSignal
+        property string network: ""
+        command: ["nmcli", "-t", "-f", "IN-USE,SIGNAL", "dev", "wifi", "list", "--rescan", "no"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const connected = /^\*:(\d+)/m.exec(text);
+                dash.activeNetType = "wifi";
+                dash.activeNetName = wifiSignal.network;
+                dash.activeNetSignal = connected ? Number(connected[1]) : 0;
                 dash.isNetInitialized = true;
             }
         }
@@ -333,38 +345,11 @@ Item {
                 dash.triggerBtText = true;
                 btTextTimer.restart();
             }
-            if (!btBatteryPoller.running) btBatteryPoller.running = true;
         } else {
             dash.btConnected = false;
             dash.btConnectedMac = "";
             dash.btDeviceName = "";
-            dash.btIslandBattery = "";
             dash.btIslandExpanded = false;
-        }
-    }
-
-    Process {
-        id: btBatteryPoller
-        running: false
-        command: ["python3", Qt.resolvedUrl("../scripts/bt-status.py").toString().replace("file://", "")]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var line = this.text.trim();
-                var parts = line.split("|");
-                if (parts.length >= 4 && parts[0] === "1" && parts[3]) {
-                    dash.btIslandBattery = parts[3];
-                }
-            }
-        }
-    }
-
-    Timer {
-        interval: 2000
-        running: dash.btConnected
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!btBatteryPoller.running) btBatteryPoller.running = true;
         }
     }
 
@@ -376,7 +361,7 @@ Item {
     readonly property int workspaceDotSpacing: 8
     readonly property int workspacePeekWidth: workspacePillWidth
         + Math.max(0, workspaceIds.length - 1) * (workspaceDotWidth + workspaceDotSpacing) + 28
-    onActiveWsIdChanged: refreshWorkspaceIds()
+    onActiveWsIdChanged: Qt.callLater(dash.refreshWorkspaceIds)
 
     property real wsWheelAcc: 0
     property real wsWheelLastMs: 0
@@ -405,17 +390,20 @@ Item {
     function refreshWorkspaceIds() {
         const start = dash.workspaceGroupStart;
         const end = start + 9;
+        const counts = {};
         let maxOccupied = dash.activeWsId;
         if (typeof Hyprland !== "undefined" && Hyprland.workspaces && Hyprland.workspaces.values) {
             for (const ws of Hyprland.workspaces.values) {
                 if (ws && ws.id >= start && ws.id <= end) {
                     const winCount = (ws.toplevels && ws.toplevels.values) ? ws.toplevels.values.length : (typeof ws.windows === "number" ? ws.windows : 0);
+                    counts[ws.id] = winCount;
                     if (winCount > 0) {
                         maxOccupied = Math.max(maxOccupied, ws.id);
                     }
                 }
             }
         }
+        dash.workspaceCounts = counts;
         // GNOME dynamic workspaces: show all occupied/active workspaces + exactly 1 empty workspace
         const last = Math.min(end, maxOccupied + 1);
         const count = Math.max(1, last - start + 1);
@@ -425,17 +413,7 @@ Item {
         }
     }
 
-    property int workspaceWindowCountTick: 0
-
-    function getWorkspaceWindowCount(wsId) {
-        var _tick = dash.workspaceWindowCountTick;
-        if (typeof Hyprland === "undefined" || !Hyprland.workspaces) return 0;
-        var ws = Hyprland.workspaces.values.find(function(w) { return w.id === wsId; });
-        if (!ws) return 0;
-        if (ws.toplevels && ws.toplevels.values) return ws.toplevels.values.length;
-        if (typeof ws.windows === "number") return ws.windows;
-        return 0;
-    }
+    property var workspaceCounts: ({})
 
     Component.onCompleted: {
         refreshWorkspaceIds();
@@ -444,14 +422,12 @@ Item {
     Connections {
         target: typeof Hyprland !== "undefined" ? Hyprland : null
         function onFocusedWorkspaceChanged() {
-            dash.refreshWorkspaceIds();
-            dash.workspaceWindowCountTick++;
+            Qt.callLater(dash.refreshWorkspaceIds);
         }
         function onRawEvent(event) {
             var evName = (typeof event === "object" && event !== null) ? event.name : event;
             if (evName === "workspace" || evName === "focusedmon" || evName === "workspacev2" || evName === "createworkspace" || evName === "destroyworkspace" || evName === "openwindow" || evName === "closewindow" || evName === "movewindow") {
-                dash.refreshWorkspaceIds();
-                dash.workspaceWindowCountTick++;
+                Qt.callLater(dash.refreshWorkspaceIds);
             }
         }
     }
@@ -996,6 +972,7 @@ Item {
         // Matushell resting Dynamic Island glance row
         DashComponents.IslandIdleGlances {
             id: idleGlances
+            clocks: root.activityStatus.clocks
             anchors.centerIn: parent
             z: 2
             clockDate: clock.date
@@ -1003,7 +980,7 @@ Item {
             activeNetType: dash.activeNetType
             activeNetName: dash.activeNetName
             activeNetSignal: dash.activeNetSignal
-            onTimerOpenRequested: tab => root.openClockTab(tab)
+            onTimerOpenRequested: tab => tab === "activities" ? root.switchMode("activities", true) : root.openClockTab(tab)
         }
     }
 
@@ -1152,8 +1129,9 @@ Item {
 
             BarTimeReadouts {
                 id: expandedMusicReadouts
+                clocks: root.activityStatus.clocks
                 Layout.alignment: Qt.AlignVCenter
-                onOpenRequested: tab => root.openClockTab(tab)
+                onOpenRequested: tab => tab === "activities" ? root.switchMode("activities", true) : root.openClockTab(tab)
             }
 
             // Live Waveform
@@ -1266,7 +1244,7 @@ Item {
                         id: workspace
                         required property int modelData
                         readonly property bool focused: modelData === dash.activeWsId
-                        readonly property int windowCount: dash.getWorkspaceWindowCount(modelData)
+                        readonly property int windowCount: dash.workspaceCounts[modelData] ?? 0
 
                         width: focused ? 40 : 18
                         height: workspaceRail.height
@@ -1382,6 +1360,11 @@ Item {
                     Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
                     separatorColor: Theme.accent
                     isScreenRecording: root.isScreenRecording
+                }
+                BarTimeReadouts {
+                    anchors.verticalCenter: parent.verticalCenter
+                    clocks: root.activityStatus.clocks
+                    onOpenRequested: tab => tab === "activities" ? root.switchMode("activities", true) : root.openClockTab(tab)
                 }
             }
 

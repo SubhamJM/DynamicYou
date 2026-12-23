@@ -103,7 +103,7 @@ Item {
                                         width: index % 5 ? 1 : 2
                                         height: index % 5 ? 2 : 7
                                         radius: 1
-                                        color: index % 5 ? Qt.alpha(page.tone.onContainer, 0.3) : page.tone.accent
+                                        color: Qt.alpha(page.tone.onContainer, index % 5 ? 0.38 : 0.85)
                                     }
                                 }
                             }
@@ -122,7 +122,7 @@ Item {
                                         width: [6, 4, 1.5][index]
                                         height: dial.width * [0.24, 0.36, 0.44][index]
                                         radius: width / 2
-                                        color: index === 0 ? page.tone.onContainer : page.tone.accent
+                                        color: Qt.alpha(page.tone.onContainer, [1, 0.82, 0.62][index])
                                     }
                                 }
                             }
@@ -131,7 +131,7 @@ Item {
                                 width: 9
                                 height: 9
                                 radius: 5
-                                color: page.tone.accent
+                                color: page.tone.onContainer
                             }
                         }
                     }
@@ -245,7 +245,7 @@ Item {
                                 size: 48
                                 animate: false
                                 kind: WeatherSource.kindFor(page.wx?.code ?? 0, page.night)
-                                tint: page.tone.accent
+                                tint: Qt.alpha(page.tone.onContainer, 0.78)
                                 cloudColor: page.tone.onContainer
                             }
                             Column {
@@ -292,7 +292,7 @@ Item {
                                         CalIcon {
                                             text: index ? "nights_stay" : "wb_twilight"
                                             font.pixelSize: 15
-                                            color: page.tone.accent
+                                            color: page.tone.onContainer
                                         }
                                         CalText {
                                             width: 46
@@ -420,7 +420,7 @@ Item {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             font.pixelSize: 10
                                             weightAxis: index === 0 ? 480 : 430
-                                            color: index === 0 ? page.tone.accent : Theme.subtext
+                                            color: index === 0 ? page.tone.onContainer : Theme.subtext
                                             tabular: true
                                             text: index === 0
                                                 ? I18n.tr("Now")
@@ -432,14 +432,15 @@ Item {
                                             size: 22
                                             animate: false
                                             kind: WeatherSource.kindFor(modelData.code, !modelData.day)
-                                            tint: page.tone.accent
-                                            cloudColor: Theme.subtext
+                                            tint: index === 0 ? page.tone.onContainer : page.tone.accent
+                                            cloudColor: index === 0 ? Qt.alpha(page.tone.onContainer, 0.8) : Theme.subtext
                                         }
 
                                         CalText {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             font.pixelSize: 12
-                                            weightAxis: 460
+                                            weightAxis: index === 0 ? 600 : 460
+                                            color: index === 0 ? page.tone.onContainer : Theme.text
                                             tabular: true
                                             text: Units.deg(modelData.tempC, modelData.tempF)
                                         }

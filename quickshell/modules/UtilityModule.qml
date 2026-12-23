@@ -1,4 +1,5 @@
 import QtQuick
+import "AudioDevices.js" as AudioDevices
 import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
@@ -34,8 +35,7 @@ Item {
         if (quickDetail) quickDetail = "";
         else activeSection = "";
     }
-    readonly property bool resizingRows: showingQuickSettings &&
-        (dockDetails.moving || glassDetails.moving || visualizerDetails.moving || wallTransDetails.moving)
+    readonly property bool resizingRows: showingQuickSettings && !!quickSettingsContainer.item?.resizingRows
     property string dockTab: "icons" // "icons" | "glass"
     readonly property var dockGlassFactory: ({
         blur: 13, tint: 0, bevel: 64, depth: 210, ior: 152, dispersion: 40, bulge: 5, adapt: 35, rim: 100
@@ -76,7 +76,7 @@ Item {
             && Prefs.dockGlassAdapt === vals.adapt
             && Prefs.dockGlassRim === vals.rim;
     }
-    readonly property int quickHeight: 70 + quickSettingsRows.implicitHeight
+    readonly property int quickHeight: 70 + (quickSettingsContainer.item?.contentHeight ?? 0)
     readonly property bool showingQuickSettings: activeSection === "settings"
     onActiveSectionChanged: {
         quickDetail = "";
@@ -109,10 +109,8 @@ Item {
     }
 
     Component.onCompleted: {
+        // The main poll runs immediately. Audio names are also used on its tile.
         fetchAudioDevices.running = true;
-        fetchVpnStatus.running = true;
-        checkNightLight.running = true;
-        checkCaffeineState.running = true;
     }
     property bool nightLightActive: false
     readonly property int savedNightLightTemp: Math.max(1200, Math.min(6500, Number((Config.options && Config.options.light && Config.options.light.night) ? Config.options.light.night.colorTemperature : 4500)))
@@ -598,10 +596,10 @@ Item {
     Process {
         id: fetchBrightnessProcess
         running: false
-        command: ["sh", "-c", "brightnessctl -m | cut -d, -f4 | tr -d '%'"]
+        command: ["brightnessctl", "-m"]
         stdout: StdioCollector {
             onStreamFinished: {
-                var val = parseInt(this.text.trim());
+                var val = parseInt(this.text.split(",")[3], 10);
                 if (!isNaN(val) && !utilModule.isDraggingBrightness) {
                     utilModule.displayBrightness = Math.max(0.01, Math.min(1.0, val / 100.0));
                     utilModule.brightnessReady = true;
@@ -631,15 +629,15 @@ Item {
     Process {
         id: fetchAudioDevices
         running: false
-        command: ["python3", Qt.resolvedUrl("../scripts/audio_devices.py").toString().replace("file://", "")]
+        command: ["wpctl", "status"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    var data = JSON.parse(this.text.trim());
+                    const data = AudioDevices.parse(this.text);
                     const sinks = data.sinks || [];
                     const sources = data.sources || [];
-                    if (JSON.stringify(sinks) !== JSON.stringify(utilModule.audioSinks)) utilModule.audioSinks = sinks;
-                    if (JSON.stringify(sources) !== JSON.stringify(utilModule.audioSources)) utilModule.audioSources = sources;
+                    if (!AudioDevices.equal(sinks, utilModule.audioSinks)) utilModule.audioSinks = sinks;
+                    if (!AudioDevices.equal(sources, utilModule.audioSources)) utilModule.audioSources = sources;
                     utilModule.audioDevicesReady = true;
                 } catch (e) {}
             }
@@ -810,7 +808,6 @@ Item {
             fetchVolumeProcess.running = true;
             fetchMicProcess.running = true;
             fetchBrightnessProcess.running = true;
-            fetchVpnStatus.running = true;
             if (utilModule.activeSection === "audio") fetchAudioDevices.running = true;
             if (utilModule.activeSection === "vpn") fetchVpnStatus.running = true;
         }
@@ -1790,9 +1787,9 @@ Item {
     component InlineOptions: Item {
         id: options
         required property bool expanded
-        default property alias controls: body.data
+        required property Component controls
         readonly property bool moving: resize.running
-        readonly property real naturalHeight: body.implicitHeight + 20
+        readonly property real naturalHeight: (body.item?.implicitHeight ?? 0) + 20
         property real revealHeight: expanded ? naturalHeight : 0
         Layout.fillWidth: true
         Layout.preferredHeight: Math.round(revealHeight)
@@ -1823,12 +1820,16 @@ Item {
             color: Qt.alpha(utilModule.colAccent, 0.055)
             opacity: body.opacity
         }
-        ColumnLayout {
+        Loader {
             id: body
+            active: false
+            readonly property bool requested: options.expanded
+            onRequestedChanged: if (requested) active = true
+            Component.onCompleted: if (requested) active = true
+            sourceComponent: options.controls
             x: 14
             y: 8
             width: parent.width - 28
-            spacing: 8
             opacity: options.expanded ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: options.expanded ? 190 : 120 } }
         }
@@ -2407,792 +2408,829 @@ Item {
             }
         }
 
-        Flickable {
+        Loader {
             id: quickSettingsContainer
-            visible: utilModule.showingQuickSettings
+            readonly property bool selected: utilModule.showingQuickSettings
+            visible: selected
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
-            contentWidth: width
-            contentHeight: quickSettingsRows.implicitHeight
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            interactive: contentHeight > height + 1
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-            ColumnLayout {
-                id: quickSettingsRows
-                width: parent.width
-                spacing: 12
-
-                SettingsGroup {
-                    heading: "Bar & dock"
-                    QuickSettingSwitch {
-                        glyph: "toolbar"
-                        text: "Attached bar"
-                        checked: Prefs.barAttached
-                        onToggled: Prefs.barAttached = checked
-                    }
-                    QuickSettingSwitch {
-                        glyph: "visibility_off"
-                        text: "Auto-hide bar"
-                        checked: Prefs.barAutoHide
-                        onToggled: Prefs.barAutoHide = checked
-                    }
-                    QuickSettingSwitch {
-                        glyph: "dock_to_bottom"
-                        id: dockRow
-                        text: "Dock"
-                        detail: text
-                        summary: checked ? (Prefs.dockIconSize + " px") : ""
-                        checked: Prefs.dockEnabled
-                        onToggled: Prefs.dockEnabled = checked
-                    }
-                    InlineOptions {
-                        id: dockDetails
-                        expanded: dockRow.expanded
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            Repeater {
-                                model: [
-                                    ["icons", "Icons & layout"],
-                                    ["glass", "Liquid glass"]
-                                ]
-                                MatusCtrl.MatusExpressiveButton {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    buttonHeight: 32
-                                    text: modelData[1]
-                                    active: utilModule.dockTab === modelData[0]
-                                    onClicked: utilModule.dockTab = modelData[0]
-                                }
-                            }
-                        }
-
-                        // Icons & layout tab
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-                            visible: utilModule.dockTab === "icons"
-
-                            GridLayout {
-                                Layout.fillWidth: true
-                                columns: 3
-                                columnSpacing: 4
-                                rowSpacing: 4
-                                Repeater {
-                                    model: [
-                                        ["Auto-hide", "dockAutoHide"],
-                                        ["Running apps", "dockShowRunning"],
-                                        ["Dots", "dockShowIndicators"],
-                                        ["Magnify", "dockMagnify"],
-                                        ["Tooltips", "dockShowTooltips"],
-                                        ["Icon tiles", "dockIconTiles"]
-                                    ]
-                                    MatusCtrl.MatusExpressiveButton {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        Layout.preferredWidth: 1
-                                        buttonHeight: 32
-                                        horizontalPadding: 6
-                                        fontSize: 12
-                                        text: modelData[0]
-                                        active: Boolean(Prefs[modelData[1]])
-                                        onClicked: Prefs[modelData[1]] = !Prefs[modelData[1]]
-                                    }
-                                }
-                            }
-
-                            Repeater {
-                                model: [
-                                    ["Icon size", "dockIconSize", 28, 64, "px"],
-                                    ["Icon padding", "dockIconPadding", 0, 14, "px"],
-                                    ["Spacing", "dockSpacing", 2, 28, "px"],
-                                    ["Radius", "dockRadius", 6, 44, "px"],
-                                    ["Bottom gap", "dockBottomMargin", 0, 40, "px"]
-                                ]
-                                RowLayout {
-                                    id: dockIconOpt
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    spacing: 8
-                                    CrispText { Layout.preferredWidth: 88; text: dockIconOpt.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
-                                    MatusCtrl.MatusSlider {
-                                        Layout.fillWidth: true
-                                        trackHeight: 22
-                                        handleHeight: 30
-                                        iconClickable: false
-                                        icon: ""
-                                        value: (Prefs[dockIconOpt.modelData[1]] - dockIconOpt.modelData[2]) / (dockIconOpt.modelData[3] - dockIconOpt.modelData[2])
-                                        onMoved: val => Prefs[dockIconOpt.modelData[1]] = Math.round(dockIconOpt.modelData[2] + val * (dockIconOpt.modelData[3] - dockIconOpt.modelData[2]))
-                                    }
-                                    CrispText { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Prefs[dockIconOpt.modelData[1]] + " " + dockIconOpt.modelData[4]; color: utilModule.colSubtext; font.pixelSize: 12 }
-                                }
-                            }
-                        }
-
-                        // 1:1 iNiR Liquid Glass tab (dock only)
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-                            visible: utilModule.dockTab === "glass"
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-                                Repeater {
-                                    model: [
-                                        ["compositor", "Dynamic"],
-                                        ["wallpaper", "Wallpaper"]
-                                    ]
-                                    MatusCtrl.MatusExpressiveButton {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        Layout.preferredWidth: 1
-                                        buttonHeight: 32
-                                        text: modelData[1]
-                                        active: Prefs.dockGlassEnabled && Prefs.dockGlassBehind === modelData[0]
-                                        onClicked: {
-                                            Prefs.dockGlassEnabled = true;
-                                            Prefs.dockGlassBehind = modelData[0];
-                                        }
-                                    }
-                                }
-                            }
-
-                            CrispText {
-                                Layout.fillWidth: true
-                                visible: Prefs.dockGlassEnabled && Prefs.dockGlassBehind === "compositor"
-                                text: "Blurs the content behind the dock."
-                                color: utilModule.colSubtext
-                                font.pixelSize: 12
-                                wrapMode: Text.Wrap
-                            }
-
-                            GridLayout {
-                                Layout.fillWidth: true
-                                columns: 3
-                                columnSpacing: 4
-                                rowSpacing: 4
-                                MatusCtrl.MatusExpressiveButton {
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    buttonHeight: 32
-                                    horizontalPadding: 6
-                                    fontSize: 12
-                                    text: "Solid"
-                                    active: !Prefs.dockGlassEnabled
-                                    onClicked: Prefs.dockGlassEnabled = false
-                                }
-                                Repeater {
-                                    model: ["liquid", "clear", "soft", "frosted", "drop"]
-                                    MatusCtrl.MatusExpressiveButton {
-                                        required property string modelData
-                                        Layout.fillWidth: true
-                                        Layout.preferredWidth: 1
-                                        buttonHeight: 32
-                                        horizontalPadding: 6
-                                        fontSize: 12
-                                        text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
-                                        active: utilModule.isDockGlassPreset(modelData)
-                                        onClicked: utilModule.applyDockGlassPreset(modelData)
-                                    }
-                                }
-                            }
-
-                            Repeater {
-                                model: [
-                                    ["Blur", "dockGlassBlur", 0, 64, "px", true],
-                                    ["Tint", "dockGlassTint", 0, 95, "%", false],
-                                    ["Bevel", "dockGlassBevel", 4, 160, "px", true],
-                                    ["Depth", "dockGlassDepth", 0, 400, "", true],
-                                    ["IOR", "dockGlassIor", 100, 250, "", true],
-                                    ["Dispersion", "dockGlassDispersion", 0, 100, "%", true],
-                                    ["Bulge", "dockGlassBulge", 0, 20, "%", true],
-                                    ["Adapt", "dockGlassAdapt", 0, 100, "%", true],
-                                    ["Rim", "dockGlassRim", 0, 200, "%", false]
-                                ]
-                                RowLayout {
-                                    id: glassOpt
-                                    required property var modelData
-                                    visible: Prefs.dockGlassEnabled && (!glassOpt.modelData[5] || Prefs.dockGlassBehind === "wallpaper")
-                                    Layout.fillWidth: true
-                                    spacing: 8
-                                    CrispText { Layout.preferredWidth: 74; text: glassOpt.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
-                                    MatusCtrl.MatusSlider {
-                                        Layout.fillWidth: true
-                                        trackHeight: 22
-                                        handleHeight: 30
-                                        iconClickable: false
-                                        icon: ""
-                                        value: (Prefs[glassOpt.modelData[1]] - glassOpt.modelData[2]) / (glassOpt.modelData[3] - glassOpt.modelData[2])
-                                        onMoved: val => Prefs[glassOpt.modelData[1]] = Math.round(glassOpt.modelData[2] + val * (glassOpt.modelData[3] - glassOpt.modelData[2]))
-                                    }
-                                    CrispText {
-                                        Layout.preferredWidth: 46
-                                        horizontalAlignment: Text.AlignRight
-                                        text: {
-                                            const v = Prefs[glassOpt.modelData[1]];
-                                            if (glassOpt.modelData[1] === "dockGlassTint" && v === 0) return "Auto";
-                                            if (glassOpt.modelData[1] === "dockGlassIor") return (v / 100).toFixed(2);
-                                            return v + glassOpt.modelData[4];
-                                        }
-                                        color: utilModule.colSubtext
-                                        font.pixelSize: 12
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                SettingsGroup {
-                    heading: "Appearance"
-                    QuickSettingSwitch {
-                        glyph: "blur_on"
-                        id: glassRow
-                        text: "Glass"
-                        detail: text
-                        summary: checked ? (Prefs.barGlassBehind === "compositor" ? "Dynamic" : "Wallpaper") : ""
-                        checked: Prefs.barGlassEnabled
-                        onToggled: Prefs.barGlassEnabled = checked
-                    }
-                    InlineOptions {
-                        id: glassDetails
-                        expanded: glassRow.expanded
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            Repeater {
-                                model: [
-                                    ["compositor", "Dynamic"],
-                                    ["wallpaper", "Wallpaper"],
-                                    ["solid", "Solid"]
-                                ]
-                                MatusCtrl.MatusExpressiveButton {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    buttonHeight: 32
-                                    text: modelData[1]
-                                    active: modelData[0] === "solid"
-                                        ? !Prefs.barGlassEnabled
-                                        : (Prefs.barGlassEnabled && Prefs.barGlassBehind === modelData[0])
-                                    onClicked: {
-                                        if (modelData[0] === "solid") {
-                                            Prefs.barGlassEnabled = false;
-                                        } else {
-                                            Prefs.barGlassEnabled = true;
-                                            Prefs.barGlassBehind = modelData[0];
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        CrispText {
-                            Layout.fillWidth: true
-                            text: !Prefs.barGlassEnabled
-                                ? "Applies to the bar and all its panels."
-                                : "Bar and panels share this effect. Tint and rim also affect dock glass."
-                            color: utilModule.colSubtext
-                            font.pixelSize: 12
-                            wrapMode: Text.Wrap
-                        }
-
-                        Repeater {
-                            model: [
-                                ["Tint", "dockGlassTint", 0, 95, "%"],
-                                ["Rim", "dockGlassRim", 0, 200, "%"]
-                            ]
-                            RowLayout {
-                                id: barGlassOpt
-                                required property var modelData
-                                visible: Prefs.barGlassEnabled
-                                Layout.fillWidth: true
-                                spacing: 8
-                                CrispText { Layout.preferredWidth: 74; text: barGlassOpt.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
-                                MatusCtrl.MatusSlider {
-                                    Layout.fillWidth: true
-                                    trackHeight: 22
-                                    handleHeight: 30
-                                    iconClickable: false
-                                    icon: ""
-                                    value: (Prefs[barGlassOpt.modelData[1]] - barGlassOpt.modelData[2]) / (barGlassOpt.modelData[3] - barGlassOpt.modelData[2])
-                                    onMoved: val => Prefs[barGlassOpt.modelData[1]] = Math.round(barGlassOpt.modelData[2] + val * (barGlassOpt.modelData[3] - barGlassOpt.modelData[2]))
-                                }
-                                CrispText {
-                                    Layout.preferredWidth: 46
-                                    horizontalAlignment: Text.AlignRight
-                                    text: (barGlassOpt.modelData[1] === "dockGlassTint" && Prefs[barGlassOpt.modelData[1]] === 0)
-                                        ? "Auto" : (Prefs[barGlassOpt.modelData[1]] + barGlassOpt.modelData[4])
-                                    color: utilModule.colSubtext
-                                    font.pixelSize: 12
-                                }
-                            }
-                        }
-                    }
-                    QuickSettingSwitch {
-                        glyph: "graphic_eq"
-                        id: visualizerRow
-                        text: "Audio visualizer"
-                        detail: text
-                        summary: checked ? (Prefs.wingStyle === "hybrid" ? "Filled" : Prefs.wingStyle.charAt(0).toUpperCase() + Prefs.wingStyle.slice(1)) : ""
-                        checked: Prefs.wingEnabled
-                        onToggled: Prefs.wingEnabled = checked
-                    }
-                    InlineOptions {
-                        id: visualizerDetails
-                        expanded: visualizerRow.expanded
-                        RowLayout {
-                            spacing: 4
-                            Repeater {
-                                model: ["Bars", "Hybrid", "Mirror", "Ribbon", "Line"]
-                                MatusCtrl.MatusExpressiveButton {
-                                    required property string modelData
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    buttonHeight: 32
-                                    horizontalPadding: 4
-                                    text: modelData === "Hybrid" ? "Filled" : modelData
-                                    active: Prefs.wingStyle === modelData.toLowerCase()
-                                    onClicked: Prefs.wingStyle = modelData.toLowerCase()
-                                }
-                            }
-                        }
-                        RowLayout {
-                            spacing: 4
-                            Repeater {
-                                model: ["bounded", "screen", "bleed"]
-                                MatusCtrl.MatusExpressiveButton {
-                                    required property string modelData
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    buttonHeight: 32
-                                    text: ({"bounded":"Bounded", "screen":"Full width", "bleed":"Behind pill"})[modelData]
-                                    active: Prefs.wingSpan === modelData.toLowerCase()
-                                    onClicked: Prefs.wingSpan = modelData.toLowerCase()
-                                }
-                            }
-                        }
-                        Repeater {
-                            model: [
-                                ["Response", "wingResponse", 0, 100, "%"],
-                                ["Smoothing", "wingSmoothing", 0, 6, ""],
-                                ["Length", "wingLength", 60, 520, "px"],
-                                ["Gap", "wingGap", 0, 64, "px"],
-                                ["Height", "wingHeight", 10, 100, "%"],
-                                ["Opacity", "wingOpacity", 10, 100, "%"],
-                                ["Edge fade", "wingFade", 0, 100, "%"],
-                                ["Spacing", "wingDensity", 4, 20, "px"]
-                            ]
-                            RowLayout {
-                                id: option
-                                required property var modelData
-                                visible: modelData[1] === "wingLength" ? Prefs.wingSpan === "bounded"
-                                    : modelData[1] !== "wingGap" || Prefs.wingSpan !== "bleed"
-                                Layout.fillWidth: true
-                                spacing: 8
-                                CrispText { Layout.preferredWidth: 70; text: option.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
-                                MatusCtrl.MatusSlider {
-                                    Layout.fillWidth: true
-                                    trackHeight: 22
-                                    handleHeight: 30
-                                    iconClickable: false
-                                    icon: ""
-                                    value: (Prefs[option.modelData[1]] - option.modelData[2]) / (option.modelData[3] - option.modelData[2])
-                                    onMoved: val => Prefs[option.modelData[1]] = Math.round(option.modelData[2] + val * (option.modelData[3] - option.modelData[2]))
-                                }
-                                CrispText { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Prefs[option.modelData[1]] + option.modelData[4]; color: utilModule.colSubtext; font.pixelSize: 12 }
-                            }
-                        }
-                    }
-                }
-
-                SettingsGroup {
-                    heading: "Wallpaper"
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 14
-                        Layout.rightMargin: 14
-                        Layout.topMargin: 6
-                        Layout.bottomMargin: 6
-                        spacing: 6
-                        CrispText {
-                            Layout.fillWidth: true
-                            text: "Picker style"
-                            color: utilModule.colText
-                            font.pixelSize: 13
-                        }
-                        MatusCtrl.MatusExpressiveButton {
-                            Layout.preferredWidth: 108
-                            buttonHeight: 32
-                            horizontalPadding: 12
-                            fontSize: 11
-                            text: "Carousel"
-                            iconName: "view_carousel"
-                            active: Prefs.wallPickerStyle !== "radial"
-                            onClicked: Prefs.wallPickerStyle = "carousel"
-                        }
-                        MatusCtrl.MatusExpressiveButton {
-                            Layout.preferredWidth: 116
-                            buttonHeight: 32
-                            horizontalPadding: 12
-                            fontSize: 11
-                            text: "Radial fan"
-                            iconName: "donut_large"
-                            active: Prefs.wallPickerStyle === "radial"
-                            onClicked: Prefs.wallPickerStyle = "radial"
-                        }
-                    }
-                    QuickSettingSwitch {
-                        glyph: "transition_fade"
-                        id: wallTransRow
-                        text: "Wallpaper transitions"
-                        detail: text
-                        summary: Prefs.wallTransitionEnabled
-                            ? Skwd.shaderLabel(Prefs.wallTransitionShader || Theme.activeTransition || "crossfade", Theme.skwdCatalog)
-                            : "Off"
-                        checked: Prefs.wallTransitionEnabled
-                        onToggled: Prefs.wallTransitionEnabled = checked
-                    }
-                    InlineOptions {
-                        id: wallTransDetails
-                        expanded: wallTransRow.expanded
-
-                        GridLayout {
-                            Layout.fillWidth: true
-                            columns: 4
-                            columnSpacing: 4
-                            rowSpacing: 4
-                            Repeater {
-                                model: (Theme.skwdCatalog && Theme.skwdCatalog.length > 0) ? Theme.skwdCatalog : Skwd.families
-                                MatusCtrl.MatusExpressiveButton {
-                                    required property var modelData
-                                    readonly property string curFam: Skwd.familyFor(Prefs.wallTransitionShader || Theme.activeTransition || "crossfade", Theme.skwdCatalog)
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    buttonHeight: 32
-                                    horizontalPadding: 4
-                                    fontSize: 11
-                                    text: modelData.label === "Break up" ? "Break" : modelData.label
-                                    active: Prefs.wallTransitionEnabled && curFam === modelData.key
-                                    onClicked: {
-                                        Prefs.wallTransitionEnabled = true;
-                                        if (modelData.key === "random") {
-                                            Theme.setWallpaperTransition("random");
-                                        } else if (curFam !== modelData.key && modelData.shaders && modelData.shaders.length > 0) {
-                                            Theme.setWallpaperTransition(modelData.shaders[0].id);
-                                        }
-                                    }
-                                }
-                            }
-                            MatusCtrl.MatusExpressiveButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                buttonHeight: 32
-                                horizontalPadding: 4
-                                fontSize: 11
-                                text: "Picker"
-                                iconName: "open_in_new"
-                                active: false
-                                onClicked: root.switchMode("transition", false)
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-                            visible: Prefs.wallTransitionEnabled
-                            CrispText { Layout.preferredWidth: 74; text: "Duration"; color: utilModule.colText; font.pixelSize: 13 }
-                            MatusCtrl.MatusSlider {
-                                Layout.fillWidth: true
-                                trackHeight: 22
-                                handleHeight: 30
-                                iconClickable: false
-                                icon: ""
-                                value: Math.max(0, Math.min(1, (Prefs.wallTransitionDurationMs - 200) / (2500 - 200)))
-                                onMoved: val => Prefs.wallTransitionDurationMs = Math.round((200 + val * (2500 - 200)) / 50) * 50
-                            }
-                            CrispText { Layout.preferredWidth: 50; horizontalAlignment: Text.AlignRight; text: Prefs.wallTransitionDurationMs + " ms"; color: utilModule.colSubtext; font.pixelSize: 12 }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-                            visible: Prefs.wallTransitionEnabled
-                            CrispText { Layout.preferredWidth: 74; text: "Sand FPS"; color: utilModule.colText; font.pixelSize: 13 }
-                            MatusCtrl.MatusSlider {
-                                Layout.fillWidth: true
-                                trackHeight: 22
-                                handleHeight: 30
-                                iconClickable: false
-                                icon: ""
-                                value: Math.max(0, Math.min(1, (Prefs.wallTransitionSandFps - 30) / (120 - 30)))
-                                onMoved: val => Prefs.wallTransitionSandFps = Math.round((30 + val * (120 - 30)) / 6) * 6
-                            }
-                            CrispText { Layout.preferredWidth: 50; horizontalAlignment: Text.AlignRight; text: Prefs.wallTransitionSandFps + " fps"; color: utilModule.colSubtext; font.pixelSize: 12 }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            visible: Prefs.wallTransitionEnabled
-                            Repeater {
-                                model: [60, 120, 144]
-                                MatusCtrl.MatusExpressiveButton {
-                                    required property int modelData
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    buttonHeight: 32
-                                    fontSize: 12
-                                    text: modelData + " FPS"
-                                    active: Prefs.wallTransitionFps === modelData
-                                    onClicked: Prefs.wallTransitionFps = modelData
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            MatusCtrl.MatusExpressiveButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                buttonHeight: 32
-                                fontSize: 12
-                                text: "Studio timing"
-                                active: Prefs.wallTransitionPresetTiming
-                                onClicked: Prefs.wallTransitionPresetTiming = !Prefs.wallTransitionPresetTiming
-                            }
-                            MatusCtrl.MatusExpressiveButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                buttonHeight: 32
-                                fontSize: 12
-                                text: "Pause fullscreen"
-                                active: Prefs.wallPauseOnFullscreen
-                                onClicked: Prefs.wallPauseOnFullscreen = !Prefs.wallPauseOnFullscreen
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            MatusCtrl.MatusExpressiveButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                buttonHeight: 32
-                                fontSize: 12
-                                text: "Test transition"
-                                iconName: "play_arrow"
-                                active: true
-                                onClicked: {
-                                    Theme.testWallpaperTransition(Prefs.wallTransitionShader);
-                                    root.collapseToIdle();
-                                }
-                            }
-                            MatusCtrl.MatusExpressiveButton {
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                buttonHeight: 32
-                                fontSize: 12
-                                text: "Rebuild thumbs"
-                                iconName: "refresh"
-                                active: false
-                                onClicked: Quickshell.execDetached([
-                                    "python3",
-                                    Quickshell.shellPath("scripts/skwd_catalog.py"),
-                                    "scan"
-                                ])
-                            }
-                        }
-                    }
-                }
-
-                SettingsGroup {
-                    heading: "General"
-                    QuickSettingSwitch {
-                        glyph: "lyrics"
-                        text: "Bar lyrics"
-                        checked: Config.options.bar.showMediaLyrics
-                        onToggled: Config.options.bar.showMediaLyrics = checked
-                    }
-                    QuickSettingSwitch {
-                        glyph: "notifications_off"
-                        text: "Do not disturb"
-                        checked: root.dndEnabled
-                        onToggled: root.dndEnabled = checked
-                    }
-                    QuickSettingSwitch {
-                        glyph: "schedule"
-                        text: "24-hour calendar time"
-                        checked: Prefs.clock24h
-                        onToggled: Prefs.clock24h = checked
-                    }
-                }
-            }
-        }
-
-        ColumnLayout {
-            id: audioSubviewContainer
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: utilModule.activeSection === "audio"
-            spacing: 10
-
-            AudioDeviceGroup {
-                heading: "Output"
-                emptyText: "No audio outputs found"
-                devices: utilModule.audioSinks
-                onChosen: name => utilModule.setDefaultSink(name)
-            }
-
-            AudioDeviceGroup {
-                heading: "Microphone"
-                emptyText: "No microphones found"
-                devices: utilModule.audioSources
-                input: true
-                onChosen: name => utilModule.setDefaultSource(name)
-            }
-        }
-
-        // ── 3. VPN & PRIVACY PROVIDERS SUBVIEW ─────────────────────────
-        Item {
-            id: vpnSubviewContainer
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: utilModule.activeSection === "vpn"
-            clip: true
-
-            Flickable {
-                id: vpnScroll
-                anchors.fill: parent
+            active: false
+            onSelectedChanged: if (selected) active = true
+            Component.onCompleted: if (selected) active = true
+            sourceComponent: Flickable {
+                readonly property bool resizingRows: dockDetails.moving || glassDetails.moving || visualizerDetails.moving || wallTransDetails.moving
                 contentWidth: width
-                contentHeight: vpnContentCol.implicitHeight + 14
+                contentHeight: quickSettingsRows.implicitHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-
-                WheelHandler {
-                    onWheel: (event) => {
-                        var maxY = Math.max(0, vpnScroll.contentHeight - vpnScroll.height);
-                        vpnScroll.contentY = Math.max(0, Math.min(maxY, vpnScroll.contentY - event.angleDelta.y));
-                    }
-                }
+                interactive: contentHeight > height + 1
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
                 ColumnLayout {
-                    id: vpnContentCol
-                    width: vpnScroll.width
-                    spacing: 8
+                    id: quickSettingsRows
+                    width: parent.width
+                    spacing: 12
 
-                    Repeater {
-                        model: utilModule.vpnProviders
-                        delegate: Rectangle {
-                            id: vpnCard
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 48
-                            implicitHeight: 48
-                            radius: 14
-                            color: (modelData.active || modelData.connecting)
-                                ? Qt.rgba(utilModule.colAccent.r, utilModule.colAccent.g, utilModule.colAccent.b, cardMouse.containsMouse ? 0.24 : 0.18)
-                                : (cardMouse.containsMouse ? utilModule.colCardHover : utilModule.colCard)
-                            border.width: 0
-
-                            scale: cardMouse.pressed ? utilModule.pressScale : 1.0
-                            Behavior on scale { NumberAnimation { duration: utilModule.feedbackDuration; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 120 } }
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 14; anchors.rightMargin: 14
-                                spacing: 12
-
-                                // Provider Icon Disc
-                                Rectangle {
-                                    width: 32; height: 32; radius: 16
-                                    color: (modelData.active || modelData.connecting) ? utilModule.colAccent : (modelData.installed ? Qt.rgba(255, 255, 255, 0.085) : Qt.rgba(255, 255, 255, 0.04))
-                                    border.width: 0
-
-                                    CrispIcon {
-                                        anchors.centerIn: parent
-                                        text: modelData.icon || "shield"
-                                        fill: (modelData.active || modelData.connecting) ? 1 : 0
-                                        iconSize: 17
-                                        color: (modelData.active || modelData.connecting) ? Theme.onAccent : (modelData.installed ? utilModule.colText : utilModule.colMuted)
+                    SettingsGroup {
+                        heading: "Bar & dock"
+                        QuickSettingSwitch {
+                            glyph: "toolbar"
+                            text: "Attached bar"
+                            checked: Prefs.barAttached
+                            onToggled: Prefs.barAttached = checked
+                        }
+                        QuickSettingSwitch {
+                            glyph: "visibility_off"
+                            text: "Auto-hide bar"
+                            checked: Prefs.barAutoHide
+                            onToggled: Prefs.barAutoHide = checked
+                        }
+                        QuickSettingSwitch {
+                            glyph: "timer"
+                            text: "Timers & stopwatch in bar"
+                            summary: checked ? "Bar" : "Bubble"
+                            checked: Prefs.clockInBar
+                            onToggled: Prefs.clockInBar = checked
+                        }
+                        QuickSettingSwitch {
+                            glyph: "dock_to_bottom"
+                            id: dockRow
+                            text: "Dock"
+                            detail: text
+                            summary: checked ? (Prefs.dockIconSize + " px") : ""
+                            checked: Prefs.dockEnabled
+                            onToggled: Prefs.dockEnabled = checked
+                        }
+                        InlineOptions {
+                            id: dockDetails
+                            expanded: dockRow.expanded
+                            controls: ColumnLayout {
+                                spacing: 8
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Repeater {
+                                        model: [
+                                            ["icons", "Icons & layout"],
+                                            ["glass", "Liquid glass"]
+                                        ]
+                                        MatusCtrl.MatusExpressiveButton {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
+                                            buttonHeight: 32
+                                            text: modelData[1]
+                                            active: utilModule.dockTab === modelData[0]
+                                            onClicked: utilModule.dockTab = modelData[0]
+                                        }
                                     }
                                 }
 
-                                // Provider Info
+                                // Icons & layout tab
                                 ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: 1
+                                    spacing: 6
+                                    visible: utilModule.dockTab === "icons"
+
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 3
+                                        columnSpacing: 4
+                                        rowSpacing: 4
+                                        Repeater {
+                                            model: [
+                                                ["Auto-hide", "dockAutoHide"],
+                                                ["Running apps", "dockShowRunning"],
+                                                ["Dots", "dockShowIndicators"],
+                                                ["Magnify", "dockMagnify"],
+                                                ["Tooltips", "dockShowTooltips"],
+                                                ["Icon tiles", "dockIconTiles"]
+                                            ]
+                                            MatusCtrl.MatusExpressiveButton {
+                                                required property var modelData
+                                                Layout.fillWidth: true
+                                                Layout.preferredWidth: 1
+                                                buttonHeight: 32
+                                                horizontalPadding: 6
+                                                fontSize: 12
+                                                text: modelData[0]
+                                                active: Boolean(Prefs[modelData[1]])
+                                                onClicked: Prefs[modelData[1]] = !Prefs[modelData[1]]
+                                            }
+                                        }
+                                    }
+
+                                    Repeater {
+                                        model: [
+                                            ["Icon size", "dockIconSize", 28, 64, "px"],
+                                            ["Icon padding", "dockIconPadding", 0, 14, "px"],
+                                            ["Spacing", "dockSpacing", 2, 28, "px"],
+                                            ["Radius", "dockRadius", 6, 44, "px"],
+                                            ["Bottom gap", "dockBottomMargin", 0, 40, "px"]
+                                        ]
+                                        RowLayout {
+                                            id: dockIconOpt
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            spacing: 8
+                                            CrispText { Layout.preferredWidth: 88; text: dockIconOpt.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
+                                            MatusCtrl.MatusSlider {
+                                                Layout.fillWidth: true
+                                                trackHeight: 22
+                                                handleHeight: 30
+                                                iconClickable: false
+                                                icon: ""
+                                                value: (Prefs[dockIconOpt.modelData[1]] - dockIconOpt.modelData[2]) / (dockIconOpt.modelData[3] - dockIconOpt.modelData[2])
+                                                onMoved: val => Prefs[dockIconOpt.modelData[1]] = Math.round(dockIconOpt.modelData[2] + val * (dockIconOpt.modelData[3] - dockIconOpt.modelData[2]))
+                                            }
+                                            CrispText { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Prefs[dockIconOpt.modelData[1]] + " " + dockIconOpt.modelData[4]; color: utilModule.colSubtext; font.pixelSize: 12 }
+                                        }
+                                    }
+                                }
+
+                                // 1:1 iNiR Liquid Glass tab (dock only)
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    visible: utilModule.dockTab === "glass"
 
                                     RowLayout {
-                                        spacing: 6
-                                        CrispText {
-                                            text: modelData.name
-                                            font.pixelSize: 13
-                                            weightAxis: 580
-                                            color: (modelData.active || modelData.connecting) ? utilModule.colAccent : utilModule.colText
-                                        }
-
-                                        Rectangle {
-                                            visible: modelData.is_default && !modelData.active && !modelData.connecting
-                                            width: defText.implicitWidth + 8
-                                            height: 16
-                                            radius: 8
-                                            color: Qt.rgba(255, 255, 255, 0.08)
-                                            border.width: 0
-
-                                            CrispText {
-                                                id: defText
-                                                anchors.centerIn: parent
-                                                text: "Default"
-                                                font.pixelSize: 10
-                                                weightAxis: 450
-                                                color: utilModule.colMuted
+                                        Layout.fillWidth: true
+                                        spacing: 4
+                                        Repeater {
+                                            model: [
+                                                ["compositor", "Dynamic"],
+                                                ["wallpaper", "Wallpaper"]
+                                            ]
+                                            MatusCtrl.MatusExpressiveButton {
+                                                required property var modelData
+                                                Layout.fillWidth: true
+                                                Layout.preferredWidth: 1
+                                                buttonHeight: 32
+                                                text: modelData[1]
+                                                active: Prefs.dockGlassEnabled && Prefs.dockGlassBehind === modelData[0]
+                                                onClicked: {
+                                                    Prefs.dockGlassEnabled = true;
+                                                    Prefs.dockGlassBehind = modelData[0];
+                                                }
                                             }
                                         }
                                     }
 
                                     CrispText {
-                                        text: modelData.connecting ? "Connecting to network..." : (modelData.installed ? modelData.subtitle : "Not installed on system")
-                                        font.pixelSize: 11
-                                        weightAxis: 430
-                                        color: (modelData.active || modelData.connecting) ? utilModule.colAccent : utilModule.colMuted
-                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                        visible: Prefs.dockGlassEnabled && Prefs.dockGlassBehind === "compositor"
+                                        text: "Blurs the content behind the dock."
+                                        color: utilModule.colSubtext
+                                        font.pixelSize: 12
+                                        wrapMode: Text.Wrap
                                     }
-                                }
 
-                                // Status Indicator / Connect Button
-                                Rectangle {
-                                    width: statusLabel.implicitWidth + 14
-                                    height: 26
-                                    radius: 13
-                                    color: (modelData.active || modelData.connecting) ? utilModule.colAccent : (modelData.installed ? Qt.rgba(255, 255, 255, 0.08) : "transparent")
-                                    border.width: 0
+                                    GridLayout {
+                                        Layout.fillWidth: true
+                                        columns: 3
+                                        columnSpacing: 4
+                                        rowSpacing: 4
+                                        MatusCtrl.MatusExpressiveButton {
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
+                                            buttonHeight: 32
+                                            horizontalPadding: 6
+                                            fontSize: 12
+                                            text: "Solid"
+                                            active: !Prefs.dockGlassEnabled
+                                            onClicked: Prefs.dockGlassEnabled = false
+                                        }
+                                        Repeater {
+                                            model: ["liquid", "clear", "soft", "frosted", "drop"]
+                                            MatusCtrl.MatusExpressiveButton {
+                                                required property string modelData
+                                                Layout.fillWidth: true
+                                                Layout.preferredWidth: 1
+                                                buttonHeight: 32
+                                                horizontalPadding: 6
+                                                fontSize: 12
+                                                text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
+                                                active: utilModule.isDockGlassPreset(modelData)
+                                                onClicked: utilModule.applyDockGlassPreset(modelData)
+                                            }
+                                        }
+                                    }
 
-                                    CrispText {
-                                        id: statusLabel
-                                        anchors.centerIn: parent
-                                        text: modelData.connecting ? "Connecting..." : (modelData.active ? "Connected" : (modelData.installed ? "Connect" : "Install"))
-                                        font.pixelSize: 11
-                                        weightAxis: 580
-                                        color: (modelData.active || modelData.connecting) ? Theme.onAccent : (modelData.installed ? utilModule.colText : utilModule.colMuted)
+                                    Repeater {
+                                        model: [
+                                            ["Blur", "dockGlassBlur", 0, 64, "px", true],
+                                            ["Tint", "dockGlassTint", 0, 95, "%", false],
+                                            ["Bevel", "dockGlassBevel", 4, 160, "px", true],
+                                            ["Depth", "dockGlassDepth", 0, 400, "", true],
+                                            ["IOR", "dockGlassIor", 100, 250, "", true],
+                                            ["Dispersion", "dockGlassDispersion", 0, 100, "%", true],
+                                            ["Bulge", "dockGlassBulge", 0, 20, "%", true],
+                                            ["Adapt", "dockGlassAdapt", 0, 100, "%", true],
+                                            ["Rim", "dockGlassRim", 0, 200, "%", false]
+                                        ]
+                                        RowLayout {
+                                            id: glassOpt
+                                            required property var modelData
+                                            visible: Prefs.dockGlassEnabled && (!glassOpt.modelData[5] || Prefs.dockGlassBehind === "wallpaper")
+                                            Layout.fillWidth: true
+                                            spacing: 8
+                                            CrispText { Layout.preferredWidth: 74; text: glassOpt.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
+                                            MatusCtrl.MatusSlider {
+                                                Layout.fillWidth: true
+                                                trackHeight: 22
+                                                handleHeight: 30
+                                                iconClickable: false
+                                                icon: ""
+                                                value: (Prefs[glassOpt.modelData[1]] - glassOpt.modelData[2]) / (glassOpt.modelData[3] - glassOpt.modelData[2])
+                                                onMoved: val => Prefs[glassOpt.modelData[1]] = Math.round(glassOpt.modelData[2] + val * (glassOpt.modelData[3] - glassOpt.modelData[2]))
+                                            }
+                                            CrispText {
+                                                Layout.preferredWidth: 46
+                                                horizontalAlignment: Text.AlignRight
+                                                text: {
+                                                    const v = Prefs[glassOpt.modelData[1]];
+                                                    if (glassOpt.modelData[1] === "dockGlassTint" && v === 0) return "Auto";
+                                                    if (glassOpt.modelData[1] === "dockGlassIor") return (v / 100).toFixed(2);
+                                                    return v + glassOpt.modelData[4];
+                                                }
+                                                color: utilModule.colSubtext
+                                                font.pixelSize: 12
+                                            }
+                                        }
                                     }
                                 }
                             }
+                        }
+                    }
 
-                            MouseArea {
-                                id: cardMouse
-                                anchors.fill: parent
-                                cursorShape: modelData.installed ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                hoverEnabled: true
-                                enabled: modelData.installed
-                                onClicked: {
-                                    utilModule.toggleVpn(modelData.id);
+                    SettingsGroup {
+                        heading: "Appearance"
+                        QuickSettingSwitch {
+                            glyph: "blur_on"
+                            id: glassRow
+                            text: "Glass"
+                            detail: text
+                            summary: checked ? (Prefs.barGlassBehind === "compositor" ? "Dynamic" : "Wallpaper") : ""
+                            checked: Prefs.barGlassEnabled
+                            onToggled: Prefs.barGlassEnabled = checked
+                        }
+                        InlineOptions {
+                            id: glassDetails
+                            expanded: glassRow.expanded
+                            controls: ColumnLayout {
+                                spacing: 8
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Repeater {
+                                        model: [
+                                            ["compositor", "Dynamic"],
+                                            ["wallpaper", "Wallpaper"],
+                                            ["solid", "Solid"]
+                                        ]
+                                        MatusCtrl.MatusExpressiveButton {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
+                                            buttonHeight: 32
+                                            text: modelData[1]
+                                            active: modelData[0] === "solid"
+                                                ? !Prefs.barGlassEnabled
+                                                : (Prefs.barGlassEnabled && Prefs.barGlassBehind === modelData[0])
+                                            onClicked: {
+                                                if (modelData[0] === "solid") {
+                                                    Prefs.barGlassEnabled = false;
+                                                } else {
+                                                    Prefs.barGlassEnabled = true;
+                                                    Prefs.barGlassBehind = modelData[0];
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                CrispText {
+                                    Layout.fillWidth: true
+                                    text: !Prefs.barGlassEnabled
+                                        ? "Applies to the bar and all its panels."
+                                        : "Bar and panels share this effect. Tint and rim also affect dock glass."
+                                    color: utilModule.colSubtext
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                }
+
+                                Repeater {
+                                    model: [
+                                        ["Tint", "dockGlassTint", 0, 95, "%"],
+                                        ["Rim", "dockGlassRim", 0, 200, "%"]
+                                    ]
+                                    RowLayout {
+                                        id: barGlassOpt
+                                        required property var modelData
+                                        visible: Prefs.barGlassEnabled
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        CrispText { Layout.preferredWidth: 74; text: barGlassOpt.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
+                                        MatusCtrl.MatusSlider {
+                                            Layout.fillWidth: true
+                                            trackHeight: 22
+                                            handleHeight: 30
+                                            iconClickable: false
+                                            icon: ""
+                                            value: (Prefs[barGlassOpt.modelData[1]] - barGlassOpt.modelData[2]) / (barGlassOpt.modelData[3] - barGlassOpt.modelData[2])
+                                            onMoved: val => Prefs[barGlassOpt.modelData[1]] = Math.round(barGlassOpt.modelData[2] + val * (barGlassOpt.modelData[3] - barGlassOpt.modelData[2]))
+                                        }
+                                        CrispText {
+                                            Layout.preferredWidth: 46
+                                            horizontalAlignment: Text.AlignRight
+                                            text: (barGlassOpt.modelData[1] === "dockGlassTint" && Prefs[barGlassOpt.modelData[1]] === 0)
+                                                ? "Auto" : (Prefs[barGlassOpt.modelData[1]] + barGlassOpt.modelData[4])
+                                            color: utilModule.colSubtext
+                                            font.pixelSize: 12
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        QuickSettingSwitch {
+                            glyph: "graphic_eq"
+                            id: visualizerRow
+                            text: "Audio visualizer"
+                            detail: text
+                            summary: checked ? (Prefs.wingStyle === "hybrid" ? "Filled" : Prefs.wingStyle.charAt(0).toUpperCase() + Prefs.wingStyle.slice(1)) : ""
+                            checked: Prefs.wingEnabled
+                            onToggled: Prefs.wingEnabled = checked
+                        }
+                        InlineOptions {
+                            id: visualizerDetails
+                            expanded: visualizerRow.expanded
+                            controls: ColumnLayout {
+                                spacing: 8
+                                RowLayout {
+                                    spacing: 4
+                                    Repeater {
+                                        model: ["Bars", "Hybrid", "Mirror", "Ribbon", "Line"]
+                                        MatusCtrl.MatusExpressiveButton {
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
+                                            buttonHeight: 32
+                                            horizontalPadding: 4
+                                            text: modelData === "Hybrid" ? "Filled" : modelData
+                                            active: Prefs.wingStyle === modelData.toLowerCase()
+                                            onClicked: Prefs.wingStyle = modelData.toLowerCase()
+                                        }
+                                    }
+                                }
+                                RowLayout {
+                                    spacing: 4
+                                    Repeater {
+                                        model: ["bounded", "screen", "bleed"]
+                                        MatusCtrl.MatusExpressiveButton {
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
+                                            buttonHeight: 32
+                                            text: ({"bounded":"Bounded", "screen":"Full width", "bleed":"Behind pill"})[modelData]
+                                            active: Prefs.wingSpan === modelData.toLowerCase()
+                                            onClicked: Prefs.wingSpan = modelData.toLowerCase()
+                                        }
+                                    }
+                                }
+                                Repeater {
+                                    model: [
+                                        ["Response", "wingResponse", 0, 100, "%"],
+                                        ["Smoothing", "wingSmoothing", 0, 6, ""],
+                                        ["Length", "wingLength", 60, 520, "px"],
+                                        ["Gap", "wingGap", 0, 64, "px"],
+                                        ["Height", "wingHeight", 10, 100, "%"],
+                                        ["Opacity", "wingOpacity", 10, 100, "%"],
+                                        ["Edge fade", "wingFade", 0, 100, "%"],
+                                        ["Spacing", "wingDensity", 4, 20, "px"]
+                                    ]
+                                    RowLayout {
+                                        id: option
+                                        required property var modelData
+                                        visible: modelData[1] === "wingLength" ? Prefs.wingSpan === "bounded"
+                                            : modelData[1] !== "wingGap" || Prefs.wingSpan !== "bleed"
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        CrispText { Layout.preferredWidth: 70; text: option.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
+                                        MatusCtrl.MatusSlider {
+                                            Layout.fillWidth: true
+                                            trackHeight: 22
+                                            handleHeight: 30
+                                            iconClickable: false
+                                            icon: ""
+                                            value: (Prefs[option.modelData[1]] - option.modelData[2]) / (option.modelData[3] - option.modelData[2])
+                                            onMoved: val => Prefs[option.modelData[1]] = Math.round(option.modelData[2] + val * (option.modelData[3] - option.modelData[2]))
+                                        }
+                                        CrispText { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Prefs[option.modelData[1]] + option.modelData[4]; color: utilModule.colSubtext; font.pixelSize: 12 }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsGroup {
+                        heading: "Wallpaper"
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 14
+                            Layout.rightMargin: 14
+                            Layout.topMargin: 6
+                            Layout.bottomMargin: 6
+                            spacing: 6
+                            CrispText {
+                                Layout.fillWidth: true
+                                text: "Picker style"
+                                color: utilModule.colText
+                                font.pixelSize: 13
+                            }
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.preferredWidth: 108
+                                buttonHeight: 32
+                                horizontalPadding: 12
+                                fontSize: 11
+                                text: "Carousel"
+                                iconName: "view_carousel"
+                                active: Prefs.wallPickerStyle !== "radial"
+                                onClicked: Prefs.wallPickerStyle = "carousel"
+                            }
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.preferredWidth: 116
+                                buttonHeight: 32
+                                horizontalPadding: 12
+                                fontSize: 11
+                                text: "Radial fan"
+                                iconName: "donut_large"
+                                active: Prefs.wallPickerStyle === "radial"
+                                onClicked: Prefs.wallPickerStyle = "radial"
+                            }
+                        }
+                        QuickSettingSwitch {
+                            glyph: "transition_fade"
+                            id: wallTransRow
+                            text: "Wallpaper transitions"
+                            detail: text
+                            summary: Prefs.wallTransitionEnabled
+                                ? Skwd.shaderLabel(Prefs.wallTransitionShader || Theme.activeTransition || "crossfade", Theme.skwdCatalog)
+                                : "Off"
+                            checked: Prefs.wallTransitionEnabled
+                            onToggled: Prefs.wallTransitionEnabled = checked
+                        }
+                        InlineOptions {
+                            id: wallTransDetails
+                            expanded: wallTransRow.expanded
+                            controls: ColumnLayout {
+                                spacing: 8
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 4
+                                    columnSpacing: 4
+                                    rowSpacing: 4
+                                    Repeater {
+                                        model: (Theme.skwdCatalog && Theme.skwdCatalog.length > 0) ? Theme.skwdCatalog : Skwd.families
+                                        MatusCtrl.MatusExpressiveButton {
+                                            required property var modelData
+                                            readonly property string curFam: Skwd.familyFor(Prefs.wallTransitionShader || Theme.activeTransition || "crossfade", Theme.skwdCatalog)
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
+                                            buttonHeight: 32
+                                            horizontalPadding: 4
+                                            fontSize: 11
+                                            text: modelData.label === "Break up" ? "Break" : modelData.label
+                                            active: Prefs.wallTransitionEnabled && curFam === modelData.key
+                                            onClicked: {
+                                                Prefs.wallTransitionEnabled = true;
+                                                if (modelData.key === "random") {
+                                                    Theme.setWallpaperTransition("random");
+                                                } else if (curFam !== modelData.key && modelData.shaders && modelData.shaders.length > 0) {
+                                                    Theme.setWallpaperTransition(modelData.shaders[0].id);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    MatusCtrl.MatusExpressiveButton {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        buttonHeight: 32
+                                        horizontalPadding: 4
+                                        fontSize: 11
+                                        text: "Picker"
+                                        iconName: "open_in_new"
+                                        active: false
+                                        onClicked: root.switchMode("transition", false)
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    visible: Prefs.wallTransitionEnabled
+                                    CrispText { Layout.preferredWidth: 74; text: "Duration"; color: utilModule.colText; font.pixelSize: 13 }
+                                    MatusCtrl.MatusSlider {
+                                        Layout.fillWidth: true
+                                        trackHeight: 22
+                                        handleHeight: 30
+                                        iconClickable: false
+                                        icon: ""
+                                        value: Math.max(0, Math.min(1, (Prefs.wallTransitionDurationMs - 200) / (2500 - 200)))
+                                        onMoved: val => Prefs.wallTransitionDurationMs = Math.round((200 + val * (2500 - 200)) / 50) * 50
+                                    }
+                                    CrispText { Layout.preferredWidth: 50; horizontalAlignment: Text.AlignRight; text: Prefs.wallTransitionDurationMs + " ms"; color: utilModule.colSubtext; font.pixelSize: 12 }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    visible: Prefs.wallTransitionEnabled
+                                    CrispText { Layout.preferredWidth: 74; text: "Sand FPS"; color: utilModule.colText; font.pixelSize: 13 }
+                                    MatusCtrl.MatusSlider {
+                                        Layout.fillWidth: true
+                                        trackHeight: 22
+                                        handleHeight: 30
+                                        iconClickable: false
+                                        icon: ""
+                                        value: Math.max(0, Math.min(1, (Prefs.wallTransitionSandFps - 30) / (120 - 30)))
+                                        onMoved: val => Prefs.wallTransitionSandFps = Math.round((30 + val * (120 - 30)) / 6) * 6
+                                    }
+                                    CrispText { Layout.preferredWidth: 50; horizontalAlignment: Text.AlignRight; text: Prefs.wallTransitionSandFps + " fps"; color: utilModule.colSubtext; font.pixelSize: 12 }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    visible: Prefs.wallTransitionEnabled
+                                    Repeater {
+                                        model: [60, 120, 144]
+                                        MatusCtrl.MatusExpressiveButton {
+                                            required property int modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
+                                            buttonHeight: 32
+                                            fontSize: 12
+                                            text: modelData + " FPS"
+                                            active: Prefs.wallTransitionFps === modelData
+                                            onClicked: Prefs.wallTransitionFps = modelData
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    MatusCtrl.MatusExpressiveButton {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        buttonHeight: 32
+                                        fontSize: 12
+                                        text: "Studio timing"
+                                        active: Prefs.wallTransitionPresetTiming
+                                        onClicked: Prefs.wallTransitionPresetTiming = !Prefs.wallTransitionPresetTiming
+                                    }
+                                    MatusCtrl.MatusExpressiveButton {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        buttonHeight: 32
+                                        fontSize: 12
+                                        text: "Pause fullscreen"
+                                        active: Prefs.wallPauseOnFullscreen
+                                        onClicked: Prefs.wallPauseOnFullscreen = !Prefs.wallPauseOnFullscreen
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    MatusCtrl.MatusExpressiveButton {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        buttonHeight: 32
+                                        fontSize: 12
+                                        text: "Test transition"
+                                        iconName: "play_arrow"
+                                        active: true
+                                        onClicked: {
+                                            Theme.testWallpaperTransition(Prefs.wallTransitionShader);
+                                            root.collapseToIdle();
+                                        }
+                                    }
+                                    MatusCtrl.MatusExpressiveButton {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 1
+                                        buttonHeight: 32
+                                        fontSize: 12
+                                        text: "Rebuild thumbs"
+                                        iconName: "refresh"
+                                        active: false
+                                        onClicked: Quickshell.execDetached([
+                                            "python3",
+                                            Quickshell.shellPath("scripts/skwd_catalog.py"),
+                                            "scan"
+                                        ])
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsGroup {
+                        heading: "General"
+                        QuickSettingSwitch {
+                            glyph: "lyrics"
+                            text: "Bar lyrics"
+                            checked: Config.options.bar.showMediaLyrics
+                            onToggled: Config.options.bar.showMediaLyrics = checked
+                        }
+                        QuickSettingSwitch {
+                            glyph: "notifications_off"
+                            text: "Do not disturb"
+                            checked: root.dndEnabled
+                            onToggled: root.dndEnabled = checked
+                        }
+                        QuickSettingSwitch {
+                            glyph: "schedule"
+                            text: "24-hour calendar time"
+                            checked: Prefs.clock24h
+                            onToggled: Prefs.clock24h = checked
+                        }
+                    }
+                }
+            }
+        }
+
+        Loader {
+            id: audioSubviewContainer
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            readonly property bool selected: utilModule.activeSection === "audio"
+            visible: selected
+            active: false
+            onSelectedChanged: if (selected) active = true
+            Component.onCompleted: if (selected) active = true
+            sourceComponent: ColumnLayout {
+                spacing: 10
+
+                AudioDeviceGroup {
+                    heading: "Output"
+                    emptyText: "No audio outputs found"
+                    devices: utilModule.audioSinks
+                    onChosen: name => utilModule.setDefaultSink(name)
+                }
+
+                AudioDeviceGroup {
+                    heading: "Microphone"
+                    emptyText: "No microphones found"
+                    devices: utilModule.audioSources
+                    input: true
+                    onChosen: name => utilModule.setDefaultSource(name)
+                }
+            }
+        }
+
+        // ── 3. VPN & PRIVACY PROVIDERS SUBVIEW ─────────────────────────
+        Loader {
+            id: vpnSubviewContainer
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            readonly property bool selected: utilModule.activeSection === "vpn"
+            visible: selected
+            active: false
+            onSelectedChanged: if (selected) active = true
+            Component.onCompleted: if (selected) active = true
+            sourceComponent: Item {
+                clip: true
+
+                Flickable {
+                    id: vpnScroll
+                    anchors.fill: parent
+                    contentWidth: width
+                    contentHeight: vpnContentCol.implicitHeight + 14
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    WheelHandler {
+                        onWheel: (event) => {
+                            var maxY = Math.max(0, vpnScroll.contentHeight - vpnScroll.height);
+                            vpnScroll.contentY = Math.max(0, Math.min(maxY, vpnScroll.contentY - event.angleDelta.y));
+                        }
+                    }
+
+                    ColumnLayout {
+                        id: vpnContentCol
+                        width: vpnScroll.width
+                        spacing: 8
+
+                        Repeater {
+                            model: utilModule.vpnProviders
+                            delegate: Rectangle {
+                                id: vpnCard
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 48
+                                implicitHeight: 48
+                                radius: 14
+                                color: (modelData.active || modelData.connecting)
+                                    ? Qt.rgba(utilModule.colAccent.r, utilModule.colAccent.g, utilModule.colAccent.b, cardMouse.containsMouse ? 0.24 : 0.18)
+                                    : (cardMouse.containsMouse ? utilModule.colCardHover : utilModule.colCard)
+                                border.width: 0
+
+                                scale: cardMouse.pressed ? utilModule.pressScale : 1.0
+                                Behavior on scale { NumberAnimation { duration: utilModule.feedbackDuration; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 120 } }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14; anchors.rightMargin: 14
+                                    spacing: 12
+
+                                    // Provider Icon Disc
+                                    Rectangle {
+                                        width: 32; height: 32; radius: 16
+                                        color: (modelData.active || modelData.connecting) ? utilModule.colAccent : (modelData.installed ? Qt.rgba(255, 255, 255, 0.085) : Qt.rgba(255, 255, 255, 0.04))
+                                        border.width: 0
+
+                                        CrispIcon {
+                                            anchors.centerIn: parent
+                                            text: modelData.icon || "shield"
+                                            fill: (modelData.active || modelData.connecting) ? 1 : 0
+                                            iconSize: 17
+                                            color: (modelData.active || modelData.connecting) ? Theme.onAccent : (modelData.installed ? utilModule.colText : utilModule.colMuted)
+                                        }
+                                    }
+
+                                    // Provider Info
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+
+                                        RowLayout {
+                                            spacing: 6
+                                            CrispText {
+                                                text: modelData.name
+                                                font.pixelSize: 13
+                                                weightAxis: 580
+                                                color: (modelData.active || modelData.connecting) ? utilModule.colAccent : utilModule.colText
+                                            }
+
+                                            Rectangle {
+                                                visible: modelData.is_default && !modelData.active && !modelData.connecting
+                                                width: defText.implicitWidth + 8
+                                                height: 16
+                                                radius: 8
+                                                color: Qt.rgba(255, 255, 255, 0.08)
+                                                border.width: 0
+
+                                                CrispText {
+                                                    id: defText
+                                                    anchors.centerIn: parent
+                                                    text: "Default"
+                                                    font.pixelSize: 10
+                                                    weightAxis: 450
+                                                    color: utilModule.colMuted
+                                                }
+                                            }
+                                        }
+
+                                        CrispText {
+                                            text: modelData.connecting ? "Connecting to network..." : (modelData.installed ? modelData.subtitle : "Not installed on system")
+                                            font.pixelSize: 11
+                                            weightAxis: 430
+                                            color: (modelData.active || modelData.connecting) ? utilModule.colAccent : utilModule.colMuted
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    // Status Indicator / Connect Button
+                                    Rectangle {
+                                        width: statusLabel.implicitWidth + 14
+                                        height: 26
+                                        radius: 13
+                                        color: (modelData.active || modelData.connecting) ? utilModule.colAccent : (modelData.installed ? Qt.rgba(255, 255, 255, 0.08) : "transparent")
+                                        border.width: 0
+
+                                        CrispText {
+                                            id: statusLabel
+                                            anchors.centerIn: parent
+                                            text: modelData.connecting ? "Connecting..." : (modelData.active ? "Connected" : (modelData.installed ? "Connect" : "Install"))
+                                            font.pixelSize: 11
+                                            weightAxis: 580
+                                            color: (modelData.active || modelData.connecting) ? Theme.onAccent : (modelData.installed ? utilModule.colText : utilModule.colMuted)
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: cardMouse
+                                    anchors.fill: parent
+                                    cursorShape: modelData.installed ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    hoverEnabled: true
+                                    enabled: modelData.installed
+                                    onClicked: {
+                                        utilModule.toggleVpn(modelData.id);
+                                    }
                                 }
                             }
                         }
@@ -3202,496 +3240,502 @@ Item {
         }
 
         // ── 4. NIGHT LIGHT & EYE PROTECTION SUBVIEW (INIR-INSPIRED) ────────────
-        ColumnLayout {
+        Loader {
             id: nightLightSubviewContainer
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop
-            visible: utilModule.activeSection === "nightlight"
-            spacing: 8
+            readonly property bool selected: utilModule.activeSection === "nightlight"
+            visible: selected
+            active: false
+            onSelectedChanged: if (selected) active = true
+            Component.onCompleted: if (selected) active = true
+            sourceComponent: ColumnLayout {
+                spacing: 8
 
-            component NightLightSwitchPill: Rectangle {
-                id: nlSwitch
-                property bool checked: false
-                implicitWidth: 42
-                implicitHeight: 24
-                radius: 12
-                color: nlSwitch.checked ? utilModule.displayTone.accent : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.35)
-                Behavior on color { ColorAnimation { duration: 140 } }
-
-                Rectangle {
-                    id: thumb
-                    width: nlSwitch.checked ? 18 : 14
-                    height: nlSwitch.checked ? 18 : 14
-                    radius: width / 2
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: nlSwitch.checked ? (parent.width - width - 3) : 5
-                    color: nlSwitch.checked ? utilModule.displayTone.onAccent : utilModule.colSubtext
-                    Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                    Behavior on width { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                    Behavior on height { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                component NightLightSwitchPill: Rectangle {
+                    id: nlSwitch
+                    property bool checked: false
+                    implicitWidth: 42
+                    implicitHeight: 24
+                    radius: 12
+                    color: nlSwitch.checked ? utilModule.displayTone.accent : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.35)
                     Behavior on color { ColorAnimation { duration: 140 } }
-                }
-            }
-
-            component NightTimeStepperRow: Rectangle {
-                id: timeRow
-                property string glyph: "schedule"
-                property string label: ""
-                property string field: "from"
-                property string timeText: "19:00"
-
-                Layout.fillWidth: true
-                Layout.preferredHeight: 34
-                radius: 11
-                color: Qt.rgba(255, 255, 255, 0.045)
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 8
-                    spacing: 8
-
-                    CrispIcon {
-                        text: timeRow.glyph
-                        iconSize: 16
-                        fill: 1
-                        color: utilModule.displayTone.accent
-                    }
-
-                    CrispText {
-                        Layout.fillWidth: true
-                        text: timeRow.label
-                        font.pixelSize: 12
-                        weightAxis: 500
-                        color: utilModule.colText
-                        elide: Text.ElideRight
-                    }
-
-                    RowLayout {
-                        spacing: 4
-
-                        Rectangle {
-                            width: 26; height: 24; radius: 8
-                            color: minusMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.07)
-                            Behavior on color { ColorAnimation { duration: 110 } }
-                            CrispIcon {
-                                anchors.centerIn: parent
-                                text: "remove"
-                                iconSize: 14
-                                color: utilModule.colText
-                            }
-                            MouseArea {
-                                id: minusMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: utilModule.stepScheduleTime(timeRow.field, -30)
-                            }
-                        }
-
-                        Rectangle {
-                            width: 58; height: 24; radius: 8
-                            color: timeChipMouse.containsMouse ? Qt.alpha(utilModule.displayTone.accent, 0.16) : Qt.rgba(255, 255, 255, 0.06)
-                            Behavior on color { ColorAnimation { duration: 110 } }
-                            CrispText {
-                                anchors.centerIn: parent
-                                text: timeRow.timeText
-                                font.pixelSize: 12
-                                font.features: ({ "tnum": 1 })
-                                weightAxis: 580
-                                color: utilModule.colText
-                            }
-                            MouseArea {
-                                id: timeChipMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                acceptedButtons: Qt.NoButton
-                                onWheel: (wheel) => {
-                                    utilModule.stepScheduleTime(timeRow.field, wheel.angleDelta.y > 0 ? 15 : -15);
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            width: 26; height: 24; radius: 8
-                            color: plusMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.07)
-                            Behavior on color { ColorAnimation { duration: 110 } }
-                            CrispIcon {
-                                anchors.centerIn: parent
-                                text: "add"
-                                iconSize: 14
-                                color: utilModule.colText
-                            }
-                            MouseArea {
-                                id: plusMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: utilModule.stepScheduleTime(timeRow.field, 30)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 1. Eye Protection Master Toggle Card
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 54
-                radius: 16
-                color: utilModule.nightLightActive
-                    ? Qt.alpha(utilModule.displayTone.accent, masterCardMouse.containsMouse ? 0.22 : 0.16)
-                    : (masterCardMouse.containsMouse ? utilModule.colCardHover : utilModule.colCard)
-                scale: masterCardMouse.pressed ? utilModule.pressScale : 1.0
-                Behavior on scale { NumberAnimation { duration: utilModule.feedbackDuration; easing.type: Easing.OutCubic } }
-                Behavior on color { ColorAnimation { duration: 140 } }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 14
-                    anchors.rightMargin: 14
-                    spacing: 12
 
                     Rectangle {
-                        width: 34; height: 34; radius: 17
-                        color: utilModule.nightLightActive ? utilModule.displayTone.accent : Qt.rgba(255, 255, 255, 0.08)
+                        id: thumb
+                        width: nlSwitch.checked ? 18 : 14
+                        height: nlSwitch.checked ? 18 : 14
+                        radius: width / 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: nlSwitch.checked ? (parent.width - width - 3) : 5
+                        color: nlSwitch.checked ? utilModule.displayTone.onAccent : utilModule.colSubtext
+                        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                        Behavior on height { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: 140 } }
-
-                        CrispIcon {
-                            anchors.centerIn: parent
-                            text: utilModule.nightLightAuto ? "night_sight_auto" : "bedtime"
-                            fill: utilModule.nightLightActive ? 1 : 0
-                            iconSize: 18
-                            color: utilModule.nightLightActive ? utilModule.displayTone.onAccent : utilModule.colSubtext
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 1
-
-                        CrispText {
-                            text: "Eye protection"
-                            font.pixelSize: 13
-                            weightAxis: 580
-                            color: utilModule.nightLightActive ? utilModule.displayTone.accent : utilModule.colText
-                        }
-
-                        CrispText {
-                            text: utilModule.nightLightActive
-                                ? ("Active · Filtering blue light at " + utilModule.nightLightTemp + "K")
-                                : "Off · Click to warm display"
-                            font.pixelSize: 11
-                            weightAxis: 430
-                            color: utilModule.colSubtext
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-                    }
-
-                    NightLightSwitchPill {
-                        checked: utilModule.nightLightActive
                     }
                 }
 
-                MouseArea {
-                    id: masterCardMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: utilModule.toggleNightLight()
-                }
-            }
+                component NightTimeStepperRow: Rectangle {
+                    id: timeRow
+                    property string glyph: "schedule"
+                    property string label: ""
+                    property string field: "from"
+                    property string timeText: "19:00"
 
-            // 2. Color Temperature / Warmth Card + Quick Presets
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: warmthCardCol.implicitHeight + 24
-                radius: 16
-                color: utilModule.colCard
-
-                ColumnLayout {
-                    id: warmthCardCol
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    anchors.topMargin: 12
-                    anchors.bottomMargin: 12
-                    spacing: 8
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 34
+                    radius: 11
+                    color: Qt.rgba(255, 255, 255, 0.045)
 
                     RowLayout {
-                        Layout.fillWidth: true
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 8
                         spacing: 8
 
+                        CrispIcon {
+                            text: timeRow.glyph
+                            iconSize: 16
+                            fill: 1
+                            color: utilModule.displayTone.accent
+                        }
+
                         CrispText {
                             Layout.fillWidth: true
-                            text: "Color warmth"
+                            text: timeRow.label
                             font.pixelSize: 12
-                            weightAxis: 580
+                            weightAxis: 500
                             color: utilModule.colText
+                            elide: Text.ElideRight
                         }
 
-                        Rectangle {
-                            width: kelvinReadoutRow.implicitWidth + 14
-                            height: 22
-                            radius: 11
-                            color: Qt.rgba(255, 255, 255, 0.07)
+                        RowLayout {
+                            spacing: 4
 
-                            RowLayout {
-                                id: kelvinReadoutRow
-                                anchors.centerIn: parent
-                                spacing: 6
-
-                                Rectangle {
-                                    width: 8; height: 8; radius: 4
-                                    color: utilModule.kelvinColor(utilModule.nightLightTemp)
-                                }
-
-                                CrispText {
-                                    text: utilModule.nightLightTemp + "K · " + utilModule.tempWarmthLabel(utilModule.nightLightTemp)
-                                    font.pixelSize: 11
-                                    font.features: ({ "tnum": 1 })
-                                    weightAxis: 560
+                            Rectangle {
+                                width: 26; height: 24; radius: 8
+                                color: minusMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.07)
+                                Behavior on color { ColorAnimation { duration: 110 } }
+                                CrispIcon {
+                                    anchors.centerIn: parent
+                                    text: "remove"
+                                    iconSize: 14
                                     color: utilModule.colText
                                 }
-                            }
-                        }
-                    }
-
-                    MatusCtrl.MatusSlider {
-                        id: nightTempSlider
-                        animateValueChanges: false
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 40
-                        trackHeight: 34
-                        handleHeight: 40
-                        cornerRadius: 14
-                        showEndDot: false
-                        value: Math.max(0.0, Math.min(1.0, (6500 - utilModule.nightLightTemp) / 5300))
-                        valueReady: true
-                        active: true
-                        icon: "thermostat"
-                        percentText: utilModule.nightLightTemp + "K"
-                        onMoved: (val, d) => {
-                            utilModule.isDraggingNightTemp = d >= 0;
-                            const nextTemp = 6500 - val * 5300;
-                            utilModule.setNightLightTemp(nextTemp, d < 0);
-                        }
-                        onIconClicked: utilModule.setNightLightTemp(4500, true)
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-
-                        Repeater {
-                            model: [
-                                { label: "Gentle", temp: 5500 },
-                                { label: "Evening", temp: 4500 },
-                                { label: "Warm", temp: 3500 },
-                                { label: "Candle", temp: 2500 }
-                            ]
-                            delegate: Rectangle {
-                                id: presetBtn
-                                required property var modelData
-                                readonly property bool selected: Math.abs(utilModule.nightLightTemp - modelData.temp) <= 150
-
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                Layout.preferredHeight: 32
-                                radius: 10
-                                color: selected
-                                    ? utilModule.displayTone.accent
-                                    : (presetMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.11) : Qt.rgba(255, 255, 255, 0.055))
-                                Behavior on color { ColorAnimation { duration: 120 } }
-
-                                CrispText {
-                                    anchors.centerIn: parent
-                                    text: presetBtn.modelData.label
-                                    font.pixelSize: 11
-                                    weightAxis: presetBtn.selected ? 600 : 480
-                                    color: presetBtn.selected ? utilModule.displayTone.onAccent : utilModule.colSubtext
-                                }
-
                                 MouseArea {
-                                    id: presetMouse
+                                    id: minusMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: utilModule.setNightLightTemp(presetBtn.modelData.temp, true)
+                                    onClicked: utilModule.stepScheduleTime(timeRow.field, -30)
                                 }
                             }
-                        }
-                    }
-                }
-            }
-
-            // 3. Display Levels Card (Gamma + Brightness, matching inir)
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: levelsCardCol.implicitHeight + 24
-                radius: 16
-                color: utilModule.colCard
-
-                ColumnLayout {
-                    id: levelsCardCol
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    anchors.topMargin: 12
-                    anchors.bottomMargin: 12
-                    spacing: 8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        CrispText {
-                            Layout.fillWidth: true
-                            text: "Display levels"
-                            font.pixelSize: 12
-                            weightAxis: 580
-                            color: utilModule.colText
-                        }
-
-                        CrispText {
-                            text: "Gamma " + utilModule.effectiveNightLightGamma + "% · Brightness " + Math.round(utilModule.displayBrightness * 100) + "%"
-                            font.pixelSize: 11
-                            font.features: ({ "tnum": 1 })
-                            weightAxis: 450
-                            color: utilModule.colSubtext
-                        }
-                    }
-
-                    MatusCtrl.MatusSlider {
-                        animateValueChanges: false
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        trackHeight: 32
-                        handleHeight: 38
-                        cornerRadius: 14
-                        showEndDot: false
-                        value: Math.max(0.0, Math.min(1.0, (utilModule.effectiveNightLightGamma - 25) / 75))
-                        valueReady: true
-                        icon: "tonality"
-                        percentText: utilModule.effectiveNightLightGamma + "%"
-                        onMoved: (val, d) => {
-                            utilModule.isDraggingNightGamma = d >= 0;
-                            const nextGamma = 25 + val * 75;
-                            utilModule.setNightLightGamma(nextGamma, d < 0);
-                        }
-                        onIconClicked: utilModule.setNightLightGamma(100, true)
-                    }
-
-                    MatusCtrl.MatusSlider {
-                        animateValueChanges: false
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        trackHeight: 32
-                        handleHeight: 38
-                        cornerRadius: 14
-                        showEndDot: false
-                        value: utilModule.displayBrightness
-                        valueReady: utilModule.brightnessReady
-                        icon: "light_mode"
-                        percentText: Math.round(utilModule.displayBrightness * 100) + "%"
-                        onMoved: (val, d) => {
-                            utilModule.isDraggingBrightness = d >= 0;
-                            utilModule.setBrightness(val);
-                        }
-                        onIconClicked: utilModule.setBrightness(utilModule.displayBrightness > 0.5 ? 0.2 : 0.8)
-                    }
-                }
-            }
-
-            // 4. Automatic Schedule Card
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: scheduleCardCol.implicitHeight + 24
-                radius: 16
-                color: utilModule.colCard
-
-                ColumnLayout {
-                    id: scheduleCardCol
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    anchors.topMargin: 12
-                    anchors.bottomMargin: 12
-                    spacing: 8
-
-                    Item {
-                        Layout.fillWidth: true
-                        implicitHeight: 34
-
-                        RowLayout {
-                            anchors.fill: parent
-                            spacing: 10
 
                             Rectangle {
-                                width: 32; height: 32; radius: 16
-                                color: utilModule.nightLightAuto ? utilModule.displayTone.accent : Qt.rgba(255, 255, 255, 0.08)
-                                Behavior on color { ColorAnimation { duration: 140 } }
-
-                                CrispIcon {
-                                    anchors.centerIn: parent
-                                    text: "night_sight_auto"
-                                    fill: utilModule.nightLightAuto ? 1 : 0
-                                    iconSize: 17
-                                    color: utilModule.nightLightAuto ? utilModule.displayTone.onAccent : utilModule.colSubtext
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 1
-
+                                width: 58; height: 24; radius: 8
+                                color: timeChipMouse.containsMouse ? Qt.alpha(utilModule.displayTone.accent, 0.16) : Qt.rgba(255, 255, 255, 0.06)
+                                Behavior on color { ColorAnimation { duration: 110 } }
                                 CrispText {
-                                    text: "Automatic schedule"
-                                    font.pixelSize: 13
-                                    weightAxis: 560
+                                    anchors.centerIn: parent
+                                    text: timeRow.timeText
+                                    font.pixelSize: 12
+                                    font.features: ({ "tnum": 1 })
+                                    weightAxis: 580
                                     color: utilModule.colText
                                 }
-
-                                CrispText {
-                                    text: utilModule.nightLightAuto
-                                        ? ("Daily from " + utilModule.nightLightFrom + " to " + utilModule.nightLightTo)
-                                        : "Enable on a daily schedule"
-                                    font.pixelSize: 11
-                                    weightAxis: 430
-                                    color: utilModule.colSubtext
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
+                                MouseArea {
+                                    id: timeChipMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.NoButton
+                                    onWheel: (wheel) => {
+                                        utilModule.stepScheduleTime(timeRow.field, wheel.angleDelta.y > 0 ? 15 : -15);
+                                    }
                                 }
                             }
 
-                            NightLightSwitchPill {
-                                checked: utilModule.nightLightAuto
+                            Rectangle {
+                                width: 26; height: 24; radius: 8
+                                color: plusMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.07)
+                                Behavior on color { ColorAnimation { duration: 110 } }
+                                CrispIcon {
+                                    anchors.centerIn: parent
+                                    text: "add"
+                                    iconSize: 14
+                                    color: utilModule.colText
+                                }
+                                MouseArea {
+                                    id: plusMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: utilModule.stepScheduleTime(timeRow.field, 30)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 1. Eye Protection Master Toggle Card
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 54
+                    radius: 16
+                    color: utilModule.nightLightActive
+                        ? Qt.alpha(utilModule.displayTone.accent, masterCardMouse.containsMouse ? 0.22 : 0.16)
+                        : (masterCardMouse.containsMouse ? utilModule.colCardHover : utilModule.colCard)
+                    scale: masterCardMouse.pressed ? utilModule.pressScale : 1.0
+                    Behavior on scale { NumberAnimation { duration: utilModule.feedbackDuration; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: 140 } }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        spacing: 12
+
+                        Rectangle {
+                            width: 34; height: 34; radius: 17
+                            color: utilModule.nightLightActive ? utilModule.displayTone.accent : Qt.rgba(255, 255, 255, 0.08)
+                            Behavior on color { ColorAnimation { duration: 140 } }
+
+                            CrispIcon {
+                                anchors.centerIn: parent
+                                text: utilModule.nightLightAuto ? "night_sight_auto" : "bedtime"
+                                fill: utilModule.nightLightActive ? 1 : 0
+                                iconSize: 18
+                                color: utilModule.nightLightActive ? utilModule.displayTone.onAccent : utilModule.colSubtext
                             }
                         }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: utilModule.setNightLightAuto(!utilModule.nightLightAuto)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            CrispText {
+                                text: "Eye protection"
+                                font.pixelSize: 13
+                                weightAxis: 580
+                                color: utilModule.nightLightActive ? utilModule.displayTone.accent : utilModule.colText
+                            }
+
+                            CrispText {
+                                text: utilModule.nightLightActive
+                                    ? ("Active · Filtering blue light at " + utilModule.nightLightTemp + "K")
+                                    : "Off · Click to warm display"
+                                font.pixelSize: 11
+                                weightAxis: 430
+                                color: utilModule.colSubtext
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        NightLightSwitchPill {
+                            checked: utilModule.nightLightActive
                         }
                     }
 
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        visible: utilModule.nightLightAuto
-                        spacing: 6
+                    MouseArea {
+                        id: masterCardMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: utilModule.toggleNightLight()
+                    }
+                }
 
-                        NightTimeStepperRow {
-                            glyph: "wb_twilight"
-                            label: "Turn on at"
-                            field: "from"
-                            timeText: utilModule.nightLightFrom
+                // 2. Color Temperature / Warmth Card + Quick Presets
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: warmthCardCol.implicitHeight + 24
+                    radius: 16
+                    color: utilModule.colCard
+
+                    ColumnLayout {
+                        id: warmthCardCol
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        anchors.topMargin: 12
+                        anchors.bottomMargin: 12
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            CrispText {
+                                Layout.fillWidth: true
+                                text: "Color warmth"
+                                font.pixelSize: 12
+                                weightAxis: 580
+                                color: utilModule.colText
+                            }
+
+                            Rectangle {
+                                width: kelvinReadoutRow.implicitWidth + 14
+                                height: 22
+                                radius: 11
+                                color: Qt.rgba(255, 255, 255, 0.07)
+
+                                RowLayout {
+                                    id: kelvinReadoutRow
+                                    anchors.centerIn: parent
+                                    spacing: 6
+
+                                    Rectangle {
+                                        width: 8; height: 8; radius: 4
+                                        color: utilModule.kelvinColor(utilModule.nightLightTemp)
+                                    }
+
+                                    CrispText {
+                                        text: utilModule.nightLightTemp + "K · " + utilModule.tempWarmthLabel(utilModule.nightLightTemp)
+                                        font.pixelSize: 11
+                                        font.features: ({ "tnum": 1 })
+                                        weightAxis: 560
+                                        color: utilModule.colText
+                                    }
+                                }
+                            }
                         }
 
-                        NightTimeStepperRow {
-                            glyph: "wb_sunny"
-                            label: "Turn off at"
-                            field: "to"
-                            timeText: utilModule.nightLightTo
+                        MatusCtrl.MatusSlider {
+                            id: nightTempSlider
+                            animateValueChanges: false
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 40
+                            trackHeight: 34
+                            handleHeight: 40
+                            cornerRadius: 14
+                            showEndDot: false
+                            value: Math.max(0.0, Math.min(1.0, (6500 - utilModule.nightLightTemp) / 5300))
+                            valueReady: true
+                            active: true
+                            icon: "thermostat"
+                            percentText: utilModule.nightLightTemp + "K"
+                            onMoved: (val, d) => {
+                                utilModule.isDraggingNightTemp = d >= 0;
+                                const nextTemp = 6500 - val * 5300;
+                                utilModule.setNightLightTemp(nextTemp, d < 0);
+                            }
+                            onIconClicked: utilModule.setNightLightTemp(4500, true)
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { label: "Gentle", temp: 5500 },
+                                    { label: "Evening", temp: 4500 },
+                                    { label: "Warm", temp: 3500 },
+                                    { label: "Candle", temp: 2500 }
+                                ]
+                                delegate: Rectangle {
+                                    id: presetBtn
+                                    required property var modelData
+                                    readonly property bool selected: Math.abs(utilModule.nightLightTemp - modelData.temp) <= 150
+
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    Layout.preferredHeight: 32
+                                    radius: 10
+                                    color: selected
+                                        ? utilModule.displayTone.accent
+                                        : (presetMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.11) : Qt.rgba(255, 255, 255, 0.055))
+                                    Behavior on color { ColorAnimation { duration: 120 } }
+
+                                    CrispText {
+                                        anchors.centerIn: parent
+                                        text: presetBtn.modelData.label
+                                        font.pixelSize: 11
+                                        weightAxis: presetBtn.selected ? 600 : 480
+                                        color: presetBtn.selected ? utilModule.displayTone.onAccent : utilModule.colSubtext
+                                    }
+
+                                    MouseArea {
+                                        id: presetMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: utilModule.setNightLightTemp(presetBtn.modelData.temp, true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. Display Levels Card (Gamma + Brightness, matching inir)
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: levelsCardCol.implicitHeight + 24
+                    radius: 16
+                    color: utilModule.colCard
+
+                    ColumnLayout {
+                        id: levelsCardCol
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        anchors.topMargin: 12
+                        anchors.bottomMargin: 12
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            CrispText {
+                                Layout.fillWidth: true
+                                text: "Display levels"
+                                font.pixelSize: 12
+                                weightAxis: 580
+                                color: utilModule.colText
+                            }
+
+                            CrispText {
+                                text: "Gamma " + utilModule.effectiveNightLightGamma + "% · Brightness " + Math.round(utilModule.displayBrightness * 100) + "%"
+                                font.pixelSize: 11
+                                font.features: ({ "tnum": 1 })
+                                weightAxis: 450
+                                color: utilModule.colSubtext
+                            }
+                        }
+
+                        MatusCtrl.MatusSlider {
+                            animateValueChanges: false
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 38
+                            trackHeight: 32
+                            handleHeight: 38
+                            cornerRadius: 14
+                            showEndDot: false
+                            value: Math.max(0.0, Math.min(1.0, (utilModule.effectiveNightLightGamma - 25) / 75))
+                            valueReady: true
+                            icon: "tonality"
+                            percentText: utilModule.effectiveNightLightGamma + "%"
+                            onMoved: (val, d) => {
+                                utilModule.isDraggingNightGamma = d >= 0;
+                                const nextGamma = 25 + val * 75;
+                                utilModule.setNightLightGamma(nextGamma, d < 0);
+                            }
+                            onIconClicked: utilModule.setNightLightGamma(100, true)
+                        }
+
+                        MatusCtrl.MatusSlider {
+                            animateValueChanges: false
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 38
+                            trackHeight: 32
+                            handleHeight: 38
+                            cornerRadius: 14
+                            showEndDot: false
+                            value: utilModule.displayBrightness
+                            valueReady: utilModule.brightnessReady
+                            icon: "light_mode"
+                            percentText: Math.round(utilModule.displayBrightness * 100) + "%"
+                            onMoved: (val, d) => {
+                                utilModule.isDraggingBrightness = d >= 0;
+                                utilModule.setBrightness(val);
+                            }
+                            onIconClicked: utilModule.setBrightness(utilModule.displayBrightness > 0.5 ? 0.2 : 0.8)
+                        }
+                    }
+                }
+
+                // 4. Automatic Schedule Card
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: scheduleCardCol.implicitHeight + 24
+                    radius: 16
+                    color: utilModule.colCard
+
+                    ColumnLayout {
+                        id: scheduleCardCol
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        anchors.topMargin: 12
+                        anchors.bottomMargin: 12
+                        spacing: 8
+
+                        Item {
+                            Layout.fillWidth: true
+                            implicitHeight: 34
+
+                            RowLayout {
+                                anchors.fill: parent
+                                spacing: 10
+
+                                Rectangle {
+                                    width: 32; height: 32; radius: 16
+                                    color: utilModule.nightLightAuto ? utilModule.displayTone.accent : Qt.rgba(255, 255, 255, 0.08)
+                                    Behavior on color { ColorAnimation { duration: 140 } }
+
+                                    CrispIcon {
+                                        anchors.centerIn: parent
+                                        text: "night_sight_auto"
+                                        fill: utilModule.nightLightAuto ? 1 : 0
+                                        iconSize: 17
+                                        color: utilModule.nightLightAuto ? utilModule.displayTone.onAccent : utilModule.colSubtext
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+
+                                    CrispText {
+                                        text: "Automatic schedule"
+                                        font.pixelSize: 13
+                                        weightAxis: 560
+                                        color: utilModule.colText
+                                    }
+
+                                    CrispText {
+                                        text: utilModule.nightLightAuto
+                                            ? ("Daily from " + utilModule.nightLightFrom + " to " + utilModule.nightLightTo)
+                                            : "Enable on a daily schedule"
+                                        font.pixelSize: 11
+                                        weightAxis: 430
+                                        color: utilModule.colSubtext
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                NightLightSwitchPill {
+                                    checked: utilModule.nightLightAuto
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: utilModule.setNightLightAuto(!utilModule.nightLightAuto)
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: utilModule.nightLightAuto
+                            spacing: 6
+
+                            NightTimeStepperRow {
+                                glyph: "wb_twilight"
+                                label: "Turn on at"
+                                field: "from"
+                                timeText: utilModule.nightLightFrom
+                            }
+
+                            NightTimeStepperRow {
+                                glyph: "wb_sunny"
+                                label: "Turn off at"
+                                field: "to"
+                                timeText: utilModule.nightLightTo
+                            }
                         }
                     }
                 }

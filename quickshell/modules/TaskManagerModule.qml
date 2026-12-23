@@ -457,19 +457,22 @@ FocusScope {
         // Update the readings in place while the pointer or scrolling is in the list.
         const interacting = processHover.hovered || processList.moving || vbar.pressed;
         if (userTriggered || sortChanged || searchChanged || !interacting) {
-            // Re-order displayProcessModel to match filteredList order using model.move()
-            for (var target = 0; target < filteredList.length; target++) {
-                var targetPid = filteredList[target].pid;
-                var currentPos = -1;
-                for (var scan = target; scan < displayProcessModel.count; scan++) {
-                    if (displayProcessModel.get(scan).pid === targetPid) {
-                        currentPos = scan;
-                        break;
-                    }
-                }
-                if (currentPos !== -1 && currentPos !== target) {
-                    displayProcessModel.move(currentPos, target, 1);
-                }
+            // Snapshot once. Scanning the QML model for every PID was quadratic
+            // in expensive JS/QML crossings. Move adjacent runs together.
+            const order = [];
+            for (let i = 0; i < displayProcessModel.count; ++i)
+                order.push(displayProcessModel.get(i).pid);
+            for (let target = 0; target < filteredList.length; ++target) {
+                const pid = filteredList[target].pid;
+                if (order[target] === pid) continue;
+                const pos = order.indexOf(pid, target + 1);
+                if (pos < 0) continue;
+                let count = 1;
+                while (pos + count < order.length && order[pos + count] === filteredList[target + count].pid)
+                    ++count;
+                displayProcessModel.move(pos, target, count);
+                order.splice(target, 0, ...order.splice(pos, count));
+                target += count - 1;
             }
         }
         restoreSelection(selected, -1);
@@ -1527,7 +1530,7 @@ FocusScope {
                                             spacing: 3
 
                                             Repeater {
-                                                model: taskManagerRoot.cpuPerCore
+                                                model: resourceDetailDrawer.resIdx === 0 && resourceDetailDrawer.visible ? taskManagerRoot.cpuPerCore : []
                                                 delegate: Item {
                                                     id: coreBarItem
                                                     required property real modelData
@@ -1830,82 +1833,87 @@ FocusScope {
         clip: true
         Behavior on height { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
 
-        ColumnLayout {
+        // Do not build a hidden six-field inspector and four actions for every
+        // process row. Keep it alive until the closing animation finishes.
+        Loader {
             id: drawerCard
+            active: drawer.open || drawer.height > 0
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: taskManagerRoot.tableInset + (drawer.nested ? 42 : 32)
             anchors.rightMargin: taskManagerRoot.tableInset
             y: 4
-            spacing: 10
+            sourceComponent: ColumnLayout {
+                spacing: 10
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-                Repeater {
-                    model: ["State", "Threads", "RSS", "User", "Elapsed", "Workspace"]
-                    delegate: Column {
-                        required property int index
-                        required property string modelData
-                        readonly property string reading: [drawer.stateText, String(drawer.threads),
-                            taskManagerRoot.memoryText(drawer.memoryMb), drawer.user, drawer.uptime, drawer.workspace][index]
-                        visible: reading !== ""
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        spacing: 3
-                        TLabel { text: parent.modelData; color: Theme.subtext; font.pixelSize: 11 }
-                        TLabel {
-                            width: parent.width
-                            text: parent.reading
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            weightAxis: 550
-                            tabular: true
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Repeater {
+                        model: ["State", "Threads", "RSS", "User", "Elapsed", "Workspace"]
+                        delegate: Column {
+                            required property int index
+                            required property string modelData
+                            readonly property string reading: [drawer.stateText, String(drawer.threads),
+                                taskManagerRoot.memoryText(drawer.memoryMb), drawer.user, drawer.uptime, drawer.workspace][index]
+                            visible: reading !== ""
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            spacing: 3
+                            TLabel { text: parent.modelData; color: Theme.subtext; font.pixelSize: 11 }
+                            TLabel {
+                                width: parent.width
+                                text: parent.reading
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                weightAxis: 550
+                                tabular: true
+                            }
                         }
                     }
                 }
-            }
-            TLabel {
-                Layout.fillWidth: true
-                text: drawer.cmd || ("PID " + drawer.pid)
-                textFormat: Text.PlainText
-                font.pixelSize: 11
-                color: Theme.subtext
-                elide: Text.ElideMiddle
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                Repeater {
-                    model: ["Focus", "Copy PID", "End task", "Force quit"]
-                    delegate: Button {
-                        id: actionButton
-                        required property int index
-                        required property string modelData
-                        visible: index !== 0 || drawer.canFocusWindow
-                        enabled: index < 2 || !taskKiller.running
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        Layout.preferredHeight: 32
-                        text: modelData
-                        background: Rectangle {
-                            radius: 16
-                            color: actionButton.index === 0 ? Theme.text
-                                : actionButton.index === 3 ? Qt.alpha(Theme.error, 0.14) : Theme.glassHighest
-                            opacity: actionButton.down ? 0.58 : actionButton.hovered ? 1 : 0.84
-                            Behavior on opacity { NumberAnimation { duration: 100 } }
-                        }
-                        contentItem: TLabel {
-                            text: actionButton.text
-                            weightAxis: 540
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            color: actionButton.index === 0 ? Theme.bg : actionButton.index >= 2 ? Theme.error : Theme.text
-                        }
-                        onClicked: {
-                            if (index === 0) taskManagerRoot.focusWindow(drawer.windowAddress, drawer.pid);
-                            else if (index === 1) taskManagerRoot.copyPidToClipboard(drawer.pid);
-                            else taskManagerRoot.killProcess(drawer.pid, index === 3);
+                TLabel {
+                    Layout.fillWidth: true
+                    text: drawer.cmd || ("PID " + drawer.pid)
+                    textFormat: Text.PlainText
+                    font.pixelSize: 11
+                    color: Theme.subtext
+                    elide: Text.ElideMiddle
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Repeater {
+                        model: ["Focus", "Copy PID", "End task", "Force quit"]
+                        delegate: Button {
+                            id: actionButton
+                            required property int index
+                            required property string modelData
+                            visible: index !== 0 || drawer.canFocusWindow
+                            enabled: index < 2 || !taskKiller.running
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 32
+                            text: modelData
+                            background: Rectangle {
+                                radius: 16
+                                color: actionButton.index === 0 ? Theme.text
+                                    : actionButton.index === 3 ? Qt.alpha(Theme.error, 0.14) : Theme.glassHighest
+                                opacity: actionButton.down ? 0.58 : actionButton.hovered ? 1 : 0.84
+                                Behavior on opacity { NumberAnimation { duration: 100 } }
+                            }
+                            contentItem: TLabel {
+                                text: actionButton.text
+                                weightAxis: 540
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                color: actionButton.index === 0 ? Theme.bg : actionButton.index >= 2 ? Theme.error : Theme.text
+                            }
+                            onClicked: {
+                                if (index === 0) taskManagerRoot.focusWindow(drawer.windowAddress, drawer.pid);
+                                else if (index === 1) taskManagerRoot.copyPidToClipboard(drawer.pid);
+                                else taskManagerRoot.killProcess(drawer.pid, index === 3);
+                            }
                         }
                     }
                 }

@@ -16,6 +16,12 @@ FocusScope {
     readonly property real targetHeight: 504
 
     property string tab: "calendar"
+    property bool initialized: false
+    Component.onCompleted: {
+        if (typeof root !== "undefined" && root.requestedClockTab)
+            tab = root.requestedClockTab;
+        initialized = true;
+    }
     property bool tabSwitching: false
     readonly property bool expanded: visible && (typeof root === "undefined" || root.activeMode === "calendar")
 
@@ -199,52 +205,44 @@ FocusScope {
                     }
                 }
 
-                CalToday {
-                    x: 0 * viewport.width
+                // Keep visited pages and their edits. During a swipe, also load
+                // intermediate pages as they enter the clipped viewport.
+                component ClockPage: Loader {
+                    required property int slot
+                    readonly property bool selected: calRoot.tabIndex === slot
+                    x: slot * viewport.width
                     width: viewport.width
                     height: viewport.height
-                    host: calRoot
-                    visible: calRoot.tabIndex === 0 || calRoot.tabSwitching
-
+                    visible: selected || (calRoot.tabSwitching && Math.abs(pages.x + x) <= width)
+                    active: false
+                    readonly property bool requested: calRoot.initialized && (selected || visible)
+                    onRequestedChanged: if (requested) active = true
+                    onLoaded: {
+                        if (slot === 1) item.startVisit();
+                    }
                 }
 
-                CalCalendar {
-                    id: calendarPage
-                    x: 1 * viewport.width
-                    width: viewport.width
-                    height: viewport.height
-                    host: calRoot
-                    visible: calRoot.tabIndex === 1 || calRoot.tabSwitching
+                ClockPage {
+                    slot: 0
+                    sourceComponent: CalToday { host: calRoot }
                 }
-
-                CalTimers {
-                    x: 2 * viewport.width
-                    width: viewport.width
-                    height: viewport.height
-                    host: calRoot
-                    visible: calRoot.tabIndex === 2 || calRoot.tabSwitching
+                ClockPage {
+                    slot: 1
+                    sourceComponent: CalCalendar { host: calRoot }
                 }
-
-                CalStopwatch {
-                    x: 3 * viewport.width
-                    width: viewport.width
-                    height: viewport.height
-                    host: calRoot
-                    visible: calRoot.tabIndex === 3 || calRoot.tabSwitching
+                ClockPage {
+                    slot: 2
+                    sourceComponent: CalTimers { host: calRoot }
                 }
-
-                CalWorld {
-                    x: 4 * viewport.width
-                    width: viewport.width
-                    height: viewport.height
-                    host: calRoot
-                    visible: calRoot.tabIndex === 4 || calRoot.tabSwitching
+                ClockPage {
+                    slot: 3
+                    sourceComponent: CalStopwatch { host: calRoot }
+                }
+                ClockPage {
+                    slot: 4
+                    sourceComponent: CalWorld { host: calRoot }
                 }
             }
         }
-    }
-
-    Component.onCompleted: {
-        if (calendarPage) calendarPage.startVisit();
     }
 }

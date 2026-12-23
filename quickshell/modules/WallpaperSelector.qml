@@ -33,8 +33,8 @@ FocusScope {
         }
     }
 
-    // Master & Filtered Models
-    ListModel { id: fullWallpaperModel }
+    // Keep the scanner's array as-is. Only the visible ordering needs a QML model.
+    property var library: []
     ListModel { id: displayModel }
 
     property string sortMode: "recent" // "recent" | "oldest" | "name_asc" | "name_desc" | "shuffle"
@@ -46,7 +46,7 @@ FocusScope {
     readonly property string sourceKey: customBrowsePath || ("theme:" + Theme.currentThemeName)
     onSourceKeyChanged: {
         if (!wallModule.initialized) return;
-        fullWallpaperModel.clear();
+        wallModule.library = [];
         displayModel.clear();
         wallModule.userInteracted = false;
         wallModule.scanWallpapers(true);
@@ -125,19 +125,8 @@ FocusScope {
             ? displayModel.get(wallStrip.currentIndex).path : "";
         displayModel.clear();
 
-        var matched = [];
-        var actWall = selectedPath || wallModule.lastAppliedWallpaper;
-
-        for (var i = 0; i < fullWallpaperModel.count; i++) {
-            var item = fullWallpaperModel.get(i);
-            matched.push({
-                "path": item.path,
-                "name": item.name,
-                "thumb": item.thumb,
-                "mtime": item.mtime || 0,
-                "temp": item.temp
-            });
-        }
+        const matched = wallModule.library.slice();
+        const actWall = selectedPath || wallModule.lastAppliedWallpaper;
 
         if (wallModule.sortMode === "name_asc") {
             matched.sort((a, b) => a.name.localeCompare(b.name));
@@ -266,18 +255,13 @@ FocusScope {
         if (wallModule.customBrowsePath || root.cachedWallpaperTheme !== Theme.currentThemeName) return;
         if (typeof root !== "undefined" && root.cachedWallpapers && root.cachedWallpapers.length > 0) {
             if (root.cachedActiveWallpaper) wallModule.lastAppliedWallpaper = root.cachedActiveWallpaper;
-            if (fullWallpaperModel.count === 0) {
-                fullWallpaperModel.clear();
-                for (var j = 0; j < root.cachedWallpapers.length; j++) {
-                    var cItem = root.cachedWallpapers[j];
-                    fullWallpaperModel.append({
-                        "name": cItem.name || cItem.fileName || "",
-                        "path": cItem.path || cItem.filePath || "",
-                        "thumb": cItem.thumb || "",
-                        "mtime": cItem.mtime || 0,
-                        "temp": cItem.temp || false
-                    });
-                }
+            if (wallModule.library.length === 0) {
+                const cached = root.cachedWallpapers;
+                // The lock-screen picker can also populate the shared cache.
+                wallModule.library = cached[0].path ? cached : cached.map(entry => ({
+                    name: entry.fileName || "", path: entry.filePath || "",
+                    thumb: entry.thumb || "", mtime: entry.mtime || 0, temp: !!entry.temp
+                }));
                 wallModule.filterWallpapers();
             }
         }
@@ -287,7 +271,7 @@ FocusScope {
         wallModule.userInteracted = false;
         wallModule.sortOpen = false;
         wallModule.sourcesOpen = false;
-        if (fullWallpaperModel.count === 0) {
+        if (wallModule.library.length === 0) {
             wallModule.loadCachedWallpapers();
         } else if (wallStrip && displayModel.count > 0) {
             var activeIdx = 0;
@@ -309,7 +293,7 @@ FocusScope {
     }
 
     onVisibleChanged: {
-        if (visible && fullWallpaperModel.count === 0 && !wallpaperScanner.running) {
+        if (visible && wallModule.library.length === 0 && !wallpaperScanner.running) {
             wallModule.openPicker();
         }
     }
@@ -366,34 +350,27 @@ FocusScope {
                     wallModule.lastAppliedWallpaper = activeFromQuery;
                 }
 
-                var samePaths = (scanned.length === fullWallpaperModel.count);
+                var samePaths = (scanned.length === wallModule.library.length);
                 if (samePaths) {
                     for (var s = 0; s < scanned.length; s++) {
-                        if (fullWallpaperModel.get(s).path !== scanned[s].path) {
+                        if (wallModule.library[s].path !== scanned[s].path) {
                             samePaths = false;
                             break;
                         }
                     }
                 }
 
-                if (samePaths && fullWallpaperModel.count > 0) {
-                    var thumbByPath = {};
-                    for (var k = 0; k < scanned.length; k++) {
-                        var item = scanned[k];
-                        var existing = fullWallpaperModel.get(k);
-                        if (existing.thumb !== item.thumb) {
-                            fullWallpaperModel.setProperty(k, "thumb", item.thumb);
-                        }
-                        if (existing.mtime !== item.mtime) {
-                            fullWallpaperModel.setProperty(k, "mtime", item.mtime);
-                        }
-                        thumbByPath[item.path] = item;
+                if (samePaths && wallModule.library.length > 0) {
+                    const changed = new Map();
+                    for (let k = 0; k < scanned.length; k++) {
+                        if (wallModule.library[k].thumb !== scanned[k].thumb)
+                            changed.set(scanned[k].path, scanned[k].thumb);
                     }
-                    for (var d = 0; d < displayModel.count; d++) {
-                        var dm = displayModel.get(d);
-                        var updated = thumbByPath[dm.path];
-                        if (updated && dm.thumb !== updated.thumb) {
-                            displayModel.setProperty(d, "thumb", updated.thumb);
+                    wallModule.library = scanned;
+                    if (changed.size) {
+                        for (let d = 0; d < displayModel.count; ++d) {
+                            const path = displayModel.get(d).path;
+                            if (changed.has(path)) displayModel.setProperty(d, "thumb", changed.get(path));
                         }
                     }
                     if (activeChanged && !wallModule.userInteracted && wallStrip && displayModel.count > 0) {
@@ -405,10 +382,7 @@ FocusScope {
                         }
                     }
                 } else {
-                    fullWallpaperModel.clear();
-                    for (var n = 0; n < scanned.length; n++) {
-                        fullWallpaperModel.append(scanned[n]);
-                    }
+                    wallModule.library = scanned;
                     wallModule.filterWallpapers();
                 }
 

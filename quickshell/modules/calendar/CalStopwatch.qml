@@ -223,7 +223,7 @@ Item {
                 anchors.margins: 14
                 height: 84
                 radius: 12
-                color: page.tone.container
+                color: Theme.glassHigh
 
                 Column {
                     anchors.left: parent.left
@@ -236,11 +236,11 @@ Item {
                         text: I18n.tr("Lap %1", page.splits.length + 1)
                     }
                     CalText {
-                        color: page.tone.onContainer
-                        font.pixelSize: 26
+                        color: Theme.text
+                        font.pixelSize: text.length > 9 ? 21 : 28
                         tabular: true
                         renderType: Text.NativeRendering
-                        text: Chrono.clock(page.elapsed - (page.splits[0]?.total ?? 0), true)
+                        text: Chrono.clock(Math.max(0, page.elapsed - (page.splits[0]?.total ?? 0)), true)
                     }
                 }
 
@@ -258,7 +258,7 @@ Item {
                     }
                     CalText {
                         anchors.right: parent.right
-                        color: page.tone.onContainer
+                        color: Theme.text
                         font.pixelSize: 16
                         renderType: Text.NativeRendering
                         tabular: true

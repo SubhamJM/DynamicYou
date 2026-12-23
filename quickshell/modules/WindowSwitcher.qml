@@ -47,13 +47,7 @@ FocusScope {
     function entryForClass(rawClass: string): var {
         const raw = String(rawClass || "")
         if (!raw) return null
-        const mapped = ({
-            "dev.ardia.browser": "ardia",
-            "spotify": "spotify",
-            "zen-browser": "zen"
-        })[raw.toLowerCase()] || raw
-        const entries = DesktopEntries.applications.values
-        return entries.find(e => e.id === mapped) ?? DesktopEntries.heuristicLookup(mapped)
+        return dock.lookup(dock.mappedId(raw))
     }
 
     function currentActiveAddress(list: var): string {

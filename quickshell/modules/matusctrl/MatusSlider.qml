@@ -72,9 +72,11 @@ Item {
         }
     }
 
-    readonly property real _mainAvailable: Math.max(0, width - (_handleGap * 2))
-    readonly property real _handlePos: _handleGap + (animPosition * _mainAvailable)
-    readonly property real _filledLength: Math.max(0, _handlePos - (_handleThickness / 2 + _handleGap))
+    // Keep the handle and pointer mapping clear of the clickable leading icon.
+    readonly property real _iconLane: iconClickable && icon !== "" && width >= 80 ? 36 : 0
+    readonly property real _mainAvailable: Math.max(0, width - _iconLane - (_handleGap * 2))
+    readonly property real _handlePos: _iconLane + _handleGap + (Math.max(0, Math.min(1, animPosition)) * _mainAvailable)
+    readonly property real _filledLength: valueReady ? Math.max(0, _handlePos - (_handleThickness / 2 + _handleGap)) : 0
     readonly property real _emptyLength: root.valueReady
         ? Math.max(0, (width - _handlePos) - (_handleThickness / 2 + _handleGap)) : width
     readonly property real _remainingOpacity: Math.max(0, Math.min(1, _emptyLength / 14))
@@ -177,7 +179,7 @@ Item {
         height: 28
         visible: root.icon !== ""
 
-        readonly property bool onFill: !root.muted && root._filledLength >= 26
+        readonly property bool onFill: root._filledLength >= 30
 
         Rectangle {
             anchors.fill: parent
@@ -205,7 +207,7 @@ Item {
             fill: (iconWrap.onFill || root.muted) ? 1 : 0
             font.pixelSize: 18
             color: root.muted
-                ? (iconWrap.onFill ? root.onAccentColor : root._errorColor)
+                ? (iconWrap.onFill ? Matus.Theming.errorOn : root._errorColor)
                 : (iconWrap.onFill ? root.onAccentColor : Matus.Theming.surfaceVariantOn)
 
             Behavior on color {
@@ -279,11 +281,11 @@ Item {
         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
 
         function calcRatio(mx) {
-            return Math.max(0.0, Math.min(1.0, (mx - root._handleGap) / Math.max(1, width - root._handleGap * 2)));
+            return Math.max(0.0, Math.min(1.0, (mx - root._iconLane - root._handleGap) / Math.max(1, root._mainAvailable)));
         }
 
         onPressed: (mouse) => {
-            if (root.iconClickable && mouse.x <= 36) {
+            if (root._iconLane > 0 && mouse.x <= root._iconLane) {
                 mouse.accepted = false;
                 return;
             }

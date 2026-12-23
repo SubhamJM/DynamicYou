@@ -37,7 +37,7 @@ FocusScope {
     readonly property int visibleRowLimit: 8
 
     property real calculatedListHeight: 48
-    readonly property var searchApps: allApps.map(app => Object.assign({}, app, {result: appResult(app)}))
+    readonly property var searchApps: allApps
     readonly property real targetWidth: 476
     readonly property int panelMargin: 14
     readonly property int resultHeight: 48
@@ -47,15 +47,9 @@ FocusScope {
     readonly property color cOnAccent: Dynamic.Theme.onAccent
     readonly property color cText: Dynamic.Theme.text
     readonly property color cSubtext: Dynamic.Theme.subtext
-    readonly property bool glassCards: Dynamic.Prefs.modulesGlassEnabled
-    readonly property color cRaised: glassCards ? Qt.rgba(
-        Dynamic.Theme.text.r * 0.08 + Dynamic.Theme.m3.surface_container.r * 0.92,
-        Dynamic.Theme.text.g * 0.08 + Dynamic.Theme.m3.surface_container.g * 0.92,
-        Dynamic.Theme.text.b * 0.08 + Dynamic.Theme.m3.surface_container.b * 0.92,
-        0.38
-    ) : Dynamic.Theme.m3.surface_container
-    readonly property color cPressed: glassCards ? Qt.alpha(Dynamic.Theme.text, 0.14) : Dynamic.Theme.m3.surface_container_high
-    readonly property color cSelected: Qt.alpha(Dynamic.Theme.accent, 0.12)
+    readonly property color cRaised: Dynamic.Theme.glassCard
+    readonly property color cPressed: Dynamic.Theme.glassHighest
+    readonly property color cSelected: Qt.alpha(cAccent, 0.18)
     readonly property color cOnSelected: Dynamic.Theme.text
 
     component MIcon: Text {
@@ -324,25 +318,14 @@ FocusScope {
     ]
 
     function matchScore(app, q) {
-        var name = (app.name || "").toLowerCase();
+        var name = app.searchName;
         if (name.indexOf(q) === 0) return 100;
         if (name.indexOf(" " + q) !== -1) return 90;
         if (name.indexOf(q) !== -1) return 80;
 
-        var words = name.split(/[\s\-_]+/);
-        if (words.length > 1) {
-            var initials = "";
-            for (var w = 0; w < words.length; w++) {
-                if (words[w].length > 0) initials += words[w][0];
-            }
-            if (initials.indexOf(q) === 0) return 70;
-        }
-
-        var comment = (app.comment || "").toLowerCase();
-        if (comment.indexOf(q) !== -1) return 50;
-
-        var exec = (app.exec || "").toLowerCase();
-        if (exec.indexOf(q) !== -1) return 40;
+        if (app.initials && app.initials.indexOf(q) === 0) return 70;
+        if (app.searchComment.indexOf(q) !== -1) return 50;
+        if (app.searchExec.indexOf(q) !== -1) return 40;
 
         var ci = 0;
         for (var i = 0; i < name.length && ci < q.length; i++) {
@@ -357,21 +340,6 @@ FocusScope {
         return apps.map(app => ({ app, score: AppUsage.getScore(app.id) }))
             .sort((a, b) => b.score - a.score || a.app.name.localeCompare(b.app.name))
             .map(result => result.app);
-    }
-
-    function appResult(app) {
-        return {
-            kind: "app",
-            title: app.name || "",
-            subtitle: app.comment || "",
-            payload: app.exec || "",
-            exec: app.exec || "",
-            iconName: app.iconName || "",
-            glyph: "apps",
-            actionText: "",
-            appId: app.id || "",
-            rawEntry: app.rawEntry || null
-        };
     }
 
     function rebuildResults(): void {
@@ -628,6 +596,8 @@ FocusScope {
             background: Rectangle {
                 radius: 14
                 color: launcher.cRaised
+                border.width: 1
+                border.color: Qt.alpha(launcher.cAccent, searchInputField.activeFocus ? 0.28 : 0.08)
 
                 Behavior on color {
                     MatusColorAnim {
@@ -699,7 +669,7 @@ FocusScope {
             radius: 10
             color: {
                 if (row.isSelected)
-                    return rowMouse.pressed ? Qt.alpha(launcher.cAccent, 0.18) : launcher.cSelected;
+                    return rowMouse.pressed ? Qt.alpha(launcher.cAccent, 0.28) : launcher.cSelected;
                 if (rowMouse.pressed)
                     return launcher.cPressed;
                 return "transparent";
@@ -755,7 +725,7 @@ FocusScope {
                     text: row.modelData.title
                     color: row.isSelected ? launcher.cOnSelected : launcher.cText
                     font.pixelSize: row.isCalcHero ? 22 : 14
-                    weightAxis: 500
+                    weightAxis: 560
                     textFormat: Text.PlainText
                     tabular: row.isCalcHero
                     elide: Text.ElideRight
@@ -764,7 +734,7 @@ FocusScope {
                 LLabel {
                     width: parent.width
                     text: row.modelData.subtitle
-                    color: row.isSelected ? Qt.alpha(launcher.cText, 0.76) : launcher.cSubtext
+                    color: row.isSelected ? Qt.alpha(launcher.cText, 0.84) : launcher.cSubtext
                     font.pixelSize: 12
                     textFormat: Text.PlainText
                     weightAxis: 420
@@ -783,7 +753,7 @@ FocusScope {
             anchors.bottom: parent.bottom
             height: 1
             color: Qt.alpha(launcher.cText, 0.055)
-            visible: row.index + 1 < row.list.count
+            visible: row.index + 1 < row.list.count && row.y + row.height < row.list.contentY + row.list.height - 1
             opacity: row.isSelected || row.list.currentIndex === row.index + 1 ? 0 : 1
             Behavior on opacity {
                 MatusAnim { type: MatusAnim.FastEffects }

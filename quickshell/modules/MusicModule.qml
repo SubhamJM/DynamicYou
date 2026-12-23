@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "AudioDevices.js" as AudioDevices
 import QtQuick.Layouts
 import QtQuick.Effects
 import Qt5Compat.GraphicalEffects as FX
@@ -536,15 +537,15 @@ Item {
     Process {
         id: fetchSinksProcess
         running: false
-        command: ["python3", Qt.resolvedUrl("../scripts/audio_devices.py").toString().replace("file://", "")]
+        command: ["wpctl", "status"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    var data = JSON.parse(this.text.trim());
+                    const data = AudioDevices.parse(this.text);
                     // Keep delegates alive across polls, including during a drag.
                     const sinks = data.sinks || [];
                     if (musicModule.outputDragging) return;
-                    if (JSON.stringify(sinks) !== JSON.stringify(musicModule.audioSinks))
+                    if (!AudioDevices.equal(sinks, musicModule.audioSinks))
                         musicModule.audioSinks = sinks;
                     for (var i = 0; i < musicModule.audioSinks.length; i++) {
                         if (musicModule.audioSinks[i].isDefault) {
@@ -561,7 +562,7 @@ Item {
         id: fetchSinksTimer
         interval: 1200
         repeat: true
-        running: musicModule.visible
+        running: musicModule.visible && musicModule.subpage && !musicModule.outputDragging
         triggeredOnStart: true
         onTriggered: {
             if (!fetchSinksProcess.running) fetchSinksProcess.running = true;
@@ -775,9 +776,10 @@ Item {
         Image {
             id: backdropArt
             anchors.horizontalCenter: parent.horizontalCenter
-            y: -32
-            width: parent.width + 64
-            height: playback.height + 64
+            // Half-resolution blur, centered behind the same full-size artwork.
+            y: (playback.height - height) / 2
+            width: (parent.width + 64) / 2
+            height: (playback.height + 64) / 2
             source: coverImage.source
             retainWhileLoading: true
             sourceSize: Qt.size(196, 196)
@@ -787,11 +789,12 @@ Item {
         }
         MultiEffect {
             anchors.fill: backdropArt
+            scale: 2
             source: backdropArt
             visible: backdropArt.status === Image.Ready
             autoPaddingEnabled: false
             blurEnabled: true
-            blurMax: 48
+            blurMax: 24
             blur: 1
             opacity: (musicModule.glassMode ? 0.58 : 0.86) - 0.30 * musicModule.sheetProgress
         }
@@ -800,7 +803,7 @@ Item {
             opacity: 1
             gradient: Gradient {
                 GradientStop { position: 0; color: "#18000000" }
-                GradientStop { position: 0.54; color: "#99090b10" }
+                GradientStop { position: 0.54; color: "#ad090b10" }
                 GradientStop { position: 1; color: "#73060910" }
             }
         }
@@ -850,9 +853,9 @@ Item {
             gradient: Gradient {
                 GradientStop { position: 0; color: Qt.alpha("white", Math.max(0, 1 - artwork.topFade * 80)) }
                 GradientStop { position: artwork.topFade; color: "white" }
-                GradientStop { position: 0.64; color: "white" }
-                GradientStop { position: 0.76; color: Qt.alpha("white", 0.82 + 0.18 * artwork.t) }
-                GradientStop { position: 0.91; color: Qt.alpha("white", 0.14 + 0.86 * artwork.t) }
+                GradientStop { position: 0.61; color: "white" }
+                GradientStop { position: 0.74; color: Qt.alpha("white", 0.78 + 0.22 * artwork.t) }
+                GradientStop { position: 0.88; color: Qt.alpha("white", 0.08 + 0.92 * artwork.t) }
                 GradientStop { position: 1; color: Qt.alpha("white", artwork.t) }
             }
         }

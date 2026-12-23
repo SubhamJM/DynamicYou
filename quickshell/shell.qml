@@ -553,7 +553,7 @@ ShellRoot {
     readonly property real barGlassTintOpacity: {
         // Live backgrounds need more contrast behind dense panel text.
         if (root.compositorGlassLayerActive && Prefs.dockGlassTint === 0)
-            return root.modulesGlassActive ? 0.64 : 0.48;
+            return root.modulesGlassActive ? 0.77 : 0.48;
         const base = (Prefs.dockGlassTint > 0 ? Prefs.dockGlassTint : 22) / 100;
         return root.modulesGlassActive ? Math.max(0.22, base) : base;
     }
@@ -664,7 +664,6 @@ ShellRoot {
     // Persistent caches for instant zero-latency module rendering across the entire shell
     property var cachedApps: []
     property bool desktopEntriesIndexed: false
-    property Component launcherDefinition: null
     property var cachedWallpapers: []
     property string cachedActiveWallpaper: ""
     property var cachedBatteryTelemetry: null
@@ -706,6 +705,21 @@ ShellRoot {
         }
     }
 
+    function appResult(app) {
+        return {
+            kind: "app",
+            title: app.name || "",
+            subtitle: app.comment || "",
+            payload: app.exec || "",
+            exec: app.exec || "",
+            iconName: app.iconName || "",
+            glyph: "apps",
+            actionText: "",
+            appId: app.id || "",
+            rawEntry: app.rawEntry || null
+        };
+    }
+
     function syncDesktopEntries() {
         var rawApps = DesktopEntries.applications.values;
         if (!rawApps) return;
@@ -731,21 +745,46 @@ ShellRoot {
             }
             if (!cmdStr && typeof entry.execute !== "function") continue;
             var cleanExec = cmdStr.replace(/%[fFuUiDcnmk]/g, "").trim();
-            list.push({
+            const app = {
                 name: String(entry.name),
                 exec: String(cleanExec),
                 iconName: (entry.icon ? String(entry.icon) : ""),
                 comment: (entry.comment ? String(entry.comment) : (entry.genericName ? String(entry.genericName) : "")),
                 id: (entry.id ? String(entry.id) : ""),
                 rawEntry: entry
-            });
+            };
+            // Normalize once per desktop entry change, never per keystroke.
+            app.searchName = app.name.toLowerCase();
+            app.searchComment = app.comment.toLowerCase();
+            app.searchExec = app.exec.toLowerCase();
+            const words = app.searchName.split(/[\s\-_]+/);
+            app.initials = words.length > 1 ? words.map(word => word.charAt(0)).join("") : "";
+            app.result = appResult(app);
+            list.push(app);
         }
         list.sort(function(a, b) { return a.name.localeCompare(b.name); });
         root.cachedApps = list;
         root.desktopEntriesIndexed = true;
     }
 
-    // Deferred Launcher compilation until requested by the user.
+    // Let the engine compile common pages between interactions. Only definitions
+    // are retained here. The module loader still owns every live page and its timers.
+    Timer {
+        id: warmModules
+        property int nextIndex: 0
+        readonly property var queue: ["launcher", "utility", "calendar", "music", "battery",
+            "wifi", "bluetooth", "taskmanager", "wallpaper", "theme", "notifications"]
+        property var definitions: []
+        interval: 450
+        running: root.activeMode === "idle" && nextIndex < queue.length
+        repeat: true
+        onTriggered: {
+            if (nextIndex && definitions[nextIndex - 1]?.status === Component.Loading) return;
+            if (!root.desktopEntriesIndexed) root.syncDesktopEntries();
+            definitions.push(Qt.createComponent(root.getModuleSource(queue[nextIndex]), Qt.Asynchronous, root));
+            ++nextIndex;
+        }
+    }
 
     // Only cache the current preset. Custom directories belong to the picker.
     property string cachedWallpaperTheme: ""
@@ -1088,7 +1127,7 @@ ShellRoot {
         return rDim?.radius ?? NotchConfig.modeDimensions.idle.radius;
     }
     readonly property bool barAttached: Prefs.barAttached
-    readonly property int barTopGap: barAttached ? 0 : 12
+    readonly property int barTopGap: barAttached ? 0 : 8
     readonly property int cornerCurveRadius: Math.max(20, Math.round(notch.bottomLeftRadius * 1.15))
 
     // OSD Engine
@@ -1657,7 +1696,10 @@ ShellRoot {
         id: reservationPanel
         visible: !root.isWindowFullscreen
         readonly property int reservedHeight: root.isWindowFullscreen ? 0
-            : Prefs.barAutoHide ? 14 : NotchConfig.baseExclusiveZone + 2 * root.barTopGap
+            : Prefs.barAutoHide ? 14
+            : NotchConfig.baseExclusiveZone + root.barTopGap + bottomGap
+        // Hyprland already adds 6 physical pixels above tiled windows (5 at 1.2×).
+        readonly property int bottomGap: Math.max(0, root.barTopGap - Math.round(6 / Screen.devicePixelRatio))
         anchors {
             top: true
             left: true
@@ -1760,8 +1802,6 @@ ShellRoot {
                 item: (!root.notchHidden && root.isScreenRecording && recordingBubble.visible) ? recordingBubble : null
             }
 
-            Region { item: floatingRightBubbles.visible && timerBubble.timerActive ? timerBubble : null }
-            Region { item: floatingRightBubbles.visible && stopwatchBubble.swActive ? stopwatchBubble : null }
 
             Region { item: liveStatus.enabled ? liveStatus : null }
             Region { item: dripNotifications.visible && dripNotifications.hit0.visible ? dripNotifications.hit0 : null }
@@ -2514,19 +2554,21 @@ ShellRoot {
             id: liveStatus
             z: 3
             x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
-            y: root.barTopGap + 4
+            y: root.barTopGap + (NotchConfig.modeDimensions.idle.height - height) / 2
             shown: root.isDashMode && !root.notchHidden && !root.notificationIsland && !root.dashMod?.isIslandActive
             onHoveredChanged: {
                 if (hovered) autoCollapseTimer.stop()
                 else if (root.activeMode === "hover") autoCollapseTimer.restart()
             }
             notices: root.liveNotices ?? []
-            stopwatchActive: stopwatchBubble.swActive
-            stopwatchRunning: stopwatchBubble.swRunning
+            stopwatchActive: Chrono.swActive || TimerService.stopwatchRunning || TimerService.stopwatchTime > 0
+            stopwatchRunning: Chrono.swActive ? Chrono.swRunning : TimerService.stopwatchRunning
             stopwatchTime: Chrono.swActive ? Chrono.clock(Chrono.swElapsed, false)
                 : Chrono.clock(TimerService.stopwatchTime * 10, false)
-            legacyTimer: timerBubble.timerActive && !timerBubble.chronoTimerActive
-            legacyTime: timerBubble.reading
+            readonly property var countdown: TimerService.countdowns.find(c => !c.notified) ?? null
+            legacyTimer: !!countdown || TimerService.pomodoroRunning
+            legacyTime: Chrono.countdown((countdown ? TimerService.countdownSecondsLeft(countdown)
+                : TimerService.pomodoroSecondsLeft) * 1000)
         }
 
 
@@ -2536,7 +2578,7 @@ ShellRoot {
             z: 2
             x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
             anchors.top: parent.top
-            anchors.topMargin: root.notchHidden ? -50 : root.barTopGap + 4
+            anchors.topMargin: root.notchHidden ? -50 : root.barAttached ? 4 : root.barTopGap + (NotchConfig.idleHeight - recordingBubble.bubbleHeight) / 2
             spacing: 6
             opacity: root.notchHidden || liveStatus.grouped ? 0.0 : 1.0
             visible: opacity > 0.001
@@ -2666,267 +2708,6 @@ ShellRoot {
                 }
             }
 
-            // 2. Stopwatch Floating Bubble
-            Item {
-                id: stopwatchBubble
-                readonly property int bubbleHeight: 30
-                readonly property int bubbleRadius: 15
-                readonly property bool swRunning: (typeof Chrono !== "undefined" && Chrono.swRunning)
-                    || (typeof TimerService !== "undefined" && TimerService.stopwatchRunning)
-                readonly property bool swActive: (typeof Chrono !== "undefined" && Chrono.swActive)
-                    || (typeof TimerService !== "undefined" && (TimerService.stopwatchRunning || TimerService.stopwatchTime > 0))
-
-                visible: opacity > 0.001
-                opacity: swActive ? 1.0 : 0.0
-                scale: swActive ? 1.0 : 0.75
-                transformOrigin: Item.Center
-
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
-
-                width: swActive ? ((swBubbleLoader.item ? swBubbleLoader.item.contentWidth : 54) + 24) : 0
-                height: bubbleHeight
-                clip: true
-
-                Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-
-                Loader {
-                    id: swBubbleLoader
-                    anchors.fill: parent
-                    active: stopwatchBubble.visible
-                    sourceComponent: Item {
-                        anchors.fill: parent
-                        readonly property real contentWidth: swContentRow.implicitWidth
-
-                        Rectangle {
-                            id: swSilhouette
-                            anchors.fill: parent
-                            radius: stopwatchBubble.bubbleRadius
-                            color: root.notchSurfaceColor
-                            visible: false
-                        }
-
-                        MultiEffect {
-                            anchors.fill: swSilhouette
-                            source: swSilhouette
-                            z: -1
-                            shadowEnabled: NotchConfig.shadowEnabled
-                            shadowColor: NotchConfig.shadowColor
-                            shadowOpacity: 0.4
-                            shadowBlur: 10
-                            shadowVerticalOffset: 2
-                        }
-
-                        Rectangle {
-                            id: swBg
-                            anchors.fill: parent
-                            radius: stopwatchBubble.bubbleRadius
-                            color: root.notchSurfaceColor
-                            border.width: 1
-                            border.color: Qt.rgba(255, 255, 255, 0.12)
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: parent.radius
-                                color: swMouse.containsMouse
-                                    ? (swMouse.pressed ? Qt.rgba(37, 180, 229, 0.22) : Qt.rgba(37, 180, 229, 0.14))
-                                    : "transparent"
-                                Behavior on color { ColorAnimation { duration: 120 } }
-                            }
-                        }
-
-                        Row {
-                            id: swContentRow
-                            anchors.centerIn: parent
-                            spacing: 6
-
-                            MaterialSymbol {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "timer"
-                                iconSize: 15
-                                color: stopwatchBubble.swRunning
-                                    ? (Theme.colors.primary || "#25b4e5")
-                                    : (Theme.colors.subtext || "#888888")
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: {
-                                    if (typeof Chrono !== "undefined" && Chrono.swActive) {
-                                        return Chrono.clock(Chrono.swElapsed, false);
-                                    }
-                                    if (typeof TimerService !== "undefined" && (TimerService.stopwatchRunning || TimerService.stopwatchTime > 0)) {
-                                        const totalSec = Math.floor(TimerService.stopwatchTime / 100);
-                                        const m = Math.floor(totalSec / 60);
-                                        const s = totalSec % 60;
-                                        return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
-                                    }
-                                    return "00:00";
-                                }
-                                color: stopwatchBubble.swRunning
-                                    ? (Theme.colors.text || "#ffffff")
-                                    : (Theme.colors.subtext || "#888888")
-                                font.family: "Google Sans Flex"
-                                font.pixelSize: 12
-                                font.weight: Font.Bold
-                                font.features: ({ "tnum": 1 })
-                                renderType: Text.NativeRendering
-                            }
-                        }
-
-                        MouseArea {
-                            id: swMouse
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            hoverEnabled: true
-                            onClicked: {
-                                root.openClockTab("stopwatch");
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Countdown Timer Floating Bubble
-            Item {
-                id: timerBubble
-                readonly property int bubbleHeight: 30
-                readonly property int bubbleRadius: 15
-                readonly property var chronoHeadline: (typeof Chrono !== "undefined" && Chrono.headline) ? Chrono.headline : null
-                readonly property bool chronoTimerActive: chronoHeadline !== null && (chronoHeadline.kind === "timer" || chronoHeadline.kind === "pomodoro")
-                readonly property var tsCountdown: (typeof TimerService !== "undefined" && TimerService.countdowns)
-                    ? (TimerService.countdowns.find(c => !c.notified) ?? null)
-                    : null
-                readonly property bool timerActive: chronoTimerActive
-                    || (tsCountdown !== null)
-                    || (typeof TimerService !== "undefined" && TimerService.pomodoroRunning)
-
-                readonly property var tone: Theme.toneFor("time")
-                readonly property bool paused: chronoTimerActive && !chronoHeadline.running
-                readonly property bool finished: chronoTimerActive && chronoHeadline.left <= 0
-                readonly property bool pomodoro: chronoTimerActive ? chronoHeadline.kind === "pomodoro" : !tsCountdown
-                readonly property color ink: paused ? Theme.subtext : pomodoro ? tone.accent : "#91bcff"
-                readonly property int seconds: chronoTimerActive ? Math.max(0, Math.ceil(chronoHeadline.left / 1000))
-                    : tsCountdown ? TimerService.countdownSecondsLeft(tsCountdown)
-                    : typeof TimerService !== "undefined" && TimerService.pomodoroRunning ? TimerService.pomodoroSecondsLeft : 0
-                readonly property int minutes: Math.ceil(seconds / 60)
-                readonly property string reading: {
-                    if (!timerActive) return "";
-                    if (seconds < 60) return seconds + " sec";
-                    if (minutes < 60) return minutes + " min";
-                    return Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + minutes % 60 + " min" : "");
-                }
-
-                height: bubbleHeight
-                width: timerActive ? Math.ceil(Math.max(timerContentRow.implicitWidth, restingLabel.width + 24)) + 22 : 0
-                opacity: timerActive ? 1 : 0
-                visible: opacity > 0.001
-                clip: true
-                Behavior on opacity { NumberAnimation { duration: 175; easing.type: Easing.OutCubic } }
-                Behavior on width {
-                    NumberAnimation {
-                        duration: 255
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: NotchConfig.curveBarStretch
-                    }
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: timerBubble.bubbleRadius
-                    color: Qt.tint(root.notchSurfaceColor, Qt.alpha(timerBubble.ink,
-                        timerMouse.pressed ? 0.18 : timerMouse.containsMouse ? 0.10 : 0))
-                    Behavior on color { ColorAnimation { duration: 140 } }
-                }
-
-                TextMetrics {
-                    id: restingLabel
-                    text: timerBubble.reading
-                    font: countdownDigits.font
-                }
-
-                Row {
-                    id: timerContentRow
-                    anchors.centerIn: parent
-                    spacing: 10
-
-                    Item {
-                        width: 14
-                        height: 16
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        Shape {
-                            id: hourglass
-                            anchors.fill: parent
-                            visible: !timerBubble.paused && !timerBubble.finished
-                            preferredRendererType: Shape.CurveRenderer
-                            ShapePath {
-                                strokeWidth: -1
-                                fillGradient: TimerShapes.LinearGradient {
-                                    x1: 0; y1: 0; x2: 0; y2: 16
-                                    GradientStop { position: 0; color: Qt.darker(timerBubble.ink, 1.22) }
-                                    GradientStop { position: 0.54; color: timerBubble.ink }
-                                    GradientStop { position: 1; color: Qt.tint(timerBubble.ink, "#aaffffff") }
-                                }
-                                startX: 3; startY: 0
-                                PathLine { x: 11; y: 0 }
-                                PathQuad { controlX: 14; controlY: 0; x: 12; y: 4 }
-                                PathLine { x: 8; y: 8 }
-                                PathLine { x: 12; y: 12 }
-                                PathQuad { controlX: 14; controlY: 16; x: 11; y: 16 }
-                                PathLine { x: 3; y: 16 }
-                                PathQuad { controlX: 0; controlY: 16; x: 2; y: 12 }
-                                PathLine { x: 6; y: 8 }
-                                PathLine { x: 2; y: 4 }
-                                PathQuad { controlX: 0; controlY: 0; x: 3; y: 0 }
-                            }
-                            RotationAnimation {
-                                id: flipGlass
-                                target: hourglass
-                                from: 0
-                                to: 180
-                                duration: 460
-                                easing.type: Easing.InOutCubic
-                                onFinished: hourglass.rotation = 0
-                            }
-                            Connections {
-                                target: timerBubble
-                                function onMinutesChanged() {
-                                    if (hourglass.visible && timerBubble.seconds > 0) flipGlass.restart();
-                                }
-                            }
-                        }
-                        MaterialSymbol {
-                            anchors.centerIn: parent
-                            visible: timerBubble.paused || timerBubble.finished
-                            text: timerBubble.finished ? "done" : "pause"
-                            iconSize: 16
-                            color: timerBubble.ink
-                        }
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        id: countdownDigits
-                        text: timerMouse.containsMouse ? Chrono.countdown(timerBubble.seconds * 1000) : timerBubble.reading
-                        color: timerBubble.ink
-                        font.family: Theme.fontFamilyBody
-                        font.pixelSize: 14
-                        font.variableAxes: ({ "wght": 640 })
-                        font.features: ({ "tnum": 1 })
-                        renderType: Text.NativeRendering
-                    }
-                }
-
-                MouseArea {
-                    id: timerMouse
-                    anchors.fill: parent
-                    enabled: timerBubble.timerActive
-                    cursorShape: Qt.PointingHandCursor
-                    hoverEnabled: true
-                    onClicked: root.openClockTab("timer")
-                }
-            }
         }
 
         // Inir-style Media Disc Bubble (circular album art + playback progress ring, left of the bar)
@@ -2986,7 +2767,7 @@ ShellRoot {
             z: 4
             x: notchContainer.x + notch.x - width - panel.activityBubbleGap
             anchors.top: parent.top
-            anchors.topMargin: root.notchHidden ? -50 : root.barTopGap + 4
+            anchors.topMargin: root.notchHidden ? -50 : root.barTopGap + (NotchConfig.idleHeight - height) / 2
             width: 32
             height: 32
 

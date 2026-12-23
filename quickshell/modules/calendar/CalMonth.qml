@@ -1,3 +1,4 @@
+// Month navigation and today marker adapted from Caelestia 435cc227 (licenses/Caelestia.txt).
 import QtQuick
 import qs
 import "../"
@@ -5,6 +6,7 @@ import "../matusnip" as Matus
 
 Item {
     id: month
+    readonly property color weekend: Theme.m3.tertiary ?? month.tone.accent
     readonly property var tone: Theme.toneFor("time")
 
     property int year: Loc.now().getFullYear()
@@ -109,22 +111,60 @@ Item {
         easing.bezierCurve: Matus.MatusMotion.curveEmphasizedDecel
     }
 
-    // Header: Month Year + Nav pills
+    // Caelestia's month navigation, wired to the selected reminder date.
     Item {
         id: head
         width: parent.width
-        height: 36
+        height: 40
 
-        Item {
+        Matus.MatusIconButton {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            width: titleLabels.implicitWidth
+            Accessible.name: I18n.tr("Previous month")
+            buttonSize: 32
+            flat: false
+            iconSize: 20
+            iconName: "chevron_left"
+            restShape: Matus.MaterialShape.Shape.Circle
+            morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+            engage: Matus.MatusIconButton.Engage.Morph
+            bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+            hoverColor: Qt.alpha(month.tone.accent, 0.22)
+            iconColor: Theme.alpha(Theme.text, 0.85)
+            hoverIconColor: Theme.text
+            rippleColor: month.tone.accent
+            onClicked: month.page(-1)
+        }
+
+        Matus.MatusIconButton {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            Accessible.name: I18n.tr("Next month")
+            buttonSize: 32
+            flat: false
+            iconSize: 20
+            iconName: "chevron_right"
+            restShape: Matus.MaterialShape.Shape.Circle
+            morphShape: Matus.MaterialShape.Shape.Cookie9Sided
+            engage: Matus.MatusIconButton.Engage.Morph
+            bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
+            hoverColor: Qt.alpha(month.tone.accent, 0.22)
+            iconColor: Theme.alpha(Theme.text, 0.85)
+            hoverIconColor: Theme.text
+            rippleColor: month.tone.accent
+            onClicked: month.page(1)
+        }
+
+        Item {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(parent.width - 80, titleLabels.implicitWidth + 28)
             height: 32
             transform: Translate { x: month.slideX * 0.24 }
 
             Rectangle {
                 anchors.fill: parent
-                radius: 6
+                radius: height / 2
                 color: Qt.alpha(month.tone.accent, titleMouse.containsMouse ? 0.10 : 0)
                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
             }
@@ -141,20 +181,20 @@ Item {
             Row {
                 id: titleLabels
                 anchors.centerIn: parent
-                spacing: 6
+                spacing: 8
 
                 CalText {
                     anchors.verticalCenter: parent.verticalCenter
                     font.pixelSize: 20
                     weightAxis: 670
-                    color: Theme.text
+                    color: month.tone.accent
                     font.variableAxes: ({ "wght": 600 })
                     text: new Date(month.year, month.monthIndex, 1).toLocaleDateString(I18n.locale, "MMMM")
                 }
 
                 CalText {
                     anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: 13
+                    font.pixelSize: 16
                     weightAxis: 560
                     color: Theme.subtext
                     tabular: true
@@ -163,60 +203,12 @@ Item {
             }
         }
 
-        Row {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 6
+    }
 
-            Matus.MatusIconButton {
-                visible: !month.isCurrent || (month.selected !== null && !month.todaySelected)
-                buttonSize: 32
-                flat: true
-                iconSize: 16
-                iconName: "today"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Morph
-                bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                hoverColor: Qt.alpha(month.tone.accent, 0.22)
-                iconColor: month.tone.accent
-                hoverIconColor: month.tone.accent
-                rippleColor: month.tone.accent
-                onClicked: month.todayRequested()
-            }
-
-            Matus.MatusIconButton {
-                buttonSize: 32
-                flat: true
-                iconSize: 18
-                iconName: "chevron_left"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Morph
-                bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                hoverColor: Qt.alpha(month.tone.accent, 0.22)
-                iconColor: Theme.alpha(Theme.text, 0.85)
-                hoverIconColor: Theme.text
-                rippleColor: month.tone.accent
-                onClicked: month.page(-1)
-            }
-
-            Matus.MatusIconButton {
-                buttonSize: 32
-                flat: true
-                iconSize: 18
-                iconName: "chevron_right"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Morph
-                bgColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                hoverColor: Qt.alpha(month.tone.accent, 0.22)
-                iconColor: Theme.alpha(Theme.text, 0.85)
-                hoverIconColor: Theme.text
-                rippleColor: month.tone.accent
-                onClicked: month.page(1)
-            }
-        }
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.MiddleButton
+        onClicked: month.todayRequested()
     }
 
     WheelHandler {
@@ -239,7 +231,7 @@ Item {
             x: month.slideX
             width: parent.width
             height: parent.height
-            opacity: Math.max(0.2, 1 - Math.abs(month.slideX) / 48)
+            opacity: Math.max(0.2, 1 - Math.abs(month.slideX) / 32)
 
             Row {
                 id: weekRow
@@ -259,7 +251,7 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 11
                         weightAxis: 620
-                        color: (month.mondayFirst ? index >= 5 : index === 0 || index === 6) ? month.tone.accent : Theme.subtext
+                        color: (month.mondayFirst ? index >= 5 : index === 0 || index === 6) ? month.weekend : Theme.subtext
                         text: modelData
                     }
                 }
@@ -275,6 +267,8 @@ Item {
 
                     Item {
                         id: dayCell
+                        required property int index
+                        readonly property bool weekend: month.mondayFirst ? index % 7 >= 5 : index % 7 === 0 || index % 7 === 6
                         required property var modelData
                         readonly property bool isSelected: month.selected !== null
                             && month.selected.year === modelData.year
@@ -288,16 +282,28 @@ Item {
                             anchors.centerIn: parent
                             width: month.cell - 6
                             height: width
-                            radius: 10
+                            visible: !dayCell.modelData.today
+                            radius: dayMouse.pressed ? 10 : width / 2
                             color: dayCell.isSelected
                                 ? month.tone.accent
                                 : Qt.alpha(month.tone.accent, dayMouse.containsMouse ? 0.14 : 0)
-                            border.width: dayCell.modelData.today && !dayCell.isSelected ? 1 : 0
-                            border.color: month.tone.accent
+                            Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastEffects } }
                             scale: dayMouse.pressed ? 0.94 : 1.0
 
                             Behavior on color { ColorAnimation { duration: 110 } }
                             Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                        }
+
+                        Loader {
+                            anchors.centerIn: parent
+                            active: dayCell.modelData.today
+                            sourceComponent: Matus.MaterialShape {
+                                implicitSize: month.cell
+                                shape: Matus.MaterialShape.Shape.Sunny
+                                color: dayCell.isSelected ? month.tone.accent : Qt.alpha(month.tone.accent, 0.17)
+                                scale: dayMouse.pressed ? 0.92 : 1
+                                Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                            }
                         }
 
                         CalText {
@@ -308,7 +314,9 @@ Item {
                             tabular: true
                             color: dayCell.isSelected ? month.tone.onAccent
                                 : dayCell.modelData.today ? month.tone.accent
-                                : dayCell.modelData.other ? Qt.alpha(Theme.text, 0.38) : Theme.text
+                                : dayCell.weekend ? month.weekend : Theme.text
+                            opacity: dayCell.modelData.other && !dayCell.isSelected && !dayCell.modelData.today
+                                ? (dayMouse.containsMouse ? 0.86 : 0.54) : 1
                             text: String(dayCell.modelData.day)
                         }
 
@@ -317,7 +325,7 @@ Item {
                             visible: dayCell.modelData.marked
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 6
+                            anchors.bottomMargin: 8
                             width: 4
                             height: 4
                             radius: 2
@@ -331,6 +339,8 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
+                            Accessible.role: Accessible.Button
+                            Accessible.name: new Date(dayCell.modelData.year, dayCell.modelData.month, dayCell.modelData.day).toLocaleDateString(I18n.locale, "dddd, d MMMM yyyy")
                             onClicked: month.picked(dayCell.modelData.year, dayCell.modelData.month, dayCell.modelData.day)
                         }
                     }

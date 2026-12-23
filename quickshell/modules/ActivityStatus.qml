@@ -82,7 +82,10 @@ Item {
         return ""
     }
     readonly property var transferKeys: items.map(transferKey).filter(key => key !== "")
-    readonly property var bubbleItems: items.filter(item => !hiddenTransfers.includes(transferKey(item)))
+    function isClock(item) {
+        return item?.mode === "timer" || item?.mode === "pomodoro" || item?.mode === "stopwatch"
+    }
+    readonly property var bubbleItems: items.filter(item => !(Prefs.clockInBar && isClock(item)) && !hiddenTransfers.includes(transferKey(item)))
     readonly property bool transfersHidden: transferKeys.length > 0 && transferKeys.every(key => hiddenTransfers.includes(key))
     function toggleIndicators() {
         hiddenTransfers = transfersHidden ? [] : transferKeys.slice()
@@ -92,7 +95,7 @@ Item {
         if (hiddenTransfers.length)
             hiddenTransfers = hiddenTransfers.filter(key => transferKeys.includes(key))
     }
-    readonly property bool grouped: bubbleItems.length > 1 || !!transferKey(bubbleItems[0])
+    readonly property bool grouped: bubbleItems.length > 1 || !!transferKey(bubbleItems[0]) || isClock(bubbleItems[0])
     readonly property var current: bubbleItems[cursor] ?? null
     onGroupedChanged: cursor = 0
     onHoveredChanged: {
@@ -131,12 +134,14 @@ Item {
 
     readonly property bool hovered: hover.containsMouse
     readonly property bool unknown: current?.mode === "folder" && current.progress < 0
-    readonly property real fraction: current?.progress ?? -1
-    readonly property color accent: current?.mode === "recorder" ? Theme.colors.error : Theme.accent
+    readonly property bool clockFace: isClock(current)
+    readonly property real fraction: current?.mode === "stopwatch" && Chrono.swActive
+        ? (Math.floor(Chrono.swElapsed / 1000) % 60) / 60 : current?.progress ?? -1
+    readonly property color accent: clockFace ? Theme.toneFor("time").accent : current?.mode === "recorder" ? Theme.colors.error : Theme.accent
     readonly property string reading: transferKey(current) ? "" : (current?.value ?? "")
-    implicitWidth: content.implicitWidth + (reading || bubbleItems.length > 1 ? 16 : 8)
+    implicitWidth: content.implicitWidth + (clockFace ? 11 : reading || bubbleItems.length > 1 ? 16 : 8)
     width: implicitWidth
-    height: 32
+    height: clockFace ? 28 : 32
     opacity: shown && grouped ? 1 : 0
     visible: opacity > 0.001
     enabled: shown && grouped
@@ -146,28 +151,77 @@ Item {
     Behavior on opacity { NumberAnimation { duration: Theme.ms(165); easing.type: Easing.OutCubic } }
     Behavior on width { NumberAnimation { duration: Theme.ms(190); easing.type: Easing.OutCubic } }
 
+    property color surface: Qt.tint(root.notchSurfaceColor,
+        Qt.alpha(accent, hover.pressed ? 0.19 : hover.containsMouse ? 0.13 : clockFace ? 0 : 0.045))
+    Behavior on surface { ColorAnimation { duration: Theme.ms(120) } }
+
     Rectangle {
         anchors.fill: parent
+        anchors.leftMargin: status.clockFace ? status.height / 2 : 0
         radius: height / 2
-        color: Qt.tint(root.notchSurfaceColor, Qt.alpha(status.accent, hover.pressed ? 0.19 : hover.containsMouse ? 0.13 : 0.045))
-        Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+        topLeftRadius: status.clockFace ? 0 : radius
+        bottomLeftRadius: topLeftRadius
+        color: status.surface
     }
     Row {
         id: content
         anchors.left: parent.left
-        anchors.leftMargin: 4
+        anchors.leftMargin: status.clockFace ? 0 : 4
         anchors.verticalCenter: parent.verticalCenter
         spacing: 7
         Item {
-            width: 24
-            height: 24
+            width: status.clockFace ? status.height : 24
+            height: width
+            anchors.verticalCenter: parent.verticalCenter
+
+            // Miniature of the Today dial. Only the hand changes each second.
+            Rectangle {
+                anchors.centerIn: parent
+                visible: status.clockFace
+                width: parent.width
+                height: width
+                radius: width / 2
+                color: status.accent
+                Item {
+                    anchors.fill: parent
+                    visible: status.current?.playing !== false
+                    rotation: status.fraction * 360
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.verticalCenter
+                        anchors.bottomMargin: -1
+                        width: 2
+                        height: 10
+                        radius: 1
+                        antialiasing: true
+                        color: Theme.toneFor("time").onAccent
+                    }
+                }
+                Rectangle {
+                    anchors.centerIn: parent
+                    visible: status.current?.playing !== false
+                    width: 4
+                    height: width
+                    radius: 2
+                    color: Theme.toneFor("time").onAccent
+                }
+                Row {
+                    anchors.centerIn: parent
+                    visible: status.current?.playing === false
+                    spacing: 3
+                    Repeater {
+                        model: 2
+                        Rectangle { width: 3; height: 12; radius: 1.5; color: Theme.toneFor("time").onAccent }
+                    }
+                }
+            }
             Shape {
                 id: dial
                 anchors.fill: parent
-                visible: status.unknown || status.fraction >= 0
+                visible: !status.clockFace && (status.unknown || status.fraction >= 0)
                 preferredRendererType: Shape.CurveRenderer
                 property real sweep: status.unknown ? 100 : 360 * Math.max(0, Math.min(1, status.fraction))
-                Behavior on sweep { NumberAnimation { duration: Theme.ms(340); easing.type: Easing.OutCubic } }
+                Behavior on sweep { enabled: status.current?.mode !== "stopwatch" || status.fraction > 0; NumberAnimation { duration: Theme.ms(340); easing.type: Easing.OutCubic } }
                 RotationAnimator on rotation {
                     running: status.unknown && status.visible
                     from: 0; to: 360; duration: 1200; loops: Animation.Infinite
@@ -188,6 +242,7 @@ Item {
             }
             Text {
                 anchors.centerIn: parent
+                visible: !status.clockFace
                 text: status.current?.mode === "folder" ? "arrow_downward" : status.current?.glyph ?? ""
                 font.family: Theme.fontFamilyIcon
                 font.pixelSize: dial.visible ? 14 : 19
@@ -201,10 +256,11 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             width: Math.max(28, implicitWidth)
             font.family: "Google Sans Flex"
-            font.pixelSize: 12
+            font.pixelSize: status.clockFace ? 14 : 12
             font.features: ({ "tnum": 1 })
-            font.weight: Font.DemiBold
-            color: Theme.text
+            font.weight: status.clockFace ? Font.Medium : Font.DemiBold
+            color: status.clockFace ? (Theme.colors.text_primary ?? Theme.text) : Theme.text
+            renderType: Text.NativeRendering
         }
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
@@ -228,7 +284,7 @@ Item {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
         hoverEnabled: true
-        onClicked: root.switchMode("activities", true)
+        onClicked: status.clockFace && status.bubbleItems.length === 1 ? status.open(status.current) : root.switchMode("activities", true)
         onWheel: event => {
             const count = status.bubbleItems.length
             if (count > 1 && event.angleDelta.y)

@@ -61,7 +61,8 @@ Item {
     }
 
     function isToday() {
-        return page.gone(0, 0) && !page.gone(23, 59);
+        const now = Loc.now();
+        return page.selected.year === now.getFullYear() && page.selected.month === now.getMonth() && page.selected.day === now.getDate();
     }
 
     function startVisit() {
@@ -207,7 +208,7 @@ Item {
             font.weight: Font.Normal
             font.variableAxes: ({ "wght": 620 })
             font.features: ({ "tnum": 1 })
-            renderType: Text.QtRendering
+            renderType: Text.NativeRendering
 
             onTextEdited: {
                 if (field.text !== "") digit.typed(parseInt(field.text, 10));
@@ -291,7 +292,7 @@ Item {
 
         // Fixed six-week grid keeps the month and agenda aligned.
         Rectangle {
-            Layout.preferredWidth: 376
+            Layout.preferredWidth: 374
             Layout.fillHeight: true
             radius: 15
             color: Theme.glassLow
@@ -317,7 +318,10 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 15
-            color: Theme.glassLow
+            gradient: Gradient {
+                GradientStop { position: 0; color: Matus.Theming.mix(page.tone.accent, Theme.glassLow, 0.13) }
+                GradientStop { position: 0.42; color: Theme.glassLow }
+            }
 
             Item {
                 anchors.fill: parent
@@ -328,20 +332,12 @@ Item {
                     width: parent.width
                     spacing: 12
 
-                    Rectangle {
-                        Layout.preferredWidth: 46
-                        Layout.preferredHeight: 46
-                        radius: 10
+                    CalText {
+                        text: page.selectedDate.toLocaleDateString(I18n.locale, "dd")
                         color: page.tone.accent
-
-                        CalText {
-                            anchors.centerIn: parent
-                            text: page.selectedDate.toLocaleDateString(I18n.locale, "d")
-                            font.pixelSize: 22
-                            font.variableAxes: ({ "wght": 600 })
-                            tabular: true
-                            color: page.tone.onAccent
-                        }
+                        font.pixelSize: 46
+                        weightAxis: 650
+                        tabular: true
                     }
 
                     ColumnLayout {
@@ -351,8 +347,8 @@ Item {
                         CalText {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
-                            font.pixelSize: 18
-                            font.variableAxes: ({ "wght": 580 })
+                            font.pixelSize: 20
+                            weightAxis: 600
                             text: page.selectedDate.toLocaleDateString(I18n.locale, I18n.tr("dddd"))
                         }
 
@@ -507,18 +503,18 @@ Item {
                     }
                 }
 
-                Column {
+                Row {
                     visible: page.dayItems.length === 0
                     anchors.centerIn: list
                     spacing: 8
                     CalIcon {
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
                         text: "event_available"
-                        font.pixelSize: 30
+                        font.pixelSize: 19
                         color: page.tone.accent
                     }
                     CalText {
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
                         font.pixelSize: 13
                         color: Theme.subtext
                         text: I18n.tr("No reminders scheduled")
@@ -533,21 +529,32 @@ Item {
                     Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     anchors.bottom: parent.bottom
                     width: parent.width
-                    spacing: 10
+                    spacing: 12
 
-                    CalText {
-                        text: I18n.tr("New reminder")
-                        font.pixelSize: 14
-                        font.variableAxes: ({ "wght": 570 })
+                    Row {
+                        spacing: 7
+                        CalIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "add_alert"
+                            color: page.tone.accent
+                            font.pixelSize: 18
+                        }
+                        CalText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: I18n.tr("New reminder")
+                            weightAxis: 600
+                            font.pixelSize: 16
+                        }
                     }
 
                     Rectangle {
                         width: form.width
                         height: 38
-                        radius: 8
-                        color: Qt.alpha(Theme.text, nameInput.activeFocus ? 0.075 : 0.05)
+                        radius: 12
+                        color: nameInput.activeFocus ? Qt.tint(Theme.glassHigh, Qt.alpha(page.tone.accent, 0.10)) : Theme.glassHigh
                         border.width: 1
-                        border.color: nameInput.activeFocus ? Qt.alpha(page.tone.accent, 0.75) : Qt.alpha(Theme.text, 0.07)
+                        border.color: Qt.alpha(page.tone.accent, nameInput.activeFocus ? 0.48 : 0.08)
+                        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
                         CalText {
                             anchors.left: parent.left
@@ -567,7 +574,7 @@ Item {
                             verticalAlignment: TextInput.AlignVCenter
                             font.family: "Google Sans Flex"
                             font.pixelSize: 13
-                            renderType: Text.QtRendering
+                            renderType: Text.NativeRendering
                             color: Theme.text
                             selectionColor: page.tone.accent
                             selectedTextColor: page.tone.onAccent
@@ -594,7 +601,7 @@ Item {
                         id: repeatTrack
                         width: form.width
                         height: 38
-                        radius: 9
+                        radius: 12
                         color: Qt.alpha(Theme.text, 0.055)
 
                         readonly property real segmentWidth: (width - 6) / Math.max(1, Agenda.repeatOptions.length)
@@ -605,7 +612,7 @@ Item {
                             y: 3
                             width: repeatTrack.segmentWidth
                             height: repeatTrack.height - 6
-                            radius: 6
+                            radius: 9
                             color: page.tone.accent
                             Behavior on x { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
                         }
@@ -637,8 +644,9 @@ Item {
                         CalText {
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
-                            font.pixelSize: 12
-                            color: Theme.subtext
+                            font.pixelSize: 14
+                            weightAxis: 500
+                            color: Theme.text
                             text: I18n.tr("Time")
                         }
 
@@ -707,7 +715,8 @@ Item {
                         height: 32
                         buttonHeight: 32
                         fixedRounding: true
-                        fixedRadius: 8
+                        fixedRadius: 12
+                        accentColor: page.tone.accent
                         inactiveColor: Theme.glassHighest
                         horizontalPadding: 14
                         fontSize: 12

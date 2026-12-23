@@ -130,7 +130,7 @@ Item {
                         height: cloud.height * [0.65, 1, 0.74][index]
                         width: height
                         radius: height / 2
-                        anchors.bottom: parent.bottom
+                        anchors.bottom: cloud.bottom
                         x: (cloud.width - width) * [0.18, 0.48, 0.78][index]
                         color: root.ink
                     }

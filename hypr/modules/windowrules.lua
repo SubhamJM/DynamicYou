@@ -159,6 +159,14 @@ end
 --  Floating, Centering & Dialog Rules
 -- ==================================================
 
+hl.window_rule({
+    name = "luciole-file-chooser",
+    match = { class = "^dev[.]noctalia[.]luciole-chooser$" },
+    float = true,
+    center = true,
+    size = { "(monitor_w*0.57)", "(monitor_h*0.60)" }
+})
+
 -- Grouped File Dialogs (Open, Save, etc)
 hl.window_rule({
     match = { title = "^(Open File|Select a File|Open Folder|Save As|Library|File Upload|Add Folder to Workspace|Authentication [rR]equired)(.*)$" },

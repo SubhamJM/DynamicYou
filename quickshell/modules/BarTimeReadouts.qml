@@ -4,14 +4,12 @@ import qs
 
 Row {
     id: readouts
-    readonly property var runningTimer: {
-        const timer = Chrono.headline;
-        return timer && timer.running && timer.kind !== "stopwatch" ? timer : null;
-    }
+    required property var clocks
+    readonly property var current: clocks.find(c => c.playing) ?? clocks[0] ?? null
 
     signal openRequested(string tab)
 
-    visible: false
+    visible: Prefs.clockInBar && current !== null
     spacing: 6
 
     Rectangle {
@@ -64,18 +62,10 @@ Row {
     }
 
     Readout {
-        visible: readouts.runningTimer !== null
-        glyph: "hourglass_top"
-        label: readouts.runningTimer?.label ?? "Timer"
-        text: readouts.runningTimer ? Chrono.countdown(readouts.runningTimer.left) : ""
-        onClicked: readouts.openRequested("timer")
-    }
-
-    Readout {
-        visible: Chrono.swRunning
-        glyph: "timer"
-        label: "Stopwatch"
-        text: Chrono.swRunning ? Chrono.clock(Chrono.swElapsed, false) : ""
-        onClicked: readouts.openRequested("stopwatch")
+        glyph: readouts.current?.playing === false ? "pause" : readouts.current?.glyph ?? ""
+        label: readouts.current?.title ?? ""
+        text: (readouts.current?.value ?? "") + (readouts.clocks.length > 1 ? " +" + (readouts.clocks.length - 1) : "")
+        onClicked: readouts.openRequested(readouts.clocks.length > 1 ? "activities"
+            : readouts.current?.mode === "stopwatch" ? "stopwatch" : "timer")
     }
 }

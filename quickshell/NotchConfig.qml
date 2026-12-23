@@ -88,11 +88,13 @@ QtObject {
     // ==========================================
     // 4. STATIC NOTCH BASE DIMENSIONS
     // ==========================================
+    readonly property int idleHeight: Prefs.barAttached ? 40 : 36
+    readonly property int hoverHeight: idleHeight + 4
     readonly property int baseExclusiveZone: modeDimensions.idle.height     // Wayland layer shell exclusive reservation
 
     readonly property var modeDimensions: ({
-        "idle":          { width: 180, height: 40,  radius: 20 },
-		"hover":         { width: 440, height: 44,  radius: 22 },
+        "idle":          { width: 180, height: idleHeight, radius: idleHeight / 2 },
+		"hover":         { width: 440, height: hoverHeight, radius: hoverHeight / 2 },
 		"switcher":      { width: 800, height: 420, radius: 22 },
         "launcher":      { width: 476, height: 208, radius: 24 },
         "theme":         { width: 600, height: 184, radius: 24 },

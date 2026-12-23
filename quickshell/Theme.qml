@@ -485,20 +485,22 @@ QtObject {
     function axes(s, w, r) { return ({ "wght": w || 400, "opsz": s || 12 }); }
 
     readonly property bool moduleGlassActive: typeof Prefs !== "undefined" && Boolean(Prefs.modulesGlassEnabled)
-    function glassSurface(baseColor, alpha) {
+    function glassSurface(baseColor, alpha, lift = 0.09) {
         if (!theme.moduleGlassActive) return baseColor;
         const c = Qt.color(baseColor);
         const t = Qt.color(theme.text);
-        const r = 0.09 * t.r + 0.91 * c.r;
-        const g = 0.09 * t.g + 0.91 * c.g;
-        const b = 0.09 * t.b + 0.91 * c.b;
+        const r = c.r + (t.r - c.r) * lift;
+        const g = c.g + (t.g - c.g) * lift;
+        const b = c.b + (t.b - c.b) * lift;
         return Qt.rgba(r, g, b, alpha);
     }
 
-    readonly property color glassLow: theme.glassSurface(theme.m3.surface_container_low ?? "#191a1e", 0.28)
-    readonly property color glassCard: theme.glassSurface(theme.m3.surface_container ?? "#202126", 0.34)
-    readonly property color glassHigh: theme.glassSurface(theme.m3.surface_container_high ?? "#282a2f", 0.42)
-    readonly property color glassHighest: theme.glassSurface(theme.m3.surface_container_highest ?? "#383a3f", 0.50)
+    // Separate adjacent elevations even when a bright window sits under the glass.
+    readonly property color glassLowest: theme.glassSurface(theme.m3.surface_container_lowest ?? "#100f14", 0.62, 0)
+    readonly property color glassLow: theme.glassSurface(theme.m3.surface_container_low ?? "#191a1e", 0.56, 0.01)
+    readonly property color glassCard: theme.glassSurface(theme.m3.surface_container ?? "#202126", 0.64, 0.07)
+    readonly property color glassHigh: theme.glassSurface(theme.m3.surface_container_high ?? "#282a2f", 0.68, 0.10)
+    readonly property color glassHighest: theme.glassSurface(theme.m3.surface_container_highest ?? "#383a3f", 0.74, 0.13)
 
     readonly property color bg: theme.colors.bg
     readonly property color bgTile: theme.colors.card_bg

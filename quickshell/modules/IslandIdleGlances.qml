@@ -16,6 +16,7 @@ RowLayout {
     property string activeNetName: ""
     property int activeNetSignal: 0
 
+    required property var clocks
     signal timerOpenRequested(string tab)
 
     spacing: 8
@@ -100,6 +101,7 @@ RowLayout {
     }
 
     BarTimeReadouts {
+        clocks: root.clocks
         Layout.alignment: Qt.AlignVCenter
         onOpenRequested: tab => root.timerOpenRequested(tab)
     }
