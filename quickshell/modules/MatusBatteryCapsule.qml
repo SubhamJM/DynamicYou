@@ -80,6 +80,12 @@ Item {
     // Charging bolt beside the capsule so embedded percentage remains clear
     Shape {
         id: chargingBolt
+        onVisibleChanged: if (visible) chargePulse.restart()
+        SequentialAnimation {
+            id: chargePulse
+            NumberAnimation { target: chargingBolt; property: "scale"; from: 0.6; to: 1.24; duration: 150; easing.type: Easing.OutCubic }
+            NumberAnimation { target: chargingBolt; property: "scale"; to: 1; duration: 170; easing.type: Easing.InOutQuad }
+        }
         visible: root.batteryPresent && root.batteryCharging
         anchors.left: batteryBody.right
         anchors.leftMargin: 2

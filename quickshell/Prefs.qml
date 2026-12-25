@@ -666,6 +666,8 @@ Singleton {
     property alias dockIconTiles: s.dockIconTiles
     property alias dockGlassEnabled: s.dockGlassEnabled
     property alias dockGlassBehind: s.dockGlassBehind
+    property alias desktopWeather: s.desktopWeather
+    property alias glanceOrder: s.glanceOrder
     property alias barGlassEnabled: s.barGlassEnabled
     property alias barGlassBehind: s.barGlassBehind
     // Keep existing module bindings on the same persisted switch as the bar.
@@ -1213,6 +1215,8 @@ Singleton {
         "dockIconTiles": false,
         "dockGlassEnabled": true,
         "dockGlassBehind": "compositor",
+        "desktopWeather": true,
+        "glanceOrder": "0123",
         "barGlassEnabled": true,
         "barGlassBehind": "compositor",
         "dockGlassBlur": 13,
@@ -1992,6 +1996,8 @@ Singleton {
             property bool dockIconTiles: false
             property bool dockGlassEnabled: true
             property string dockGlassBehind: "compositor"
+            property bool desktopWeather: true
+            property string glanceOrder: "0123"
             property bool barGlassEnabled: true
             property string barGlassBehind: "compositor"
             property int dockGlassBlur: 13

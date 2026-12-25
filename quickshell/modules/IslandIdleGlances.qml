@@ -7,7 +7,7 @@ import "."
 import "./widgets"
 
 // MatuShell ungrouped island layout, backed by Dynamic You services.
-RowLayout {
+Item {
     id: root
 
     property date clockDate: new Date()
@@ -19,7 +19,34 @@ RowLayout {
     required property var clocks
     signal timerOpenRequested(string tab)
 
-    spacing: 8
+    property bool editing: false
+    signal finished()
+    readonly property string order: /^[0-3]{4}$/.test(Prefs.glanceOrder)
+        && ["0","1","2","3"].every(c => Prefs.glanceOrder.includes(c)) ? Prefs.glanceOrder : "0123"
+    readonly property var indicators: [weather, dateTime, connection, battery]
+    function orderAt(index, px) {
+        const keys = order.split("");
+        keys.splice(keys.indexOf(String(index)), 1);
+        let target = 0;
+        for (const id of keys) {
+            const item = indicators[Number(id)];
+            if (px > offset(Number(id)) + item.implicitWidth / 2) target++;
+        }
+        keys.splice(target, 0, String(index));
+        return keys.join("");
+    }
+
+    function offset(key) {
+        let x = 0;
+        for (const id of order) {
+            if (Number(id) === key) break;
+            x += indicators[Number(id)].implicitWidth + 8;
+        }
+        return x;
+    }
+    implicitWidth: weather.implicitWidth + dateTime.implicitWidth + connection.implicitWidth
+        + battery.implicitWidth + 24 + (readouts.visible ? readouts.implicitWidth + 8 : 0)
+        + (editing ? 36 : 0)
     implicitHeight: 28
 
     readonly property color fgPrimary: Theme.colors.text_primary ?? "#f5f5f7"
@@ -60,6 +87,10 @@ RowLayout {
     Component.onCompleted: WeatherSource.ensure()
 
     RowLayout {
+        id: weather
+        anchors.verticalCenter: parent.verticalCenter
+        x: root.offset(0)
+        Behavior on x { enabled: root.editing; NumberAnimation { duration: 175; easing.type: Easing.OutCubic } }
         Layout.alignment: Qt.AlignVCenter
         spacing: 4
         GlanceIcon {
@@ -81,8 +112,12 @@ RowLayout {
     }
 
     RowLayout {
+        id: dateTime
+        anchors.verticalCenter: parent.verticalCenter
+        x: root.offset(1)
+        Behavior on x { enabled: root.editing; NumberAnimation { duration: 175; easing.type: Easing.OutCubic } }
         Layout.alignment: Qt.AlignVCenter
-        Layout.topMargin: 2
+        anchors.verticalCenterOffset: 1
         spacing: 4
         GlanceLabel { text: Qt.formatDate(root.clockDate, "ddd, MMM d") }
         GlanceLabel { text: "•"; color: root.isScreenRecording ? Theme.colors.error : root.fgPrimary }
@@ -90,6 +125,17 @@ RowLayout {
     }
 
     GlanceIcon {
+        id: connection
+        anchors.verticalCenter: parent.verticalCenter
+        x: root.offset(2)
+        Behavior on x { enabled: root.editing; NumberAnimation { duration: 175; easing.type: Easing.OutCubic } }
+        onTextChanged: networkPulse.restart()
+        SequentialAnimation on scale {
+            id: networkPulse
+            running: false
+            NumberAnimation { from: 0.7; to: 1.12; duration: 125; easing.type: Easing.OutCubic }
+            NumberAnimation { to: 1; duration: 125; easing.type: Easing.OutQuad }
+        }
         text: !root.isNetConnected ? "android_cell_5_bar_off"
             : root.ethernetConnected ? "lan"
             : root.wifiSignalPct < 50 ? "android_cell_4_bar" : "android_cell_5_bar"
@@ -97,12 +143,59 @@ RowLayout {
     }
 
     MatusBatteryCapsule {
+        id: battery
+        anchors.verticalCenter: parent.verticalCenter
+        x: root.offset(3)
+        Behavior on x { enabled: root.editing; NumberAnimation { duration: 175; easing.type: Easing.OutCubic } }
         Layout.alignment: Qt.AlignVCenter
     }
 
     BarTimeReadouts {
+        id: readouts
+        anchors.right: parent.right
+        anchors.rightMargin: root.editing ? 36 : 0
+        anchors.verticalCenter: parent.verticalCenter
         clocks: root.clocks
         Layout.alignment: Qt.AlignVCenter
         onOpenRequested: tab => root.timerOpenRequested(tab)
+    }
+
+    Repeater {
+        model: root.editing ? 4 : 0
+        delegate: Rectangle {
+            id: handle
+            required property int index
+            readonly property var indicator: root.indicators[index]
+            x: indicator.x - 3
+            width: indicator.implicitWidth + 6
+            height: 28
+            radius: 10
+            color: Qt.alpha(root.accentColor, dragger.pressed ? 0.32 : dragger.containsMouse ? 0.22 : 0.1)
+            MouseArea {
+                id: dragger
+                anchors.fill: parent
+                hoverEnabled: true
+                preventStealing: true
+                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                onPositionChanged: mouse => {
+                    if (!pressed) return;
+                    const px = mapToItem(root, mouse.x, mouse.y).x;
+                    const next = root.orderAt(handle.index, px);
+                    if (next !== root.order) Prefs.glanceOrder = next;
+                }
+            }
+        }
+    }
+    Rectangle {
+        anchors.right: parent.right
+        visible: root.editing
+        width: 28; height: 28; radius: 14
+        color: root.accentColor
+        GlanceIcon { anchors.centerIn: parent; text: "check"; color: Theme.onAccent }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.finished()
+        }
     }
 }

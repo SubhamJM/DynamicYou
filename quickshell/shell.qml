@@ -36,6 +36,36 @@ ShellRoot {
 
     ScreenSnip { id: screenSnip; barGap: root.barTopGap }
 
+    // Live ink has no capture file or exporter. Destroy its canvas on exit.
+    Loader {
+        id: liveInk
+        active: false
+        property var output: null
+        property int currentMode: 2
+        readonly property bool isOpen: active
+        readonly property bool closing: false
+        sourceComponent: Matus.AreaPickerOverlay {
+            screen: liveInk.output
+            host: liveInk
+            liveDrawing: true
+            barGap: root.barTopGap
+            windowNamespace: "dynamic-you-snip"
+            onCancelled: liveInk.active = false
+        }
+    }
+
+    function toggleAnnotation() {
+        if (liveInk.active) {
+            liveInk.active = false;
+            return "CLOSED";
+        }
+        if (screenSnip.busy) return "BUSY";
+        root.collapseToIdle();
+        liveInk.output = Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0];
+        liveInk.active = true;
+        return "OPEN";
+    }
+
     property bool radialWallOpen: false
     property bool radialWallKeepAlive: false
 
@@ -154,6 +184,18 @@ ShellRoot {
     }
 
     property string activeMode: "idle"
+    property bool arrangingIsland: false
+    function arrangeIsland() {
+        root.collapseToIdle();
+        root.barHoverRevealed = true;
+        root.arrangingIsland = true;
+        arrangeTimeout.restart();
+    }
+    Timer {
+        id: arrangeTimeout
+        interval: 20000
+        onTriggered: root.arrangingIsland = false
+    }
     property bool settingsOpen: false
     property string initialSettingsPage: "keybinds"
     property string previousExpandedMode: "theme"
@@ -851,6 +893,7 @@ ShellRoot {
             case "notifications": return Qt.resolvedUrl("modules/NotificationModule.qml");
             case "utility":       return Qt.resolvedUrl("modules/UtilityModule.qml");
             case "music":         return Qt.resolvedUrl("modules/MusicModule.qml");
+            case "profiles":      return Qt.resolvedUrl("modules/FocusProfiles.qml");
             case "notes":         return Qt.resolvedUrl("modules/NotesModule.qml");
             case "cheatsheet":    return Qt.resolvedUrl("modules/KeybindsModule.qml");
             case "pixiv":         return Qt.resolvedUrl("modules/PixivModule.qml");
@@ -942,6 +985,7 @@ ShellRoot {
     }
 
     onActiveModeChanged: {
+        if (activeMode !== "idle") arrangingIsland = false;
         pageExit.stop();
         modulesContainer.pendingPage = "";
         modulesContainer.exitProgress = 0;
@@ -1048,6 +1092,9 @@ ShellRoot {
             calculatedHeight = (root.battMod && root.battMod.calculatedHeight)
                 ? root.battMod.calculatedHeight
                 : (NotchConfig.modeDimensions["battery"] ? NotchConfig.modeDimensions["battery"].height : 382);
+        } else if (activeMode === "profiles") {
+            calculatedHeight = root.loadedExpandedMode === "profiles" && moduleLoader.item
+                ? moduleLoader.item.targetHeight : NotchConfig.modeDimensions.profiles.height;
         } else if (activeMode === "notes") {
             calculatedHeight = (root.notesMod && root.notesMod.isWideMode) ? 520 : 480;
         } else if (activeMode === "transition" || activeMode === "powermenu" || activeMode === "cheatsheet") {
@@ -1290,7 +1337,12 @@ ShellRoot {
         onPressed: WidgetStore.toggleSidebar()
     }
 
+    function showWorkspaceOverview(): void {
+        if (!LockConfig.locked) altTab.overview()
+    }
+    GlobalShortcut { name: "workspaceOverview"; onPressed: root.showWorkspaceOverview() }
     function cycleWindow(delta: int): void {
+        if (altTab.standalone) altTab.standalone = false
         if (LockConfig.locked) return
         if (root.activeMode !== "idle" && root.activeMode !== "switcher") root.collapseToIdle()
         altTab.cycle(delta)
@@ -1301,6 +1353,7 @@ ShellRoot {
 
     IpcHandler {
         target: "workspaces"
+        function overview(): void { root.showWorkspaceOverview() }
 
         function open(): void {
             if (root.activeMode !== "hover")
@@ -1636,8 +1689,11 @@ ShellRoot {
             root.triggerScreenshotHub(filePath);
             return "OK";
         }
+        function arrangeIsland(): void { root.arrangeIsland(); }
+        function annotate(): string { return root.toggleAnnotation(); }
         function showSnip(filePath: string, outputName: string): string {
             root.dismissScreenshotIsland();
+            if (liveInk.active) return "BUSY";
             return screenSnip.open(filePath, outputName) ? "OK" : "BUSY";
         }
         function dismissScreenshotIsland(): string {
@@ -1816,7 +1872,7 @@ ShellRoot {
 
         WlrLayershell.keyboardFocus: (root.notesPinned || root.activeMode === "shelf") && !root.settingsOpen ? WlrKeyboardFocus.OnDemand
             : (root.wallSortMod && root.wallSortMod.browsingFolder) ? WlrKeyboardFocus.None
-            : (root.settingsOpen || (root.activeMode !== "idle" && root.activeMode !== "hover" && root.activeMode !== "compact" && root.activeMode !== "workspace_peek" && root.activeMode !== "dashboard_peek" && root.activeMode !== "osd" && root.activeMode !== "switcher"))
+            : (root.settingsOpen || (root.activeMode !== "idle" && root.activeMode !== "hover" && root.activeMode !== "compact" && root.activeMode !== "workspace_peek" && root.activeMode !== "dashboard_peek" && root.activeMode !== "osd" && (root.activeMode !== "switcher" || altTab.standalone)))
             ? WlrKeyboardFocus.Exclusive
             : WlrKeyboardFocus.None
 
@@ -1870,7 +1926,7 @@ ShellRoot {
             onEntered: {
                 autoCollapseTimer.stop();
                 root.barHoverRevealed = true;
-                if (root.activeMode === "idle") root.activeMode = "hover";
+                if (!root.arrangingIsland && root.activeMode === "idle") root.activeMode = "hover";
             }
         }
 
@@ -1881,7 +1937,7 @@ ShellRoot {
             // Auto-hide only ever applies to the idle/hover dash. An expanded popup
             // (launcher, wifi, calendar, ...) opened deliberately must stay until the
             // user closes it, even with a window under the bar and the mouse elsewhere.
-            running: Prefs.barAutoHide
+            running: Prefs.barAutoHide && !root.arrangingIsland
                 && !root.isExpanding
                 && (root.barDodgingWindow || root.isWindowFullscreen || root.activeMode === "hover")
                 && (root.barHoverRevealed || root.activeMode === "hover")
@@ -2093,7 +2149,7 @@ ShellRoot {
                 onEntered: {
                     autoCollapseTimer.stop();
                     if (root.isWindowFullscreen || Prefs.barAutoHide) root.barHoverRevealed = true;
-                    if (root.activeMode === "idle") root.activeMode = "hover";
+                    if (!root.arrangingIsland && root.activeMode === "idle") root.activeMode = "hover";
                 }
                 onExited: {
                     if (root.activeMode === "hover" && !root.openedViaShortcut && !notchHoverHandler.hovered) {
@@ -2186,11 +2242,17 @@ ShellRoot {
                 bottomLeftRadius: root.targetRadius
                 bottomRightRadius: bottomLeftRadius
 
-                // Preserve the launcher's own opening and closing choreography.
+                // Share the shell entrance curve. Once open, only the results height
+                // needs to follow fast changes in the query.
+                Timer {
+                    id: launcherOpening
+                    interval: 265
+                    running: root.activeMode === "launcher"
+                }
                 readonly property bool panelMotion: root.isExpanding ? root.activeMode !== "launcher"
                     : root.closingPanel && root.loadedExpandedMode !== "launcher"
                 readonly property bool isDirectSwitch: root.isExpanding && pageReveal.running
-                readonly property int morphDuration: panelMotion ? (root.closingPanel ? 215 : isDirectSwitch ? 220 : 265)
+                readonly property int morphDuration: (panelMotion || root.activeMode === "launcher") ? (root.closingPanel ? 215 : isDirectSwitch ? 220 : 265)
                     : root.closingPanel ? NotchConfig.animNotchExit
                     : root.isOsdMode ? NotchConfig.animOsdMorph
                     : !root.barAttached && root.activeMode === "hover" ? NotchConfig.animBarStretch
@@ -2200,7 +2262,7 @@ ShellRoot {
                     : isDirectSwitch ? NotchConfig.animNotchSwitch
                     : root.isExpanding ? NotchConfig.popupOpenDuration(root.targetWidth, root.targetHeight)
                     : NotchConfig.animNotchExit
-                readonly property var morphCurve: panelMotion
+                readonly property var morphCurve: (panelMotion || root.activeMode === "launcher")
                     ? (root.closingPanel ? [0.32, 0.08, 0.26, 1, 1, 1] : [0.27, 0.16, 0.18, 1, 1, 1])
                     : root.closingPanel ? NotchConfig.curveAccel
                     : !root.barAttached && root.isDashMode
@@ -2232,7 +2294,7 @@ ShellRoot {
                         && !(root.activeMode === "bluetooth" && root.btMod?.resizingRows)
                         && !(root.activeMode === "music" && root.musicMod?.resizingRows)
                     NumberAnimation {
-                        duration: notch.morphDuration
+                        duration: root.activeMode === "launcher" && !launcherOpening.running ? 145 : notch.morphDuration
                         easing.type: Easing.BezierSpline
                         easing.bezierCurve: notch.morphCurve
                     }
@@ -2300,7 +2362,8 @@ ShellRoot {
                     readonly property real expansion: Math.max(0, Math.min(1,
                         (notch.height - NotchConfig.modeDimensions.idle.height)
                         / Math.max(1, layoutSize.height - NotchConfig.modeDimensions.idle.height)))
-                    readonly property real revealProgress: notch.panelMotion
+                    readonly property real revealProgress: root.loadedExpandedMode === "launcher" ? 1
+                        : notch.panelMotion
                         ? Math.min(NotchConfig.revealBetween(expansion, 0.12, 0.84),
                             NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.68, 0.99))
                         : root.barAttached
@@ -2362,8 +2425,10 @@ ShellRoot {
 
                     Behavior on contentBlend {
                         NumberAnimation {
-                            duration: root.isExpanding ? NotchConfig.animContentEnter : NotchConfig.animContentExit
-                            easing.type: Easing.OutCubic
+                            duration: root.loadedExpandedMode === "launcher" ? Matus.MatusMotion.durationFastEffects
+                                : root.isExpanding ? NotchConfig.animContentEnter : NotchConfig.animContentExit
+                            easing.type: root.loadedExpandedMode === "launcher" ? Easing.BezierSpline : Easing.OutCubic
+                            easing.bezierCurve: Matus.MatusMotion.curveFastEffects
                         }
                     }
 
@@ -2388,11 +2453,14 @@ ShellRoot {
                     Loader {
                         id: moduleLoader
                         anchors.fill: parent
+                        // Keep the hinge on the top edge of the island during panel changes.
+                        transformOrigin: Item.Top
+                        scale: 1 - 0.023 * (1 - modulesContainer.pageBlend) - 0.014 * modulesContainer.exitProgress
                         transform: Translate {
-                            x: Math.round(10 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
-                                + (modulesContainer.pendingPage === "utility" ? 6 : -6) * modulesContainer.exitProgress)
-                            y: notch.panelMotion || modulesContainer.entryDirection ? 0
-                                : Math.round(6 * (1 - modulesContainer.pageBlend * modulesContainer.revealProgress))
+                            x: 16 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
+                                + (modulesContainer.pendingPage === "utility" ? 8 : -8) * modulesContainer.exitProgress
+                            y: modulesContainer.entryDirection ? 0 : 7 * (1 - modulesContainer.pageBlend)
+                                + (notch.panelMotion ? 0 : 6 * (1 - modulesContainer.revealProgress))
                         }
                         asynchronous: false
                         source: root.getModuleSource(root.loadedExpandedMode)
@@ -2403,6 +2471,7 @@ ShellRoot {
                         onLoaded: {
                             if (!item) return;
                             if (root.loadedExpandedMode === "launcher") {
+                                item.availableWidth = Qt.binding(() => notch.width);
                                 if (!root.desktopEntriesIndexed) root.syncDesktopEntries();
                                 if (typeof item.onOpened === "function") item.onOpened();
                                 if (root.pendingSearchQuery !== "") {
@@ -2480,7 +2549,7 @@ ShellRoot {
                             autoCollapseTimer.stop();
                             root.isWorkspacePeeking = false;
                             if (root.isWindowFullscreen || Prefs.barAutoHide) root.barHoverRevealed = true;
-                            if (root.activeMode === "idle") root.activeMode = "hover";
+                            if (!root.arrangingIsland && root.activeMode === "idle") root.activeMode = "hover";
                         } else {
                             if (root.activeMode === "hover" && !root.openedViaShortcut && !notchHoverArea.containsMouse) {
                                 autoCollapseTimer.restart();

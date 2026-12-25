@@ -57,6 +57,9 @@ Rectangle {
         keyNavigationEnabled: false
         clip: true
         reuseItems: true
+        cacheBuffer: Math.max(320, root.rowHeight * 4)
+        // A result can move several screens during filtering. Position it
+        // immediately so it never flies across another row or fades out mid-query.
         spacing: 0
         highlightMoveDuration: MatusMotion.durationShort2
         highlightMoveVelocity: -1

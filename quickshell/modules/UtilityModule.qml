@@ -1182,6 +1182,13 @@ Item {
                 CrispIcon {
                     anchors.centerIn: parent
                     text: vslider.icon
+                    onTextChanged: soundPulse.restart()
+                    SequentialAnimation on scale {
+                        id: soundPulse
+                        running: false
+                        NumberAnimation { from: 0.82; to: 1.09; duration: 105; easing.type: Easing.OutCubic }
+                        NumberAnimation { to: 1; duration: 115; easing.type: Easing.OutQuad }
+                    }
                     fill: vslider.muted ? 1 : 0
                     iconSize: 18
                     color: vslider.muted
@@ -2087,6 +2094,11 @@ Item {
                     anchors.centerIn: parent
                     spacing: 2
                     HeaderQuickBtn {
+                        glyph: "workspaces"
+                        hint: "Focus profiles"
+                        onClicked: root.switchMode("profiles", false)
+                    }
+                    HeaderQuickBtn {
                         glyph: "lyrics"
                         hint: Config.options.bar.showMediaLyrics ? "Hide bar lyrics" : "Show bar lyrics"
                         active: Config.options.bar.showMediaLyrics
@@ -2673,6 +2685,28 @@ Item {
 
                     SettingsGroup {
                         heading: "Appearance"
+                        QuickSettingSwitch {
+                            glyph: "partly_cloudy_day"
+                            text: "Desktop weather"
+                            checked: Prefs.desktopWeather
+                            onToggled: Prefs.desktopWeather = checked
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.fillWidth: true
+                                buttonHeight: 32
+                                text: "Arrange island"
+                                onClicked: root.arrangeIsland()
+                            }
+                            MatusCtrl.MatusExpressiveButton {
+                                Layout.fillWidth: true
+                                buttonHeight: 32
+                                text: "Reset order"
+                                onClicked: Prefs.glanceOrder = "0123"
+                            }
+                        }
                         QuickSettingSwitch {
                             glyph: "blur_on"
                             id: glassRow

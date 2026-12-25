@@ -58,7 +58,7 @@ Item {
 
     // Move one canvas. Drops, hit regions, overflow and text share its centerline.
     width: 560
-    height: 460
+    height: 520
     readonly property real dockOffset: beside
         ? moduleWidth / 2 + 14 + Math.min(stackWidth, sideMaxWidth) / 2 : 0
     x: Math.round(anchorX - width / 2 - dockOffset)
@@ -345,7 +345,7 @@ Item {
         return raw.filter(a => a && a.identifier !== "default" && a.text).slice(0, 2);
     }
 
-    function measureCard(record) {
+    function measureCard(record, grouped = false) {
         const app = record.app || record.appName || "System";
         const title = record.summary || app;
         const body = record.body || "";
@@ -364,7 +364,7 @@ Item {
             actW += Math.min(112, Math.max(52, Math.ceil(btnProbe.advanceWidth) + 22));
         }
         if (actions.length > 1) actW += 6;
-        const rightW = hasActions ? actW : 22;
+        const rightW = hasActions ? actW : grouped ? 52 : 22;
         const padX = 14;
         const iconW = 28;
         const gapX = 10;
@@ -405,35 +405,78 @@ Item {
     // ========================================================
     // PUBLIC API
     // ========================================================
+    // Keep separate records for opening, replacement and notification history.
+    function groupKey(record) {
+        if (record.critical || extractActions(record).length) return "";
+        const name = String(record.desktopId || record.appName || record.app || "").trim().toLowerCase();
+        return ["system", "notify-send", "org.gnome.libnotify"].includes(name) ? "" : name;
+    }
+
+    function makeCard(messages, expanded = false) {
+        const record = messages[0];
+        const meta = measureCard(record, messages.length > 1);
+        meta.messages = messages;
+        meta.expanded = expanded && messages.length > 1;
+        meta.headerHeight = meta.h;
+        if (messages.length > 1) {
+            meta.w = Math.max(332, meta.w);
+            meta.duration = meta.expanded ? 12 : 7;
+            if (meta.expanded) {
+                meta.h += Math.min(2, messages.length - 1) * 44 + 8;
+                meta.r = 20;
+            }
+        }
+        return { id: record.notificationId, record, meta, key: groupKey(record) };
+    }
+
+    function updateEntry(e, card) {
+        const now = _clock;
+        const m = card.meta;
+        e.card = card;
+        e.remaining = e.duration = m.duration;
+        e.countdownFrom = Math.max(now, e.contentCue + 0.25);
+        // A burst may arrive before the drop has separated from its anchor.
+        const start = Math.max(now, e.detachedAt ?? now);
+        if (e.w !== m.w) springAnimate(e.pw, m.w, 0.34, 0.05, start);
+        if (e.h !== m.h) {
+            springAnimate(e.ph, m.h, 0.34, 0.05, start);
+            springShift(e.cy, (m.h - e.h) / 2, 0.34, 0.05, start);
+        }
+        e.w = m.w;
+        e.h = m.h;
+        e.r = m.r;
+        placeEntries(now, true);
+        syncFrame();
+    }
+
+    function toggleGroup(slot) {
+        const selected = _entries.find(e => e.slot === slot && !e.leaving);
+        if (!selected) return;
+        for (const e of _entries) {
+            if (e.leaving || (e !== selected && !e.card.meta.expanded)) continue;
+            updateEntry(e, makeCard(e.card.meta.messages, e === selected && !e.card.meta.expanded));
+        }
+    }
+
     function push(record) {
         if (!record) return;
-        const now = dripRoot._clock;
-        const meta = measureCard(record);
-        const card = {
-            id: record.notificationId,
-            record: record,
-            meta: meta
-        };
-
-        // Swap in-place if same notificationId is currently live
-        for (let i = 0; i < _entries.length; ++i) {
-            const e = _entries[i];
-            if (!e.leaving && e.card.id === card.id) {
-                e.card = card;
-                e.remaining = meta.duration;
-                e.duration = meta.duration;
-                e.countdownFrom = now;
-                const prevTop = springTarget(e.cy) - e.h / 2;
-                e.w = meta.w;
-                e.h = meta.h;
-                e.r = meta.r;
-                springAnimate(e.pw, meta.w, 0.40, 0.10, now);
-                springAnimate(e.ph, meta.h, 0.40, 0.10, now);
-                springAnimate(e.cy, prevTop + meta.h / 2, 0.40, 0.10, now);
-                placeEntries(now);
-                syncFrame();
-                return;
-            }
+        const now = _clock;
+        const card = makeCard([record]);
+        const live = _entries.filter(e => !e.leaving);
+        const slots = live.map(e => e.card).concat(_queue);
+        const previous = slots.find(c => c.meta.messages.some(m => m.notificationId === card.id));
+        const target = previous || (card.key && slots.find(c => c.key === card.key));
+        if (target) {
+            const old = target.meta.messages;
+            const rest = old.filter(m => m.notificationId !== card.id);
+            // A replacement that becomes urgent needs its own controls.
+            const split = rest.length && (!card.key || card.key !== target.key);
+            const messages = split ? rest : [record, ...rest];
+            const next = makeCard(messages, target.meta.expanded);
+            const entry = live.find(e => e.card === target);
+            if (entry) updateEntry(entry, next);
+            else _queue[_queue.indexOf(target)] = next;
+            if (!split) return;
         }
 
         const liveCount = countLive();
@@ -452,17 +495,21 @@ Item {
     }
 
     function dismissById(notifId) {
-        const now = dripRoot._clock;
-        for (let i = 0; i < _entries.length; ++i) {
-            const e = _entries[i];
-            if (!e.leaving && e.card.id === notifId) {
-                startLeave(e, now);
-                syncFrame();
-                return;
-            }
+        for (const e of _entries) {
+            if (e.leaving) continue;
+            const messages = e.card.meta.messages.filter(m => m.notificationId !== notifId);
+            if (messages.length === e.card.meta.messages.length) continue;
+            if (messages.length) updateEntry(e, makeCard(messages, e.card.meta.expanded));
+            else { startLeave(e, _clock); syncFrame(); }
+            return;
         }
-        // Also strip from queue if waiting
-        _queue = _queue.filter(c => c.id !== notifId);
+        for (let i = 0; i < _queue.length; ++i) {
+            const messages = _queue[i].meta.messages.filter(m => m.notificationId !== notifId);
+            if (messages.length === _queue[i].meta.messages.length) continue;
+            if (messages.length) _queue[i] = makeCard(messages);
+            else _queue.splice(i, 1);
+            break;
+        }
         if (_overflow) _overflow.count = _queue.length;
     }
 
@@ -482,7 +529,6 @@ Item {
             const e = _entries[i];
             if (e.slot === slotIdx && !e.leaving) {
                 const rec = e.card.record;
-                startLeave(e, dripRoot._clock);
                 dripRoot.openRequested(rec);
                 return;
             }
@@ -860,7 +906,8 @@ Item {
         _clock += clampedDt;
         const now = _clock;
 
-        if (_hovering && (now - _lastHoverMove) >= cHoldLimit) {
+        if (_hovering && (now - _lastHoverMove) >= cHoldLimit
+                && !_entries.some(e => !e.leaving && e.card.meta.expanded && _slotHovered[e.slot])) {
             _hovering = false;
         }
 
@@ -1167,6 +1214,9 @@ Item {
         readonly property color kindAccent: dripRoot.accentForKind(meta?.kind || "info")
         readonly property color discColor: meta?.discColor ?? kindAccent
         readonly property color ringColor: meta?.ringColor ?? kindAccent
+        readonly property int count: meta?.messages?.length ?? 0
+        readonly property bool grouped: count > 1
+        readonly property bool expanded: meta?.expanded ?? false
         readonly property bool hasActions: (meta?.actions?.length || 0) > 0
 
         x: geom.x
@@ -1195,11 +1245,85 @@ Item {
             }
         }
 
+        ListView {
+            id: older
+            x: 14
+            y: slotItem.meta?.headerHeight ?? 0
+            width: Math.max(0, parent.width - 28)
+            height: Math.max(0, parent.height - y - 8)
+            visible: slotItem.expanded
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: slotItem.expanded ? slotItem.meta.messages.slice(1) : null
+            onModelChanged: positionViewAtBeginning()
+            Rectangle {
+                visible: older.contentHeight > older.height
+                anchors.right: parent.right
+                width: 2
+                radius: 1
+                height: older.height * older.visibleArea.heightRatio
+                y: older.height * older.visibleArea.yPosition
+                color: Qt.alpha(Theme.accent, 0.65)
+                z: 2
+            }
+            delegate: Rectangle {
+                required property var modelData
+                width: older.width
+                height: 44
+                radius: 10
+                color: olderMouse.containsMouse ? Qt.alpha(Theme.accent, 0.12) : "transparent"
+                Rectangle { width: parent.width - 12; anchors.horizontalCenter: parent.horizontalCenter; height: 1; color: Qt.alpha(Theme.text, 0.11) }
+                Column {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 54
+                    spacing: 2
+                    Text {
+                        width: parent.width
+                        text: modelData.summary || modelData.app
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font.family: Theme.fontFamilyBody
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                        color: Theme.text
+                    }
+                    Text {
+                        width: parent.width
+                        visible: !!text
+                        text: modelData.body || ""
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font.family: Theme.fontFamilyBody
+                        font.pixelSize: 12
+                        color: Theme.subtext
+                    }
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 7
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.family: Theme.fontFamilyBody
+                    font.pixelSize: 11
+                    color: Theme.subtext
+                    text: Qt.formatTime(new Date(modelData.timestamp), "HH:mm")
+                }
+                MouseArea {
+                    id: olderMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dripRoot.openRequested(modelData)
+                }
+            }
+        }
+
         // Lay out once at the settled width so words never jump as the drop grows.
         RowLayout {
-            anchors.centerIn: parent
+            anchors.horizontalCenter: parent.horizontalCenter
             width: Math.max(0, Math.min(slotItem.meta?.w ?? 0, dripRoot.sideMaxWidth) - 28)
-            height: parent.height
+            height: Math.min(parent.height, slotItem.meta?.headerHeight ?? 0)
             spacing: 10
 
             // Left: App icon / semantic disc -> morphs into circular X dismiss on hover
@@ -1361,9 +1485,45 @@ Item {
                 }
             }
 
+            Rectangle {
+                visible: slotItem.grouped
+                Layout.preferredWidth: 52
+                Layout.preferredHeight: 32
+                Layout.alignment: Qt.AlignVCenter
+                radius: 16
+                color: Qt.alpha(Theme.accent, groupMouse.containsMouse ? 0.29 : 0.16)
+                Behavior on color { ColorAnimation { duration: 110 } }
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 2
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: slotItem.count > 99 ? "99+" : slotItem.count
+                        color: Theme.accent
+                        font.family: Theme.fontFamilyBody
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+                    Matus.MatusIcon {
+                        text: "expand_more"
+                        color: Theme.accent
+                        font.pixelSize: 16
+                        rotation: slotItem.expanded ? 180 : 0
+                        Behavior on rotation { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    }
+                }
+                MouseArea {
+                    id: groupMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dripRoot.toggleGroup(slotItem.slotIndex)
+                }
+            }
+
             // Right: Countdown Ring -> subtle open arrow on hover
             Item {
-                visible: !slotItem.hasActions
+                visible: !slotItem.hasActions && !slotItem.grouped
                 Layout.preferredWidth: 22
                 Layout.preferredHeight: 22
                 Layout.alignment: Qt.AlignVCenter

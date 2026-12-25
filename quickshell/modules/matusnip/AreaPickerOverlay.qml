@@ -18,6 +18,8 @@ PanelWindow {
 
     // --- Public API ---
     property var host: null
+    property bool liveDrawing: false
+    readonly property bool pointerMode: liveDrawing && drawTool === "move"
     property bool freezeFrame: false
     property url engineUrl: ""
     readonly property bool crosshair: !regionOnly
@@ -308,6 +310,15 @@ PanelWindow {
             }
             return true
         }
+        if (root.liveDrawing && !root.wheelOpen && !event.isAutoRepeat) {
+            if (k === Qt.Key_Delete) { root.clearAnnotations(); return true }
+            if (k === Qt.Key_Tab || k === Qt.Key_Backtab) {
+                const delta = shift || k === Qt.Key_Backtab ? 7 : 1
+                root.setDrawTool(root.tools[1 + (root.toolIndex - 1 + delta) % 8].id)
+                return true
+            }
+            if (k === Qt.Key_F || k === Qt.Key_A || k === Qt.Key_R) return true
+        }
         root.showKeys = false
         const dx = (k === Qt.Key_Right) - (k === Qt.Key_Left)
         const dy = (k === Qt.Key_Down) - (k === Qt.Key_Up)
@@ -527,6 +538,7 @@ PanelWindow {
     }
 
     function setDrawTool(toolId) {
+        if (root.liveDrawing && (toolId === "blur" || toolId === "pixelate")) return
         if (root.draftAnn) root.cancelMark()
         root.showKeys = false
         if (toolId === "move") root.keyboardCursor = false
@@ -535,7 +547,7 @@ PanelWindow {
 
         if (root.textEditing)
             root.commitTextEdit()
-        root.showCropOptions = toolId === "move" && root.annotating && !root.showCropOptions
+        root.showCropOptions = !root.liveDrawing && toolId === "move" && root.annotating && !root.showCropOptions
         root.pickingBackground = false
         root.drawTool = toolId
         root.wheelOpen = false
@@ -804,6 +816,7 @@ PanelWindow {
     }
 
     function buildExportJob(doSave) {
+        if (root.liveDrawing) return
         if (root.interacting || !root.backdropReady || root.host?.closing) return
         if (root.draftAnn) root.finishMark()
         if (!root.hasSelection) {
@@ -1084,10 +1097,10 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: root.windowNamespace
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: !root.visible || root.host?.closing ? WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: !root.visible || root.host?.closing || root.pointerMode ? WlrKeyboardFocus.None
         : (root.regionOnly && root.monitor === Hyprland.focusedMonitor) || (!root.regionOnly && root.monitor === Hyprland.focusedMonitor) ? WlrKeyboardFocus.Exclusive
         : WlrKeyboardFocus.OnDemand
-    mask: root.host !== null && root.host.closing ? emptyRegion : null
+    mask: root.host !== null && root.host.closing ? emptyRegion : root.pointerMode ? toolbarRegion : null
 
     anchors {
         top: true
@@ -1102,7 +1115,8 @@ PanelWindow {
             fadeRoot.forceActiveFocus()
             Hyprland.refreshToplevels()
             const initMode = (root.host && (root.host.currentMode === 2 || root.host.currentMode === 3)) ? 1 : 0
-            root.setMode(initMode)
+            root.setMode(root.liveDrawing ? 1 : initMode)
+            if (root.liveDrawing) root.setDrawTool("pen")
         }
     }
 
@@ -1139,6 +1153,7 @@ PanelWindow {
     }
 
     Region { id: emptyRegion }
+    Region { id: toolbarRegion; item: topBar }
 
     Behavior on animX {
         enabled: !root.interacting && root.pickerMode === 0
@@ -1679,12 +1694,12 @@ PanelWindow {
                     spacing: 4
 
                     Repeater {
-                        model: root.tools
+                        model: root.liveDrawing ? root.tools.slice(0, 9) : root.tools
                         delegate: StudioToolButton {
                             required property var modelData
-                            iconName: modelData.icon
+                            iconName: root.liveDrawing && modelData.id === "move" ? "arrow_selector_tool" : modelData.icon
                             shortcut: modelData.key
-                            Accessible.name: modelData.name + " (" + modelData.key + ")"
+                            Accessible.name: (root.liveDrawing && modelData.id === "move" ? "Interact with desktop" : modelData.name) + " (" + modelData.key + ")"
                             active: root.drawTool === modelData.id
                             onClicked: root.setDrawTool(modelData.id)
                         }
@@ -1719,6 +1734,7 @@ PanelWindow {
 
                     StudioToolButton {
                         iconName: "keyboard"
+                        enabled: !root.pointerMode
                         active: root.showKeys
                         shortcut: "?"
                         Accessible.name: "Keyboard shortcuts"
@@ -1733,6 +1749,14 @@ PanelWindow {
                     }
 
                     StudioActionPill {
+                        visible: root.liveDrawing
+                        label: "Clear"
+                        iconName: "delete_sweep"
+                        enabled: root.hasMarks
+                        onClicked: root.clearAnnotations()
+                    }
+                    StudioActionPill {
+                        visible: !root.liveDrawing
                         Layout.leftMargin: 2
                         iconName: "content_copy"
                         label: "Copy"
@@ -1744,6 +1768,7 @@ PanelWindow {
                     StudioActionPill {
                         Layout.leftMargin: 2
                         iconName: "check"
+                        visible: !root.liveDrawing
                         label: "Save"
                         enabled: root.hasSelection && root.backdropReady
                         primary: false
@@ -1809,7 +1834,11 @@ PanelWindow {
                     columnSpacing: 24
                     rowSpacing: 6
                     Repeater {
-                        model: [
+                        model: root.liveDrawing ? [
+                            ["Tab", "Next tool"], ["Arrows", "Move pen"], ["Space", "Start / finish mark"],
+                            ["M", "Use desktop"], ["1–4 / W", "Color / wheel"], ["− / +", "Size"],
+                            ["Delete", "Clear"], ["Ctrl + Z / Y", "Undo / redo"], ["Esc", "Exit"]
+                        ] : [
                             ["Tab", "Cycle windows"], ["Arrows", "Move crop / pen"], ["Space", "Start / finish mark"],
                             ["F", "Full screen"], ["Ctrl / Alt + ↑↓←→", "Resize edges"], ["1–4 / W", "Color / wheel"],
                             ["Enter", "Copy"], ["Shift + ↑↓←→", "Fast move"], ["− / +", "Size / strength"],

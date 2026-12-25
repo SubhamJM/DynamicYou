@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import qs
 
 QtObject {
     id: config
@@ -119,6 +120,7 @@ QtObject {
         "imageText":     { width: 480, height: 335, radius: 24 },
         "utility":       { width: 408, height: 452, radius: 28 },
         "music":         { width: 344, height: 586, radius: 26 },
+        "profiles":      { width: 570, height: 410, radius: 22 },
         "notes":         { width: 680, height: 480, radius: 22 },
         "cheatsheet":    { width: 800, height: 440, radius: 22 },
         "notifications": { width: 440, height: 380, radius: 22 },
@@ -230,7 +232,7 @@ QtObject {
     // 6. NOTCH SHADOW CONFIGURATION
     // ==========================================
     readonly property bool shadowEnabled: true
-    readonly property color shadowColor: "#000000"
+    readonly property color shadowColor: Qt.tint("#000000", Qt.alpha(Theme.accent, 0.055))
     readonly property real shadowOpacity: 0.32
     readonly property real shadowBlur: 0.30
     readonly property real shadowVerticalOffset: 2

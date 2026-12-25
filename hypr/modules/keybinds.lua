@@ -38,6 +38,7 @@ local function cycleWindow(direction)
         hl.dispatch(hl.dsp.global("quickshell:cycleWindow" .. direction))
     end
 end
+hl.bind(mainMod .. " + Tab", hl.dsp.global("quickshell:workspaceOverview"))
 hl.bind("ALT + TAB", cycleWindow("Next"))
 hl.bind("ALT + SHIFT + TAB", cycleWindow("Prev"))
 hl.bind("ALT + Escape", hl.dsp.global("quickshell:resetNotchToIdle"))

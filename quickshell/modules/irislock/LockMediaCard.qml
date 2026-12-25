@@ -93,6 +93,7 @@ Item {
 
                 Image {
                     id: coverImg
+                    sourceSize: Qt.size(180, 180)
                     anchors.fill: parent
                     source: card.displayArt
                     fillMode: Image.PreserveAspectCrop
@@ -204,6 +205,20 @@ Item {
 
 
             }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: card.visible && card.isPlaying && LyricsService.activePlayer === card.player
+                && LyricsService.currentIndex >= 0
+                ? (LyricsService.syncedLines?.[LyricsService.currentIndex]?.text ?? "").trim() : ""
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            maximumLineCount: 1
+            color: Qt.tint(LockPalette.ink, Qt.alpha(LockPalette.sky, 0.35))
+            font.family: "Google Sans Flex"
+            font.pixelSize: 15
         }
 
         ColumnLayout {

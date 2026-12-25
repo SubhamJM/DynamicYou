@@ -12,6 +12,80 @@ FocusScope {
     id: picker
     required property var dock
     property var windows: []
+    property bool standalone: false
+    property int filterId: 0
+    property int dropId: -1
+    property string dragIcon: ""
+    property point dragPoint
+    property bool dragging: false
+    readonly property var shown: filterId ? windows.filter(w => w.info.workspace.id === filterId) : windows
+    readonly property var selectedWindow: windows[selected]
+    readonly property int selectedWorkspace: selectedWindow?.info.workspace.id ?? 0
+    readonly property var workspaceIds: {
+        if (!expanded) return []
+        const ids = new Set([1, 2, 3, 4, 5])
+        for (const w of windows) ids.add(w.info.workspace.id)
+        for (const ws of HyprlandData.workspaceIds) if (ws > 0) ids.add(ws)
+        return Array.from(ids).sort((a,b) => a-b)
+    }
+
+    function indexFor(list, item) {
+        return item ? list.findIndex(w => w.info.address === item.info.address) : -1
+    }
+
+    function overview() {
+        if (expanded) { finish(false); return }
+        hold.stop()
+        standalone = true
+        if (!cycling) cycle(0)
+        hold.stop()
+        requested()
+    }
+
+    function filterWorkspace(id) {
+        const index = windows.findIndex(w => w.info.workspace.id === id)
+        if (id && index < 0) {
+            finish(false)
+            Hyprland.dispatch("hl.dsp.focus({ workspace = " + id + " })")
+            return
+        }
+        filterId = id === filterId ? 0 : id
+        if (filterId && selectedWorkspace !== id) selected = index
+    }
+
+    function moveWindow(item, id) {
+        const address = normalizeAddr(item.info.address)
+        if (!/^[0-9a-f]+$/.test(address) || id <= 0 || item.info.workspace.id === id) return
+        Hyprland.dispatch('hl.dsp.window.move({ workspace = ' + id + ', follow = false, window = "address:0x' + address + '" })')
+        const updated = windows.slice()
+        const index = indexFor(windows, item)
+        if (index < 0) return
+        const workspace = { id: id, name: String(id) }
+        updated[index] = { win: item.win, info: Object.assign({}, item.info, {workspace}) }
+        filterId = 0
+        selected = index
+        windows = updated
+        HyprlandData.updateWindowList()
+    }
+
+    function stopDrag() {
+        dragging = false
+        dropId = -1
+        dragIcon = ""
+    }
+
+    Keys.onPressed: event => {
+        if (!standalone) return
+        if (event.key === Qt.Key_Escape) finish(false)
+        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) finish(true)
+        else if (event.key === Qt.Key_Left || event.key === Qt.Key_Backtab) cycle(-1)
+        else if (event.key === Qt.Key_Right || event.key === Qt.Key_Tab) cycle(1)
+        else if (event.key === Qt.Key_Up) cycle(-columns)
+        else if (event.key === Qt.Key_Down) cycle(columns)
+        else if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) filterWorkspace(event.key - Qt.Key_0)
+        else return
+        event.accepted = true
+    }
     property int selected: 0
     property string lastFocusedAddress: ""
     property string previousFocusedAddress: ""
@@ -22,21 +96,21 @@ FocusScope {
     readonly property int cardHeight: 184
     readonly property int cellWidth: 264
     readonly property int cellHeight: 196
-    readonly property int columns: Math.max(1, Math.min(3, windows.length, Math.floor((Screen.width - 84) / cellWidth)))
-    readonly property int rows: Math.max(1, Math.min(3, Math.ceil(windows.length / columns), Math.floor((Screen.height - 150) / cellHeight)))
+    readonly property int columns: Math.max(1, Math.min(3, windows.length === 4 ? 2 : Math.max(2,windows.length), Math.floor((Screen.width - 84) / cellWidth)))
+    readonly property int rows: Math.max(1, Math.min(3, Math.ceil(shown.length / columns), Math.floor((Screen.height - 210) / cellHeight)))
     readonly property int capacity: columns * rows
-    readonly property int totalPages: Math.max(1, Math.ceil(windows.length / capacity))
-    readonly property int page: Math.floor(selected / capacity)
+    readonly property int totalPages: Math.max(1, Math.ceil(shown.length / capacity))
+    readonly property int page: Math.floor(Math.max(0,indexFor(shown, selectedWindow)) / capacity)
     required property bool expanded
     signal requested()
     signal dismissed()
 
-    implicitWidth: columns * cellWidth - 12 + 36
-    implicitHeight: rows * cellHeight - 12 + 64 + (totalPages > 1 ? 18 : 0)
+    implicitWidth: columns * cellWidth - 12 + 28
+    implicitHeight: rows * cellHeight - 12 + 126 + (totalPages > 1 ? 18 : 0)
     visible: expanded
 
     onExpandedChanged: {
-        if (!expanded && cycling)
+        if (!expanded && (cycling || standalone))
             finish(false)
     }
 
@@ -83,6 +157,7 @@ FocusScope {
 
     function cycle(delta: int): void {
         if (!cycling) {
+            if (expanded) return
             const clients = HyprlandData.windowList
                 .filter(c => c.mapped && !c.hidden && c.workspace?.id > 0)
                 .sort((a, b) => a.focusHistoryID - b.focusHistoryID)
@@ -118,9 +193,11 @@ FocusScope {
             selected = ordered.length > 1
                 ? ((0 + delta + ordered.length) % ordered.length)
                 : 0
-            hold.restart()
+            if (!standalone) hold.restart()
         } else {
-            selected = (selected + delta + windows.length) % windows.length
+            if (!shown.length) return
+            const next = (indexFor(shown, selectedWindow) + delta + shown.length * (columns + 1)) % shown.length
+            selected = indexFor(windows, shown[next])
             hold.stop()
             if (!expanded)
                 requested()
@@ -128,17 +205,19 @@ FocusScope {
     }
 
     function finish(commit: bool): void {
-        if (!cycling)
+        if (!cycling && !standalone && !expanded)
             return
         const current = windows[0]
         const target = windows[selected]
         const win = target?.win
         const targetAddr = target?.info?.address ?? ""
         hold.stop()
-        if (expanded)
-            dismissed()
+        stopDrag()
+        standalone = false
+        filterId = 0
         selected = 0
         windows = []
+        if (expanded) dismissed()
         if (commit && (targetAddr || win)) {
             previousFocusedAddress = normalizeAddr(current?.info?.address)
             lastFocusedAddress = normalizeAddr(targetAddr || win?.HyprlandToplevel?.address)
@@ -197,99 +276,175 @@ FocusScope {
         anchors.fill: parent
         color: "transparent"
 
-        // Quiet editorial header: selected app • window title on left, subtle index at right
         RowLayout {
-            id: headerBar
-            anchors.top: parent.top
-            anchors.topMargin: 13
-            anchors.left: parent.left
-            anchors.leftMargin: 20
-            anchors.right: parent.right
-            anchors.rightMargin: 20
-            spacing: 8
-            height: 24
-
-            readonly property var activeTarget: picker.windows[picker.selected]
-            readonly property var activeEntry: activeTarget ? picker.entryForClass(activeTarget.info.class) : null
-            readonly property string appLabel: activeEntry?.name ?? activeTarget?.info?.class ?? ""
-            readonly property string titleLabel: activeTarget?.info?.title ?? ""
-
-            Image {
-                Layout.preferredWidth: 16
-                Layout.preferredHeight: 16
-                Layout.alignment: Qt.AlignVCenter
-                visible: !!headerBar.activeTarget
-                source: headerBar.activeTarget
-                    ? picker.dock.iconFor(headerBar.activeEntry?.id ?? headerBar.activeTarget.info.class, headerBar.activeEntry)
-                    : ""
-                sourceSize: Qt.size(48, 48)
+            id: heading
+            x: 14
+            y: 12
+            width: parent.width - 28
+            height: 32
+            spacing: 10
+            Text {
+                text: "Workspaces"
+                font.family: Theme.fontFamilyBody
+                font.pixelSize: 18
+                font.weight: Font.Medium
+                color: Theme.text
             }
-
-            Matus.MatusText {
-                Layout.alignment: Qt.AlignVCenter
-                visible: headerBar.appLabel !== ""
-                text: headerBar.appLabel
-                size: 13
-                weight: Matus.MatusText.Weight.Medium
-                axes: ({ "wght": 560, "wdth": 100 })
-                color: Matus.Theming.surfaceOn
-            }
-
-            Matus.MatusText {
-                Layout.alignment: Qt.AlignVCenter
-                visible: headerBar.appLabel !== "" && headerBar.titleLabel !== "" && headerBar.titleLabel !== headerBar.appLabel
-                text: "•"
-                size: 12
-                color: Matus.Theming.outline
-            }
-
-            Matus.MatusText {
+            Text {
                 Layout.fillWidth: true
-                Layout.alignment: Qt.AlignVCenter
-                visible: headerBar.titleLabel !== headerBar.appLabel
-                text: headerBar.titleLabel
-                size: 13
-                weight: Matus.MatusText.Weight.Regular
-                axes: ({ "wght": 420, "wdth": 100 })
-                color: Matus.Theming.surfaceVariantOn
+                horizontalAlignment: Text.AlignRight
+                text: picker.dragging ? "Drop on a workspace" : picker.standalone ? "Drag a window to move it" : "Release Alt to switch"
+                font.family: Theme.fontFamilyBody
+                font.pixelSize: 12
+                color: Theme.subtext
                 elide: Text.ElideRight
             }
-
-            Item {
-                Layout.fillWidth: headerBar.titleLabel === headerBar.appLabel
-                visible: headerBar.titleLabel === headerBar.appLabel
+            Matus.MatusIconButton {
+                iconName: "close"
+                iconColor: Theme.text
+                buttonSize: 32
+                iconSize: 16
+                Accessible.name: "Cancel"
+                onClicked: picker.finish(false)
             }
+        }
 
-            Matus.MatusText {
-                Layout.alignment: Qt.AlignVCenter
-                visible: picker.windows.length > 0
-                text: (picker.selected + 1) + " / " + picker.windows.length
-                size: 12
-                weight: Matus.MatusText.Weight.Medium
-                axes: ({ "wght": 480, "wdth": 100 })
-                color: Matus.Theming.surfaceVariantOn
+        RowLayout {
+            x: 14
+            y: 54
+            width: parent.width - 28
+            height: 46
+            spacing: 6
+            Rectangle {
+                Layout.preferredWidth: 62
+                Layout.fillHeight: true
+                radius: 14
+                color: !picker.filterId ? Theme.accent : Theme.glassHigh
+                Text {
+                    anchors.centerIn: parent
+                    text: "All  " + picker.windows.length
+                    font.family: Theme.fontFamilyBody
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    color: !picker.filterId ? Theme.onAccent : Theme.text
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: picker.filterWorkspace(0)
+                }
             }
+            ListView {
+                id: rail
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                orientation: ListView.Horizontal
+                clip: true
+                spacing: 6
+                boundsBehavior: Flickable.StopAtBounds
+                model: picker.workspaceIds
+                currentIndex: picker.workspaceIds.indexOf(picker.selectedWorkspace)
+                highlightMoveDuration: 120
+                readonly property int fit: Math.max(1,Math.min(7, count, Math.floor((width+spacing)/76)))
+                delegate: Rectangle {
+                    id: tile
+                    required property int index
+                    required property int modelData
+                    readonly property var items: picker.windows.filter(w => w.info.workspace.id === modelData)
+                    readonly property bool marked: modelData === picker.selectedWorkspace
+                    readonly property bool hot: modelData === picker.dropId || modelData === picker.filterId
+                    height: rail.height
+                    width: Math.floor((rail.width + rail.spacing) / rail.fit) - rail.spacing
+                    radius: 14
+                    color: hot ? Theme.accent : marked ? Qt.alpha(Theme.accent,0.19)
+                        : tileMouse.containsMouse ? Theme.glassHighest : Theme.glassLow
+                    border.width: marked && !hot ? 1 : 0
+                    border.color: Qt.alpha(Theme.accent,0.65)
+                    Behavior on color { ColorAnimation { duration: 130 } }
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 7
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: tile.modelData
+                            font.family: Theme.fontFamilyBody
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            color: tile.hot ? Theme.onAccent : tile.marked ? Theme.accent : Theme.text
+                        }
+                        Matus.MatusIcon {
+                            visible: !tile.items.length
+                            text: "add"
+                            color: tile.hot ? Theme.onAccent : Theme.subtext
+                            font.pixelSize: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: -3
+                            Repeater {
+                                model: tile.items.slice(0, 3)
+                                Image {
+                                    required property var modelData
+                                    readonly property var app: picker.entryForClass(modelData.info.class)
+                                    width: 18; height: 18
+                                    sourceSize: Qt.size(36,36)
+                                    source: picker.dock.iconFor(app?.id ?? modelData.info.class, app)
+                                }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: tileMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: picker.filterWorkspace(tile.modelData)
+                        onWheel: wheel => {
+                            const dx = wheel.angleDelta.x || wheel.angleDelta.y
+                            rail.contentX = Math.max(0, Math.min(rail.contentWidth-rail.width, rail.contentX - dx))
+                        }
+                    }
+                }
+            }
+        }
+        Text {
+            visible: !picker.windows.length
+            anchors.centerIn: gridHost
+            text: "No open windows"
+            font.family: Theme.fontFamilyBody
+            color: Theme.subtext
+        }
+        Rectangle {
+            visible: picker.dragging
+            z: 5
+            x: picker.dragPoint.x-22
+            y: picker.dragPoint.y-22
+            width: 44; height: 44; radius: 16
+            color: Theme.glassHighest
+            border.color: Theme.accent
+            Image { anchors.centerIn: parent; width: 28; height: 28; source: picker.dragIcon }
         }
 
         Item {
             id: gridHost
-            x: 18
-            y: 48
-            width: parent.width - 36
-            height: parent.height - (picker.totalPages > 1 ? 80 : 62)
+            x: 14
+            y: 112
+            width: parent.width - 28
+            height: parent.height - (picker.totalPages > 1 ? 144 : 126)
 
             Repeater {
                 id: cards
                 model: picker.visible
-                    ? picker.windows.slice(picker.page * picker.capacity, (picker.page + 1) * picker.capacity)
+                    ? picker.shown.slice(picker.page * picker.capacity, (picker.page + 1) * picker.capacity)
                     : []
 
                 delegate: Rectangle {
                     id: card
                     required property int index
                     required property var modelData
-                    readonly property int slotIndex: picker.page * picker.capacity + index
-                    readonly property bool chosen: picker.selected === slotIndex
+                    readonly property int slotIndex: picker.indexFor(picker.windows, modelData)
+                    readonly property bool chosen: picker.selected === slotIndex && slotIndex >= 0
                     readonly property bool hovered: cardArea.containsMouse
                     readonly property var entry: picker.entryForClass(modelData.info.class)
                     readonly property int rowStart: Math.floor(index / picker.columns) * picker.columns
@@ -300,13 +455,14 @@ FocusScope {
                     width: picker.cardWidth
                     height: picker.cardHeight
                     radius: 16
-                    border.width: 0
+                    border.width: chosen ? 2 : 0
+                    border.color: picker.accentTone.accent
                     color: chosen
                         ? Matus.Theming.mix(picker.accentTone.accent, Matus.Theming.surfaceContainerHigh, 0.22)
                         : (hovered
                             ? Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.5)
                             : Matus.Theming.surfaceContainerLow)
-                    scale: cardArea.containsPress ? 0.975 : (chosen ? 1.02 : 1.0)
+                    scale: cardArea.containsPress ? 0.975 : 1.0
                     transformOrigin: Item.Center
 
                     Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
@@ -403,7 +559,8 @@ FocusScope {
                         Matus.MatusText {
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignVCenter
-                            text: card.entry?.name ?? card.modelData.info.class
+                            text: card.modelData.info.title || card.entry?.name || card.modelData.info.class
+                            textFormat: Text.PlainText
                             size: 12
                             weight: Matus.MatusText.Weight.Medium
                             axes: ({ "wght": card.chosen ? 560 : 450, "wdth": 100 })
@@ -421,33 +578,52 @@ FocusScope {
                         }
                     }
 
-                    // Minimal active indicator bar anchored cleanly at bottom edge
-                    Rectangle {
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 3
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: card.chosen ? 28 : 0
-                        height: 3
-                        radius: 1.5
-                        color: picker.accentTone.accent
-                        opacity: card.chosen ? 1.0 : 0.0
-
-                        Behavior on width { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                        Behavior on opacity { NumberAnimation { duration: 120 } }
-                    }
-
                     MouseArea {
                         id: cardArea
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onWheel: wheel => picker.cycle(wheel.angleDelta.y < 0 ? 1 : -1)
-                        onClicked: {
-                            picker.selected = card.slotIndex
-                            picker.finish(true)
+                        property point origin
+                        preventStealing: true
+                        onPressed: mouse => origin = Qt.point(mouse.x, mouse.y)
+                        onPositionChanged: mouse => {
+                            if (!pressed || (!picker.dragging && Math.hypot(mouse.x-origin.x,mouse.y-origin.y) < 9)) return
+                            picker.dragging = true
+                            picker.dragIcon = icon.source.toString()
+                            picker.dragPoint = mapToItem(picker, mouse.x, mouse.y)
+                            const p = mapToItem(rail, mouse.x, mouse.y)
+                            const i = p.x >= 0 && p.x < rail.width ? rail.indexAt(p.x+rail.contentX,p.y) : -1
+                            picker.dropId = picker.workspaceIds[i] ?? -1
+                        }
+                        onCanceled: picker.stopDrag()
+                        onReleased: mouse => {
+                            const dest = picker.dropId
+                            const dragged = picker.dragging
+                            picker.stopDrag()
+                            if (dragged) {
+                                if (dest > 0) picker.moveWindow(card.modelData, dest)
+                            } else if (containsMouse) {
+                                picker.selected = card.slotIndex
+                                picker.finish(true)
+                            }
                         }
                     }
                 }
+            }
+        }
+
+        Timer {
+            interval: 45
+            repeat: true
+            running: picker.dragging && rail.contentWidth > rail.width
+            onTriggered: {
+                const p = rail.mapFromItem(picker, picker.dragPoint.x, picker.dragPoint.y)
+                if (p.y < 0 || p.y > rail.height) return
+                const step = p.x < 20 ? -12 : p.x > rail.width - 20 ? 12 : 0
+                if (!step) return
+                rail.contentX = Math.min(rail.contentWidth - rail.width, Math.max(0,rail.contentX + step))
+                picker.dropId = picker.workspaceIds[rail.indexAt(p.x+rail.contentX,p.y)] ?? -1
             }
         }
 

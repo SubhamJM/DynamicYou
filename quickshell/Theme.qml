@@ -21,20 +21,24 @@ QtObject {
         }
     }
 
-    // Obsidian neutral surfaces stay fixed while preset accents and foregrounds change.
-    readonly property var obsidianSurfaces: ({
+    // Keep the island neutral. Raise the amount of preset pigment with elevation.
+    readonly property var obsidianSurfaces: surfacesFor(baseAccent)
+    function surfacesFor(pigment) {
+        const tint = (base, amount) => Qt.tint(base, Qt.alpha(pigment, amount)).toString();
+        return {
         "surface": "#0b0c0e",
         "bar_surface": "#0b0c0e",
         "background": "#0b0c0e",
         "surface_dim": "#0b0c0e",
-        "surface_bright": "#282a2f",
-        "surface_variant": "#191a1e",
-        "surface_container_lowest": "#09090b",
-        "surface_container_low": "#191a1e",
-        "surface_container": "#202126",
-        "surface_container_high": "#282a2f",
-        "surface_container_highest": "#383a3f"
-    })
+        "surface_bright": tint("#282a2f", 0.066),
+        "surface_variant": tint("#191a1e", 0.04),
+        "surface_container_lowest": tint("#09090b", 0.012),
+        "surface_container_low": tint("#191a1e", 0.025),
+        "surface_container": tint("#202126", 0.04),
+        "surface_container_high": tint("#282a2f", 0.06),
+        "surface_container_highest": tint("#383a3f", 0.08)
+        };
+    }
 
     property var rawThemeColors: ({})
     readonly property bool useRoleAccents: rawThemeColors.role_accents === true || rawThemeColors.control_role_accents === true
@@ -168,6 +172,9 @@ QtObject {
         const trans = (transitionOverride && String(transitionOverride).trim())
             ? String(transitionOverride).trim()
             : theme.effectiveTransition;
+        ++shadeRevision;
+        wallApplyProc.revision = shadeRevision;
+        shadeMatcher.queuedPath = "";
         wallApplyProc.selectedPath = path;
         wallApplyProc.command = [
             "bash",
@@ -240,6 +247,7 @@ QtObject {
     property string pendingShade: ""
     property string pendingPreset: ""
     function queueShade(name, shade) {
+        ++shadeRevision;
         pendingPreset = name;
         pendingShade = shade;
         shadeDelay.restart();
@@ -256,7 +264,7 @@ QtObject {
 
     function applyPreset(name, shade = "") {
         if (!name || presetApplying) return;
-        if (!shade) pendingShade = "";
+        if (!shade) { ++shadeRevision; pendingShade = ""; }
         presetApplyProcess.command = ["bash", configDir + "/hypr/scripts/apply-theme.sh", name, shade];
         presetApplyProcess.running = true;
     }
@@ -299,7 +307,7 @@ QtObject {
             try {
                 const parsed = JSON.parse(text());
                 if (!parsed.primary || !parsed.on_primary) return;
-                theme.m3 = Object.assign({}, theme.defaultPalette, parsed, theme.obsidianSurfaces);
+                theme.m3 = Object.assign({}, theme.defaultPalette, parsed, theme.surfacesFor(parsed.primary));
                 theme.themeReloaded();
             } catch (error) {
                 console.warn("[Quickshell Theme] Failed to parse material.json:", error);
@@ -387,8 +395,36 @@ QtObject {
         }
     }
 
+    // A manual selection or newer wallpaper supersedes any outstanding match.
+    property int shadeRevision: 0
+    property Process shadeMatcher: Process {
+        property int revision: -1
+        property string preset: ""
+        property string queuedPath: ""
+        function startNext() {
+            if (running || !queuedPath) return;
+            const path = queuedPath;
+            queuedPath = "";
+            if (wallApplyProc.revision !== theme.shadeRevision) return;
+            revision = theme.shadeRevision;
+            preset = theme.currentThemeName;
+            command = ["python3", Quickshell.shellPath("scripts/wallpaper_shade.py"), preset, path];
+            running = true;
+        }
+        stdout: StdioCollector { id: matchedShade }
+        onExited: (code, status) => {
+            const label = matchedShade.text.trim();
+            if (!code && !status && label && revision === theme.shadeRevision
+                    && preset === theme.currentThemeName
+                    && label !== (theme.rawThemeColors.scheme_id || "Original"))
+                theme.queueShade(preset, label);
+            if (queuedPath) Qt.callLater(() => theme.shadeMatcher.startNext());
+        }
+    }
+
     signal wallpaperApplied(string path)
     property Process wallApplyProc: Process {
+        property int revision: -1
         property string selectedPath: ""
         stderr: StdioCollector { id: wallApplyErrors }
         onExited: (code, status) => {
@@ -398,6 +434,8 @@ QtObject {
                     detail || "Check that the selected file is readable."]);
                 return;
             }
+            theme.shadeMatcher.queuedPath = wallApplyProc.selectedPath;
+            theme.shadeMatcher.startNext();
             theme.wallpaperApplied(wallApplyProc.selectedPath);
         }
     }

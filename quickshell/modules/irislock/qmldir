@@ -16,3 +16,4 @@ LockWeatherCard 1.0 LockWeatherCard.qml
 LockSystemCard 1.0 LockSystemCard.qml
 LockPowerCard 1.0 LockPowerCard.qml
 LockCardsStage 1.0 LockCardsStage.qml
+LockWeatherScene 1.0 LockWeatherScene.qml

@@ -4,9 +4,9 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Widgets
+import Quickshell.Io
 import qs.services
 import "../" as Dynamic
-import "lucidlauncher" as Lucid
 
 FocusScope {
     id: launcher
@@ -23,34 +23,26 @@ FocusScope {
     property alias searchWidget: searchWidgetProxy
     property var allApps: (typeof root !== "undefined" && root.cachedApps && root.cachedApps.length > 0) ? root.cachedApps : []
 
-    property string activeMode: "apps" // "apps" | "commands" | "calc" | "web"
-    readonly property string effectiveMode: resolveMode(searchInputField.text, activeMode)
-
-    function resolveMode(raw: string, selected: string): string {
-        if (raw.startsWith("?")) return "web";
-        if (raw.startsWith("=")) return "calc";
-        return selected;
-    }
     readonly property int calculatedCount: resultsModel.count
     readonly property bool browsing: searchInputField.text.trim() === ""
     readonly property int selectedIndex: resultsList.currentIndex
-    readonly property int visibleRowLimit: 8
+    readonly property int visibleRowLimit: 7
 
     property real calculatedListHeight: 48
     readonly property var searchApps: allApps
-    readonly property real targetWidth: 476
+    readonly property real targetWidth: 532
     readonly property int panelMargin: 14
-    readonly property int resultHeight: 48
+    property real availableWidth: width
+    readonly property int resultHeight: 52
     property point lastCursorPos: Qt.point(-1, -1)
-    readonly property int calculationHeight: 64
     readonly property color cAccent: Dynamic.Theme.accent
     readonly property color cOnAccent: Dynamic.Theme.onAccent
     readonly property color cText: Dynamic.Theme.text
     readonly property color cSubtext: Dynamic.Theme.subtext
     readonly property color cRaised: Dynamic.Theme.glassCard
     readonly property color cPressed: Dynamic.Theme.glassHighest
-    readonly property color cSelected: Qt.alpha(cAccent, 0.18)
-    readonly property color cOnSelected: Dynamic.Theme.text
+    readonly property color cSelected: cAccent
+    readonly property color cOnSelected: cOnAccent
 
     component MIcon: Text {
         property bool filled: false
@@ -67,11 +59,9 @@ FocusScope {
 
     component LLabel: Text {
         property int weightAxis: 430
-        property bool tabular: false
         font.family: "Google Sans Flex"
         font.pixelSize: 13
         font.weight: weightAxis >= 500 ? Font.Medium : Font.Normal
-        font.features: tabular ? ({ "tnum": 1 }) : ({})
         renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
         color: launcher.cText
@@ -79,13 +69,130 @@ FocusScope {
 
     readonly property real targetHeight: 2 * panelMargin + searchInputField.height + 8 + calculatedListHeight
 
-    readonly property var launcherModes: [
-        { id: "apps", label: "Apps", icon: "apps" },
-        { id: "commands", label: "Commands", icon: "terminal" },
-        { id: "calc", label: "Calculator", icon: "calculate" },
-        { id: "web", label: "Web", icon: "travel_explore" }
-    ]
+    readonly property var shortcuts: [
+        ["Quick Settings","utility/settings","settings","bar glass dock blur auto hide"],
+        ["Control Center","utility","tune","controls volume brightness"],
+        ["Wi-Fi","wifi","wifi","internet network wifi ethernet"],
+        ["Bluetooth","bluetooth","bluetooth","headphones pairing"],
+        ["Hotspot","hotspot","wifi_tethering","tethering"],
+        ["Audio output","utility/audio","volume_up","speaker sound microphone devices"],
+        ["Night Light","utility/nightlight","nightlight","blue light"],
+        ["VPN","utility/vpn","vpn_lock","privacy"],
+        ["Power & battery","battery","battery_full","charge refresh rate performance"],
+        ["Focus profiles","profiles","workspaces","layouts"],
+        ["Workspace overview","overview","view_carousel","windows switcher"],
+        ["Themes","theme","palette","appearance colours colors"],
+        ["Wallpapers","wallpaper","wallpaper","background"],
+        ["Notifications","notifications","notifications","history"],
+        ["Notepad","notes","edit_note","tasks notes scratchpad"],
+        ["Task Manager","taskmanager","monitoring","processes memory cpu"],
+        ["Calendar","calendar/calendar","calendar_month","reminders"],
+        ["Weather","calendar/today","partly_cloudy_day","forecast today"],
+        ["Timer","calendar/timer","hourglass_top","pomodoro"],
+        ["Stopwatch","calendar/stopwatch","timer","laps"],
+        ["World clock","calendar/world","public","time zones"],
+        ["Media player","music","music_note","music playback"],
+        ["Annotate screen","annotate","draw","draw highlight pen live ink desktop"],
+        ["Screen recorder","recorder","videocam","record video"],
+        ["Keyboard shortcuts","cheatsheet","keyboard","keybinds"],
+        ["Translate","translate","translate","translation"],
+        ["Extract text","imageText","document_scanner","ocr"],
+        ["Device hub","deviceHub","devices","phone"],
+        ["File shelf","shelf","shelves","drag drop"]
+    ].map(s => ({kind:"setting", title:s[0], payload:s[1], glyph:s[2], iconName:"",
+        subtitle:"Dynamic You", actionText:"Open", keywords:(s[0]+" "+s[3]).toLowerCase()}))
 
+    readonly property string providerScript: Quickshell.shellPath("scripts/launcher_search.py")
+    property var localRows: []
+    property string localKey: ""
+    property string providerError: ""
+    // Keep one object across keystrokes so the delegate never leaves the list.
+    readonly property var webRow: ({
+        kind: "web", key: "web", title: "Search the web", subtitle: "",
+        payload: "", exec: "", iconName: "", glyph: "travel_explore",
+        actionText: "Search", rawEntry: null
+    })
+    readonly property string query: searchInputField.text.trim()
+    function canSearchWeb(text: string): bool {
+        return text.length > 0 && !isLocalPath(text)
+    }
+    property bool waitingEnter: false
+    property bool moved: false
+    function isLocalPath(q: string): bool {
+        return q === "~" || q.includes("/")
+    }
+    readonly property string wanted: {
+        const q = searchInputField.text.trim()
+        return q.length >= 2 || isLocalPath(q) ? q : ""
+    }
+    readonly property bool pending: !!wanted && localKey !== wanted
+    onWantedChanged: {
+        providerDelay.stop()
+        providerError = ""
+        localKey = ""
+        localRows = []
+        if (wanted) providerDelay.restart()
+
+    }
+    Timer {
+        id: providerDelay
+        interval: 60
+        onTriggered: {
+            if (!launcher.pending || provider.running) return
+            provider.key = launcher.wanted
+            provider.command = ["python3", launcher.providerScript]
+            provider.running = true
+        }
+    }
+    Process {
+        id: provider
+        property string key
+        stdinEnabled: true
+        onStarted: write(key + "\n")
+        stdout: StdioCollector { id: output }
+        onExited: (code, status) => {
+            if (key !== launcher.wanted) {
+                if (launcher.pending) providerDelay.restart()
+                return
+            }
+            try {
+                launcher.localRows = JSON.parse(output.text)
+            } catch (err) {
+                launcher.localRows = []
+                launcher.providerError = "Search unavailable"
+            }
+            launcher.localKey = key
+            launcher.rebuildResults(true)
+            if (launcher.waitingEnter) {
+                launcher.waitingEnter = false
+                if (!launcher.providerError && launcher.visible && root.activeMode === "launcher") launcher.activateSelected()
+            }
+        }
+    }
+
+
+    Timer {
+        id: filterDelay
+        interval: 60
+        onTriggered: launcher.rebuildResults()
+    }
+
+    function flushFilter() {
+        if (!filterDelay.running) return;
+        filterDelay.stop();
+        rebuildResults();
+    }
+
+    function refreshQuery() {
+        waitingEnter = false
+        moved = false
+        // textChanged can fire before derived bindings reflect the new text.
+        const current = searchInputField.text.trim()
+        if (!current || canSearchWeb(current) !== (resultsModel.get(0)?.kind === "web")) {
+            filterDelay.stop()
+            rebuildResults()
+        } else filterDelay.restart()
+    }
     // ========================================================
     // SEARCH WIDGET PROXY (For shell.qml IPC and status checks)
     // ========================================================
@@ -105,7 +212,8 @@ FocusScope {
             readonly property int count: resultsModel.count
             readonly property int currentIndex: launcher.selectedIndex
             function selectFirst() {
-                resultsList.currentIndex = resultsModel.count > 0 ? 0 : -1;
+                resultsList.currentIndex = !resultsModel.count ? -1
+                    : resultsModel.count > 1 && resultsModel.get(0).kind === "web" ? 1 : 0;
                 resultsList.listView.positionViewAtBeginning();
             }
         }
@@ -146,6 +254,8 @@ FocusScope {
     }
 
     function moveSelection(step: int): bool {
+        flushFilter();
+        moved = true; waitingEnter = false;
         const count = resultsModel.count;
         if (count === 0) return false;
         const next = (selectedIndex + step + count) % count;
@@ -155,13 +265,10 @@ FocusScope {
     }
 
     function activateSelected(): bool {
-        var raw = searchInputField.text.trim().toLowerCase();
-        if (["wallhaven", "pixiv"].includes(raw)) {
-            searchInputField.clear();
-            if (typeof root !== "undefined" && typeof root.switchMode === "function") {
-                root.switchMode(raw, true);
-                return true;
-            }
+        flushFilter();
+        if (pending && resultsModel.count === 0) {
+            waitingEnter = true;
+            return true;
         }
         if (resultsModel.count === 0) return false;
         var idx = selectedIndex;
@@ -175,7 +282,20 @@ FocusScope {
         var idx = (rowIndex !== undefined && rowIndex >= 0) ? rowIndex : selectedIndex;
         const rawEntry = row.rawEntry;
         var k = row.kind;
-        if (k === "app") {
+        if (k === "web") {
+            if (!launcher.canSearchWeb(launcher.query)) return false;
+            Qt.openUrlExternally("https://www.google.com/search?q=" + encodeURIComponent(launcher.query));
+        } else if (k === "setting") {
+            const [page, section] = row.payload.split("/");
+            if (page === "utility") root.openUtility(section || "", true);
+            else if (page === "calendar") root.openClockTab(section);
+            else if (page === "annotate") root.toggleAnnotation();
+            else if (page === "overview") root.showWorkspaceOverview();
+            else root.switchMode(page, true);
+            return true;
+        } else if (k === "file") {
+            Quickshell.execDetached(["kitty", "--class", "yazi", "-e", "yazi", row.payload]);
+        } else if (k === "app") {
             if (rawEntry && typeof rawEntry.execute === "function") {
                 rawEntry.execute();
             } else if (row.exec && row.exec !== "") {
@@ -184,26 +304,12 @@ FocusScope {
                 return false;
             }
             AppUsage.recordLaunch(row.appId);
-        } else if (k === "calc") {
-            Quickshell.execDetached(["wl-copy", "--", String(row.payload)]);
-        } else if (k === "run") {
-            Quickshell.execDetached(["sh", "-c", String(row.payload)]);
-        } else if (k === "runterm") {
-            Quickshell.execDetached([
-                "sh", "-c",
-                "exec xdg-terminal-exec sh -c \"$1; echo; printf 'Done. Press Return to close...'; read _\"",
-                "sh", String(row.payload)
-            ]);
-        } else if (k === "web") {
-            Qt.openUrlExternally(String(row.payload));
         } else if (k === "wallhaven" || k === "pixiv") {
             searchInputField.clear();
             if (typeof root !== "undefined" && typeof root.switchMode === "function") {
                 root.switchMode(k, true);
             }
             return true;
-        } else if (k === "cmd") {
-            Quickshell.execDetached(["sh", "-c", String(row.payload)]);
         }
 
         collapse();
@@ -211,6 +317,7 @@ FocusScope {
     }
 
     function collapse() {
+        waitingEnter = false;
         try {
             if (typeof GlobalStates !== "undefined") {
                 GlobalStates.overviewOpen = false;
@@ -230,7 +337,6 @@ FocusScope {
             }
         } catch (e) {}
         if (browsing) {
-            if (activeMode !== "apps") activeMode = "apps";
             searchWidgetProxy.appResults.selectFirst();
         }
 
@@ -246,23 +352,6 @@ FocusScope {
         if (searchInputField.text !== q) searchInputField.text = q;
     }
 
-    function selectMode(mode: string): void {
-        const query = searchInputField.text;
-        if (/^[?=]/.test(query))
-            searchInputField.text = query.substring(1);
-        launcher.activeMode = mode;
-        searchInputField.forceActiveFocus();
-    }
-
-    function cycleMode(delta: int): void {
-        const modes = launcher.launcherModes;
-        const current = modes.findIndex(mode => mode.id === launcher.effectiveMode);
-        selectMode(modes[(current + delta + modes.length) % modes.length].id);
-    }
-
-    // ========================================================
-    // KEYBOARD EVENTS
-    // ========================================================
     Keys.onEscapePressed: collapse()
     Keys.onDownPressed: navDown()
     Keys.onUpPressed: navUp()
@@ -270,15 +359,8 @@ FocusScope {
     Keys.onReturnPressed: activateSelected()
     Keys.onEnterPressed: activateSelected()
 
-    Keys.onTabPressed: (event) => {
-        cycleMode(1);
-        event.accepted = true;
-    }
-
-    Keys.onBacktabPressed: (event) => {
-        cycleMode(-1);
-        event.accepted = true;
-    }
+    Keys.onTabPressed: navDown()
+    Keys.onBacktabPressed: navUp()
 
     Keys.onPressed: event => {
         if (!(event.modifiers & Qt.ControlModifier)) return;
@@ -292,12 +374,11 @@ FocusScope {
     }
 
     onSearchAppsChanged: if (searchInputField && resultsList) rebuildResults()
-    onActiveModeChanged: rebuildResults()
 
     Connections {
         target: AppUsage
         function onLaunchDataChanged() {
-            if (launcher.browsing && launcher.activeMode === "apps")
+            if (launcher.browsing)
                 launcher.rebuildResults();
         }
     }
@@ -305,18 +386,6 @@ FocusScope {
     // ========================================================
     // SEARCH & FILTER LOGIC
     // ========================================================
-    readonly property var systemCommands: [
-        { name: "Lock Screen", desc: "Lock desktop session", payload: "hyprlock", glyph: "lock" },
-        { name: "Take Screenshot (Area)", desc: "Capture selective screen region", payload: "grimblast copy area", glyph: "screenshot_monitor" },
-        { name: "Take Screenshot (Full)", desc: "Capture full monitor screen", payload: "grimblast copy screen", glyph: "screenshot_monitor" },
-        { name: "Open Terminal", desc: "Launch default command line terminal", payload: "xdg-terminal-exec", glyph: "terminal" },
-        { name: "Reload Notch Theme", desc: "Refresh the selected theme colors", payload: "qs ipc call notch reloadTheme", glyph: "palette" },
-        { name: "Suspend System", desc: "Put system to sleep", payload: "systemctl suspend", glyph: "bedtime" },
-        { name: "Reboot System", desc: "Restart the operating system", payload: "systemctl reboot", glyph: "restart_alt" },
-        { name: "Power Off", desc: "Shutdown computer", payload: "systemctl poweroff", glyph: "power_settings_new" },
-        { name: "Exit Hyprland", desc: "Terminate Wayland compositor session", payload: "hyprctl dispatch exit", glyph: "logout" }
-    ]
-
     function matchScore(app, q) {
         var name = app.searchName;
         if (name.indexOf(q) === 0) return 100;
@@ -342,32 +411,14 @@ FocusScope {
             .map(result => result.app);
     }
 
-    function rebuildResults(): void {
+    function rebuildResults(preserve = false): void {
         var raw = searchInputField.text;
         var trimmed = raw.trim();
         var q = trimmed.toLowerCase();
-        const mode = resolveMode(raw, launcher.activeMode);
+        const local = trimmed && launcher.localKey === trimmed ? launcher.localRows : [];
+        let rows = [];
 
-        var rows = [];
-
-        // 1. Calculator Check (Lucid DockCalc)
-        var calcExpr = raw.startsWith("=") ? raw.substring(1).trim() : raw.trim();
-        var calcResult = (mode === "calc" || mode === "apps") ? Lucid.DockCalc.evaluate(calcExpr) : "";
-        if (calcResult !== "") {
-            rows.push({
-                kind: "calc",
-                title: calcResult,
-                subtitle: "= " + calcExpr,
-                payload: calcResult,
-                exec: "",
-                iconName: "",
-                glyph: "calculate",
-                actionText: "Copy",
-                rawEntry: null
-            });
-        }
-
-        if (q === "pix" || q === "pixi" || q === "pixiv") {
+        if (["pix", "pixi", "pixiv"].includes(q)) {
             rows.push({
                 kind: "pixiv", title: "Pixiv", subtitle: "Browse illustrations and wallpapers",
                 payload: "pixiv", exec: "", iconName: "", glyph: "palette",
@@ -376,7 +427,7 @@ FocusScope {
         }
 
         // 1.5. Wallhaven Online Wallpapers Quick-Action
-        if (!q.startsWith(">") && q.includes("wallhaven")) {
+        if (q.includes("wallhaven")) {
             rows.push({
                 kind: "wallhaven",
                 title: "Wallhaven Wallpapers",
@@ -390,8 +441,7 @@ FocusScope {
             });
         }
 
-        // 2. Mode Handling
-        if (mode === "apps") {
+        if (!launcher.isLocalPath(q)) {
             const appsList = launcher.searchApps;
             if (appsList && appsList.length > 0) {
                 if (q === "") {
@@ -415,156 +465,65 @@ FocusScope {
                 }
             }
 
-            if (q !== "" && calcResult === "") {
-                rows.push({
-                    kind: "web",
-                    title: "Search Web for \"" + trimmed + "\"",
-                    subtitle: "Open default web browser",
-                    payload: "https://www.google.com/search?q=" + encodeURIComponent(trimmed),
-                    exec: "",
-                    iconName: "",
-                    glyph: "travel_explore",
-                    actionText: "Search",
-                    rawEntry: null
-                });
-            }
-        } else if (mode === "commands") {
-            var cmdQuery = trimmed;
-            var cmdQ = cmdQuery.toLowerCase();
-
-            if (cmdQuery !== "") {
-                rows.push({
-                    kind: "run",
-                    title: "Run: " + cmdQuery,
-                    subtitle: "Execute command in background",
-                    payload: cmdQuery,
-                    exec: cmdQuery,
-                    iconName: "",
-                    glyph: "play_arrow",
-                    actionText: "Run",
-                    rawEntry: null
-                });
-                rows.push({
-                    kind: "runterm",
-                    title: "Run in terminal: " + cmdQuery,
-                    subtitle: "Execute command inside terminal window",
-                    payload: cmdQuery,
-                    exec: cmdQuery,
-                    iconName: "",
-                    glyph: "terminal",
-                    actionText: "Terminal",
-                    rawEntry: null
-                });
-            }
-
-            for (var c = 0; c < systemCommands.length; c++) {
-                var sys = systemCommands[c];
-                if (cmdQ === "" || sys.name.toLowerCase().indexOf(cmdQ) !== -1 || sys.desc.toLowerCase().indexOf(cmdQ) !== -1) {
-                    rows.push({
-                        kind: "cmd",
-                        title: sys.name,
-                        subtitle: sys.desc,
-                        payload: sys.payload,
-                        exec: sys.payload,
-                        iconName: "",
-                        glyph: sys.glyph,
-                        actionText: "Run",
-                        rawEntry: null
-                    });
-                }
-            }
-        } else if (mode === "calc") {
-            if (calcResult === "") {
-                if (trimmed !== "") {
-                    rows.push({
-                        kind: "calc",
-                        title: "Invalid expression",
-                        subtitle: "Try typing: 24 * 7, sqrt(144), 15% of 80, 2^8",
-                        payload: "",
-                        exec: "",
-                        iconName: "",
-                        glyph: "calculate",
-                        actionText: "",
-                        rawEntry: null
-                    });
-                } else {
-                    rows.push({
-                        kind: "calc",
-                        title: "Calculator ready",
-                        subtitle: "Type any math expression (e.g. 128 * 4, pi * 2, sqrt(256))",
-                        payload: "",
-                        exec: "",
-                        iconName: "",
-                        glyph: "calculate",
-                        actionText: "",
-                        rawEntry: null
-                    });
-                }
-            }
-        } else if (mode === "web") {
-            var wq = raw.startsWith("?") ? raw.substring(1).trim() : trimmed;
-            if (wq !== "") {
-                var isUrl = wq.indexOf("://") !== -1 || /^[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}/.test(wq);
-                if (isUrl) {
-                    var fullUrl = wq.indexOf("://") !== -1 ? wq : ("https://" + wq);
-                    rows.push({
-                        kind: "web",
-                        title: "Open: " + wq,
-                        subtitle: "Navigate directly to URL",
-                        payload: fullUrl,
-                        exec: "",
-                        iconName: "",
-                        glyph: "public",
-                        actionText: "Open",
-                        rawEntry: null
-                    });
-                }
-                rows.push({
-                    kind: "web",
-                    title: "Google Search: \"" + wq + "\"",
-                    subtitle: "Search web using default browser",
-                    payload: "https://www.google.com/search?q=" + encodeURIComponent(wq),
-                    exec: "",
-                    iconName: "",
-                    glyph: "travel_explore",
-                    actionText: "Search",
-                    rawEntry: null
-                });
-            } else {
-                rows.push({
-                    kind: "web",
-                    title: "Web Search",
-                    subtitle: "Type search keywords or a web URL",
-                    payload: "",
-                    exec: "",
-                    iconName: "",
-                    glyph: "travel_explore",
-                    actionText: "",
-                    rawEntry: null
-                });
-            }
         }
 
+        const words = q.split(/\s+/);
+        const settings = launcher.shortcuts.filter(r => words.every(w => r.keywords.includes(w)))
+            .sort((a,b) => Number(b.title.toLowerCase().startsWith(q)) - Number(a.title.toLowerCase().startsWith(q)));
+        if (launcher.isLocalPath(q)) {
+            rows = local;
+        } else if (q) {
+            const apps = rows;
+            const normalized = q.replace(/[ -]/g, "");
+            const best = settings.filter(r => r.title.toLowerCase().replace(/[ -]/g, "") === normalized
+                || (q.length >= 3 && r.keywords.split(" ").includes(q)));
+            const more = settings.filter(r => !best.includes(r));
+            const exact = local.filter(r => r.title.toLowerCase() === q);
+            const files = local.filter(r => !exact.includes(r));
+            // The async file provider must not displace the primary app or shortcut.
+            rows = [...best, ...apps.slice(0,1), ...more.slice(0,2), ...apps.slice(1,3),
+                    ...exact, ...files.slice(0,3), ...apps.slice(3), ...more.slice(2), ...files.slice(3,8)];
+        }
+        if (launcher.canSearchWeb(trimmed)) rows.unshift(launcher.webRow);
+        const prior = preserve && launcher.moved ? resultsModel.get(launcher.selectedIndex) : null;
         // ScriptModel retains delegates for the same desktop entries as they move.
-        resultsModel.values = rows;
+        const seen = new Set();
+        const unique = [];
+        for (const row of rows) {
+            const identity = row.kind === "app" ? (row.appId || row.title + ":" + row.payload) : row.payload;
+            const key = row.kind === "web" ? "web" : row.kind + ":" + identity;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            if (row.key !== key) row.key = key;
+            unique.push(row);
+        }
+        resultsModel.values = unique;
+        rows = unique;
         const count = Math.min(visibleRowLimit, rows.length);
-        let measured = 0;
-        for (let i = 0; i < count; ++i)
-            measured += rows[i].kind === "calc" && rows[i].payload !== "" ? calculationHeight : resultHeight;
-        launcher.calculatedListHeight = measured || resultHeight;
-        searchWidgetProxy.appResults.selectFirst();
+        launcher.calculatedListHeight = Math.max(1, count) * resultHeight;
+        const previousIndex = prior ? rows.findIndex(r => r.kind === prior.kind && r.title === prior.title && r.payload === prior.payload) : -1;
+        if (previousIndex >= 0) {
+            resultsList.currentIndex = previousIndex;
+            resultsList.positionViewAtIndex(previousIndex, ListView.Contain);
+        } else searchWidgetProxy.appResults.selectFirst();
     }
 
     ScriptModel {
         id: resultsModel
+        objectProp: "key"
+        comparisonMode: ObjectComparison.Identity
         readonly property int count: values.length
         function get(i: int): var { return values[i]; }
     }
 
     Item {
         id: mainContainer
-        anchors.fill: parent
-        anchors.margins: launcher.panelMargin
+        // Follow the island edges at native text size, including interrupted opens.
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: launcher.panelMargin
+        width: Math.max(0, Math.min(parent.width, launcher.availableWidth) - 2 * launcher.panelMargin)
+        height: Math.max(0, parent.height - 2 * launcher.panelMargin)
 
         TextField {
             id: searchInputField
@@ -574,14 +533,7 @@ FocusScope {
             anchors.right: parent.right
             anchors.top: parent.top
             height: 44
-            placeholderText: {
-                if (launcher.effectiveMode === "commands")
-                    return "Type a command…"
-
-                if (launcher.effectiveMode === "calc") return "Enter a calculation…"
-                if (launcher.effectiveMode === "web") return "Search the web…"
-                return "Search apps…"
-            }
+            placeholderText: "Search apps, files and settings…"
             placeholderTextColor: launcher.cSubtext
             color: launcher.cText
             font.family: "Google Sans Flex"
@@ -589,23 +541,23 @@ FocusScope {
             font.variableAxes: ({ "wght": 500 })
             renderType: Text.NativeRendering
             verticalAlignment: Text.AlignVCenter
-            leftPadding: Math.round(14 * Theming.spacingMultiplier)
-            rightPadding: clearSearch.visible ? clearSearch.width + 12 : leftPadding
+            leftPadding: 43
+            rightPadding: 12 + (clearSearch.visible ? 34 : 0)
             selectedTextColor: Theming.primaryOn
             selectionColor: Theming.primary
             background: Rectangle {
-                radius: 14
+                radius: height/2
                 color: launcher.cRaised
-                border.width: 1
-                border.color: Qt.alpha(launcher.cAccent, searchInputField.activeFocus ? 0.28 : 0.08)
-
-                Behavior on color {
-                    MatusColorAnim {
-                        type: MatusAnim.FastEffects
-                    }
-                }
             }
-            onTextChanged: launcher.rebuildResults()
+            MIcon {
+                anchors.left: parent.left
+                anchors.leftMargin: 13
+                anchors.verticalCenter: parent.verticalCenter
+                text: "search"
+                font.pixelSize: 19
+                color: launcher.cSubtext
+            }
+            onTextChanged: launcher.refreshQuery()
             Keys.forwardTo: [launcher]
 
             MatusIconButton {
@@ -632,6 +584,9 @@ FocusScope {
 
         LauncherList {
             id: resultsList
+            rowHeight: launcher.resultHeight
+            // Fade with the shell width only. Filtering changes height, never opacity.
+            opacity: Math.min(1, Math.max(0, (launcher.availableWidth / Math.max(1, launcher.width) - 0.68) / 0.30))
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: searchInputField.bottom
@@ -645,7 +600,7 @@ FocusScope {
             MatusText {
                 anchors.centerIn: parent
                 visible: resultsModel.count === 0
-                text: launcher.browsing ? "No apps found" : "No results found"
+                text: launcher.pending ? "Searching…" : launcher.providerError || "No results found"
                 color: Theming.withAlpha(Theming.surfaceOn, Theming.opacityHint)
             }
         }
@@ -658,24 +613,41 @@ FocusScope {
         required property var modelData
         property LauncherList list
         width: row.list ? row.list.width : 0
-        height: isCalcHero ? launcher.calculationHeight : launcher.resultHeight
+        height: launcher.resultHeight
 
         readonly property bool isSelected: row.list.currentIndex === row.index
-        readonly property bool isCalcHero: row.modelData.kind === "calc" && row.modelData.payload !== ""
 
+        // Adapted from MatuShell's connected LauncherRowBackground.
+        ListView.onPooled: surface.animate = false
+        ListView.onReused: {
+            row.opacity = 1
+            surface.animate = false
+            Qt.callLater(() => surface.animate = true)
+        }
         Rectangle {
+            id: surface
+            property bool animate: true
+            readonly property int current: row.list?.currentIndex ?? -1
             anchors.fill: parent
-            anchors.margins: 1
-            radius: 10
-            color: {
-                if (row.isSelected)
-                    return rowMouse.pressed ? Qt.alpha(launcher.cAccent, 0.28) : launcher.cSelected;
-                if (rowMouse.pressed)
-                    return launcher.cPressed;
-                return "transparent";
-            }
-            Behavior on color {
-                MatusColorAnim { type: MatusAnim.FastEffects }
+            anchors.topMargin: 1
+            anchors.bottomMargin: 1
+            topLeftRadius: row.isSelected || row.index === 0 || current === row.index-1 ? 15 : 5
+            topRightRadius: topLeftRadius
+            bottomLeftRadius: row.isSelected || row.index === resultsModel.count-1 || current === row.index+1 ? 15 : 5
+            bottomRightRadius: bottomLeftRadius
+            color: row.isSelected ? launcher.cSelected : rowMouse.pressed ? launcher.cPressed : launcher.cRaised
+            Behavior on color { enabled: surface.animate; MatusColorAnim { type: MatusAnim.FastEffects } }
+            Behavior on topLeftRadius { enabled: surface.animate; MatusAnim { type: MatusAnim.FastSpatial } }
+            Behavior on bottomLeftRadius { enabled: surface.animate; MatusAnim { type: MatusAnim.FastSpatial } }
+            LLabel {
+                id: actionHint
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                text: row.modelData.kind === "app" ? (row.isSelected ? "↵" : "") : row.modelData.actionText || ""
+                color: row.isSelected ? launcher.cOnSelected : launcher.cSubtext
+                font.pixelSize: row.modelData.kind === "app" ? 17 : 12
+                weightAxis: 500
             }
             Rectangle {
                 id: rowIconSlot
@@ -684,7 +656,7 @@ FocusScope {
                 height: 32
                 radius: 9
                 color: appIconImg.visible ? "transparent"
-                    : row.isSelected ? Qt.alpha(launcher.cAccent, 0.14)
+                    : row.isSelected ? Qt.alpha(launcher.cOnSelected, 0.08)
                     : launcher.cRaised
                 anchors.verticalCenter: parent.verticalCenter
                 z: 2
@@ -695,15 +667,15 @@ FocusScope {
                     width: 27
                     height: 27
                     visible: row.modelData.iconName !== "" && status === Image.Ready
-                    source: /youtube[\s_-]*music|ytmusic|ytmdesktop|pear[\s_-]*desktop/i.test(row.modelData.title + " " + row.modelData.iconName)
+                    source: row.modelData.kind === "app" && /youtube[\s_-]*music|ytmusic|ytmdesktop|pear[\s_-]*desktop/i.test(row.modelData.title + " " + row.modelData.iconName)
                         ? Qt.resolvedUrl("../assets/icons/youtube-music.svg")
                         : row.modelData.iconName !== "" ? Quickshell.iconPath(row.modelData.iconName, true) : ""
                 }
 
                 MIcon {
                     anchors.centerIn: parent
-                    font.pixelSize: row.isCalcHero ? 22 : 19
-                    filled: row.isSelected || row.isCalcHero
+                    font.pixelSize: 19
+                    filled: row.isSelected
                     visible: row.modelData.iconName === "" || appIconImg.status !== Image.Ready
                     text: row.modelData.glyph !== "" ? row.modelData.glyph : "apps"
                     color: row.isSelected ? launcher.cOnSelected : launcher.cSubtext
@@ -714,8 +686,8 @@ FocusScope {
                 id: textBlock
                 anchors.left: rowIconSlot.right
                 anchors.leftMargin: 12
-                anchors.right: parent.right
-                anchors.rightMargin: 13
+                anchors.right: actionHint.left
+                anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 1
                 z: 2
@@ -724,22 +696,21 @@ FocusScope {
                     width: parent.width
                     text: row.modelData.title
                     color: row.isSelected ? launcher.cOnSelected : launcher.cText
-                    font.pixelSize: row.isCalcHero ? 22 : 14
+                    font.pixelSize: 14
                     weightAxis: 560
                     textFormat: Text.PlainText
-                    tabular: row.isCalcHero
                     elide: Text.ElideRight
                 }
 
                 LLabel {
                     width: parent.width
-                    text: row.modelData.subtitle
-                    color: row.isSelected ? Qt.alpha(launcher.cText, 0.84) : launcher.cSubtext
+                    text: row.modelData.kind === "web" ? launcher.query : row.modelData.subtitle
+                    color: row.isSelected ? Qt.alpha(launcher.cOnSelected, 0.81) : launcher.cSubtext
                     font.pixelSize: 12
                     textFormat: Text.PlainText
                     weightAxis: 420
                     elide: Text.ElideRight
-                    visible: row.modelData.subtitle !== ""
+                    visible: text !== ""
                 }
             }
 
@@ -772,7 +743,7 @@ FocusScope {
             Accessible.selected: row.isSelected
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onClicked: event => {
-                if (row.index < 0 || resultsModel.get(row.index)?.title !== row.modelData.title) return
+                if ((filterDelay.running && row.modelData.kind !== "web") || row.index < 0 || resultsModel.get(row.index)?.key !== row.modelData.key) return
                 if (event.button === Qt.RightButton) {
                     if (row.modelData.kind === "app") root.appDock.togglePin(row.modelData.appId)
                     return
@@ -786,6 +757,7 @@ FocusScope {
                 if (globalPos.x === launcher.lastCursorPos.x && globalPos.y === launcher.lastCursorPos.y)
                     return
                 launcher.lastCursorPos = globalPos
+                launcher.moved = true; launcher.waitingEnter = false
                 if (row.list && row.list.currentIndex !== row.index)
                     row.list.currentIndex = row.index
             }

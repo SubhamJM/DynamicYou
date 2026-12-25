@@ -7,6 +7,7 @@ import Quickshell.Wayland
 import "../../"
 import qs.services
 import "../"
+import "../irislock" as Sky
 import "WidgetCatalog.js" as Catalog
 import "WidgetState.js" as State
 import "WidgetDesktopLayout.js" as DesktopLayout
@@ -96,6 +97,9 @@ Variants {
         readonly property bool workspaceHasWindow: (typeof HyprlandData !== "undefined" && HyprlandData.windowListLoaded)
             ? HyprlandData.monitorHasWindow(win.screenKey)
             : false
+        readonly property bool showAtmosphere: Prefs.desktopWeather && !isFullscreen && !workspaceHasWindow
+            && !WidgetStore.desktopKeyboardFocus && win.menuTileId === "" && !win.desktopMenuOpen
+            && WeatherSource.report !== null
         readonly property bool hostActive: !isFullscreen
             && (!workspaceHasWindow || WidgetStore.sidebarOpen || win.menuTileId !== "" || win.desktopMenuOpen)
         readonly property bool shouldPollTelemetry: visible && hostActive && win.desktopIds.length > 0
@@ -116,7 +120,7 @@ Variants {
             }
         }
 
-        visible: !isFullscreen && (desktopRightClickEnabled || win.desktopIds.length > 0 || win.ownsExternalGhost || win.desktopMenuOpen || win.menuTileId !== "")
+        visible: !isFullscreen && (showAtmosphere || desktopRightClickEnabled || win.desktopIds.length > 0 || win.ownsExternalGhost || win.desktopMenuOpen || win.menuTileId !== "")
         screen: modelData
         WlrLayershell.layer: (win.menuTileId !== "" || WidgetStore.desktopKeyboardFocus) ? WlrLayer.Top : WlrLayer.Bottom
         WlrLayershell.namespace: "quickshell-desktop-widgets"
@@ -200,6 +204,23 @@ Variants {
         Item {
             id: desktopCanvas
             anchors.fill: parent
+
+            Loader {
+                anchors.fill: parent
+                active: win.showAtmosphere
+                opacity: 0.64
+                sourceComponent: Sky.LockWeatherScene {
+                    readonly property var report: WeatherSource.report
+                    kind: report ? WeatherSource.kindFor(report.code, !report.isDay) : ""
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: Qt.alpha(Theme.accent, WeatherSource.report?.isDay ? 0.08 : 0.14) }
+                            GradientStop { position: 0.58; color: Qt.alpha(Theme.accent, 0) }
+                        }
+                    }
+                }
+            }
 
             // Matushell Background Audio Visualiser pinned to full bottom wallpaper edge
             Loader {

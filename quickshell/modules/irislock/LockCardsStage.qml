@@ -62,6 +62,46 @@ Item {
     readonly property var forecast: WeatherSource.report
     readonly property int notifications: notifModel?.count ?? 0
 
+    readonly property int hour: now.getHours()
+    readonly property bool night: forecast ? !forecast.isDay : hour < 6 || hour >= 19
+    readonly property string weatherKind: forecast ? WeatherSource.kindFor(forecast.code, night) : (night ? "clear-night" : "")
+    property string selectedApp: ""
+    property var groups: []
+    // Wait until ListModel has finished invalidating removed row objects.
+    Connections {
+        target: stage.notifModel
+        function onCountChanged() { Qt.callLater(stage.rebuildGroups); }
+        function onDataChanged() { Qt.callLater(stage.rebuildGroups); }
+        function onRowsMoved() { Qt.callLater(stage.rebuildGroups); }
+        function onModelReset() { Qt.callLater(stage.rebuildGroups); }
+    }
+    onNotifModelChanged: Qt.callLater(stage.rebuildGroups)
+    Component.onCompleted: rebuildGroups()
+
+    function rebuildGroups(): void {
+        const apps = new Map();
+        for (let i = 0; i < notifications; i++) {
+            const entry = notifModel.get(i);
+            const name = entry.appName || "System";
+            const key = (entry.desktopId || name).toLowerCase();
+            if (!apps.has(key))
+                apps.set(key, { key, name, summary: entry.summary, indices: [] });
+            apps.get(key).indices.push(i);
+        }
+        groups = Array.from(apps.values());
+    }
+    readonly property var selectedGroup: groups.find(g => g.key === selectedApp) ?? null
+    onNotificationsOpenChanged: if (!notificationsOpen) selectedApp = ""
+    onGroupsChanged: {
+        if (selectedApp && !groups.some(g => g.key === selectedApp))
+            notificationsOpen = false;
+    }
+
+    LockWeatherScene {
+        anchors.fill: parent
+        kind: stage.weatherKind
+    }
+
     RowLayout {
         anchors.top: parent.top
         anchors.right: parent.right
@@ -145,15 +185,16 @@ Item {
 
         Column {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.max(0, (parent.height - (height + authCard.height)) * 0.27)
+            y: Math.max(0, (authCard.y - height) * 0.55)
             spacing: 2
-            visible: !stage.keyboardOpen || main.height > authCard.height + height + 18
+            visible: height + 12 <= authCard.y
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(stage.width - 32, implicitWidth)
                 horizontalAlignment: Text.AlignHCenter
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
+                visible: main.height > 290
                 text: {
                     const hour = stage.now.getHours();
                     const period = hour < 5 || hour >= 21 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
@@ -181,9 +222,14 @@ Item {
                 elide: Text.ElideRight
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: Qt.formatTime(stage.now, "h:mm AP").split(" ")[0]
-                font.pixelSize: Math.min(126, Math.max(52, main.height * 0.18))
-                font.weight: Font.Light
-                font.letterSpacing: -5
+                readonly property real clockSize: Math.min(142, Math.max(48, main.height * 0.2))
+                font.variableAxes: ({
+                    "wght": stage.night ? 310 : stage.hour < 12 ? 440 : 510,
+                    "wdth": stage.night ? 106 : 98,
+                    "ROND": stage.night ? 90 : 45
+                })
+                font.pixelSize: clockSize
+                font.letterSpacing: -clockSize * 0.04
                 font.features: ({ "tnum": 1 })
             }
             Text {
@@ -194,10 +240,33 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(stage.width - 32, implicitWidth)
                 horizontalAlignment: Text.AlignHCenter
+                visible: !!stage.forecast && main.height > 365
                 text: [WeatherSource.place.split(",")[0],
                     stage.forecast ? Units.deg(stage.forecast.tempC, stage.forecast.tempF) : "",
                     stage.forecast ? WeatherSource.descFor(stage.forecast.code) : ""].filter(Boolean).join("  ·  ")
                 color: LockPalette.inkMuted
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(stage.width - 48, implicitWidth)
+                horizontalAlignment: Text.AlignHCenter
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                visible: text.length > 0 && main.height > 435
+                topPadding: 8
+                color: LockPalette.sky
+                font.family: "Google Sans Flex"
+                font.pixelSize: 15
+                text: {
+                    if (Agenda.firing) return "Now  ·  " + Agenda.firing.name;
+                    if (Chrono.anyTimerRunning) {
+                        const timer = Chrono.headline;
+                        if (timer?.kind === "timer")
+                            return (timer.label || "Timer") + "  ·  " + Chrono.countdown(timer.left);
+                    }
+                    const next = Agenda.next;
+                    return Agenda.soon && next ? Qt.formatDateTime(next.at, "ddd h:mm AP") + "  ·  " + next.item.name : "";
+                }
             }
         }
 
@@ -242,6 +311,7 @@ Item {
             width: parent.width
             height: Math.min(310, stage.height * 0.39)
             notifModel: stage.notifModel
+            group: stage.notificationsOpen ? stage.selectedGroup : null
             dndEnabled: stage.dndEnabled
             onToggleDndRequested: stage.toggleDndRequested()
             onDismissNotificationRequested: (index, notifObj) => stage.dismissNotificationRequested(index, notifObj)
@@ -256,22 +326,29 @@ Item {
                 id: list
                 width: parent.width
                 readonly property int rowHeight: 48
-                height: Math.min(stage.notifications, stage.height < 650 ? 2 : 3) * rowHeight
+                height: Math.min(stage.groups.length, stage.height < 650 ? 2 : 3) * rowHeight
                 clip: true
                 interactive: false
-                model: stage.notifModel
+                model: stage.groups
                 onCountChanged: positionViewAtBeginning()
 
                 delegate: Column {
-                    required property string appName
-                    required property string summary
+                    id: groupRow
+                    required property var modelData
+                    TapHandler {
+                        onTapped: {
+                            stage.selectedApp = groupRow.modelData.key;
+                            stage.notificationsOpen = true;
+                        }
+                    }
+                    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
                     width: list.width
                     height: list.rowHeight
                     spacing: 2
                     Text {
                         width: parent.width
                         horizontalAlignment: Text.AlignRight
-                        text: parent.appName || "System"
+                        text: groupRow.modelData.name + "   ·   " + groupRow.modelData.indices.length + "   ⌃"
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: LockPalette.lavender
@@ -282,7 +359,8 @@ Item {
                     Text {
                         width: parent.width
                         horizontalAlignment: Text.AlignRight
-                        text: parent.summary
+                        text: groupRow.modelData.summary
+                        opacity: hover.hovered ? 1 : 0.88
                         textFormat: Text.PlainText
                         maximumLineCount: 1
                         elide: Text.ElideRight

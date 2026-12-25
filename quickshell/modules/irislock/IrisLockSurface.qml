@@ -77,7 +77,7 @@ Item {
         source: Qt.resolvedUrl("mountain-dusk.jpg")
         sourceSize.width: 1440
         fillMode: Image.PreserveAspectCrop
-        scale: 1.1
+        scale: 1.1 + 0.035 * (1 - root.arrival)
         asynchronous: true
         cache: false
         layer.enabled: true
@@ -91,7 +91,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: "#490f0e18" }
+            GradientStop { position: 0; color: Qt.tint("#490f0e18", Qt.alpha(LockPalette.sky, 0.08)) }
             GradientStop { position: 0.46; color: "#690f0e18" }
             GradientStop { position: 1; color: "#bc0b0b12" }
         }
@@ -107,7 +107,8 @@ Item {
         id: stage
         anchors.fill: parent
         opacity: root.arrival
-        transform: Translate { y: Math.round(8 * (1 - root.arrival)) }
+        scale: 0.972 + 0.028 * root.arrival
+        transform: Translate { y: (root.leaving ? -18 : 10) * (1 - root.arrival) }
         context: root.context
         previewMode: root.previewMode
         recordingActive: root.recordingActive

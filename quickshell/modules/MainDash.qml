@@ -72,7 +72,7 @@ Item {
     }
 
     readonly property int normalIdleWidth: dash.isMediaPlaying && dash.showMusicInfo
-        ? 360 + (expandedMusicReadouts.visible ? expandedMusicReadouts.implicitWidth + 10 : 0)
+        && !root.arrangingIsland ? 360 + (expandedMusicReadouts.visible ? expandedMusicReadouts.implicitWidth + 10 : 0)
         : dash.restingIdleWidth
 
     property int activeIslandWidth: {
@@ -110,7 +110,7 @@ Item {
         return dash.normalIdleWidth;
     }
 
-    readonly property bool hasBarLyric: musicIdleCapsule.restingMusic && mediaLyrics.lyricReady
+    readonly property bool hasBarLyric: !root.arrangingIsland && musicIdleCapsule.restingMusic && mediaLyrics.lyricReady
         && mediaLyrics.showingLyric && mediaLyrics.displayText.trim().length > 0
         && mediaLyrics.width > 0 && mediaLyrics.height > 0
     property bool showMusicInfo: false
@@ -947,7 +947,7 @@ Item {
         id: idleRow
         anchors.fill: parent
         opacity: (root.activeMode === "idle" && !dash.isIslandActive
-            && (!dash.isMediaPlaying || (!dash.hasBarLyric && !dash.showMusicInfo))) ? 1.0 : 0.0
+            && (root.arrangingIsland || !dash.isMediaPlaying || (!dash.hasBarLyric && !dash.showMusicInfo))) ? 1.0 : 0.0
         visible: opacity > 0.001
         Behavior on opacity {
             NumberAnimation {
@@ -972,6 +972,8 @@ Item {
         // Matushell resting Dynamic Island glance row
         DashComponents.IslandIdleGlances {
             id: idleGlances
+            editing: root.arrangingIsland
+            onFinished: root.arrangingIsland = false
             clocks: root.activityStatus.clocks
             anchors.centerIn: parent
             z: 2
@@ -1039,7 +1041,7 @@ Item {
     Item {
         id: musicExpandedCapsule
         anchors.fill: parent
-        opacity: (root.activeMode === "idle" && dash.isMediaPlaying && dash.showMusicInfo && !dash.isIslandActive) ? 1.0 : 0.0
+        opacity: (root.activeMode === "idle" && dash.isMediaPlaying && dash.showMusicInfo && !root.arrangingIsland && !dash.isIslandActive) ? 1.0 : 0.0
         visible: opacity > 0.001
         Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
@@ -1253,7 +1255,11 @@ Item {
                         Accessible.role: Accessible.Button
                         Accessible.name: "Workspace " + modelData
                         Accessible.selected: focused
-                        onClicked: dash.switchToWorkspace(modelData)
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) root.showWorkspaceOverview()
+                            else dash.switchToWorkspace(modelData)
+                        }
                         onWheel: wheel => {
                             wheel.accepted = true;
                             dash.handleWorkspaceScroll(wheel.angleDelta.y);

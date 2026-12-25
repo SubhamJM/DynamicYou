@@ -10,13 +10,14 @@ LockCardFrame {
     id: card
 
     property var notifModel: null
+    property var group: null
     property bool dndEnabled: false
 
     signal toggleDndRequested()
     signal dismissNotificationRequested(int index, var notifObj)
     signal clearNotificationsRequested()
 
-    readonly property int notifCount: notifModel ? notifModel.count : 0
+    readonly property int notifCount: group ? group.indices.length : notifModel ? notifModel.count : 0
 
     function cleanText(raw): string {
         return String(raw || "")
@@ -30,7 +31,7 @@ LockCardFrame {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 18
+        anchors.margins: 14
         spacing: 12
 
         // Card Header
@@ -56,7 +57,10 @@ LockCardFrame {
             }
 
             Text {
-                text: "Notifications"
+                text: card.group?.name ?? "Notifications"
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
                 font.family: "Google Sans Flex"
                 font.pixelSize: 17
                 font.weight: Font.DemiBold
@@ -84,7 +88,7 @@ LockCardFrame {
                 }
             }
 
-            Item { Layout.fillWidth: true }
+
 
             // Matching DND icon button
             Rectangle {
@@ -120,7 +124,7 @@ LockCardFrame {
 
             // Matching Clear icon button
             Rectangle {
-                visible: card.notifCount > 0
+                visible: !card.group && card.notifCount > 0
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
                 radius: ButtonShape.radius(height, clrMa.containsPress, false)
@@ -162,25 +166,28 @@ LockCardFrame {
                 clip: true
                 spacing: 8
                 boundsBehavior: Flickable.StopAtBounds
-                model: card.notifModel
+                model: card.group ? card.group.indices : card.notifModel
 
                 delegate: Rectangle {
                     id: nItem
                     required property int index
-                    required property string summary
-                    required property string body
-                    required property string appName
-                    required property string appIcon
-                    required property string desktopId
-                    property var notifObj: card.notifModel ? card.notifModel.get(index)?.notifObj : null
+                    readonly property int sourceIndex: card.group ? (card.group.indices[index] ?? -1) : index
+                    readonly property var entry: sourceIndex >= 0 && sourceIndex < (card.notifModel?.count ?? 0)
+                        ? card.notifModel.get(sourceIndex) : null
+                    readonly property string summary: entry?.summary ?? ""
+                    readonly property string body: entry?.body ?? ""
+                    readonly property string appName: entry?.appName ?? ""
+                    readonly property string appIcon: entry?.appIcon ?? ""
+                    readonly property string desktopId: entry?.desktopId ?? ""
+                    readonly property var notifObj: entry?.notifObj ?? null
 
                     readonly property color badgeColor: {
                         const opts = [LockPalette.sky, LockPalette.lavender, LockPalette.amber, LockPalette.coral];
-                        return opts[index % opts.length];
+                        return opts[Math.max(0, index) % opts.length];
                     }
                     readonly property color badgeBg: {
                         const opts = [LockPalette.skyBg, LockPalette.lavenderBg, LockPalette.amberBg, LockPalette.coralBg];
-                        return opts[index % opts.length];
+                        return opts[Math.max(0, index) % opts.length];
                     }
 
                     width: notifList.width
@@ -209,6 +216,7 @@ LockCardFrame {
                             color: nItem.badgeBg
 
                             IrisIcon {
+                                isApp: true
                                 anchors.centerIn: parent
                                 icon: (nItem.appIcon && nItem.appIcon !== "")
                                     ? nItem.appIcon
@@ -284,7 +292,7 @@ LockCardFrame {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: card.dismissNotificationRequested(nItem.index, nItem.notifObj)
+                                onClicked: if (nItem.entry) card.dismissNotificationRequested(nItem.sourceIndex, nItem.notifObj)
                             }
                         }
                     }
