@@ -199,6 +199,7 @@ ShellRoot {
     property bool settingsOpen: false
     property string initialSettingsPage: "keybinds"
     property string previousExpandedMode: "theme"
+    property string developerReturnMode: "idle"
     property string powerMenuReturnMode: "idle"
     property bool isWorkspacePeeking: false
     property bool isScreenRecording: false
@@ -236,12 +237,14 @@ ShellRoot {
     readonly property bool barDodgingWindow: Prefs.barAutoHide && HyprlandData.windowListLoaded
         && HyprlandData.monitorHasWindow(panel.screen?.name ?? Hyprland.focusedMonitor?.name ?? "")
 
+    readonly property bool arrivalBlocked: LockConfig.locked || root.isWindowFullscreen
     readonly property bool notchHidden: (root.isWindowFullscreen || root.barDodgingWindow)
         && root.activeMode === "idle"
         && !root.barHoverRevealed
         && !root.settingsOpen
         && !root.notesPinned
         && !root.isScreenshotIslandActive
+        && (root.arrivalBlocked || !root.dashMod?.arrivalActive)
         && !root.notificationIsland
 
     Timer {
@@ -657,6 +660,8 @@ ShellRoot {
         if (root.activeMode === newMode) {
             root.collapseToIdle();
         } else {
+            if (newMode === "developer")
+                root.developerReturnMode = ["more", "launcher", "taskmanager"].includes(root.activeMode) ? root.activeMode : "idle";
             if (newMode === "powermenu")
                 root.powerMenuReturnMode = root.isExpanding ? root.activeMode : "idle";
             root.openedViaShortcut = fromShortcut;
@@ -893,6 +898,8 @@ ShellRoot {
             case "notifications": return Qt.resolvedUrl("modules/NotificationModule.qml");
             case "utility":       return Qt.resolvedUrl("modules/UtilityModule.qml");
             case "music":         return Qt.resolvedUrl("modules/MusicModule.qml");
+            case "more":          return Qt.resolvedUrl("modules/MoreTools.qml");
+            case "developer":     return Qt.resolvedUrl("modules/DeveloperDashboard.qml");
             case "profiles":      return Qt.resolvedUrl("modules/FocusProfiles.qml");
             case "notes":         return Qt.resolvedUrl("modules/NotesModule.qml");
             case "cheatsheet":    return Qt.resolvedUrl("modules/KeybindsModule.qml");
@@ -1245,6 +1252,9 @@ ShellRoot {
             var evName = (typeof event === "object" && event !== null) ? event.name : event;
             var evData = (typeof event === "object" && event !== null) ? (event.data || "") : "";
 
+            if (evName === "configreloaded" && root.loadedExpandedMode === "more")
+                moduleLoader.item?.refreshBindings()
+
             if (evName === "fullscreen" || evName === "workspace" || evName === "focusedmon"
                 || evName === "workspacev2" || evName === "activewindow" || evName === "activewindowv2"
                 || evName === "activespecial" || evName === "activespecialv2"
@@ -1337,6 +1347,10 @@ ShellRoot {
         onPressed: WidgetStore.toggleSidebar()
     }
 
+    function openMoreWidgets(): void {
+        root.collapseToIdle()
+        WidgetStore.openSidebar()
+    }
     function showWorkspaceOverview(): void {
         if (!LockConfig.locked) altTab.overview()
     }
@@ -1487,6 +1501,12 @@ ShellRoot {
         }
         function isOverviewOpen(): string {
             return "" + (typeof GlobalStates !== "undefined" ? GlobalStates.overviewOpen : false);
+        }
+        function replayPower(): string {
+            return mainDash.replayPower();
+        }
+        function replayBluetooth(): string {
+            return mainDash.replayBluetooth();
         }
         function getLauncherDebug(): string {
             var sm = root.launcherMod;
@@ -2357,7 +2377,7 @@ ShellRoot {
                 Item {
                     id: modulesContainer
                     property size layoutSize: Qt.size(0, 0)
-                    readonly property bool fullBleed: ["switcher", "music", "battery", "launcher", "theme", "wallpaper", "wallsort", "utility", "powermenu", "calendar", "activities", "anime", "deviceHub", "clipboard", "shelf", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
+                    readonly property bool fullBleed: ["more", "developer", "switcher", "music", "battery", "launcher", "theme", "wallpaper", "wallsort", "utility", "powermenu", "calendar", "activities", "anime", "deviceHub", "clipboard", "shelf", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
                     readonly property int inset: fullBleed ? 0 : ["wifi", "hotspot", "bluetooth"].includes(root.loadedExpandedMode) ? 14 : 12
                     readonly property real expansion: Math.max(0, Math.min(1,
                         (notch.height - NotchConfig.modeDimensions.idle.height)

@@ -24,7 +24,9 @@ Item {
     readonly property bool isBatteryCharging: (upowerDev && upowerDev.state !== undefined) ? (upowerDev.state === UPowerDevice.Charging) : false
 
     property bool netIslandExpanded: false
-    property bool powerIslandExpanded: false
+    readonly property bool powerIslandExpanded: powerArrival.showing
+    readonly property bool arrivalActive: btIslandExpanded || powerIslandExpanded
+    function replayPower(): string { return powerArrival.replay() }
     property bool settingsOpen: false
     signal settingsRequested()
     property bool isIslandActive: btIslandExpanded || powerIslandExpanded || netIslandExpanded || root.isWorkspacePeeking || root.isScreenshotIslandActive
@@ -80,16 +82,16 @@ Item {
             const w = Math.ceil(screenshotPopupLoader.item ? screenshotPopupLoader.item.implicitWidth : 280);
             return w + (w % 2);
         }
-        if (displayedIslandType === "workspace" || root.isWorkspacePeeking) {
+        if (displayedIslandType === "workspace" || (root.isWorkspacePeeking && !arrivalActive)) {
             const width = dash.workspacePeekWidth;
             return width + (width % 2);
         }
         if (displayedIslandType === "bluetooth" || btIslandExpanded) {
-            const w = Math.ceil(btPopupLoader.item ? btPopupLoader.item.implicitWidth : 160) + 28;
+            const w = btArrival.implicitWidth + 28;
             return w + (w % 2);
         }
         if (displayedIslandType === "power" || powerIslandExpanded) {
-            const w = Math.ceil(powerPopupLoader.item ? powerPopupLoader.item.implicitWidth : 166) + 28;
+            const w = powerArrival.implicitWidth + 28;
             return w + (w % 2);
         }
         if (displayedIslandType === "net" || netIslandExpanded) {
@@ -102,7 +104,7 @@ Item {
     implicitWidth: {
         // Start the return to the resting width as the workspace indicators fade.
         if (isIslandActive || (displayedIslandType !== ""
-                && displayedIslandType !== "workspace" && islandContainer.opacity > 0.01)) return activeIslandWidth;
+                && displayedIslandType !== "workspace" && displayedIslandType !== "bluetooth" && displayedIslandType !== "power" && islandContainer.opacity > 0.01)) return activeIslandWidth;
         if (root.activeMode === "hover") {
             var hw = Math.ceil(dashRow.implicitWidth) + 28;
             return hw + (hw % 2);
@@ -198,12 +200,7 @@ Item {
     property string activeNetType: "wifi"
     property string activeNetName: ""
     property int activeNetSignal: 0
-    property string btConnectedMac: ""
-    property bool btConnected: false
-    property string btDeviceName: ""
-
     property bool triggerNetText: false
-    property bool triggerBtText: false
 
     property bool isNetInitialized: false
     onActiveNetTypeChanged: {
@@ -213,31 +210,19 @@ Item {
         }
     }
     onActiveNetNameChanged: { triggerNetText = true; netTextTimer.restart(); }
-    onBtConnectedChanged: { 
-        triggerBtText = true; btTextTimer.restart(); 
-        if (!btConnected) {
-            dash.btConnectedMac = "";
-            dash.btDeviceName = "";
-            dash.btIslandExpanded = false;
-        }
+    readonly property string btDeviceName: btArrival.connected[0]?.name || btArrival.connected[0]?.address || ""
+    readonly property bool btIslandExpanded: btArrival.showing
+    function replayBluetooth(): string { return btArrival.replay() }
+    // Resize on the first exit frame. Let the old label fade before revealing the clock.
+    readonly property bool restingContentReady: !isIslandActive && !arrivalExit.running
+    Timer { id: arrivalExit; interval: 115 }
+    onArrivalActiveChanged: {
+        if (arrivalActive) arrivalExit.stop()
+        else if (root.activeMode === "idle") arrivalExit.restart()
     }
-
-    property bool btIslandExpanded: false
-    readonly property string btIslandBattery: connectedBtDevice?.batteryAvailable
-        ? Math.round(connectedBtDevice.battery * 100) + "%" : ""
-    Timer { id: btPopupTimer; interval: NotchConfig.timerBtPopup; onTriggered: dash.btIslandExpanded = false }
-    Timer { id: powerPopupTimer; interval: NotchConfig.timerPowerPopup; onTriggered: dash.powerIslandExpanded = false }
     Timer { id: netPopupTimer; interval: NotchConfig.timerNetPopup; onTriggered: dash.netIslandExpanded = false }
 
     Timer { id: netTextTimer; interval: NotchConfig.timerIslandText; onTriggered: triggerNetText = false }
-    Timer { id: btTextTimer; interval: NotchConfig.timerIslandText; onTriggered: triggerBtText = false }
-
-    onIsBatteryChargingChanged: {
-        if (isBatteryCharging && !dash.btStartupGraceActive) {
-            dash.powerIslandExpanded = true;
-            powerPopupTimer.restart();
-        }
-    }
 
     Timer {
         interval: 2000
@@ -318,40 +303,8 @@ Item {
         }
     }
 
-    // Native Event-Driven Bluetooth Tracking (Section 1.2)
-    readonly property var connectedBtDevice: {
-        if (typeof Bluetooth === "undefined" || !Bluetooth.devices) return null;
-        var list = Bluetooth.devices.values;
-        for (var i = 0; i < list.length; i++) {
-            if (list[i] && list[i].connected) return list[i];
-        }
-        return null;
-    }
-
     property bool btStartupGraceActive: true
     Timer { id: btStartupGraceTimer; interval: 2200; running: true; repeat: false; onTriggered: dash.btStartupGraceActive = false }
-
-    onConnectedBtDeviceChanged: {
-        if (connectedBtDevice) {
-            var newMac = connectedBtDevice.address || "";
-            var newName = connectedBtDevice.name ? connectedBtDevice.name.trim() : newMac;
-            var isNewDevice = (!dash.btConnected || dash.btConnectedMac !== newMac);
-            dash.btConnected = true;
-            dash.btConnectedMac = newMac;
-            dash.btDeviceName = newName;
-            if (isNewDevice && !dash.btStartupGraceActive) {
-                dash.btIslandExpanded = true;
-                btPopupTimer.restart();
-                dash.triggerBtText = true;
-                btTextTimer.restart();
-            }
-        } else {
-            dash.btConnected = false;
-            dash.btConnectedMac = "";
-            dash.btDeviceName = "";
-            dash.btIslandExpanded = false;
-        }
-    }
 
     readonly property int activeWsId: Hyprland.focusedWorkspace?.id > 0 ? Hyprland.focusedWorkspace.id : 1
     readonly property int workspaceGroupStart: Math.floor((activeWsId - 1) / 10) * 10 + 1
@@ -440,7 +393,7 @@ Item {
         opacity: showIsland ? 1.0 : 0.0
         scale: showIsland ? 1.0 : 0.97
         visible: opacity > 0.01
-        Behavior on opacity { NumberAnimation { duration: islandContainer.showIsland ? 210 : 150; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: (dash.displayedIslandType === "bluetooth" || dash.displayedIslandType === "power") ? (islandContainer.showIsland ? 190 : 115) : (islandContainer.showIsland ? 210 : 150); easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: NotchConfig.curveFloating } }
 
         onOpacityChanged: {
@@ -702,167 +655,33 @@ Item {
             }
         }
 
-        // Bluetooth Connected OSD (Matushell OsdText style)
-        Loader {
-            id: btPopupLoader
+        BluetoothArrival {
+            id: btArrival
             anchors.centerIn: parent
-            active: (dash.displayedIslandType || dash.currentIslandType) === "bluetooth"
-            sourceComponent: Row {
-                id: btPopupRow
-                spacing: 10
-
-            readonly property bool isAudioDevice: {
-                const n = (dash.btDeviceName || "").toLowerCase();
-                return n.includes("bud") || n.includes("headphone") || n.includes("wh-") || n.includes("airpod") || n.includes("ear") || n.includes("pod") || n.includes("headset") || n.includes("tws");
-            }
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: btPopupRow.isAudioDevice ? "headphones" : "bluetooth"
-                color: Theme.toneFor("connectivity").accent
-                font.family: Theme.fontFamilyIcon
-                font.pixelSize: 20
-                font.hintingPreference: Font.PreferNoHinting
-                renderType: Text.NativeRendering
-                antialiasing: true
-                smooth: true
-            }
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Connected: " + (dash.btDeviceName || "Bluetooth")
-                color: Theme.colors.text_primary ?? "#eceff4"
-                font.family: "Google Sans Flex"
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
-                font.variableAxes: ({ "wght": 600, "wdth": 100 })
-                font.hintingPreference: Font.PreferVerticalHinting
-                renderType: Text.NativeRendering
-                antialiasing: true
-                smooth: true
-            }
-
-            Rectangle {
-                visible: dash.btIslandBattery !== ""
-                anchors.verticalCenter: parent.verticalCenter
-                width: btBatRow.implicitWidth + 12
-                height: 20
-                radius: height / 2
-                color: Qt.alpha(Theme.toneFor("connectivity").accent, 0.16)
-
-                Row {
-                    id: btBatRow
-                    anchors.centerIn: parent
-                    spacing: 3
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "battery_android_full"
-                        color: Theme.toneFor("connectivity").accent
-                        font.family: Theme.fontFamilyIcon
-                        font.pixelSize: 13
-                        font.hintingPreference: Font.PreferNoHinting
-                        renderType: Text.NativeRendering
-                        antialiasing: true
-                        smooth: true
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: dash.btIslandBattery
-                        color: Theme.toneFor("connectivity").accent
-                        font.family: "Google Sans Flex"
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                        font.variableAxes: ({ "wght": 600, "wdth": 100 })
-                        font.features: ({ "tnum": 1 })
-                        font.hintingPreference: Font.PreferVerticalHinting
-                        renderType: Text.NativeRendering
-                        antialiasing: true
-                        smooth: true
-                    }
-                }
-            }
-            }
+            devices: Bluetooth.devices?.values ?? []
+            ready: !dash.btStartupGraceActive
+            blocked: root.arrivalBlocked
+            canShow: root.activeMode === "idle" && !root.isScreenshotIslandActive
+                && !root.settingsOpen && !root.arrangingIsland && !root.isWorkspacePeeking
+                && !dash.powerIslandExpanded && !dash.netIslandExpanded
+            presenting: dash.displayedIslandType === "bluetooth"
+            holdTime: NotchConfig.timerBtPopup
         }
 
-        // Power / Charging Connected OSD (Matushell OsdProgress style)
-        Loader {
-            id: powerPopupLoader
+        PowerArrival {
+            id: powerArrival
             anchors.centerIn: parent
-            active: (dash.displayedIslandType || dash.currentIslandType) === "power"
-            sourceComponent: Row {
-                id: powerPopupRow
-                spacing: 10
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "battery_charging_full"
-                color: Theme.toneFor("battery").accent
-                font.family: Theme.fontFamilyIcon
-                font.pixelSize: 20
-                font.hintingPreference: Font.PreferNoHinting
-                renderType: Text.NativeRendering
-                antialiasing: true
-                smooth: true
-            }
-
-            Item {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 96
-                height: 16
-                readonly property real frac: Math.max(0, Math.min(1, dash.currentBatteryLevel / 100.0))
-                readonly property real handleX: 3 + frac * (width - 6)
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(0, parent.handleX - 4.5)
-                    height: 8
-                    topLeftRadius: 4
-                    bottomLeftRadius: 4
-                    topRightRadius: 2
-                    bottomRightRadius: 2
-                    color: Theme.toneFor("battery").accent
-                }
-
-                Rectangle {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(0, (parent.width - parent.handleX) - 4.5)
-                    height: 8
-                    topLeftRadius: 2
-                    bottomLeftRadius: 2
-                    topRightRadius: 4
-                    bottomRightRadius: 4
-                    color: Qt.alpha(Theme.colors.text_primary ?? "#f5f5f7", 0.16)
-                }
-
-                Rectangle {
-                    x: Math.max(0, Math.min(parent.width - width, parent.handleX - width / 2))
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 4
-                    height: 15
-                    radius: 2
-                    color: Theme.toneFor("battery").accent
-                }
-            }
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: dash.currentBatteryLevel + "%"
-                color: Theme.colors.text_primary ?? "#f5f5f7"
-                font.family: "Google Sans Flex"
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
-                font.variableAxes: ({ "wght": 600, "wdth": 100 })
-                font.features: ({ "tnum": 1 })
-                font.hintingPreference: Font.PreferVerticalHinting
-                renderType: Text.NativeRendering
-                antialiasing: true
-                smooth: true
-            }
-            }
+            online: !UPower.onBattery
+            present: !!dash.upowerDev?.ready && !!dash.upowerDev?.isPresent
+            charging: dash.isBatteryCharging
+            full: dash.upowerDev?.state === UPowerDevice.FullyCharged
+            level: dash.currentBatteryLevel
+            blocked: root.arrivalBlocked
+            canShow: root.activeMode === "idle" && !root.isScreenshotIslandActive
+                && !root.settingsOpen && !root.arrangingIsland && !root.isWorkspacePeeking
+                && !dash.btIslandExpanded && !dash.netIslandExpanded
+            presenting: dash.displayedIslandType === "power"
+            holdTime: NotchConfig.timerPowerPopup
         }
 
         // Network Handoff OSD (Matushell OsdText style)
@@ -946,7 +765,7 @@ Item {
     Item {
         id: idleRow
         anchors.fill: parent
-        opacity: (root.activeMode === "idle" && !dash.isIslandActive
+        opacity: (root.activeMode === "idle" && dash.restingContentReady
             && (root.arrangingIsland || !dash.isMediaPlaying || (!dash.hasBarLyric && !dash.showMusicInfo))) ? 1.0 : 0.0
         visible: opacity > 0.001
         Behavior on opacity {
@@ -994,7 +813,7 @@ Item {
         anchors.fill: parent
         readonly property bool restingMusic: root.activeMode === "idle" && dash.isMediaPlaying
             && dash.showBarLyrics && !dash.showMusicInfo
-        property real musicBlend: restingMusic && dash.hasBarLyric && !dash.isIslandActive ? 1 : 0
+        property real musicBlend: restingMusic && dash.hasBarLyric && dash.restingContentReady ? 1 : 0
         readonly property real workspaceReveal: dash.displayedIslandType === "workspace"
             ? NotchConfig.revealBetween(dash.width / Math.max(1, mediaIsland.implicitWidth + 28), 0.8, 1)
             : 1
@@ -1041,7 +860,7 @@ Item {
     Item {
         id: musicExpandedCapsule
         anchors.fill: parent
-        opacity: (root.activeMode === "idle" && dash.isMediaPlaying && dash.showMusicInfo && !root.arrangingIsland && !dash.isIslandActive) ? 1.0 : 0.0
+        opacity: (root.activeMode === "idle" && dash.isMediaPlaying && dash.showMusicInfo && !root.arrangingIsland && dash.restingContentReady) ? 1.0 : 0.0
         visible: opacity > 0.001
         Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 

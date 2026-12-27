@@ -76,8 +76,8 @@ QtObject {
     readonly property int timerOsdSettle: 150       // OSD transition settle debounce
     readonly property int timerOsdHide: 1200        // Inactivity timeout to auto-hide OSD bar
     readonly property int timerWorkspacePeek: 900  // Duration to show workspaces on workspace switch
-    readonly property int timerBtPopup: 1500        // Duration for Bluetooth connect island popup
-    readonly property int timerPowerPopup: 1500     // Duration for Power/Charging connected island popup
+    readonly property int timerBtPopup: 2700        // Duration for Bluetooth connect island popup
+    readonly property int timerPowerPopup: 2700     // Duration for Power/Charging connected island popup
     readonly property int timerNetPopup: 1500       // Duration for Network handoff island popup
     readonly property int timerIslandText: 3500     // Duration for Island textual info labels
     readonly property int timerFullscreenHideGrace: 250 // Duration before auto-hiding when leaving top hover in fullscreen
@@ -120,6 +120,8 @@ QtObject {
         "imageText":     { width: 480, height: 335, radius: 24 },
         "utility":       { width: 408, height: 452, radius: 28 },
         "music":         { width: 344, height: 586, radius: 26 },
+        "more":          { width: 742, height: 616, radius: 22 },
+        "developer":     { width: 760, height: 434, radius: 22 },
         "profiles":      { width: 570, height: 410, radius: 22 },
         "notes":         { width: 680, height: 480, radius: 22 },
         "cheatsheet":    { width: 800, height: 440, radius: 22 },

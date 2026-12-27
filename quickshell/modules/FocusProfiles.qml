@@ -14,13 +14,15 @@ FocusScope {
     property int current: -1
     property var rows: []
     property string error: ""
+    property int skipped: 0
+    readonly property bool session: rows.some(r => r.window !== undefined)
     property bool ready: false
     property bool confirming: false
     property var nextProfiles: []
     readonly property bool searching: query.text.trim().length > 0
     readonly property bool dirty: current < 0 ? title.text.length > 0 || rows.length > 0
         : title.text !== profiles[current]?.name || JSON.stringify(rows) !== JSON.stringify(profiles[current]?.apps)
-    readonly property int targetHeight: editing || !ready ? 410 : 88 + Math.min(4, Math.max(1, profiles.length)) * 74
+    readonly property int targetHeight: editing || !ready ? 410 + (session ? 44 : 0) : 88 + Math.min(4, Math.max(1, profiles.length)) * 74
     property bool editing: false
     property bool selectedOnly: false
     onSelectedOnlyChanged: customIndex = -1
@@ -53,6 +55,7 @@ FocusScope {
         } else root.switchMode("utility", false);
     }
     function choose(i) {
+        skipped = 0;
         current = i;
         selectedOnly = false;
         customIndex = -1;
@@ -62,12 +65,54 @@ FocusScope {
         confirming = false;
         error = "";
     }
-    function assign(app, ws) {
-        const old = rows.find(r => r.id === app.id);
-        const item = {id:app.id, name:app.name, icon:app.iconName || app.icon || "", ws:ws};
+    function restoreDraft(data: var): void {
+        if (!data.apps.length) {
+            error = "No supported windows on numbered workspaces";
+            return;
+        }
+        if (!editing) edit(-1);
+        const remaining = rows.slice();
+        const captured = data.apps.map(item => {
+            let i = remaining.findIndex(r => r.window && r.window === item.window);
+            if (i < 0) i = remaining.findIndex(r => r.id === item.id
+                && (!r.window || !data.apps.some(a => a.window === r.window)));
+            if (i >= 0) remaining.splice(i, 1);
+            return item;
+        });
+        rows = captured.concat(remaining);
+        if (!title.text.trim()) {
+            const base = "Session " + Qt.formatDateTime(new Date(), "dd MMM · HH:mm");
+            let name = base;
+            for (let n = 2; profiles.some(p => p.name === name); ++n) name = base + " (" + n + ")";
+            title.text = name;
+        }
+        error = "";
+        skipped = data.skipped;
+        query.clear();
+        selectedOnly = true;
+        list.positionViewAtBeginning();
+        title.forceActiveFocus();
+        title.selectAll();
+    }
+    Process {
+        id: snapshot
+        command: ["python3", page.script, "capture"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { page.restoreDraft(JSON.parse(text)); }
+                catch (e) { page.error = "Could not read open windows"; }
+            }
+        }
+        onExited: code => { if (code) page.error = "Could not capture session" }
+    }
+    function assign(app, ws, index = -1) {
+        const pos = selectedOnly && index >= 0 ? index : rows.findIndex(r => r.id === app.id);
+        const old = rows[pos];
+        const item = old ? Object.assign({}, old, {ws:ws})
+                         : {id:app.id, name:app.name, icon:app.iconName || app.icon || "", ws:ws};
         if (ws > 5 && old?.ws === ws) ws = 0;
-        if (!ws) rows = rows.filter(r => r.id !== app.id);
-        else if (old) rows = rows.map(r => r.id === app.id ? item : r);
+        if (!ws) rows = rows.filter((r,i) => i !== pos);
+        else if (old) rows = rows.map((r,i) => i === pos ? item : r);
         else rows = rows.concat([item]);
         error = "";
         customIndex = -1;
@@ -119,6 +164,7 @@ FocusScope {
         }
     }
     component Label: Text {
+        textFormat: Text.PlainText
         font.family: "Google Sans Flex"
         font.pixelSize: 14
         color: Theme.text
@@ -185,7 +231,7 @@ FocusScope {
         anchors.fill: parent
         anchors.margins: 14
         spacing: 10
-        enabled: !writer.running
+        enabled: !writer.running && !snapshot.running
         RowLayout {
             spacing: 10
             Tool { iconName: "arrow_back"; Accessible.name: "Back"; onClicked: page.back() }
@@ -195,7 +241,13 @@ FocusScope {
                 font.pixelSize: 19
                 font.weight: Font.Medium
             }
-            Btn { visible: !page.editing && page.ready; text: "New profile"; showIcon: true; iconName: "add"; active: true; onClicked: page.edit(-1) }
+            Btn {
+                visible: page.ready && !page.confirming
+                text: page.editing && page.rows.length ? "Merge desktop" : "Capture session"
+                showIcon: false
+                onClicked: snapshot.running = true
+            }
+            Btn { visible: !page.editing && page.ready; text: "New profile"; active: true; onClicked: page.edit(-1) }
             Tool { visible: page.editing && page.current >= 0; iconName: "delete"; Accessible.name: "Delete profile"; onClicked: page.confirming = !page.confirming }
             Tool { iconName: "close"; flat: true; Accessible.name: "Close"; onClicked: root.collapseToIdle() }
         }
@@ -234,7 +286,7 @@ FocusScope {
                     Label { visible: modelData.apps.length > 4; text: "+" + (modelData.apps.length-4); color: Theme.subtext }
                     Tool { iconName: "edit"; Accessible.name: "Edit profile"; onClicked: page.edit(index) }
                     Btn {
-                        text: "Start"
+                        text: modelData.apps.some(a => a.window !== undefined) ? "Restore" : "Start"
                         active: true
                         showIcon: true
                         iconName: "play_arrow"
@@ -261,6 +313,25 @@ FocusScope {
                     list.positionViewAtBeginning();
                 }
                 input.onAccepted: if (page.results.length && page.searching) page.assign(page.results[0],1)
+            }
+        }
+        RowLayout {
+            visible: page.editing && page.session
+            Layout.preferredHeight: 34
+            spacing: 9
+            Matus.MatusIcon { text: "layers"; color: Theme.accent; font.pixelSize: 19 }
+            Label {
+                Layout.fillWidth: true
+                text: page.rows.length + (page.rows.length === 1 ? " window" : " windows")
+                    + "  ·  Workspaces  " + Array.from(new Set(page.rows.map(r => r.ws))).sort((a,b)=>a-b).join("  ·  ")
+                color: Theme.accent
+                font.pixelSize: 13
+            }
+            Label {
+                visible: page.skipped > 0
+                text: page.skipped + " special or unsupported"
+                color: Theme.subtext
+                font.pixelSize: 12
             }
         }
         Rectangle {
@@ -292,7 +363,7 @@ FocusScope {
                         id: row
                         required property int index
                         required property var modelData
-                        readonly property int ws: page.rows.find(r=> r.id === modelData.id)?.ws ?? 0
+                        readonly property int ws: page.selectedOnly ? modelData.ws : page.rows.find(r=> r.id === modelData.id)?.ws ?? 0
                         width: ListView.view.width
                         height: 44
                         radius: 11
@@ -319,7 +390,7 @@ FocusScope {
                                         color: picked ? Theme.accent : hover.hovered ? Theme.glassHighest : Theme.glassHigh
                                         Label { anchors.centerIn: parent; text: index+1; color: parent.picked ? Theme.onAccent : Theme.text }
                                         HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-                                        TapHandler { onTapped: page.assign(row.modelData, parent.picked ? 0 : parent.index+1) }
+                                        TapHandler { onTapped: page.assign(row.modelData, parent.picked ? 0 : parent.index+1, row.index) }
                                         Accessible.name: "Workspace " + (index+1)
                                     }
                                 }
@@ -350,7 +421,7 @@ FocusScope {
                                         color: row.ws > 5 ? Theme.onAccent : Theme.text
                                         validator: IntValidator { bottom: 1; top: 999 }
                                         maximumLength: 3
-                                        onAccepted: page.assign(row.modelData, Number(text))
+                                        onAccepted: page.assign(row.modelData, Number(text), row.index)
                                         onActiveFocusChanged: if (!activeFocus && visible) page.customIndex = -1
                                     }
                                 }

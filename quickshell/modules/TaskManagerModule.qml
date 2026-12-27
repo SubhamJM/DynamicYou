@@ -797,6 +797,12 @@ FocusScope {
                 }
             }
 
+            IconAction {
+                glyph: "terminal"
+                hint: "Developer dashboard"
+                onTriggered: root.switchMode("developer", true)
+            }
+
             TLabel {
                 text: taskManagerRoot.uptimeStr ? "Uptime  " + taskManagerRoot.uptimeStr : ""
                 color: taskManagerRoot.colSubtext

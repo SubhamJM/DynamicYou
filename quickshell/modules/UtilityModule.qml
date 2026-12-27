@@ -2094,9 +2094,9 @@ Item {
                     anchors.centerIn: parent
                     spacing: 2
                     HeaderQuickBtn {
-                        glyph: "workspaces"
-                        hint: "Focus profiles"
-                        onClicked: root.switchMode("profiles", false)
+                        glyph: "more_horiz"
+                        hint: "More"
+                        onClicked: root.switchMode("more", false)
                     }
                     HeaderQuickBtn {
                         glyph: "lyrics"

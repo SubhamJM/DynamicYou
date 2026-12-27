@@ -79,6 +79,7 @@ FocusScope {
         ["Night Light","utility/nightlight","nightlight","blue light"],
         ["VPN","utility/vpn","vpn_lock","privacy"],
         ["Power & battery","battery","battery_full","charge refresh rate performance"],
+        ["Developer dashboard","developer","terminal","dev git repos ports servers tcp"],
         ["Focus profiles","profiles","workspaces","layouts"],
         ["Workspace overview","overview","view_carousel","windows switcher"],
         ["Themes","theme","palette","appearance colours colors"],
