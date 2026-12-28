@@ -22,8 +22,9 @@ PanelWindow {
     readonly property bool pointerMode: liveDrawing && drawTool === "move"
     property bool freezeFrame: false
     property url engineUrl: ""
-    readonly property bool crosshair: !regionOnly
-    readonly property bool snapWindows: !regionOnly
+    property bool liveCrop: false
+    readonly property bool crosshair: !regionOnly || liveCrop
+    readonly property bool snapWindows: !regionOnly || liveCrop
     property int barGap: 0
     readonly property bool floating: barGap > 0
     property real cornerSize: 8
@@ -582,7 +583,7 @@ PanelWindow {
     }
 
     function refreshClients() {
-        if (root.regionOnly || !root.monitor) {
+        if (!root.snapWindows || !root.monitor) {
             root.clients = []
             return
         }
@@ -1142,7 +1143,7 @@ PanelWindow {
 
     Connections {
         function onRawEvent(event) {
-            if (!root.visible || root.regionOnly || root.pickerMode !== 0 || root.selectionLocked)
+            if (!root.visible || !root.snapWindows || root.pickerMode !== 0 || root.selectionLocked)
                 return
             if (event.name === "openwindow" || event.name === "closewindow" || event.name === "movewindowv2" || event.name === "fullscreen" || event.name === "activewindowv2" || event.name === "workspace" || event.name === "workspacev2" || event.name === "activespecial" || event.name === "activespecialv2") {
                 Hyprland.refreshToplevels()
@@ -1424,7 +1425,7 @@ PanelWindow {
                 root.dragStartY = mouse.y
 
                 // OCR / Translate instant region pick
-                if (root.regionOnly) {
+                if (root.regionOnly && !root.liveCrop) {
                     root.dragKind = "new"
                     root.targetX = mouse.x
                     root.targetY = mouse.y
@@ -1581,7 +1582,7 @@ PanelWindow {
         // --- Screenshot Studio ---
         Item {
             id: studioHeader
-            visible: root.regionOnly || root.annotating
+            visible: (root.regionOnly && !root.liveCrop) || root.annotating
             anchors.topMargin: root.dragKind === "new" || root.dragKind === "moveSel" ? -height - 10 : root.barGap
             Behavior on anchors.topMargin { MatusAnim { type: MatusAnim.FastSpatial } }
             transformOrigin: Item.Top
