@@ -157,7 +157,8 @@ Canvas {
 
     function _applyFrequencyProfile(source): var {
         const strength = Math.max(0, Math.min(1, root.accentStrength))
-        if (source.length === 0 || strength <= 0 || root.frequencyProfile === "flat")
+        const low = Prefs.wingLow / 100, mid = Prefs.wingMid / 100, high = Prefs.wingHigh / 100
+        if (source.length === 0 || ((strength <= 0 || root.frequencyProfile === "flat") && low === 1 && mid === 1 && high === 1))
             return source
 
         const start = Math.max(0, Math.min(1, root.sampleStartRatio))
@@ -171,7 +172,9 @@ Canvas {
                 : domainPosition
             const profileWeight = root._profileWeight(frequencyPosition)
             const mixedWeight = 1 + (profileWeight - 1) * strength
-            output[i] = source[i] * mixedWeight
+            const f = frequencyPosition * 2
+            const gain = f < 1 ? low + (mid-low)*f : mid + (high-mid)*(f-1)
+            output[i] = source[i] * mixedWeight * gain
         }
         return output
     }
@@ -380,6 +383,18 @@ Canvas {
         ctx.beginPath()
         if (!(width > 0) || !(height > 0))
             return
+        if (Prefs.wingTips === "sharp") {
+            ctx.rect(x, y, width, height)
+            return
+        }
+        if (Prefs.wingTips === "taper") {
+            ctx.moveTo(x, y + height)
+            ctx.lineTo(x + width * 0.34, y)
+            ctx.lineTo(x + width * 0.66, y)
+            ctx.lineTo(x + width, y + height)
+            ctx.closePath()
+            return
+        }
         const r = Math.max(0, Math.min(radius, width / 2, height / 2))
         ctx.moveTo(x + r, y)
         ctx.lineTo(x + width - r, y)
@@ -568,6 +583,10 @@ Canvas {
         const x1 = Math.max(x0 + 1, root.width - inset)
         ctx.save()
         root._clipSurface(ctx)
+        if (Prefs.wingGlow > 0) {
+            ctx.shadowColor = Qt.alpha(root.spectrumColors[0] ?? root.spectrumColor, Prefs.wingGlow / 100)
+            ctx.shadowBlur = 2 + Prefs.wingGlow / 16
+        }
         if (root.visualizerType === "wave")
             root._paintWave(ctx, selected, x0, x1)
         else
@@ -582,6 +601,8 @@ Canvas {
             root.requestPaint()
     }
 
+    readonly property var paintOptions: [Prefs.wingLow, Prefs.wingMid, Prefs.wingHigh, Prefs.wingTips, Prefs.wingGlow]
+    onPaintOptionsChanged: root._queuePaint()
     onAvailableChanged: root._queuePaint()
     onPointsChanged: if (root.visible) root._queuePaint()
     onVisibleChanged: if (root.visible) root._queuePaint()

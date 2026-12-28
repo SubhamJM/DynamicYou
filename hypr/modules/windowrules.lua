@@ -42,7 +42,7 @@ hl.layer_rule({
 -- Read current glass toggles from Quickshell prefs so disabling glass cleanly excludes the layer
 -- (preventing hyprglass bevel/fresnel rims from drawing a whitish border on solid dark bars).
 local function read_glass_prefs()
-    local res = { bar = true, bar_behind = "compositor", dock = true, dock_behind = "compositor" }
+    local res = { blur = 85, saturation = 100, bar = true, bar_behind = "compositor", dock = true, dock_behind = "compositor" }
     local path = (os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")) .. "/quickshell/lucidprefs/prefs.json"
     local f = io.open(path, "r")
     if not f then return res end
@@ -57,6 +57,12 @@ local function read_glass_prefs()
     local function str_key(key, default)
         return text:match('"' .. key .. '"%s*:%s*"([^"]*)"') or default
     end
+    local function percent(key, default, maximum)
+        local value = tonumber(text:match('"' .. key .. '"%s*:%s*(%-?%d+)'))
+        return math.max(0, math.min(maximum, value or default))
+    end
+    res.blur = percent("dynamicGlassBlur", res.blur, 250)
+    res.saturation = percent("glassSaturation", res.saturation, 175)
     res.bar = bool_key("barGlassEnabled", true)
     res.bar_behind = str_key("barGlassBehind", "compositor")
     res.dock = bool_key("dockGlassEnabled", true)
@@ -110,7 +116,7 @@ if hl.plugin.hyprglass then
     -- True Snell-law liquid lens edge (edge_height > 0 cuts cleanly to 0 at bevelWidthPx — zero midline seam!)
     -- Tuned to match LiquidGlass.frag's deeper adaptive tone on bright pastel skies and stronger curved refraction.
     hg.preset("dy_liquid", {
-        blur_strength = 0.85,
+        blur_strength = glass_prefs.blur / 100,
         blur_iterations = 3,
         noise_strength = 0.0,
         edge_height = 54,
@@ -135,8 +141,8 @@ if hl.plugin.hyprglass then
         dark = {
             brightness = 0.98,
             contrast = 1.04,
-            saturation = 1.12,
-            vibrancy = 0.36,
+            saturation = 1.12 * glass_prefs.saturation / 100,
+            vibrancy = 0.36 * glass_prefs.saturation / 100,
             adaptive_dim = 0.38,
             adaptive_boost = 0.22,
         },
@@ -760,4 +766,30 @@ apply_window_rule({
 apply_window_rule({
     match = { class = "kitty-dropterm" },
     float = true
+})
+
+-- Oracle maps a temporary Java frame before its main editor. Keep it
+-- out of the scrolling columns without matching any connection dialogs.
+hl.window_rule({
+    name = "oracle-sql-startup",
+    match = { initial_class = "^oracle-ide-osgi-boot-OracleIdeLauncher$", initial_title = "^SQL Developer$" },
+    float = true,
+    center = true,
+    workspace = "+0 silent",
+    no_initial_focus = true,
+    no_focus = true,
+    focus_on_activate = false,
+    suppress_event = "maximize activate activatefocus"
+})
+
+-- The editor clears WM_CLASS. +0 selects the current regular workspace
+-- even when a special workspace is displayed over it.
+hl.window_rule({
+    name = "oracle-sql-developer",
+    match = { initial_title = "^Oracle SQL Developer$" },
+    workspace = "+0",
+    suppress_event = "maximize activate activatefocus",
+    focus_on_activate = false,
+    no_blur = true,
+    opacity = "1.0 override 1.0 override"
 })

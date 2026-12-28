@@ -10,14 +10,15 @@ QtObject {
     // 1. SHARED MOTION CURVES
     // ==========================================
     // Keep the panel inside its target bounds, including when reversing direction.
-    readonly property var curveMorph: [0.22, 0.72, 0.24, 1, 1, 1]
+    readonly property var fluidCurve: [0.22, 0.76, 0.20, 1, 1, 1]
+    readonly property var curveMorph: Prefs.fluidMotion ? fluidCurve : [0.22, 0.72, 0.24, 1, 1, 1]
     readonly property var curveAccel: [0.32, 0.0, 0.24, 1.0, 1, 1]
 
     // Emphasized deceleration for short effects.
     readonly property var curveDecel: [0.05, 0.7, 0.1, 1, 1, 1]
 
     // Gentle expressive spatial curve (for micro-controls like pills & indicators)
-    readonly property var curveSpatial: [0.28, 1.12, 0.22, 1.0, 1, 1]
+    readonly property var curveSpatial: Prefs.fluidMotion ? fluidCurve : [0.28, 1.12, 0.22, 1.0, 1, 1]
 
     // Non-overshooting smooth effects curve for fades, colors, and opacity transitions
     readonly property var curveEffects: [0.25, 0.1, 0.25, 1.0, 1, 1]
@@ -35,7 +36,7 @@ QtObject {
     readonly property var curveBarStretch: [0.22, 1.0, 0.36, 1.0, 1, 1]
     readonly property int animBarStretch: 230
     readonly property var curvePanelOpen: curveMorph
-    readonly property var curvePanelSwitch: [0.26, 0.48, 0.20, 1, 1, 1]
+    readonly property var curvePanelSwitch: Prefs.fluidMotion ? fluidCurve : [0.26, 0.48, 0.20, 1, 1, 1]
     readonly property int animFloatingOpen: 295
     readonly property int animFloatingClose: 215
     readonly property int animFloatingSwitch: 255
@@ -120,6 +121,7 @@ QtObject {
         "imageText":     { width: 480, height: 335, radius: 24 },
         "utility":       { width: 408, height: 452, radius: 28 },
         "music":         { width: 344, height: 586, radius: 26 },
+        "scrollShot":    { width: 500, height: 62, radius: 23 },
         "more":          { width: 742, height: 616, radius: 22 },
         "developer":     { width: 760, height: 434, radius: 22 },
         "phone":         { width: 408, height: 274, radius: 22 },
@@ -237,11 +239,12 @@ QtObject {
     // ==========================================
     // 6. NOTCH SHADOW CONFIGURATION
     // ==========================================
-    readonly property bool shadowEnabled: true
+    readonly property bool shadowEnabled: Prefs.materialElevation !== "flat"
     readonly property color shadowColor: Qt.tint("#000000", Qt.alpha(Theme.accent, 0.055))
-    readonly property real shadowOpacity: 0.32
+    readonly property real shadowOpacity: Prefs.materialElevation === "pop" ? 0.68 : Theme.raised ? 0.43 : 0.32
+    readonly property real surfaceShadowBlur: Prefs.materialElevation === "pop" ? 1 : Theme.raised ? 16 : 10
     readonly property real shadowBlur: 0.30
-    readonly property real shadowVerticalOffset: 2
+    readonly property real shadowVerticalOffset: Prefs.materialElevation === "pop" ? 5 : Theme.raised ? 4 : 2
     readonly property real shadowHorizontalOffset: 0
 }
 

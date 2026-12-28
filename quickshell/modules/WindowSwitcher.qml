@@ -118,8 +118,8 @@ FocusScope {
         return String(addr || "").toLowerCase().replace(/^0x/, "")
     }
 
-    function entryForClass(rawClass: string): var {
-        const raw = String(rawClass || "")
+    function entryForWindow(info: var): var {
+        const raw = dock.windowId(info)
         if (!raw) return null
         return dock.lookup(dock.mappedId(raw))
     }
@@ -159,7 +159,8 @@ FocusScope {
         if (!cycling) {
             if (expanded) return
             const clients = HyprlandData.windowList
-                .filter(c => c.mapped && !c.hidden && c.workspace?.id > 0)
+                .filter(c => c.mapped && !c.hidden && c.workspace?.id > 0
+                    && !(c.initialClass === "oracle-ide-osgi-boot-OracleIdeLauncher" && c.initialTitle === "SQL Developer"))
                 .sort((a, b) => a.focusHistoryID - b.focusHistoryID)
             const byAddress = new Map(
                 ToplevelManager.toplevels.values
@@ -386,7 +387,7 @@ FocusScope {
                                 model: tile.items.slice(0, 3)
                                 Image {
                                     required property var modelData
-                                    readonly property var app: picker.entryForClass(modelData.info.class)
+                                    readonly property var app: picker.entryForWindow(modelData.info)
                                     width: 18; height: 18
                                     sourceSize: Qt.size(36,36)
                                     source: picker.dock.iconFor(app?.id ?? modelData.info.class, app)
@@ -446,7 +447,7 @@ FocusScope {
                     readonly property int slotIndex: picker.indexFor(picker.windows, modelData)
                     readonly property bool chosen: picker.selected === slotIndex && slotIndex >= 0
                     readonly property bool hovered: cardArea.containsMouse
-                    readonly property var entry: picker.entryForClass(modelData.info.class)
+                    readonly property var entry: picker.entryForWindow(modelData.info)
                     readonly property int rowStart: Math.floor(index / picker.columns) * picker.columns
                     readonly property int rowCount: Math.min(picker.columns, cards.count - rowStart)
 

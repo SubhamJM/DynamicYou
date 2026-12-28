@@ -196,10 +196,10 @@ FocusScope {
     // ========================================================
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 18
-        anchors.rightMargin: 18
-        anchors.topMargin: 18
-        anchors.bottomMargin: 18
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        anchors.topMargin: 14
+        anchors.bottomMargin: 14
         spacing: 0
 
         // 1. Quiet Editorial Header + Inline Directory Control
@@ -208,14 +208,34 @@ FocusScope {
             spacing: 12
 
             MatusCtrl.MatusExpressiveButton {
-                Layout.alignment: Qt.AlignTop
-                Layout.topMargin: 2
-                Layout.preferredWidth: 34
-                buttonHeight: 34
+                Layout.alignment: Qt.AlignVCenter
+                Layout.preferredWidth: 32
+                buttonHeight: 32
                 horizontalPadding: 0
                 showText: false
-                iconName: "arrow_back"
-                iconSize: 18
+                Accessible.name: "Back"
+                Canvas {
+                    anchors.centerIn: parent
+                    width: 16
+                    height: 16
+                    z: 3
+                    property color ink: sorter.cInk
+                    onInkChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        ctx.strokeStyle = ink
+                        ctx.lineWidth = 1.6
+                        ctx.lineCap = ctx.lineJoin = "round"
+                        ctx.beginPath()
+                        ctx.moveTo(8, 2.5)
+                        ctx.lineTo(2.5, 8)
+                        ctx.lineTo(8, 13.5)
+                        ctx.moveTo(2.5, 8)
+                        ctx.lineTo(13.5, 8)
+                        ctx.stroke()
+                    }
+                }
                 inactiveColor: Matus.Theming.surfaceContainerHigh
                 accentColor: sorter.cAccent
                 onAccentColor: sorter.cOnAccent
@@ -232,7 +252,7 @@ FocusScope {
                     text: "Sort wallpapers"
                     size: 20
                     weight: Matus.MatusText.Weight.Regular
-                    axes: ({ "wght": 630, "wdth": 100 })
+                    axes: ({ "wght": 500, "wdth": 100 })
                     color: sorter.cInk
                     maximumLineCount: 1
                 }
@@ -364,13 +384,10 @@ FocusScope {
                             readonly property bool hasAny: sorter.hasCounts && countVal > 0
                             readonly property bool dimmed: sorter.hasCounts && countVal === 0
 
-                            // Equal at rest; proportionally sized by real file count after scanning
+                            // Keep each count aligned with its label after scanning.
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            Layout.preferredWidth: sorter.hasCounts
-                                ? Math.max(0.32, countVal)
-                                : 1.0
-                            Layout.minimumWidth: sorter.hasCounts && countVal === 0 ? 10 : 30
+                            Layout.preferredWidth: 1
 
                             topLeftRadius: isFirst ? 20 : 5
                             bottomLeftRadius: isFirst ? 20 : 5
@@ -392,7 +409,7 @@ FocusScope {
                                 text: String(band.countVal)
                                 size: band.width >= 76 ? 24 : 16
                                 weight: Matus.MatusText.Weight.Regular
-                                axes: ({ "wght": 700, "wdth": 100 })
+                                axes: ({ "wght": 500, "wdth": 100 })
                                 color: "#0b0c0e"
                                 opacity: 0.88
                                 font.features: ({ "tnum": 1 })
@@ -429,7 +446,7 @@ FocusScope {
         // Quiet legend directly below spectrum bar (no boxes, clean alignment)
         RowLayout {
             Layout.fillWidth: true
-            spacing: 4
+            spacing: 3
 
             Repeater {
                 model: sorter.themes
@@ -462,7 +479,7 @@ FocusScope {
                             text: legItem.modelData.name
                             size: 11
                             weight: Matus.MatusText.Weight.Regular
-                            axes: ({ "wght": sorter.hasCounts && !legItem.dimmed ? 600 : 480, "wdth": 100 })
+                            axes: ({ "wght": sorter.hasCounts && !legItem.dimmed ? 500 : 450, "wdth": 100 })
                             color: (sorter.hasCounts && !legItem.dimmed) ? sorter.cInk : sorter.cMuted
                             maximumLineCount: 1
                         }
@@ -471,7 +488,7 @@ FocusScope {
             }
         }
 
-        Item { Layout.fillHeight: true; Layout.minimumHeight: 14 }
+        Item { Layout.fillHeight: true; Layout.minimumHeight: 8 }
 
         // 3. Single Calm Plain-English Status Line / Hairline Progress Track
         ColumnLayout {
@@ -484,6 +501,7 @@ FocusScope {
 
                 Matus.MatusText {
                     Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
                     size: 12
                     weight: Matus.MatusText.Weight.Regular
                     axes: ({ "wght": sorter.reviewing || sorter.isDone ? 500 : 420, "wdth": 100 })
@@ -514,7 +532,7 @@ FocusScope {
                     text: sorter.current + " / " + sorter.total
                     size: 11
                     weight: Matus.MatusText.Weight.Regular
-                    axes: ({ "wght": 600, "wdth": 100 })
+                    axes: ({ "wght": 500, "wdth": 100 })
                     color: sorter.cInk
                     font.features: ({ "tnum": 1 })
                 }
@@ -539,23 +557,24 @@ FocusScope {
             }
         }
 
-        Item { Layout.preferredHeight: 14 }
+        Item { Layout.fillHeight: true; Layout.minimumHeight: 8 }
 
         // 4. Crisp Balanced Action Row (shell's native MatusExpressiveButton)
         RowLayout {
             Layout.fillWidth: true
-            spacing: 10
+            spacing: 8
 
             MatusCtrl.MatusExpressiveButton {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                buttonHeight: 40
+                buttonHeight: 32
                 active: false
-                squareRadius: 15
+                fixedRounding: true
+                fixedRadius: 11
                 pressedRadius: 9
                 fontSize: 13
                 fontWeightAxis: 500
-                iconSize: 17
+                iconSize: 16
                 iconName: worker.running ? "close" : "folder_open"
                 text: worker.running ? "Cancel" : "Open folder"
                 accentColor: sorter.cAccent
@@ -576,14 +595,15 @@ FocusScope {
             MatusCtrl.MatusExpressiveButton {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                buttonHeight: 40
+                buttonHeight: 32
                 active: true
                 spinning: sorter.sorting
-                squareRadius: 15
+                fixedRounding: true
+                fixedRadius: 11
                 pressedRadius: 9
                 fontSize: 13
-                fontWeightAxis: 580
-                iconSize: 17
+                fontWeightAxis: 500
+                iconSize: 16
                 iconName: sorter.sorting ? "sync"
                     : sorter.reviewing ? "drive_file_move"
                     : "palette"

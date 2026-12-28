@@ -35,6 +35,16 @@ ShellRoot {
     id: root
 
     ScreenSnip { id: screenSnip; barGap: root.barTopGap }
+    readonly property var scrollShotScreen: panel.screen
+
+    GlobalShortcut {
+        name: "scrollingScreenshot"
+        onPressed: {
+            if (root.settingsOpen || LockConfig.locked || screenSnip.busy || liveInk.active) return
+            if (root.activeMode === "scrollShot") moduleLoader.item?.send("add")
+            else root.switchMode("scrollShot", true)
+        }
+    }
 
     // Live ink has no capture file or exporter. Destroy its canvas on exit.
     Loader {
@@ -199,6 +209,12 @@ ShellRoot {
     }
     property bool settingsOpen: false
     property string initialSettingsPage: "keybinds"
+    onSettingsOpenChanged: {
+        if (!settingsOpen && initialSettingsPage === "appearance")
+            initialSettingsPage = "keybinds"
+    }
+    // Keep identity matching active when the appearance window is closed.
+    readonly property var appearanceBook: StyleBook
     property string previousExpandedMode: "theme"
     property string developerReturnMode: "idle"
     DesktopModules.PhoneBridge {
@@ -271,6 +287,7 @@ ShellRoot {
         && !root.isScreenshotIslandActive
         && (root.arrivalBlocked || !root.dashMod?.arrivalActive)
         && !root.notificationIsland
+        && !(dripNotifications.hasActive && !dripNotifications.suppressed)
 
     Timer {
         id: screenRecordTimer
@@ -598,7 +615,7 @@ ShellRoot {
                     actions: notification.actions || [],
                     critical: record.critical
                 };
-                if (!root.isWindowFullscreen && typeof dripNotifications !== "undefined" && dripNotifications) {
+                if (!root.isWindowFullscreen && !root.recognitionLocked && typeof dripNotifications !== "undefined" && dripNotifications) {
                     dripNotifications.push(dripRec);
                 }
             }
@@ -616,14 +633,21 @@ ShellRoot {
     readonly property bool compositorGlassLayerActive: Prefs.barGlassEnabled && Prefs.barGlassBehind === "compositor"
     readonly property bool dockCompositorGlassActive: Prefs.dockGlassEnabled && Prefs.dockGlassBehind === "compositor"
     property bool _glassSyncReady: false
+    function scheduleGlassTuning() {
+        if (root._glassSyncReady && (root.compositorGlassLayerActive || root.dockCompositorGlassActive))
+            hyprglassSyncTimer.restart()
+    }
     Timer {
         id: hyprglassSyncTimer
-        interval: 220
+        // Wait for the Prefs adapter to flush and coalesce a complete drag.
+        interval: 420
         repeat: false
         onTriggered: Quickshell.execDetached(["hyprctl", "reload"])
     }
     Connections {
         target: Prefs
+        function onDynamicGlassBlurChanged() { root.scheduleGlassTuning() }
+        function onGlassSaturationChanged() { root.scheduleGlassTuning() }
         function onBarGlassEnabledChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
         function onBarGlassBehindChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
         function onDockGlassEnabledChanged() { if (root._glassSyncReady) hyprglassSyncTimer.restart(); }
@@ -692,6 +716,7 @@ ShellRoot {
     function commitMode(newMode, fromShortcut) {
         // An empty route would hide the dash and give an empty panel the full input mask.
         if (newMode === "liveCrop" && LockConfig.locked) return;
+        if (newMode === "scrollShot" && (LockConfig.locked || screenSnip.busy || liveInk.active)) return;
         if (!["idle", "hover", "osd", "switcher", "liveCrop"].includes(newMode) && !root.getModuleSource(newMode)) {
             modulesContainer.exitProgress = 0;
             root.collapseToIdle();
@@ -740,6 +765,7 @@ ShellRoot {
     }
     property string loadedExpandedMode: ""
     property string requestedUtilitySection: ""
+    property string requestedDetail: ""
     property string requestedMusicPanel: ""
     readonly property bool audioSharing: outputMirror.running
     function stopAudioShare() { outputMirror.running = false; }
@@ -948,6 +974,7 @@ ShellRoot {
             case "utility":       return Qt.resolvedUrl("modules/UtilityModule.qml");
             case "music":         return Qt.resolvedUrl("modules/MusicModule.qml");
             case "more":          return Qt.resolvedUrl("modules/MoreTools.qml");
+            case "scrollShot":    return Qt.resolvedUrl("modules/ScrollShot.qml");
             case "developer":     return Qt.resolvedUrl("modules/DeveloperDashboard.qml");
             case "phone":         return Qt.resolvedUrl("modules/PhonePanel.qml");
             case "ambient":       return Qt.resolvedUrl("modules/AmbientSounds.qml");
@@ -986,6 +1013,7 @@ ShellRoot {
     readonly property var notesMod:      (root.loadedExpandedMode === "notes") ? moduleLoader.item : null
     readonly property var cheatsheetMod: (root.loadedExpandedMode === "cheatsheet") ? moduleLoader.item : null
     property var pixivSession: null
+    readonly property alias wallpaperAudition: audition
     readonly property var wallhavenMod:  (root.loadedExpandedMode === "wallhaven") ? moduleLoader.item : null
     readonly property var taskMgrMod:    (root.loadedExpandedMode === "taskmanager") ? moduleLoader.item : null
 
@@ -1002,6 +1030,8 @@ ShellRoot {
     }
 
     function openUtility(section = "", fromShortcut = false) {
+        root.requestedDetail = section === "material" ? "material" : section === "glass" ? "Glass" : "";
+        if (root.requestedDetail) section = "settings";
         if (section === "pomo") {
             root.openClockTab("timer");
             return;
@@ -1010,12 +1040,14 @@ ShellRoot {
             root.closeRadialWallpaperImmediate();
         }
         root.isWorkspacePeeking = false;
-        if (root.activeMode === "utility" && root.utilMod && root.utilMod.activeSection === section) {
+        if (root.activeMode === "utility" && root.utilMod && root.utilMod.activeSection === section && !root.requestedDetail) {
             root.collapseToIdle();
         } else {
             root.requestedUtilitySection = section;
             if (root.utilMod) {
                 root.utilMod.activeSection = section;
+                root.utilMod.quickDetail = root.requestedDetail;
+                root.requestedDetail = "";
             }
             root.openedViaShortcut = fromShortcut;
             root.activeMode = "utility";
@@ -1224,6 +1256,8 @@ ShellRoot {
     } 
 
     readonly property int targetRadius: {
+        if (root.isDashMode && Prefs.islandShape !== "capsule")
+            return Prefs.islandShape === "squircle" ? 13 : 8;
         if (root.isWorkspacePeeking) return NotchConfig.modeDimensions.idle.radius;
         if ((dashMod && dashMod.isIslandActive) || (root.isScreenshotIslandActive && root.isDashMode)) {
             return 21;
@@ -1241,7 +1275,8 @@ ShellRoot {
     }
     readonly property bool barAttached: Prefs.barAttached
     readonly property int barTopGap: barAttached ? 0 : 8
-    readonly property int cornerCurveRadius: Math.max(20, Math.round(notch.bottomLeftRadius * 1.15))
+    readonly property int cornerCurveRadius: root.barAttached ? Math.round(Math.min(18, notch.height * 0.38))
+        : Math.max(20, Math.round(notch.bottomLeftRadius * 1.15))
 
     // OSD Engine
     property string osdType: "volume"
@@ -1780,6 +1815,7 @@ ShellRoot {
         function arrangeIsland(): void { root.arrangeIsland(); }
         function annotate(): string { return root.toggleAnnotation(); }
         function showSnip(filePath: string, outputName: string): string {
+            if (root.activeMode === "scrollShot") return "BUSY";
             root.dismissScreenshotIsland();
             if (liveInk.active) return "BUSY";
             return screenSnip.open(filePath, outputName) ? "OK" : "BUSY";
@@ -1827,6 +1863,11 @@ ShellRoot {
     }
 
     readonly property alias appDock: desktopDock
+    DesktopModules.Pocket {
+        dock: desktopDock
+        locked: root.recognitionLocked
+        suppressed: root.isWindowFullscreen || root.isScreenshotIslandActive
+    }
     DesktopDock {
         id: desktopDock
         visible: Prefs.dockEnabled && apps.length > 0 && !root.isWindowFullscreen && !LockConfig.locked
@@ -1885,6 +1926,29 @@ ShellRoot {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "quickshell"
 
+        DesktopModules.WallpaperAudition {
+            id: audition
+            onOpenRequested: entry => {
+                const target = entry.key.startsWith("pixiv/") ? "pixiv" : "wallhaven"
+                if (root.activeMode !== target) root.switchMode(target, true)
+                Qt.callLater(() => {
+                    if (!locked && root.activeMode === target && root.loadedExpandedMode === target)
+                        moduleLoader.item?.openAudition(entry)
+                })
+            }
+            candidate: !root.settingsOpen && root.activeMode === root.loadedExpandedMode
+                && (root.activeMode === "pixiv" || root.activeMode === "wallhaven")
+                ? moduleLoader.item?.auditionEntry ?? null : null
+            locked: LockConfig.locked
+            dock: desktopDock
+            dash: mainDash
+            clocks: liveStatus.clocks
+            recording: root.isScreenRecording
+            topGap: root.barTopGap
+            attached: root.barAttached
+            surface: root.notchSurfaceColor
+        }
+
         Item { id: emptyMaskItem; width: 0; height: 0 }
 
         Item {
@@ -1928,7 +1992,7 @@ ShellRoot {
                 if (root.settingsOpen) {
                     return fullMaskArea;
                 }
-                if (root.notesPinned || root.activeMode === "shelf" || root.activeMode === "liveCrop") return notchContainer;
+                if (root.notesPinned || root.activeMode === "shelf" || root.activeMode === "liveCrop" || root.activeMode === "scrollShot") return notchContainer;
                 // Leave the source app reachable when dragging into the phone card.
                 if (root.phoneMod?.embeddedPicker) return fullMaskArea;
                 if (root.phoneMod?.canSend || root.phoneMod?.pickingFiles) return notchContainer;
@@ -1961,7 +2025,7 @@ ShellRoot {
             }
         }
 
-        WlrLayershell.keyboardFocus: root.activeMode === "liveCrop" && !root.settingsOpen ? WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: (root.activeMode === "liveCrop" || root.activeMode === "scrollShot") && !root.settingsOpen ? WlrKeyboardFocus.None
             : (root.notesPinned || root.activeMode === "shelf") && !root.settingsOpen ? WlrKeyboardFocus.OnDemand
             : root.phoneMod?.pickingFiles && !root.phoneMod.embeddedPicker ? WlrKeyboardFocus.None
             : root.phoneMod?.canSend && !root.phoneMod.pickingFiles ? WlrKeyboardFocus.OnDemand
@@ -2061,7 +2125,7 @@ ShellRoot {
             anchorX: panel.width / 2
             anchorY: root.barTopGap
             anchorWidth: root.isDashMode ? notch.width : NotchConfig.modeDimensions.idle.width
-            anchorHeight: NotchConfig.modeDimensions.idle.height
+            anchorHeight: root.activeMode === "hover" ? NotchConfig.hoverHeight : NotchConfig.idleHeight
             anchorRadius: root.isDashMode ? notch.bottomLeftRadius : Math.round(NotchConfig.modeDimensions.idle.height / 2)
             barAttached: root.barAttached
             sideMode: !root.isDashMode && root.activeMode !== "osd" && root.activeMode !== "notifications"
@@ -2073,7 +2137,7 @@ ShellRoot {
             fillColor: glass
                 ? Qt.rgba(root.notchSurfaceColor.r, root.notchSurfaceColor.g, root.notchSurfaceColor.b, Math.max(0.57, root.barGlassTintOpacity))
                 : root.notchSurfaceColor
-            suppressed: root.isWindowFullscreen || root.activeMode === "notifications"
+            suppressed: root.recognitionLocked || root.isWindowFullscreen || root.activeMode === "notifications" || root.activeMode === "scrollShot"
             onDripEnterPulse: dripSignal.play(false)
             onDripExitPulse: dripSignal.play(true)
             onOpenRequested: record => root.openNotification(record)
@@ -2139,20 +2203,6 @@ ShellRoot {
                     event.accepted = true;
                 }
             }
-            ShellWidgets.Notch {
-                anchors.fill: parent
-                anchors.topMargin: -2
-                z: -2
-                visible: root.barAttached
-                shoulderWidth: root.cornerCurveRadius
-                topRadius: 12
-                bottomRadius: notch.bottomLeftRadius
-                fillColor: root.surfaceGlassActive
-                    ? Qt.rgba(root.notchSurfaceColor.r, root.notchSurfaceColor.g, root.notchSurfaceColor.b, root.barGlassTintOpacity)
-                    : root.notchSurfaceColor
-                disableBehaviors: true
-            }
-
             // Shared wallpaper texture loaded only when bar glass uses static wallpaper lens mode.
             FileView {
                 id: barWallpaperState
@@ -2195,32 +2245,38 @@ ShellRoot {
             RectangularShadow {
                 anchors.fill: barBgRect
                 z: -3
-                visible: NotchConfig.shadowEnabled && !root.barAttached && !root.surfaceGlassActive && !root.compositorGlassLayerActive
+                visible: NotchConfig.shadowEnabled && !root.barAttached
+                    && (Theme.raised || (!root.surfaceGlassActive && !root.compositorGlassLayerActive))
                 radius: barBgRect.radius
                 offset: Qt.vector2d(NotchConfig.shadowHorizontalOffset, NotchConfig.shadowVerticalOffset)
-                blur: 10
+                blur: NotchConfig.surfaceShadowBlur
                 color: Qt.alpha(NotchConfig.shadowColor, NotchConfig.shadowOpacity)
                 cached: false
             }
 
-            // Floating bar surface follows the existing body dimensions.
+            // One continuous surface, including the shoulders in attached mode.
             Rectangle {
                 id: barBgRect
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: notch.width
+                width: root.barAttached ? parent.width : notch.width
                 height: notch.height
                 z: -2
-                visible: !root.barAttached
                 radius: notch.bottomLeftRadius
+                topLeftRadius: root.barAttached ? 0 : radius
+                topRightRadius: topLeftRadius
                 antialiasing: true
-                color: root.surfaceGlassActive ? "transparent" : root.notchSurfaceColor
+                color: root.surfaceGlassActive || root.barAttached ? "transparent" : root.notchSurfaceColor
                 Behavior on color { ColorAnimation { duration: NotchConfig.animColor } }
 
                 Loader {
                     anchors.fill: parent
-                    active: !root.barAttached && root.surfaceGlassActive
+                    active: root.barAttached || root.surfaceGlassActive || Theme.customFinish
                     sourceComponent: DesktopModules.DockLiquidGlass {
                         radius: barBgRect.radius
+                        topLeftRadius: barBgRect.topLeftRadius
+                        topRightRadius: barBgRect.topRightRadius
+                        solid: !root.surfaceGlassActive
+                        shoulder: root.barAttached ? root.cornerCurveRadius : 0
                         compositorBacked: Prefs.barGlassBehind === "compositor"
                         screenX: notchContainer.x + barBgRect.x
                         screenY: notchContainer.y
@@ -2235,8 +2291,34 @@ ShellRoot {
                 }
             }
 
+            // Continue the composited album edge outside the rectangular module clip.
+            // Each side samples just one column, including the player's output sheet.
+            Repeater {
+                model: root.barAttached && root.loadedExpandedMode === "music"
+                    && moduleLoader.item && modulesContainer.visible ? 2 : 0
+                delegate: ShaderEffect {
+                    required property int index
+                    readonly property real rightSide: index
+                    width: root.cornerCurveRadius
+                    height: width
+                    x: index ? notch.x + notch.width : notch.x - width
+                    opacity: modulesContainer.opacity * moduleLoader.opacity
+                        * NotchConfig.revealBetween(notch.width / Math.max(1, moduleLoader.width), 0.95, 1)
+                    property var strip: ShaderEffectSource {
+                        sourceItem: moduleLoader
+                        sourceRect: Qt.rect(index ? moduleLoader.width - 1 : 0, 0, 1, root.cornerCurveRadius)
+                        textureSize: Qt.size(1, root.cornerCurveRadius)
+                        visible: false
+                    }
+                    fragmentShader: Qt.resolvedUrl("shaders/MediaShoulder.frag.qsb")
+                }
+            }
+
             MouseArea {
                 id: notchHoverArea
+                // The shrinking panel can pass under a stationary pointer.
+                // Wait for the actual bar before accepting a hover again.
+                enabled: !notch.returningToBar
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.NoButton
@@ -2258,8 +2340,25 @@ ShellRoot {
                 id: notch
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: root.targetWidth
-                height: root.targetHeight
+                readonly property bool returningToBar: root.closingPanel && root.isDashMode
+                    && height > NotchConfig.modeDimensions.hover.height + 1
+                readonly property bool directHeight: (root.activeMode === "utility" && !!root.utilMod?.resizingRows)
+                    || (root.activeMode === "wifi" && !!root.wifiMod?.resizingRows)
+                    || (root.activeMode === "bluetooth" && !!root.btMod?.resizingRows)
+                    || (root.activeMode === "music" && !!root.musicMod?.resizingRows)
+                DesktopModules.FluidFrame {
+                    id: fluid
+                    active: Prefs.fluidMotion && (!initialLayout.running || !root.isDashMode)
+                    destination: Qt.vector3d(root.targetWidth, root.targetHeight, root.targetRadius)
+                    directHeight: notch.directHeight
+                    expanded: root.isExpanding
+                    durationMs: Theme.ms(root.isOsdMode ? 155
+                        : root.activeMode === "launcher" && !launcherOpening.running ? 125
+                        : root.isDashMode ? (openness > 0 ? 202 : 176)
+                        : notch.isDirectSwitch || openness === 1 ? 205 : 258)
+                }
+                width: fluid.active ? fluid.pose.x : root.targetWidth
+                height: fluid.active && !directHeight ? fluid.pose.y : root.targetHeight
                 color: "transparent"
                 border.width: 0
                 border.color: "transparent"
@@ -2299,56 +2398,43 @@ ShellRoot {
                         property: "phase"
                         from: 0
                         to: 1
-                        duration: 780
+                        duration: dripSignal.returning ? 320 : 540
                         easing.type: Easing.InOutSine
                     }
-                    // The center stays lit while the two segmented wings sweep.
+                    // A single highlight travels along the island lip as
+                    // the liquid stretches out and springs back.
                     Rectangle {
-                        anchors.centerIn: parent
-                        width: 6
-                        height: 6
-                        radius: 3
-                        color: "white"
-                        opacity: dripSignal.resting
-                    }
-                    Repeater {
-                        model: 12
-                        delegate: Rectangle {
-                            required property int index
-                            readonly property int step: index % 6
-                            readonly property real pitch: (dripSignal.width - 12) / 12
-                            readonly property real delay: (dripSignal.returning ? 5 - step : step) * 0.115
-                            readonly property real wave: Math.sin(Math.PI * Math.max(0, Math.min(1, (dripSignal.phase - delay) / 0.425)))
-                            readonly property real offset: 6 + step * pitch
-                            width: Math.max(2, pitch - 2)
-                            height: 3 + 2 * wave
-                            x: dripSignal.width / 2 + (index < 6 ? -offset - width : offset)
-                            anchors.verticalCenter: parent.verticalCenter
-                            radius: height / 2
-                            color: Qt.tint(Theme.accent, Qt.rgba(1, 1, 1, 0.26 + 0.74 * wave))
-                            opacity: Math.max(wave, dripSignal.resting * Math.max(0, 0.96 - step * 0.27))
-                        }
+                        readonly property real t: dripSignal.returning ? 1 - dripSignal.phase : dripSignal.phase
+                        readonly property real pulse: Math.sin(Math.PI * t)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        width: 14 + 72 * pulse
+                        height: 2 + pulse
+                        radius: height / 2
+                        color: Qt.tint(Theme.accent, Qt.rgba(1, 1, 1, 0.35 * pulse))
+                        opacity: Math.max(0.45 * dripSignal.resting, pulse)
                     }
                 }
 
                 radius: bottomLeftRadius
                 topLeftRadius: root.barAttached ? 0 : bottomLeftRadius
                 topRightRadius: topLeftRadius
-                bottomLeftRadius: root.targetRadius
+                bottomLeftRadius: fluid.active ? fluid.pose.z : root.targetRadius
                 bottomRightRadius: bottomLeftRadius
 
                 // Share the shell entrance curve. Once open, only the results height
                 // needs to follow fast changes in the query.
                 Timer {
                     id: launcherOpening
-                    interval: 265
+                    interval: Theme.ms(265)
                     running: root.activeMode === "launcher"
                 }
                 readonly property bool panelMotion: root.isExpanding ? root.activeMode !== "launcher"
                     : root.closingPanel && root.loadedExpandedMode !== "launcher"
                 readonly property bool isDirectSwitch: root.isExpanding && pageReveal.running
                 readonly property bool islandMotion: root.usesIslandControls(root.closingPanel ? root.loadedExpandedMode : root.activeMode)
-                readonly property int morphDuration: islandMotion ? (root.closingPanel ? 205 : isDirectSwitch ? 255 : 305)
+                readonly property int morphDuration: Theme.ms(baseMorphDuration)
+                readonly property int baseMorphDuration: islandMotion ? (root.closingPanel ? 205 : isDirectSwitch ? 255 : 305)
                     : (panelMotion || root.activeMode === "launcher") ? (root.closingPanel ? 215 : isDirectSwitch ? 220 : 265)
                     : root.closingPanel ? NotchConfig.animNotchExit
                     : root.isOsdMode ? NotchConfig.animOsdMorph
@@ -2378,7 +2464,7 @@ ShellRoot {
                     running: true
                 }
                 Behavior on width {
-                    enabled: !initialLayout.running || !root.isDashMode
+                    enabled: !Prefs.fluidMotion && (!initialLayout.running || !root.isDashMode)
                     NumberAnimation {
                         duration: notch.morphDuration
                         easing.type: Easing.BezierSpline
@@ -2387,18 +2473,15 @@ ShellRoot {
                 }
                 Behavior on height {
                     // The disclosure already animates the measured height for these panels.
-                    enabled: (!initialLayout.running || !root.isDashMode)
-                        && !(root.activeMode === "utility" && root.utilMod?.resizingRows)
-                        && !(root.activeMode === "wifi" && root.wifiMod?.resizingRows)
-                        && !(root.activeMode === "bluetooth" && root.btMod?.resizingRows)
-                        && !(root.activeMode === "music" && root.musicMod?.resizingRows)
+                    enabled: !Prefs.fluidMotion && (!initialLayout.running || !root.isDashMode) && !notch.directHeight
                     NumberAnimation {
-                        duration: root.activeMode === "launcher" && !launcherOpening.running ? 145 : notch.morphDuration
+                        duration: root.activeMode === "launcher" && !launcherOpening.running ? Theme.ms(145) : notch.morphDuration
                         easing.type: Easing.BezierSpline
                         easing.bezierCurve: notch.morphCurve
                     }
                 }
                 Behavior on bottomLeftRadius {
+                    enabled: !Prefs.fluidMotion
                     NumberAnimation {
                         duration: notch.morphDuration
                         easing.type: Easing.BezierSpline
@@ -2426,11 +2509,13 @@ ShellRoot {
                     }
 
                     property real dashBlend: root.isDashMode && !root.notificationIsland ? 1 : 0
-                    readonly property real surfaceReveal: !root.isDashMode ? 1
+                    readonly property real surfaceReveal: fluid.active && (root.isDashMode || root.isExpanding)
+                        ? 1 - NotchConfig.revealBetween(fluid.openness, 0.015, 0.26)
+                        : !root.isDashMode ? 1
                         : notch.panelMotion ? 1 - NotchConfig.revealBetween(modulesContainer.expansion, 0.01, 0.27)
                         : Math.min(NotchConfig.revealBetween(root.targetHeight / Math.max(1, notch.height), 0.14, 0.85),
                             NotchConfig.revealBetween(root.targetWidth / Math.max(1, notch.width), 0.35, 0.90))
-                    opacity: dashBlend * surfaceReveal * (notch.islandMotion && root.isExpanding
+                    opacity: dashBlend * surfaceReveal * (!fluid.active && notch.islandMotion && root.isExpanding
                         ? 1 - NotchConfig.revealBetween(modulesContainer.expansion, 0, 0.22) : 1)
                     visible: opacity > 0.01
                     Behavior on dashBlend {
@@ -2462,7 +2547,9 @@ ShellRoot {
                     readonly property real expansion: Math.max(0, Math.min(1,
                         (notch.height - NotchConfig.modeDimensions.idle.height)
                         / Math.max(1, layoutSize.height - NotchConfig.modeDimensions.idle.height)))
-                    readonly property real revealProgress: root.loadedExpandedMode === "launcher" ? 1
+                    readonly property real revealProgress: fluid.active
+                        ? NotchConfig.revealBetween(fluid.openness, 0.10, 0.72)
+                        : root.loadedExpandedMode === "launcher" ? 1
                         // Fade out before the shrinking panel crops its controls.
                         : notch.islandMotion ? Math.min(
                             NotchConfig.revealBetween(expansion, root.closingPanel ? 0.66 : 0.32, 0.97),
@@ -2489,7 +2576,7 @@ ShellRoot {
                         target: modulesContainer
                         property: "exitProgress"
                         to: 1
-                        duration: 80
+                        duration: fluid.active ? 60 : 80
                         easing.type: Easing.InQuad
                         onFinished: {
                             const next = modulesContainer.pendingPage;
@@ -2523,13 +2610,17 @@ ShellRoot {
                         restoreMode: Binding.RestoreNone
                     }
 
-                    opacity: (notch.panelMotion ? 1 : contentBlend) * revealProgress * pageBlend * (1 - exitProgress)
+                    readonly property real surfaceOpacity: fluid.active
+                        ? Math.min(revealProgress, contentBlend)
+                        : (notch.panelMotion ? 1 : contentBlend) * revealProgress
+                    opacity: surfaceOpacity * pageBlend * (1 - exitProgress)
                     visible: opacity > 0.001
                     enabled: root.isExpanding
 
                     Behavior on contentBlend {
                         NumberAnimation {
-                            duration: root.loadedExpandedMode === "launcher" ? Matus.MatusMotion.durationFastEffects
+                            duration: fluid.active ? (root.isExpanding ? 155 : 115)
+                                : root.loadedExpandedMode === "launcher" ? Matus.MatusMotion.durationFastEffects
                                 : root.isExpanding ? NotchConfig.animContentEnter : NotchConfig.animContentExit
                             easing.type: root.loadedExpandedMode === "launcher" ? Easing.BezierSpline : Easing.OutCubic
                             easing.bezierCurve: Matus.MatusMotion.curveFastEffects
@@ -2541,7 +2632,7 @@ ShellRoot {
                         target: modulesContainer
                         property: "pageBlend"
                         to: 1
-                        duration: NotchConfig.animContentSwitch
+                        duration: fluid.active ? 165 : NotchConfig.animContentSwitch
                         easing.type: Easing.BezierSpline
                         easing.bezierCurve: root.barAttached ? NotchConfig.curveMorph : NotchConfig.curvePanelSwitch
                     }
@@ -2569,11 +2660,15 @@ ShellRoot {
                         anchors.fill: parent
                         // Keep the hinge on the top edge of the island during panel changes.
                         transformOrigin: Item.Top
-                        scale: notch.islandMotion ? 1 : 1 - 0.023 * (1 - modulesContainer.pageBlend) - 0.014 * modulesContainer.exitProgress
+                        // Native text stays at its final raster size while the frame opens.
+                        scale: fluid.active ? 1
+                            : notch.islandMotion ? 1 : 1 - 0.023 * (1 - modulesContainer.pageBlend) - 0.014 * modulesContainer.exitProgress
                         transform: Translate {
-                            x: notch.islandMotion ? 0 : 16 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
+                            x: fluid.active ? 7 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
+                                : notch.islandMotion ? 0 : 16 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
                                 + (modulesContainer.pendingPage === "utility" ? 8 : -8) * modulesContainer.exitProgress
-                            y: notch.islandMotion ? 0 : modulesContainer.entryDirection ? 0 : 7 * (1 - modulesContainer.pageBlend)
+                            y: fluid.active ? 0
+                                : notch.islandMotion ? 0 : modulesContainer.entryDirection ? 0 : 7 * (1 - modulesContainer.pageBlend)
                                 + (notch.panelMotion ? 0 : 6 * (1 - modulesContainer.revealProgress))
                         }
                         asynchronous: false
@@ -2605,6 +2700,8 @@ ShellRoot {
                                 if (typeof item.refreshStatus === "function") item.refreshStatus();
                             } else if (root.loadedExpandedMode === "utility") {
                                 if (root.requestedUtilitySection !== "") item.activeSection = root.requestedUtilitySection;
+                                item.quickDetail = root.requestedDetail;
+                                root.requestedDetail = "";
                             } else if (root.loadedExpandedMode === "music") {
                                 if (root.requestedMusicPanel !== "" && typeof item.togglePanel === "function") {
                                     item.togglePanel(root.requestedMusicPanel);
@@ -2656,7 +2753,7 @@ ShellRoot {
 
                 HoverHandler {
                     id: notchHoverHandler
-                    enabled: root.activeMode !== "osd"
+                    enabled: root.activeMode !== "osd" && !notch.returningToBar
                     cursorShape: Qt.ArrowCursor
                     onHoveredChanged: {
                         if (hovered) {
@@ -2688,16 +2785,6 @@ ShellRoot {
                     floatingRightBubbles.visible && floatingRightBubbles.width > 0 ? floatingRightBubbles.width + panel.activityBubbleGap : 0)
                 readonly property bool bounded: Prefs.wingSpan === "bounded"
                 readonly property real margin: bounded ? 8 : 24
-                readonly property color base: Theme.accent
-                readonly property real hue: Math.max(0, base.hslHue)
-                readonly property real saturation: Math.max(0.54, base.hslSaturation)
-                readonly property real light: Math.max(0.55, Math.min(0.76, base.hslLightness))
-                readonly property var palette: [
-                    Qt.tint(base, Qt.alpha("white", 0.33)), base,
-                    Qt.hsla((hue + 0.94) % 1, saturation, light, 1),
-                    Qt.hsla((hue + 0.85) % 1, saturation, light, 1),
-                    Qt.hsla((hue + 0.77) % 1, saturation, light, 1)
-                ]
                 component Wing: PillSpectrum {
                     required property bool leftSide
                     readonly property real gap: Prefs.wingSpan === "bleed" ? -Math.min(28, notch.width / 2)
@@ -2716,7 +2803,7 @@ ShellRoot {
                     barsOrigin: ["mirror", "ribbon"].includes(Prefs.wingStyle) ? "mirror" : "bottom"
                     edgeInset: 6
                     edgeSoftness: 0.36
-                    spectrumColors: leftSide ? wings.palette.slice().reverse() : wings.palette
+                    spectrumColors: Theme.wingColors(leftSide)
                     smoothing: Prefs.wingSmoothing
                     pixelsPerBar: Prefs.wingDensity
                     spectrumColor: Theme.accent
@@ -2728,8 +2815,21 @@ ShellRoot {
                     endTaper: leftSide ? 0 : Math.min(width / 2, 66)
                     threadedRendering: true
                 }
-                Wing { leftSide: true }
-                Wing { leftSide: false }
+                Wing { id: leftSpectrum; leftSide: true }
+                Wing { id: rightSpectrum; leftSide: false }
+                Repeater {
+                    model: [leftSpectrum, rightSpectrum]
+                    Rectangle {
+                        required property var modelData
+                        x: modelData.x + modelData.edgeInset
+                        y: modelData.y + (modelData.barsOrigin === "mirror" ? modelData.height / 2 : modelData.height - 1)
+                        width: Math.max(0, modelData.width - 2 * modelData.edgeInset)
+                        height: 1
+                        color: modelData.spectrumColors[0] ?? Theme.accent
+                        opacity: !modelData.active && Prefs.wingRest === "line" ? modelData.spectrumOpacity : 0
+                        Behavior on opacity { NumberAnimation { duration: Theme.ms(180) } }
+                    }
+                }
             }
         }
 
@@ -3142,7 +3242,8 @@ ShellRoot {
                     NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
                 }
 
-                source: root.settingsOpen ? Qt.resolvedUrl("modules/SettingsWindow.qml") : ""
+                source: root.settingsOpen ? Qt.resolvedUrl(root.initialSettingsPage === "appearance"
+                    ? "modules/AppearanceStudio.qml" : "modules/SettingsWindow.qml") : ""
                 onLoaded: {
                     if (item) {
                         item.activePageId = root.initialSettingsPage;

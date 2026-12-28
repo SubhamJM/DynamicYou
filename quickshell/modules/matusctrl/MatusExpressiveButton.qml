@@ -40,7 +40,8 @@ Rectangle {
 
     readonly property bool isPressed: ma.containsPress
     readonly property bool isHovered: ma.containsMouse
-    readonly property real targetRadius: {
+    readonly property real targetRadius: Matus.Theming.buttonRadius(baseRadius,height,isPressed)
+    readonly property real baseRadius: {
         if (root.isPressed)
             return root.pressedRadius;
         if (root.fixedRounding)
@@ -60,16 +61,21 @@ Rectangle {
     bottomLeftRadius: targetRadius
     bottomRightRadius: targetRadius
 
-    color: root.active ? root.accentColor : root.inactiveColor
+    color: Matus.Theming.buttonFill(root.active ? root.accentColor : root.inactiveColor,root.active,root.isHovered)
     opacity: root.enabled ? 1.0 : Matus.Theming.opacityDisabled
+    ButtonFinish {
+        pressed: root.isPressed
+        selected: root.active
+        corner: root.targetRadius
+    }
     border.width: 0
 
     // Keep resting & hover at 1.0 when fixedRounding is used so NativeRendering text stays crisp
-    scale: root.enabled ? (root.isPressed ? 0.985 : ((!root.fixedRounding && root.isHovered) ? 1.01 : 1.0)) : 1.0
+    scale: root.enabled ? (root.isPressed ? 0.985 : ((Matus.Theming.buttonLift && !root.fixedRounding && root.isHovered) ? 1.01 : 1.0)) : 1.0
     transformOrigin: Item.Center
 
     transform: Translate {
-        y: root.enabled ? (root.isPressed ? 0.5 : ((!root.fixedRounding && root.isHovered) ? -0.75 : 0)) : 0
+        y: root.enabled ? (root.isPressed ? 0.5 : ((Matus.Theming.buttonLift && !root.fixedRounding && root.isHovered) ? -0.75 : 0)) : 0
         Behavior on y {
             Matus.MatusAnim {
                 type: Matus.MatusAnim.FastSpatial

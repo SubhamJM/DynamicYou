@@ -11,9 +11,11 @@ import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
 import "../matusnip" as Matus
+import "../" as Desktop
 
 Item {
     id: root
+    required property var audition
     signal backRequested()
     signal pixivRequested()
     signal closeRequested()
@@ -1157,12 +1159,13 @@ Item {
                     visible: root.actionStatus.length > 0
                     implicitHeight: 28
                     implicitWidth: statusPillRow.implicitWidth + 18
-                    Layout.maximumWidth: 320
+                    Layout.maximumWidth: 192
                     radius: 14
                     color: Qt.alpha(Theme.accent, 0.18)
 
                     RowLayout {
                         id: statusPillRow
+                        width: Math.max(0, parent.width - 18)
                         anchors.centerIn: parent
                         spacing: 5
                         WIcon {
@@ -1173,6 +1176,8 @@ Item {
                         }
                         WLabel {
                             text: root.actionStatus
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             color: Theme.accent
                             font.pixelSize: 12
                             weightAxis: 460
@@ -1183,6 +1188,7 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
+                Desktop.WallpaperAuditionActions { audition: root.audition }
                 GalleryButton {
                     Layout.preferredHeight: 32
                     iconName: "arrow_back"
@@ -1226,7 +1232,7 @@ Item {
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         smooth: true
-                        cache: false
+                        cache: true
                         sourceSize: Qt.size(1600, 1200)
                         source: Wallhaven.activePreview ? (Wallhaven.activePreview.sample_url ?? Wallhaven.activePreview.preview_url ?? Wallhaven.activePreview.file_url ?? "") : ""
                     }

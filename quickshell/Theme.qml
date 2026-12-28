@@ -7,11 +7,45 @@ import Quickshell.Widgets
 QtObject {
     id: theme
 
+    property url wallImage: ""
+    readonly property FileView currentWall: FileView {
+        path: theme.activeThemeDir + "/current-wallpaper.txt"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            const file = text().trim()
+            theme.wallImage = file.startsWith("/") && !/\.(webm|mp4|mkv|mov|m4v)$/i.test(file)
+                ? "file://" + encodeURI(file).replace(/#/g,"%23").replace(/\?/g,"%3F") : ""
+        }
+        onLoadFailed: theme.wallImage = ""
+    }
+    readonly property color bannerColor: Prefs.bannerLook === "expressive" ? Qt.tint(bg,Qt.alpha(pigment,0.22))
+        : Prefs.bannerLook === "glass" ? Qt.alpha(bg,0.82) : bg
+    readonly property color wingBase: Prefs.wingPalette === "album" && mediaAccent ? mediaAccent : accent
+    function wingColors(left) {
+        const base = wingBase
+        const hue = Math.max(0, base.hslHue)
+        const saturation = Math.max(0.54, base.hslSaturation)
+        const light = Math.max(0.55, Math.min(0.76, base.hslLightness))
+        const palette = Prefs.wingPalette === "custom"
+            ? [Prefs.wingColorA, Prefs.wingColorB, Prefs.wingColorC].map(h => Qt.hsla(h/360,0.76,0.72,1))
+            : [Qt.tint(base,Qt.alpha("white",0.33)), base,
+                Qt.hsla((hue+0.94)%1,saturation,light,1),
+                Qt.hsla((hue+0.85)%1,saturation,light,1),
+                Qt.hsla((hue+0.77)%1,saturation,light,1)]
+        if (Prefs.wingDirection === "across") {
+            const middle = Math.floor(palette.length/2)
+            return left ? palette.slice(0,middle+1) : palette.slice(middle)
+        }
+        return left !== (Prefs.wingDirection === "in") ? palette.reverse() : palette
+    }
+
     property string baseAccent: "#7aa2f7"
     property string mediaAccent: ""
     property string currentArtSource: ""
 
-    readonly property color accent: theme.baseAccent
+    readonly property color accent: Prefs.materialAccent === "auto" ? theme.baseAccent : actionAccent
     readonly property color onAccent: (accent.r * 0.2126 + accent.g * 0.7152 + accent.b * 0.0722) > 0.52 ? "#101014" : "#ffffff"
 
     function setMediaAccent(colorStr) {
@@ -21,23 +55,54 @@ QtObject {
         }
     }
 
-    // Keep the island neutral. Raise the amount of preset pigment with elevation.
-    readonly property var obsidianSurfaces: surfacesFor(baseAccent)
+    // Material preferences live independently of the selected palette.
+    // The original obsidian ramp is the neutral setting for every preset.
+    property var materialData: ({})
+    readonly property color pigment: materialData.primary || baseAccent
+    readonly property real contrast: Math.max(-1, Math.min(1, Prefs.materialContrast / 100))
+    readonly property bool subtleControls: ["icons", "text", "cards"].includes(Prefs.materialAccent)
+    readonly property color actionAccent: subtleControls ? Qt.tint(pigment, "#bbe1e2e6") : pigment
+    readonly property color iconAccent: Prefs.materialAccent === "auto" || Prefs.materialAccent === "icons"
+        ? pigment : Qt.tint(pigment, "#b8d3d4d9")
+    readonly property bool customFinish: Prefs.materialTexture !== "clean" || !["auto", "none"].includes(Prefs.materialEdge)
+    readonly property vector4d finish: Qt.vector4d(
+        Math.max(0, ["auto", "none", "line", "glow", "inset"].indexOf(Prefs.materialEdge)),
+        Math.max(0, ["clean", "grain", "paper", "frost"].indexOf(Prefs.materialTexture)), 0, 0)
+    readonly property bool raised: ["raised", "pop"].includes(Prefs.materialElevation)
+    readonly property var obsidianSurfaces: surfacesFor(pigment)
+
+    function foreground(base: color, secondary: bool): color {
+        const emphasis = Prefs.materialAccent === "text" ? Qt.tint(base, Qt.alpha(pigment, secondary ? 0.70 : 0.48)) : base
+        const amount = contrast > 0 ? (secondary ? 0.65 : 0.85) * contrast : -0.085 * contrast
+        return Qt.tint(emphasis, Qt.alpha(contrast > 0 ? "white" : "black", amount))
+    }
+
     function surfacesFor(pigment) {
-        const tint = (base, amount) => Qt.tint(base, Qt.alpha(pigment, amount)).toString();
+        const warmth = Math.max(-1, Math.min(1, Prefs.materialWarmth / 100))
+        // At 20% the neutral preset surfaces retain their original tint levels.
+        const tint = Math.max(0, Math.min(100, Prefs.materialTint)) / 20
+        const emphasis = Prefs.materialAccent === "cards" ? 0.14 : 0
+        const elevation = ({flat: -0.024, soft: 0, raised: 0.036, pop: 0.065})[Prefs.materialElevation] ?? 0
+        function surface(base, level, amount) {
+            const warm = Qt.tint(base, Qt.alpha(warmth > 0 ? "#f4ab72" : "#72b3ff", Math.abs(warmth) * (0.06 + level * 0.026)))
+            const amountAboveDefault = Math.max(0, tint - 1)
+            const pigmentMix = amount * Math.min(tint, 1) + amountAboveDefault * (0.024 + amount * 0.13)
+                + emphasis * (0.38 + level * 0.62)
+            const tinted = Qt.tint(warm, Qt.alpha(pigment, Math.min(0.24, pigmentMix)))
+            const lift = level * elevation - contrast * (contrast > 0 ? 0.15 : 0.055)
+            return Qt.tint(tinted, Qt.alpha(lift > 0 ? "white" : "black", Math.abs(lift) * (lift > 0 ? 0.42 : 1))).toString()
+        }
+        const base = surface("#0b0c0e", 0, 0)
         return {
-        "surface": "#0b0c0e",
-        "bar_surface": "#0b0c0e",
-        "background": "#0b0c0e",
-        "surface_dim": "#0b0c0e",
-        "surface_bright": tint("#282a2f", 0.066),
-        "surface_variant": tint("#191a1e", 0.04),
-        "surface_container_lowest": tint("#09090b", 0.012),
-        "surface_container_low": tint("#191a1e", 0.025),
-        "surface_container": tint("#202126", 0.04),
-        "surface_container_high": tint("#282a2f", 0.06),
-        "surface_container_highest": tint("#383a3f", 0.08)
-        };
+            surface: base, bar_surface: base, background: base, surface_dim: base,
+            surface_bright: surface("#282a2f", 0.9, 0.066),
+            surface_variant: surface("#191a1e", 0.55, 0.04),
+            surface_container_lowest: surface("#09090b", 0.12, 0.012),
+            surface_container_low: surface("#191a1e", 0.43, 0.025),
+            surface_container: surface("#202126", 0.68, 0.04),
+            surface_container_high: surface("#282a2f", 0.84, 0.06),
+            surface_container_highest: surface("#383a3f", 1, 0.08)
+        }
     }
 
     property var rawThemeColors: ({})
@@ -55,7 +120,7 @@ QtObject {
     })
 
     function toneFor(module: string): var {
-        const role = useRoleAccents ? (moduleRoles[module] ?? "primary") : "primary";
+        const role = useRoleAccents && Prefs.materialAccent === "auto" ? (moduleRoles[module] ?? "primary") : "primary";
         return {
             accent: m3[role] ?? theme.accent,
             onAccent: m3["on_" + role] ?? theme.onAccent,
@@ -63,46 +128,43 @@ QtObject {
             onContainer: m3["on_" + role + "_container"] ?? theme.text
         };
     }
-    function _rebuildColors() {
+    readonly property var colors: {
         var activeAcc = theme.accent;
         var raw = theme.rawThemeColors || {};
-        theme.colors = {
+        return {
             "bg": theme.obsidianSurfaces.surface,
             "card_bg": theme.obsidianSurfaces.surface_container_low,
             "hover_bg": theme.obsidianSurfaces.surface_container_high,
             "border": "transparent",
             "border_hover": raw.border_hover || activeAcc,
-            "text_primary": raw.text_primary || "#f4f6fa",
-            "text_secondary": raw.text_secondary || "#9aa3b2",
-            "text_muted": raw.text_muted || "#6e7685",
+            "text_primary": foreground(raw.text_primary || "#f4f6fa", false).toString(),
+            "text_secondary": foreground(raw.text_secondary || "#9aa3b2", true).toString(),
+            "text_muted": foreground(raw.text_muted || "#6e7685", true).toString(),
             "accent": activeAcc,
             "accent_secondary": raw.secondary_accent || raw.border || activeAcc,
             "error": raw.error || "#ffb4ab",
             "warning": raw.warning || "#fbbf24"
         };
-        theme.themeReloaded();
     }
-
-    // Material 3 Palette with clean borderless surfaces and reactive accent
-    property var colors: ({
-        "bg": theme.obsidianSurfaces.surface,
-        "card_bg": theme.obsidianSurfaces.surface_container_low,
-        "hover_bg": theme.obsidianSurfaces.surface_container_high,
-        "border": "transparent",
-        "border_hover": "transparent",
-        "text_primary": "#f0dfd7",
-        "text_secondary": "#d7c2b8",
-        "text_muted": "#9f8d84",
-        "accent": "#ffb68b",
-        "accent_secondary": "#ffb68b",
-        "error": "#ffb4ab",
-        "warning": "#fbbf24"
-    })
 
     // --- Modular Design & Icon Tokens (Inspired by Matushell) ---
     readonly property string fontFamilyIcon: "Material Symbols Rounded"
     readonly property string fontFamilyNerd: "JetBrainsMono Nerd Font"
-    readonly property string fontFamilyBody: "Noto Sans"
+    function face(key) {
+        return ({inter:"Inter",geist:"Geist",mono:"monospace",iris:"Geist"})[key] || "Google Sans Flex"
+    }
+    readonly property string uiFamily: face(Prefs.styleFamily)
+    readonly property string fontFamilyBody: Prefs.styleFamily === "flex" ? "Noto Sans" : uiFamily
+    readonly property string numericFamily: Prefs.styleNumbers === "mono" ? "monospace" : uiFamily
+    readonly property real tracking: Prefs.styleTracking / 10
+    readonly property var numberFeatures: ({"tnum": Prefs.styleNumbers === "tabular" ? 1 : 0})
+    function styledAxes(source) {
+        const axes = Object.assign({}, source ?? {})
+        if (Prefs.styleWeight !== 400)
+            axes.wght = Math.max(250, Math.min(800, (axes.wght ?? 400) + Prefs.styleWeight - 400))
+        if (Prefs.styleFamily === "flex" && Prefs.styleRound) axes.ROND = Prefs.styleRound
+        return axes
+    }
     readonly property int fontIconGrad: -25
 
     // Standardized Icon Sizes
@@ -208,7 +270,18 @@ QtObject {
         wallTestProc.running = true;
     }
 
-    property var m3: defaultPalette
+    readonly property var m3: {
+        const roles = Object.assign({}, defaultPalette, materialData, obsidianSurfaces)
+        roles.primary = actionAccent.toString()
+        if (subtleControls) roles.on_primary = "#17181d"
+        if (Prefs.materialAccent === "controls") {
+            roles.secondary = roles.tertiary = roles.primary
+            roles.on_secondary = roles.on_tertiary = roles.on_primary
+        }
+        for (const role of ["on_surface", "on_surface_variant", "on_background"])
+            roles[role] = foreground(roles[role], role === "on_surface_variant").toString()
+        return roles
+    }
     readonly property var defaultPalette: Object.assign({
         "primary": "#00e5ff",
         "on_primary": "#101014",
@@ -307,7 +380,7 @@ QtObject {
             try {
                 const parsed = JSON.parse(text());
                 if (!parsed.primary || !parsed.on_primary) return;
-                theme.m3 = Object.assign({}, theme.defaultPalette, parsed, theme.surfacesFor(parsed.primary));
+                theme.materialData = parsed;
                 theme.themeReloaded();
             } catch (error) {
                 console.warn("[Quickshell Theme] Failed to parse material.json:", error);
@@ -326,7 +399,7 @@ QtObject {
                     theme.rawThemeColors = parsed;
                     var acc = parsed.accent || "#7aa2f7";
                     theme.baseAccent = acc;
-                    theme._rebuildColors();
+                    theme.themeReloaded();
                 } catch(e) {
                     console.warn("[Quickshell Theme] Failed to parse JSON:", e);
                 }
@@ -475,7 +548,7 @@ QtObject {
     function dp(px) { return px; }
     function rad(r) { return r; }
     function pill(h) { return h / 2; }
-    function ms(t) { return t; }
+    function ms(t) { return Math.max(1,Math.round(t * 100 / Math.max(1,Prefs.stylePace))); }
     function alpha(c, a) {
         if (!c) return Qt.rgba(1, 1, 1, a !== undefined ? a : 1);
         if (typeof c === "string") {
@@ -527,6 +600,10 @@ QtObject {
         if (!theme.moduleGlassActive) return baseColor;
         const c = Qt.color(baseColor);
         const t = Qt.color(theme.text);
+        if (Prefs.materialElevation === "flat") lift *= 0.28;
+        if (Prefs.materialElevation === "raised") lift += 0.025;
+        if (Prefs.materialElevation === "pop") lift += 0.045;
+        lift = Math.max(0, lift - contrast * 0.025);
         const r = c.r + (t.r - c.r) * lift;
         const g = c.g + (t.g - c.g) * lift;
         const b = c.b + (t.b - c.b) * lift;

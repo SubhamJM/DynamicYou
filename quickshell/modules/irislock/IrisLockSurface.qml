@@ -74,7 +74,11 @@ Item {
     }
     Image {
         anchors.fill: parent
-        source: Qt.resolvedUrl("mountain-dusk.jpg")
+        id: panorama
+        property url failedImage: ""
+        source: Prefs.lockScene === "wallpaper" && Theme.wallImage.toString() && Theme.wallImage !== failedImage
+            ? Theme.wallImage : Qt.resolvedUrl("mountain-dusk.jpg")
+        onStatusChanged: if (status === Image.Error) failedImage = source
         sourceSize.width: 1440
         fillMode: Image.PreserveAspectCrop
         scale: 1.1 + 0.035 * (1 - root.arrival)
@@ -115,6 +119,8 @@ Item {
 
     LockCardsStage {
         id: stage
+        backgroundImage: panorama.source
+        backgroundScale: panorama.scale
         anchors.fill: parent
         opacity: root.arrival
         scale: 0.972 + 0.028 * root.arrival

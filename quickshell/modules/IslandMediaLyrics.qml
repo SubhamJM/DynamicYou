@@ -203,8 +203,8 @@ RowLayout {
 
     TextMetrics {
         id: metrics
-        font.family: "Google Sans Flex"
-        font.pixelSize: 13
+        font.family: Theme.face(Prefs.lyricFamily)
+        font.pixelSize: Prefs.lyricSize
         font.weight: Font.Medium
     }
 
@@ -251,10 +251,10 @@ RowLayout {
                 id: baseText
                 text: root.displayText
                 color: root.showingLyric ? root.lyricWaiting : root.foreground
-                font.family: "Google Sans Flex"
-                font.pixelSize: 13
+                font.family: Theme.face(Prefs.lyricFamily)
+                font.pixelSize: Prefs.lyricSize
                 font.weight: Font.Medium
-                font.variableAxes: ({ "wght": 500, "wdth": 100 })
+                font.variableAxes: Theme.styledAxes(({ "wght": 500, "wdth": 100 }))
                 renderType: Text.NativeRendering
                 width: Math.min(implicitWidth, viewport.width)
                 x: (parent.width - width) / 2

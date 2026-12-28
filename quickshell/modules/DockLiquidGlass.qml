@@ -2,8 +2,7 @@ import QtQuick
 import Quickshell
 import "../"
 
-// 1:1 port of iNiR's modules/common/widgets/LiquidGlass.qml + LiquidStyle.qml
-// using the exact shared shaders/LiquidGlass.frag.qsb, scoped solely to DesktopDock.
+// Shared iNiR lens and surface finish for the island and dock.
 ShaderEffect {
     id: root
 
@@ -23,6 +22,10 @@ ShaderEffect {
     // true = dynamic live compositor blur underneath (tint + rim only);
     // false = refract wallpaper Image through Snell-law lens.
     property bool compositorBacked: false
+    property bool solid: false
+    property bool finishOnly: false
+    property real shoulder: 0
+    readonly property vector4d finish: Qt.vector4d(Theme.finish.x, Theme.finish.y, shoulder, 0)
 
     // Shared mipmapped wallpaper Image owned by the host window so body and tooltip reuse one texture.
     property Image backdrop: null
@@ -51,7 +54,7 @@ ShaderEffect {
         : (Theme.m3?.primary_fixed ?? Theme.m3?.primary ?? Theme.accent)
     property color rimColor: Qt.rgba(root.rimBase.r, root.rimBase.g, root.rimBase.b, root.light ? 0.11 : 0.14)
 
-    readonly property bool ready: !root.compositorBacked && root.backdrop !== null && root.backdrop.status === Image.Ready
+    readonly property bool ready: !root.solid && !root.compositorBacked && root.backdrop !== null && root.backdrop.status === Image.Ready
 
     // Shader uniforms (1:1 match with shaders/LiquidGlass.frag)
     readonly property vector4d box: Qt.vector4d(
@@ -72,13 +75,13 @@ ShaderEffect {
         root.tint.r,
         root.tint.g,
         root.tint.b,
-        (root.ready || root.compositorBacked) ? root.tintOpacity : Math.max(0.92, root.tintOpacity)
+        root.finishOnly ? 0 : root.solid ? 1 : (root.ready || root.compositorBacked) ? root.tintOpacity : Math.max(0.92, root.tintOpacity)
     )
     readonly property vector4d rim: Qt.vector4d(
         root.rimColor.r,
         root.rimColor.g,
         root.rimColor.b,
-        root.rimColor.a * root.rimStrength
+        root.solid || root.finishOnly ? 0 : root.rimColor.a * root.rimStrength
     )
     readonly property vector4d place: Qt.vector4d(root.screenX, root.screenY, root.screenWidth, root.screenHeight)
     readonly property vector4d back: Qt.vector4d(
@@ -87,10 +90,10 @@ ShaderEffect {
         root.textureWidth,
         root.textureHeight
     )
-    readonly property vector4d read: Qt.vector4d(root.adapt, root.readable ? 1 : 0, root.light ? 1 : 0, 0)
+    readonly property vector4d read: Qt.vector4d(root.adapt, root.readable ? 1 : 0, root.light ? 1 : 0, Prefs.glassSaturation / 100 - 1)
     readonly property var behind: root.ready ? root.backdrop : emptyTexture
 
-    fragmentShader: Qt.resolvedUrl("../shaders/LiquidGlass.frag.qsb")
+    fragmentShader: Qt.resolvedUrl("../shaders/LiquidGlass.frag.qsb?v=2")
 
     Item {
         id: emptyTexture

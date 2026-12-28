@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import pixiv as px
@@ -26,12 +26,33 @@ class GalleryTest(unittest.TestCase):
 
     def test_requires_general_audience(self):
         for row in [
+            None,
             {},
             {"xRestrict": 1},
             {"xRestrict": 0, "sl": 6},
             {"xRestrict": 0, "sl": 2, "illustType": 0, "isMasked": True},
         ]:
             self.assertIsNone(px.normalize(row))
+
+    def test_recover_transient_failure_but_respect_rate_limit(self):
+        limited = Mock(status_code=429)
+        with patch.object(px.time, "sleep"), patch.object(
+            px.requests, "get", side_effect=[px.requests.Timeout(), limited, limited]
+        ) as get:
+            self.assertIs(px.get("test"), limited)
+            self.assertIs(px.get("test"), limited)
+            self.assertEqual(get.call_count, 3)
+
+    def test_one_bad_thumbnail_does_not_abort_batch(self):
+        def load(row):
+            if row["id"] == "1":
+                raise ValueError()
+            return "ok"
+
+        with patch.object(px, "thumb", side_effect=load), patch.object(px, "emit") as emit:
+            px.stream_thumbs([{"id": "1"}, {"id": "2"}])
+            self.assertEqual({a.kwargs["id"]: a.kwargs["thumb"] for a in emit.call_args_list},
+                             {"1": "", "2": "ok"})
 
     def test_numeric_ids(self):
         for value in ("../works", "-8", "1/2", "1;false"):

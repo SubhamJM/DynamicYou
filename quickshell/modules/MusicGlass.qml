@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../"
 
 // Adapter for the local iNiR modules/common/widgets/LiquidGlass.frag shader.
 // Only the backdrop is sampled. Controls remain in the normal scene graph.
@@ -16,6 +17,7 @@ ShaderEffect {
     readonly property bool ready: (album.status === Image.Ready || picture.status === Image.Ready) && status !== ShaderEffect.Error
     visible: ready
 
+    readonly property vector4d finish: Theme.finish
     readonly property vector4d box: Qt.vector4d(width, height, 1 / Screen.devicePixelRatio, 38)
     readonly property vector4d radii: Qt.vector4d(attached ? 0 : radius, attached ? 0 : radius, radius, radius)
     readonly property vector4d lens: Qt.vector4d(94, 1 - 1 / 1.52, 0.025, 0.045)

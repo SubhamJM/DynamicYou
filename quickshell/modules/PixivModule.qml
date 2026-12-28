@@ -56,6 +56,16 @@ FocusScope {
     property var work: null
     property int part: 0
     property string large: ""
+    readonly property var auditionEntry: {
+        if (!work || action.occupied || saveThemePickerOpen) return null
+        const image = large || (part === 0 ? thumbnails[work.id] : "")
+        return image ? {key: "pixiv/" + work.id + "/" + part, source: image, id: work.id, part} : null
+    }
+    function openAudition(entry) {
+        if (action.occupied || (work?.id === entry.id && part === entry.part)) return
+        remember()
+        showWork({id:entry.id}, entry.part)
+    }
     property string status: ""
     property real resumeY: 0
     property bool dirty: false
@@ -207,6 +217,7 @@ FocusScope {
     function requestSuggestions() {
         if (!work) return
         suggestionsLoading = true
+        pictures.cancel()
         fetchNearby.stop()
         restoreDelay.stop()
         suggestions = []
@@ -280,6 +291,10 @@ FocusScope {
         }
         checkpoint()
     }
+    Keys.onSpacePressed: event => {
+        event.accepted = !!gallery.auditionEntry
+        if (event.accepted && !event.isAutoRepeat) root.wallpaperAudition.open(true)
+    }
     Keys.onEscapePressed: back()
     Keys.onLeftPressed: event => {
         if (work && part > 0) showPage(part - 1)
@@ -316,18 +331,21 @@ FocusScope {
         id: fetchNearby
         interval: 65
         onTriggered: {
-            if (!gallery.work || gallery.expanded || gallery.suggestionsLoading || pictures.occupied || !gallery.suggestions.length) return
+            if (!gallery.work || gallery.expanded || gallery.suggestionsLoading || !gallery.suggestions.length) return
             const rowHeight = similarGrid.cardHeight + similarGrid.spacing
             const start = Math.max(0, Math.floor((reader.contentY - similarGrid.y) / rowHeight) - 1)
             const end = Math.ceil((reader.contentY + reader.height - similarGrid.y) / rowHeight) + 2
             const missing = gallery.suggestions.slice(start * 2, end * 2)
                 .filter(w => gallery.thumbnails[w.id] === undefined)
                 .slice(0, 10).map(w => ({id:w.id, url:w.url}))
-            if (missing.length) pictures.submit({action:"thumbs", rows:missing})
+            if (!missing.length || (pictures.occupied && missing.some(w => pictures.requested.includes(w.id)))) return
+            pictures.requested = missing.map(w => w.id)
+            pictures.submit({action:"thumbs", rows:missing})
         }
     }
     PixivWorker {
         id: pictures
+        property var requested: []
         property bool failed: false
         onMessage: data => {
             if (data.error) { failed = true; return }
@@ -376,7 +394,7 @@ FocusScope {
         id: preview
         onMessage: data => {
             if (!gallery.work) return
-            if (data.error) status = data.error
+            if (data.error) gallery.status = data.error
             else if (data.work?.id === gallery.work.id) gallery.work = data.work
             else if (data.id === work?.id && data.index === part) large = data.preview
         }
@@ -786,7 +804,7 @@ FocusScope {
                     Layout.minimumWidth: 0
                     text: gallery.work?.title || "Pixiv"
                     font.pixelSize: 16
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Normal
                 }
                 LabelText {
                     Layout.fillWidth: true
@@ -804,6 +822,7 @@ FocusScope {
                     }
                 }
             }
+            WallpaperAuditionActions { audition: root.wallpaperAudition }
             GalleryButton {
                 visible: !!gallery.work?.user
                 iconName: "person"
@@ -864,6 +883,7 @@ FocusScope {
                     radius: 14
                     color: gallery.tile
                     Image {
+                        id: artwork
                         anchors.fill: parent
                         source: gallery.work ? gallery.large || (gallery.part === 0 ? gallery.thumbnails[gallery.work.id] || "" : "") : ""
                         fillMode: Image.PreserveAspectFit
@@ -877,6 +897,14 @@ FocusScope {
                         onClicked: gallery.expanded = !gallery.expanded
                     }
                     BusyIndicator { anchors.centerIn: parent; running: preview.occupied && !gallery.large; visible: running }
+                    GalleryButton {
+                        anchors.centerIn: parent
+                        visible: !!gallery.work && !preview.occupied && !action.occupied
+                            && (!gallery.large || artwork.status === Image.Error)
+                        text: "Retry preview"
+                        iconName: "refresh"
+                        onClicked: gallery.showPage(gallery.part)
+                    }
                     Rectangle {
                         visible: (gallery.work?.count ?? 0) > 1
                         anchors.horizontalCenter: parent.horizontalCenter

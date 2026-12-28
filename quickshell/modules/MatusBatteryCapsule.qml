@@ -31,17 +31,18 @@ Item {
     readonly property color fillColor: root.isLowBattery ? (Theme.colors.error ?? "#ffb4ab") : root.tone.accent
     readonly property color onFillColor: root.isLowBattery ? "#101014" : root.tone.onAccent
 
-    readonly property int bodyWidth: 28
+    readonly property string style: Prefs.islandBattery
+    readonly property int bodyWidth: style === "ring" ? 20 : style === "percent" ? 34 : 28
     readonly property int bodyHeight: 14
     readonly property int clampedPct: Math.max(0, Math.min(100, root.batteryPct))
     readonly property real fillWidth: Math.round(bodyWidth * (clampedPct / 100))
 
     implicitWidth: root.batteryPresent ? (bodyWidth + (root.batteryCharging ? 9 : 4)) : 16
-    implicitHeight: root.batteryPresent ? bodyHeight : 16
+    implicitHeight: root.batteryPresent ? (style === "ring" ? 20 : bodyHeight) : 16
 
     ClippingRectangle {
         id: batteryBody
-        visible: root.batteryPresent
+        visible: root.batteryPresent && root.style === "capsule"
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
         width: root.bodyWidth
@@ -65,9 +66,50 @@ Item {
         }
     }
 
+    Loader {
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        width: root.bodyWidth; height: root.implicitHeight
+        active: root.batteryPresent && root.style !== "capsule"
+        sourceComponent: Item {
+            Text {
+                visible: root.style === "percent"
+                anchors.centerIn: parent
+                color: root.fillColor
+                font.family: Theme.numericFamily
+                font.pixelSize: 12
+                text: root.clampedPct + "%"
+            }
+            Row {
+                visible: root.style === "segments"
+                spacing: 1.5; anchors.centerIn: parent
+                Repeater {
+                    model: 5
+                    Rectangle {
+                        required property int index
+                        width: 4.4; height: 12; radius: 1.5
+                        color: index*20 < root.clampedPct ? root.fillColor : Qt.alpha(root.fgPrimary,0.2)
+                    }
+                }
+            }
+            Shape {
+                visible: root.style === "ring"
+                anchors.centerIn: parent; width: 20; height: 20
+                ShapePath {
+                    strokeColor: Qt.alpha(root.fgPrimary,0.22); fillColor: "transparent"; strokeWidth: 3
+                    PathAngleArc { centerX: 10; centerY: 10; radiusX: 8; radiusY: 8; startAngle: -90; sweepAngle: 360 }
+                }
+                ShapePath {
+                    strokeColor: root.fillColor; fillColor: "transparent"; strokeWidth: 3; capStyle: ShapePath.RoundCap
+                    PathAngleArc { centerX: 10; centerY: 10; radiusX: 8; radiusY: 8; startAngle: -90; sweepAngle: root.clampedPct * 3.6 }
+                }
+            }
+        }
+    }
+
     // Right terminal cap when not charging
     Rectangle {
-        visible: root.batteryPresent && !root.batteryCharging
+        visible: root.batteryPresent && root.style === "capsule" && !root.batteryCharging
         anchors.left: batteryBody.right
         anchors.leftMargin: 1
         anchors.verticalCenter: batteryBody.verticalCenter
@@ -117,7 +159,7 @@ Item {
     // Dual-contrast percentage centered inside battery capsule
     Item {
         id: percentageWrap
-        visible: root.batteryPresent
+        visible: root.batteryPresent && root.style === "capsule"
         anchors.centerIn: batteryBody
         width: Math.ceil(pctUnderLabel.implicitWidth)
         height: Math.ceil(pctUnderLabel.implicitHeight)

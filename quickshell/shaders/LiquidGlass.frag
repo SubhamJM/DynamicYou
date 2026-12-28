@@ -22,8 +22,10 @@ layout(std140, binding = 0) uniform buf {
     // x: 1 once `behind` is there; y: the blur's sigma in item units; zw: the picture's size in pixels.
     vec4 back;
     // x: how much the tint thickens where it and what is behind clash; y: 1 when the glass carries text; z: 1 on a light
-    // scheme.
+    // scheme; w: saturation adjustment.
     vec4 read;
+    // x: edge treatment; y: stationary texture. Zero preserves the stock finish.
+    vec4 finish;
 } u;
 layout(binding = 1) uniform sampler2D behind;
 
@@ -55,7 +57,24 @@ void main() {
     vec2 at = qt_TexCoord0 * size;
     vec2 p = at - half_;
     float px = max(u.box.z, 1e-3);
-    float edge = plate(p, half_, u.radii);
+    // The attached island has no upper edge. Its concave shoulders
+    // meet the screen horizontally and the body vertically.
+    float shoulder = u.finish.z;
+    float edge;
+    if (shoulder > 0.0) {
+        float body = max(half_.x - shoulder, 0.0);
+        float r = min(u.radii.w, min(body, half_.y));
+        float neck = min(shoulder, size.y - r);
+        float x = abs(p.x) - body;
+        if (at.y < neck) {
+            edge = neck - length(vec2(min(x - neck, 0.0), at.y - neck));
+        } else {
+            vec2 q = vec2(x, at.y - size.y) + r;
+            edge = min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+        }
+    } else {
+        edge = plate(p, half_, u.radii);
+    }
     float cover = clamp(0.5 - edge / px, 0.0, 1.0);
     if (cover <= 0.0) {
         fragColor = vec4(0.0);
@@ -101,6 +120,7 @@ void main() {
             weights += w;
         }
         vec3 seen = sum / weights;
+        seen = clamp(mix(vec3(dot(seen, LUMA)), seen, 1.0 + u.read.w), 0.0, 1.0);
 
         // Under text the picture keeps its hue and detail and gives up only the luminance its ink needs.
         if (u.read.y > 0.5) {
@@ -119,7 +139,36 @@ void main() {
         float veil = min(u.tone.a * (1.0 + u.read.x * clash), max(u.tone.a, 0.76));
         glass = vec4(mix(seen, u.tone.rgb, veil) + (ign(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
     }
-    float line = clamp(1.5 + edge / px, 0.0, 1.0) * u.rim.a;
-    glass = mix(glass, vec4(u.rim.rgb, 1.0), line);
+    // Static patterns are evaluated in surface space, without a noise texture or animation.
+    if (u.finish.y > 0.5) {
+        vec2 cell = floor(at / px);
+        float fine = ign(cell) - 0.5;
+        float grain = fine * 0.095;
+        if (u.finish.y > 2.5) {
+            grain = fine * 0.052 + 0.05 * ign(floor(cell / 3.0)) + 0.075 * smoothstep(0.42, 0.5, fine);
+        } else if (u.finish.y > 1.5) {
+            grain = fine * 0.038 + (ign(floor(cell / vec2(5.0, 1.0))) - 0.45) * 0.072;
+        }
+        glass = mix(glass, vec4(vec3(step(0.0, grain)), 1.0), abs(grain));
+    }
+    float hair = clamp(1.5 + edge / px, 0.0, 1.0);
+    float line = hair * u.rim.a;
+    vec3 ink = u.rim.rgb;
+    if (u.finish.x > 3.5) {
+        float high = smoothstep(0.12, 0.85, qt_TexCoord0.y);
+        line = (0.28 * hair + 0.23 * exp(edge * 0.55)) * (1.0 - 0.52 * high);
+        ink *= high;
+    } else if (u.finish.x > 2.5) {
+        line = 0.35 * hair + 0.23 * exp(edge * 0.3);
+    } else if (u.finish.x > 1.5) {
+        line = 0.38 * hair;
+    } else if (u.finish.x > 0.5) {
+        line = 0.0;
+    }
+    if (shoulder > 0.0)
+        line *= smoothstep(0.0, 5.0, at.y);
+    else if (u.radii.x == 0.0 && u.radii.y == 0.0 && at.y < -edge + px)
+        line = 0.0;
+    glass = mix(glass, vec4(ink, 1.0), line);
     fragColor = glass * cover * u.qt_Opacity;
 }

@@ -91,7 +91,8 @@ Item {
                 }
 
                 readonly property real pillRadius: height / 2
-                readonly property real targetRadius: isPressed ? root.pressedRadius : root.fixedRounding ? root.fixedRadius : isActive ? root.squareRadius : pillRadius
+                readonly property real targetRadius: Matus.Theming.buttonRadius(normalRadius, height, isPressed)
+                readonly property real normalRadius: isPressed ? root.pressedRadius : root.fixedRounding ? root.fixedRadius : isActive ? root.squareRadius : pillRadius
 
                 width: Math.max(36, baseWidth + widthDelta)
                 height: root.height
@@ -100,14 +101,15 @@ Item {
                 bottomLeftRadius: targetRadius
                 bottomRightRadius: targetRadius
 
-                color: isActive ? tintColor : root.inactiveColor
+                color: Matus.Theming.buttonFill(isActive ? tintColor : root.inactiveColor,isActive,isHovered)
+                ButtonFinish { pressed: parent.isPressed; selected: parent.isActive; corner: parent.targetRadius }
                 border.width: 0
 
-                scale: isPressed ? 0.985 : (root.fixedRounding ? 1.0 : (isHovered ? 1.01 : 1.0))
+                scale: isPressed ? 0.985 : (root.fixedRounding ? 1.0 : (Matus.Theming.buttonLift && isHovered ? 1.01 : 1.0))
                 transformOrigin: Item.Center
 
                 transform: Translate {
-                    y: seg.isPressed ? 0.5 : ((!root.fixedRounding && seg.isHovered) ? -0.75 : 0)
+                    y: seg.isPressed ? 0.5 : ((Matus.Theming.buttonLift && !root.fixedRounding && seg.isHovered) ? -0.75 : 0)
                     Behavior on y {
                         Matus.MatusAnim {
                             type: Matus.MatusAnim.FastSpatial

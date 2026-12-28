@@ -36,16 +36,17 @@ Item {
         return keys.join("");
     }
 
+    readonly property int itemGap: Prefs.islandDensity === "compact" ? 5 : Prefs.islandDensity === "spacious" ? 12 : 8
     function offset(key) {
         let x = 0;
         for (const id of order) {
             if (Number(id) === key) break;
-            x += indicators[Number(id)].implicitWidth + 8;
+            x += indicators[Number(id)].implicitWidth + itemGap;
         }
         return x;
     }
     implicitWidth: weather.implicitWidth + dateTime.implicitWidth + connection.implicitWidth
-        + battery.implicitWidth + 24 + (readouts.visible ? readouts.implicitWidth + 8 : 0)
+        + battery.implicitWidth + 3 * itemGap + (readouts.visible ? readouts.implicitWidth + 8 : 0)
         + (editing ? 36 : 0)
     implicitHeight: 28
 
@@ -66,7 +67,9 @@ Item {
     }
     component GlanceLabel: Text {
         Layout.alignment: Qt.AlignVCenter
-        font.family: "Google Sans Flex"
+        font.family: Theme.uiFamily
+        font.variableAxes: Theme.styledAxes({})
+        font.letterSpacing: Theme.tracking
         font.pixelSize: 15
         font.weight: Font.Normal
         renderType: Text.NativeRendering
@@ -124,7 +127,7 @@ Item {
         spacing: 4
         GlanceLabel { text: Qt.formatDate(root.clockDate, "ddd, MMM d") }
         GlanceLabel { text: "•"; color: root.isScreenRecording ? Theme.colors.error : root.fgPrimary }
-        GlanceLabel { text: Qt.formatTime(root.clockDate, "hh:mm") }
+        StyleClock { Layout.alignment: Qt.AlignVCenter; text: Qt.formatTime(root.clockDate, "hh:mm") }
     }
 
     VectorIcon {

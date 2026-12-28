@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "."
+import "../../" as Shell
 
 Item {
     id: root
@@ -36,9 +37,9 @@ Item {
     readonly property int durationLarge: durationLong4
     readonly property int durationExtraLarge: durationExtraLong4
 
-    readonly property int durationFastSpatial: durationMedium3
-    readonly property int durationDefaultSpatial: durationLong2
-    readonly property int durationSlowSpatial: scaledMs(MatusConfig.animation.overshootEnabled ? 650 : 750)
+    readonly property int durationFastSpatial: Shell.Prefs.fluidMotion ? scaledMs(165) : durationMedium3
+    readonly property int durationDefaultSpatial: Shell.Prefs.fluidMotion ? scaledMs(235) : durationLong2
+    readonly property int durationSlowSpatial: Shell.Prefs.fluidMotion ? scaledMs(325) : scaledMs(MatusConfig.animation.overshootEnabled ? 650 : 750)
 
     readonly property int durationFastEffects: durationShort3
     readonly property int durationDefaultEffects: durationShort4
@@ -47,9 +48,9 @@ Item {
     // --- Public API: Easing Curves (BezierSpline) ---
 
     // Spatial curves (scheme-aware: expressive bounce vs standard clean)
-    readonly property var curveFastSpatial: MatusConfig.animation.overshootEnabled ? [0.36, 1.28, 0.22, 0.96, 1, 1] : [0.27, 1.06, 0.18, 1, 1, 1]
-    readonly property var curveDefaultSpatial: MatusConfig.animation.overshootEnabled ? [0.38, 1.21, 0.22, 1, 1, 1] : [0.27, 1.06, 0.18, 1, 1, 1]
-    readonly property var curveSlowSpatial: MatusConfig.animation.overshootEnabled ? [0.39, 1.29, 0.35, 0.98, 1, 1] : [0.27, 1.06, 0.18, 1, 1, 1]
+    readonly property var curveFastSpatial: Shell.Prefs.fluidMotion ? Shell.NotchConfig.fluidCurve : MatusConfig.animation.overshootEnabled ? [0.36, 1.28, 0.22, 0.96, 1, 1] : [0.27, 1.06, 0.18, 1, 1, 1]
+    readonly property var curveDefaultSpatial: Shell.Prefs.fluidMotion ? Shell.NotchConfig.fluidCurve : MatusConfig.animation.overshootEnabled ? [0.38, 1.21, 0.22, 1, 1, 1] : [0.27, 1.06, 0.18, 1, 1, 1]
+    readonly property var curveSlowSpatial: Shell.Prefs.fluidMotion ? Shell.NotchConfig.fluidCurve : MatusConfig.animation.overshootEnabled ? [0.39, 1.29, 0.35, 0.98, 1, 1] : [0.27, 1.06, 0.18, 1, 1, 1]
 
     // Effects curves (strictly non-overshooting for alpha/color/blur)
     readonly property var curveFastEffects: [0.31, 0.94, 0.34, 1, 1, 1]
@@ -79,6 +80,6 @@ Item {
     // --- Public API: Scaling Functions ---
 
     function scaledMs(base: int): int {
-        return Math.max(1, Math.round(base * (MatusConfig.animation.speedScale / 100.0)))
+        return Math.max(1, Math.round(base * MatusConfig.animation.speedScale / Math.max(1,Shell.Prefs.stylePace)))
     }
 }

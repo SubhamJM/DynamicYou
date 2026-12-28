@@ -26,7 +26,7 @@ Rectangle {
     property var hoverColor: null
     property bool flat: false
     property var tone: null
-    property color iconColor: root.active && !root.flat ? (root.effTone ? root.effTone.accOn : Theming.primaryOn) : (root.effTone ? root.effTone.acc : Theming.primary)
+    property color iconColor: root.active && !root.flat ? (root.effTone ? root.effTone.accOn : Theming.primaryOn) : (root.effTone ? root.effTone.acc : Theming.iconAccent)
     property var hoverIconColor: null
     property var rippleColor: null
     property alias iconRotation: iconText.rotation
@@ -47,7 +47,7 @@ Rectangle {
 
     // Plays the leap animation if in Leap mode
     function triggerLeap() {
-        if (root.engage === MatusIconButton.Engage.Morph)
+        if (!Theming.buttonLift || Theming.buttonStyle !== "expressive" || root.engage === MatusIconButton.Engage.Morph)
             return
         if (!materialBg.springSettled)
             return
@@ -76,11 +76,11 @@ Rectangle {
     implicitHeight: buttonSize
     radius: width / 2
     color: "transparent"
-    scale: (root.nudgeOnHover && root.clickable) ? (ma.containsPress ? root.pressScale : (ma.containsMouse ? root.hoverScale : 1.0)) : 1.0
+    scale: (Theming.buttonLift && root.nudgeOnHover && root.clickable) ? (ma.containsPress ? root.pressScale : (ma.containsMouse ? root.hoverScale : 1.0)) : 1.0
     transformOrigin: Item.Center
 
     transform: Translate {
-        y: (root.nudgeOnHover && root.clickable) ? (ma.containsPress ? 0.5 * Theming.paddingMultiplier : (ma.containsMouse ? root.nudgeY : 0)) : 0
+        y: (Theming.buttonLift && root.nudgeOnHover && root.clickable) ? (ma.containsPress ? 0.5 * Theming.paddingMultiplier : (ma.containsMouse ? root.nudgeY : 0)) : 0
 
         Behavior on y {
             MatusAnim {
@@ -114,8 +114,8 @@ Rectangle {
         anchors.centerIn: parent
         width: Math.min(parent.width, parent.height)
         height: width
-        visible: !root.flat
-        shape: root.showCookie ? root.morphShape : root.restShape
+        visible: !root.flat && (Theming.buttonStyle !== "minimal" || root.showCookie)
+        shape: root.showCookie && Theming.buttonStyle === "expressive" ? root.morphShape : root.restShape
         color: {
             if (root.active)
                 return root.bgColor !== null ? root.bgColor : (root.effTone ? root.effTone.acc : Theming.primary)
@@ -163,7 +163,7 @@ Rectangle {
         topRightRadius: root.topRightRadius > 0 ? root.topRightRadius : root.radius
         bottomLeftRadius: root.bottomLeftRadius > 0 ? root.bottomLeftRadius : root.radius
         bottomRightRadius: root.bottomRightRadius > 0 ? root.bottomRightRadius : root.radius
-        rippleColor: root.rippleColor !== null ? root.rippleColor : (root.active ? (root.effTone ? root.effTone.accOn : Theming.primaryOn) : (root.effTone ? root.effTone.acc : Theming.primary))
+        rippleColor: root.rippleColor !== null ? root.rippleColor : (root.active ? (root.effTone ? root.effTone.accOn : Theming.primaryOn) : (root.effTone ? root.effTone.acc : Theming.iconAccent))
         z: 1
     }
 
@@ -176,7 +176,7 @@ Rectangle {
         fill: root.iconFill
         color: {
             if (root.flat)
-                return root.active ? (root.effTone ? root.effTone.acc : Theming.primary) : Theming.withAlpha(Theming.surfaceOn, Theming.opacitySecondary)
+                return root.active ? (root.effTone ? root.effTone.acc : Theming.iconAccent) : Theming.withAlpha(Theming.surfaceOn, Theming.opacitySecondary)
             if (root.active)
                 return root.bgColor !== null ? root.iconColor : (root.effTone ? root.effTone.accOn : Theming.primaryOn)
             if (root.showCookie) {

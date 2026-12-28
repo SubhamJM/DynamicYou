@@ -56,7 +56,8 @@ Text {
     verticalAlignment: Text.AlignVCenter
     font.family: root.family
     font.pixelSize: Theming.fontSizeSmall
-    font.variableAxes: resolvedAxes()
+    font.variableAxes: Theming.textAxes(resolvedAxes())
+    font.letterSpacing: Theming.tracking
     font.weight: resolvedWeight()
     color: Theming.surfaceOn
     linkColor: Theming.primary

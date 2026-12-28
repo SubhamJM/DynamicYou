@@ -119,6 +119,16 @@ Use `1.00` in that file to reset. If you use `XDG_CONFIG_HOME`, put the file und
 
 Type a prefix and use ↑ or ↓ to browse matching commands. The cursor moves to the end so you can edit the result. New terminals share `~/.zsh_history`. Commands starting with a space are excluded. Open a fresh terminal after updating. If you customized `.zshrc`, compare its key bindings with [the shipped Zsh config](zsh/zshrc).
 
+### Motion and surfaces
+
+Open **Control Center → Quick Settings → Appearance**.
+
+- **Fluid motion** moves the bar edges and corners together. Switch it off to use the original animation style.
+- **Material & surfaces** adjusts tint, warmth, contrast, accent emphasis, elevation, texture and edges. **Reset material** restores these seven choices and keeps the selected theme, glass and motion settings.
+- **Glass** offers Dynamic, Wallpaper and Solid. Click the row label to expand it. Dynamic blur and saturation use HyprGlass and apply on release. Wallpaper samples the wallpaper locally. The bar and dock share adjustments when using the same glass source. Choose **Auto** under **Edge** to adjust the rim.
+
+Open either section directly with `qs ipc call notch openUtility material` or `qs ipc call notch openUtility glass`.
+
 ### Themes and wallpapers
 
 Choose **Abyss**, **Afterglow**, **Crimson**, **Frost**, **Solstice** or **Verdant** with **Super + T**. Open **Super + W** to browse wallpapers. Use the arrow keys to move and **Tab** or **Shift + Tab** to cycle shades. Wallpaper changes keep the selected palette.
@@ -175,6 +185,10 @@ Dynamic You organizes its shell panels as notch modules (mode names in `quickshe
 
 #### Keyboard screenshots
 
+For a scrolling screenshot, press `Super + Alt + S` or choose Scrolling screenshot in More. Drag over the scrolling content below the island. Scroll down about half a page, wait for the content to settle, then press the same shortcut or click Add. Repeat as needed. Undo removes the latest section. Finish saves one PNG under `~/Pictures/Screenshots` (or `XDG_SCREENSHOTS_DIR`), copies it and offers annotation in the screenshot island.
+
+Keep a visible overlap between captures. If the island cannot match the new section, scroll back slightly and try again. Avoid animations and repeated patterns. Close the island to discard the session. Unfinished captures stay in memory and expire after five minutes of inactivity. This feature uses grim, slurp, Python with NumPy and Pillow, wl-clipboard and swappy for annotation.
+
 Press **Print**, use **Tab** or **Shift + Tab** to choose a window, then press **Enter** to copy or **Shift + Enter** to save a PNG and copy it. Press **?** or **F1** for shortcuts in the top bar.
 
 | Action | Keys |
@@ -207,12 +221,19 @@ With the native engine, press **M** and click a mark to select it. Drag to move,
 
 ### Overlays & desktop surfaces
 
-- **Liquid Drip Notifications** (`DripNotifications.qml`) — metaball spring-animated toasts under the bar (and docked beside open modules).
+- **Pocket** ([Pocket.qml](quickshell/modules/Pocket.qml)) tucks the focused window into an app bubble. Click its icon to show or hide a floating preview over the current workspace. Right-click to return the window to the workspace you are on, keeping its original tiled or floating mode. Drag the stack to either edge and scroll over it if there are more apps than fit.
+- **Liquid Notifications** ([DripNotifications.qml](quickshell/modules/DripNotifications.qml)) stretch out of the island and open into a stack of up to three cards. Extra messages queue below the stack. Hover to pause, use the icon to dismiss, or right-click to open history. When another panel is open the stack moves aside.
 - **OSD** (`Osd.qml`) — volume, mute, screen brightness and keyboard backlight overlays.
 - **Window Switcher** (`WindowSwitcher.qml`) — Alt-Tab switcher across windows and workspaces.
 - **Settings** (`SettingsWindow.qml`) — shell preferences and appearance configuration.
 - **Desktop Dock** (`DesktopDock.qml`), **Tool Deck** (`ToolDeck.qml`), **Screen Snip / Screenshot Hub** (`ScreenSnip.qml`), **Lock Screen** (`modules/irislock/`) and **Screen Corners** (`ScreenCorners.qml`).
 - **Desktop Widgets** (`modules/widgets/`) — pinnable widget sidebar (`qs ipc call sidebar toggle`) with clock, calendar, weather, media/lyrics, vitals/resources, battery tank, GitHub contributions and image cards (including Nothing, End4, iNiR and NiHiL card faces).
+
+### Pocket windows
+
+Press **Super + Alt + P** with a regular app focused. Pocket keeps the app running on a dedicated Hyprland special workspace. Use **Super + Ctrl + P** to toggle the last preview, or **Super + Alt + Shift + P** to restore it here. When a preview has focus, the original Pocket shortcut tucks it away again.
+
+Pocket skips pinned, grouped, fullscreen and other special-workspace windows. Exit fullscreen or unpin first. Pocket can recover running windows after a Quickshell reload because [the compositor helper](quickshell/scripts/pocket.lua) records their layout in each private workspace name. Closing an app removes its bubble. Logging out ends the session.
 
 ## Phone Link
 
@@ -344,6 +365,9 @@ All active bindings live in [hypr/modules/keybinds.lua](hypr/modules/keybinds.lu
 | `Super + Alt + L` / `Super + Shift + L` | Open Lockscreen Wallpaper Selector |
 | `Super + L` | Lock screen |
 | `Super + P` | Open Power Menu |
+| `Super + Alt + P` | [Pocket](#pocket-windows) the focused window or tuck a preview away |
+| `Super + Ctrl + P` | Show or hide the last Pocket preview |
+| `Super + Alt + Shift + P` | Restore the Pocket window to this workspace |
 | `Super + /` | Open Keybinds Guide |
 | `Super + `` ` `` | Reset open panel to idle (also cancels Alt-Tab) |
 | `Super + Shift + Q` | Reload Quickshell |
@@ -425,6 +449,7 @@ Spotify opens silently in `special:music`; Discord, WebCord, Vesktop, Karere and
 | `Super + Print` | Screenshot Studio |
 | `Super + Ctrl + Print` | Active window screenshot |
 | `Super + Shift + S` | Screenshot Studio |
+| `Super + Alt + S` | Start a scrolling screenshot or add the next section |
 | `XF86AudioRaiseVolume` / `XF86AudioLowerVolume` / `XF86AudioMute` | Volume up / down / mute (works when locked) |
 | `XF86MonBrightnessUp` / `XF86MonBrightnessDown` | Display brightness up / down (works when locked) |
 | `XF86KbdBrightnessUp` / `XF86KbdBrightnessDown` | Keyboard backlight up / down (works when locked) |

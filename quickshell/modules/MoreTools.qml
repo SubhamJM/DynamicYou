@@ -151,7 +151,8 @@ FocusScope {
                     ["App launcher","launcher","search","toggleNotchLauncher"],
                     ["Clipboard","clipboard","content_paste","toggleClipboardNotch"],
                     ["File shelf","shelf","shelves","toggleShelfNotch"],
-                    ["Screenshot","capture/snip","screenshot_monitor","capture:snip"]
+                    ["Screenshot","capture/snip","screenshot_monitor","capture:snip"],
+                    ["Scrolling screenshot","scrollShot","unfold_more","scrollingScreenshot"]
                 ]
             }
             Section {

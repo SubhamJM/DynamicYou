@@ -22,6 +22,8 @@ layout(std140, binding = 0) uniform buf {
     vec4 uSeed;       // cx, cy, radius, enabled(0/1)
     vec4 uRadii;      // r0, r1, r2, rOverflow
     vec4 uBlends;     // b0, b1, b2, bOverflow
+    vec4 uNeck;       // source edge, drop center, thickness, arrival light
+    vec4 uAccent;
     vec4 uSeedBlends; // leaveBlend, joinBlend, uBarAttached, _
 };
 
@@ -64,6 +66,17 @@ void main() {
         dRaw = smoothMin(dRaw, dSeed, sb);
     }
 
+    // A tapered liquid bridge extends past the point at which the two
+    // distance fields separate. Narrow the waist before the tips release.
+    if (uNeck.z > 0.001 && uNeck.y > uNeck.x) {
+        float dy = uNeck.y - uNeck.x;
+        float t = clamp((p.y - uNeck.x) / dy, 0.0, 1.0);
+        float waist = 2.0 * t - 1.0;
+        float radius = (6.0 + 6.0 * waist * waist) * uNeck.z;
+        vec2 delta = vec2(p.x - uSize.x * 0.5, p.y - uNeck.x - t * dy);
+        dRaw = smoothMin(dRaw, length(delta) - radius, 9.0 * uNeck.z);
+    }
+
     // Floating bar guard: prevent any drop or smoothMin fillet from EVER bulging above
     // the horizontal midline / top edge of the floating bar pill.
     float barAttached = uSeedBlends.z;
@@ -83,6 +96,12 @@ void main() {
 
     // Qt supplies premultiplied shader colors. Composite the rim once.
     vec4 surface = uFillColor * (1.0 - uBorderColor.a * rim) + uBorderColor * rim;
+    // Catch a little of the theme tint along the meniscus only while
+    // stretching. Keep the glass premultiplied and the settled card neutral.
+    float shine = uNeck.w * (1.0 - smoothstep(0.0, 2.6, abs(dField + 1.0)));
+    shine *= 1.0 - smoothstep(0.0, 50.0, abs(p.x - uSize.x * 0.5));
+    shine *= 1.0 - smoothstep(0.0, 42.0, abs(p.y - uNeck.y));
+    surface.rgb = mix(surface.rgb, uAccent.rgb * surface.a, 0.54 * shine);
     float srcA = fillMask * surface.a;
     vec3 srcRgb = fillMask * surface.rgb;
 

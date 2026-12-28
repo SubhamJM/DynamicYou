@@ -6,6 +6,9 @@ Item {
 
     property alias barGap: impl.barGap
     readonly property alias snipOpen: impl.snipOpen
+    readonly property alias busy: impl.busy
+
+    function dismissPreview() { impl.dismissPreview() }
     readonly property alias previewOpen: impl.previewOpen
 
     function open(filePath, outputName) {

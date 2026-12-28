@@ -21,6 +21,7 @@ Item {
     property var _lastTriggerTime: 0
 
     function triggerRipple(px, py) {
+        if (!Theming.buttonRipple) return
         if (!root.rippleEnabled)
             return
 

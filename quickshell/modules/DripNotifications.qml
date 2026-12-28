@@ -37,7 +37,10 @@ Item {
     property real stackWidth: 0
     readonly property bool travelling: slide.running
     property bool anchorHidden: false
-    readonly property bool detached: sideMode || travelling || anchorHidden
+    readonly property bool liquid: Prefs.bannerLook === "liquid"
+    readonly property bool compact: Prefs.bannerLook === "compact"
+    readonly property bool minimal: Prefs.bannerLook === "minimal"
+    readonly property bool detached: !liquid || sideMode || travelling || anchorHidden
     property bool suppressed: false
     property bool glass: false
     property color fillColor: Theme.m3.surface ?? Theme.bg
@@ -80,7 +83,7 @@ Item {
     readonly property real cBlend: 24
     readonly property real cGap: 10
     readonly property real cFirstGap: 9
-    readonly property real cMaxCardWidth: 440
+    readonly property real cMaxCardWidth: Prefs.bannerWidth
     readonly property real cMinCardWidth: 254
     readonly property real cEntranceSpacing: 0.35
     readonly property real cHoldLimit: 5.0
@@ -130,6 +133,7 @@ Item {
     property vector4d uSeed: Qt.vector4d(0, 0, 0, 0)
     property vector4d uRadii: Qt.vector4d(0, 0, 0, 0)
     property vector4d uBlends: Qt.vector4d(0, 0, 0, 0)
+    property vector4d uNeck: Qt.vector4d(0, 0, 0, 0)
     property vector4d uSeedBlends: Qt.vector4d(0, 0, 0, 0)
 
     // Track hover per slot
@@ -182,6 +186,7 @@ Item {
     }
 
     function springVal(sv, now) {
+        if (!sv.parts.length) return sv.base;
         let v = sv.base;
         const keep = [];
         for (let i = 0; i < sv.parts.length; ++i) {
@@ -352,7 +357,7 @@ Item {
         const titleLow = title.toLowerCase();
         const appLow = app.toLowerCase();
         const redundantApp = ["notify-send", "system"].includes(appLow) || titleLow === appLow || titleLow.startsWith(appLow + " ");
-        const detail = redundantApp ? body : (body ? (app + " · " + body) : app);
+        const detail = dripRoot.minimal && !record.critical ? "" : redundantApp ? body : (body ? (app + " · " + body) : app);
         const visual = semanticVisual(record);
         const actions = extractActions(record);
         const hasActions = actions.length > 0;
@@ -376,15 +381,17 @@ Item {
         const rawDetailW = detail ? (Math.ceil(Math.max(detailProbe.width, detailProbe.advanceWidth)) + 8) : 0;
         const textW = Math.min(maxTextW, Math.max(rawTitleW, rawDetailW));
 
-        const cardW = Math.min(cMaxCardWidth, Math.max(cMinCardWidth, padX * 2 + iconW + gapX * 2 + textW + rightW));
+        const cap = !hasActions && (dripRoot.compact || dripRoot.minimal) ? Math.min(340,cMaxCardWidth) : cMaxCardWidth;
+        const cardW = Math.min(cap, Math.max(cMinCardWidth, padX * 2 + iconW + gapX * 2 + textW + rightW));
         const actualTextW = Math.max(80, cardW - padX * 2 - iconW - gapX * 2 - rightW - 2);
 
         // Estimate wrapped lines cleanly
-        const titleLines = Math.min(2, Math.max(1, Math.ceil(rawTitleW / Math.max(1, actualTextW))));
-        const detailLines = detail ? Math.min(2, Math.max(1, Math.ceil(rawDetailW / Math.max(1, actualTextW)))) : 0;
+        const titleLines = Math.min(dripRoot.compact || dripRoot.minimal ? 1 : 2, Math.max(1, Math.ceil(rawTitleW / Math.max(1, actualTextW))));
+        const detailLines = detail ? Math.min(dripRoot.compact ? 1 : 2, Math.max(1, Math.ceil(rawDetailW / Math.max(1, actualTextW)))) : 0;
         const textH = titleLines * 17 + (detailLines > 0 ? (2 + detailLines * 15) : 0);
-        const cardH = Math.max(52, 22 + Math.max(iconW, textH));
-        const cornerR = Math.min(cardH / 2, 24);
+        const padding = dripRoot.compact || dripRoot.minimal ? 16 : Prefs.bannerLook === "expressive" ? 32 : 22;
+        const cardH = Math.max(dripRoot.minimal ? 46 : 52, padding + Math.max(iconW, textH));
+        const cornerR = Math.min(cardH / 2, dripRoot.compact ? 32 : dripRoot.minimal ? 14 : 24);
 
         return {
             title, detail, app, actions,
@@ -398,7 +405,7 @@ Item {
             w: Math.round(cardW),
             h: Math.round(cardH),
             r: cornerR,
-            duration: (record.critical || hasActions) ? 8.0 : 5.0
+            duration: (record.critical || hasActions) ? Math.max(8, Prefs.bannerSeconds) : Prefs.bannerSeconds
         };
     }
 
@@ -480,7 +487,7 @@ Item {
         }
 
         const liveCount = countLive();
-        if (liveCount >= maxVisible || _hovering || (now - _lastEntrance) < cEntranceSpacing) {
+        if (liveCount >= maxVisible || allocSlot() < 0 || _hovering || (now - _lastEntrance) < cEntranceSpacing) {
             _queue.push(card);
             // If stack is full and overflow drop already exists, spawn a falling seed droplet!
             if (liveCount >= maxVisible && _overflow && !_overflow.leaving && (now - _lastSeedTime) >= 0.14) {
@@ -510,7 +517,10 @@ Item {
             else _queue.splice(i, 1);
             break;
         }
-        if (_overflow) _overflow.count = _queue.length;
+        if (_overflow) {
+            _overflow.count = _queue.length;
+            if (!_queue.length) absorbOverflow(_clock);
+        }
     }
 
     function dismissSlot(slotIdx) {
@@ -685,38 +695,38 @@ Item {
         const anchorBottom = lastAbove
             ? (lastAbove.top + lastAbove.h)
             : (dripRoot.sideMode ? dripRoot.sideTopY : anchorLocalBottom);
-        if (!lastAbove && !dripRoot.sideMode) dripRoot.dripEnterPulse();
+        // Give an auto-hidden island time to slide into view first.
+        const feedAt = now + (!lastAbove && !sideMode && anchorHidden ? 0.16 : 0);
 
-        const cyS = makeSpring(startCY);
-        const pwS = makeSpring(cSeedSize);
-        const phS = makeSpring(cSeedSize);
+        const cyS = makeSpring(liquid ? startCY : targetCY - 9);
+        const pwS = makeSpring(liquid ? cSeedSize : m.w * 0.94);
+        const phS = makeSpring(liquid ? cSeedSize : 1);
         const prS = makeSpring(0);
-        const blS = makeSpring(cBlend);
-
-        // 1. Feed drop from seedSize -> dropSize
-        springAnimate(pwS, cDropSize, 0.30, 0, now);
-        springAnimate(phS, cDropSize, 0.30, 0, now);
-        // 2. Fall down with gentle bounce (exact drip fall: 0.62s, bounce 0.20)
-        springAnimate(cyS, targetCY, 0.62, 0.20, now);
-
-        // 3. Find exact moment neck pinches off (drop top clears anchor bottom by blend/3 = 8px)
-        const detachAt = firstTime(now, t => {
-            const c = startCY + (targetCY - startCY) * springProgress(0.62, 0.20, t - now);
-            return (c - cDropSize / 2) >= (anchorBottom + cBlend / 3);
-        }, 1.2);
-
-        // 4. Release neck & spread round drop into full capsule (exact drip grow: 0.50s, bounce 0.15)
-        springAnimate(blS, 0, 0.35, 0, detachAt);
-        if (dripRoot.sideMode && !lastAbove) {
-            // The first detached drop has no parent to merge with.
-            blS.base = 0;
-            blS.parts = [];
+        const blS = makeSpring(liquid ? cBlend : 0);
+        const connected = !!lastAbove || !sideMode;
+        const detachAt = feedAt + (liquid ? (connected ? 0.27 : 0.11) : 0);
+        if (liquid) {
+            springAnimate(pwS, cDropSize, 0.29, 0, feedAt);
+            springAnimate(phS, cDropSize, 0.29, 0, feedAt);
+            if (connected) {
+                springAnimate(cyS, anchorBottom + 12, 0.45, 0, feedAt);
+                springAnimate(cyS, targetCY, 0.46, 0.24, feedAt + 0.105);
+                springAnimate(blS, 0, 0.24, 0, feedAt + 0.105);
+            } else {
+                blS.base = 0;
+                springAnimate(cyS, targetCY, 0.53, 0.18, feedAt);
+            }
+            springAnimate(pwS, m.w, 0.46, 0.22, detachAt);
+            springAnimate(phS, m.h, 0.39, 0.16, detachAt);
+            springAnimate(prS, 1, 0.42, 0.18, detachAt);
+        } else {
+            const duration = Theme.ms(285) / 1000;
+            springAnimate(cyS, targetCY, duration, 0, feedAt);
+            springAnimate(pwS, m.w, duration, 0, feedAt);
+            springAnimate(phS, m.h, duration, 0, feedAt);
+            springAnimate(prS, 1, duration, 0, feedAt);
         }
-        springAnimate(pwS, m.w, 0.50, 0.15, detachAt);
-        springAnimate(phS, m.h, 0.50, 0.15, detachAt);
-        springAnimate(prS, 1, 0.50, 0.15, detachAt);
-
-        const cueAt = firstTime(detachAt, t => springProgress(0.50, 0.15, t - detachAt) >= cTextOpen, 1.0);
+        const cueAt = detachAt + (liquid ? 0.16 : 0.04);
 
         const entry = {
             uid: _nextId++,
@@ -727,7 +737,8 @@ Item {
             cy: cyS, pw: pwS, ph: phS, progress: prS, blend: blS,
             leaving: false,
             phase: "entering",
-            enterStart: now,
+            enterStart: feedAt,
+            parentSlot: lastAbove ? lastAbove.slot : -1,
             detachedAt: detachAt,
             contentCue: cueAt,
             countdownFrom: cueAt + 0.25,
@@ -744,8 +755,10 @@ Item {
     function startLeave(entry, now) {
         if (entry.leaving) return;
         entry.leaving = true;
+        const opening = entry.phase === "entering";
         entry.phase = "leaving";
         entry.exitStart = now;
+        entry.exitOpacity = _slotGeom[entry.slot].textOpacity;
 
         // Find live anchor above this entry (or bar pill)
         let above = null;
@@ -755,6 +768,19 @@ Item {
             if (!e.leaving) above = e;
         }
 
+        // Cancel any scheduled spread if the sender withdraws a notification
+        // mid-flight. Reversing a future spring otherwise makes it expand again.
+        if (opening) {
+            for (const key of ["pw", "ph", "cy", "progress", "blend"])
+                entry[key] = makeSpring(springVal(entry[key], now));
+        }
+        if (!liquid) {
+            entry.riseAt = now + 0.08;
+            entry.removeAt = now + 0.24;
+            springAnimate(entry.ph, 0, 0.18, 0, entry.riseAt);
+            springAnimate(entry.cy, entry.top, 0.18, 0, entry.riseAt);
+            return;
+        }
         const gatherStart = now + 0.03;
         springAnimate(entry.pw, cDropSize, 0.22, 0, gatherStart);
         springAnimate(entry.ph, cDropSize, 0.22, 0, gatherStart);
@@ -775,6 +801,7 @@ Item {
                     : (anchorY + anchorHeight * 0.62)));
 
         entry.riseAt = riseAt;
+        entry.parentSlot = above ? above.slot : -1;
         entry.mergeIntoBar = !above && !dripRoot.sideMode;
         entry.exitPulseFired = false;
         springAnimate(entry.blend, (dripRoot.sideMode && !above) ? 0 : (above ? cBlend : 20), 0.28, 0, riseAt);
@@ -944,7 +971,7 @@ Item {
         _entries = kept;
 
         // 2. Release queued cards when room opens
-        if (!_hovering && _queue.length > 0 && countLive() < maxVisible && (now - _lastEntrance) >= cEntranceSpacing) {
+        if (!_hovering && _queue.length > 0 && countLive() < maxVisible && allocSlot() >= 0 && (now - _lastEntrance) >= cEntranceSpacing) {
             const nextCard = _queue.shift();
             const fromOv = Boolean(_overflow && !_overflow.leaving);
             spawnEntry(nextCard, now, fromOv);
@@ -1002,24 +1029,48 @@ Item {
         const baseCX = dripRoot.anchorLocalCX;
         let stillMoving = false;
         let liveCnt = 0;
+        let neck = Qt.vector4d(0, 0, 0, 0);
 
         for (let i = 0; i < _entries.length; ++i) {
             const e = _entries[i];
             const s = e.slot;
             if (s < 0 || s > 2) continue;
             if (!e.leaving) liveCnt++;
+            if (now < e.enterStart) {
+                stillMoving = true;
+                continue;
+            }
 
             const cyVal = springVal(e.cy, now);
             let pwVal = Math.max(0, springVal(e.pw, now));
             let phVal = Math.max(0, springVal(e.ph, now));
             const prog = Math.max(0, Math.min(1, springVal(e.progress, now)));
-            const blendVal = dripRoot.sideMode && s === 0 && i === 0 ? 0 : Math.max(0, springVal(e.blend, now));
+            const blendVal = !liquid || dripRoot.sideMode && s === 0 && i === 0 ? 0 : Math.max(0, springVal(e.blend, now));
 
-            // Velocity-based vertical stretch while moving as a drop (exact drip physics!)
-            const speed = springSpeed(e.cy, now);
-            const stretch = 1 + Math.min(speed / 3000, 0.07) * Math.max(1 - prog, 0);
-            phVal *= stretch;
-            pwVal /= stretch;
+            // Pull the droplet from the actual moving edge of the card
+            // above it. Never draw a bridge across a panel in transit.
+            const parentSlot = e.parentSlot ?? -1;
+            const parentBox = parentSlot >= 0 ? cardVecs[parentSlot] : null;
+            const sourceY = parentBox ? parentBox.y + parentBox.w : anchorLocalBottom;
+            if (!e.leaving && e.parentSlot === -1 && !e.pulsed && now >= e.enterStart) {
+                e.pulsed = true;
+                if (!dripRoot.detached) dripRoot.dripEnterPulse();
+            }
+            const pulling = !e.leaving && e.phase === "entering" && now < e.detachedAt;
+            const rising = e.leaving && now >= e.riseAt && now < e.riseAt + 0.20;
+            if (liquid && (pulling || rising) && !travelling && (parentBox ? parentBox.w > 1 : !detached)) {
+                const t = pulling ? (now - e.enterStart) / (e.detachedAt - e.enterStart)
+                                  : 1 - (now - e.riseAt) / 0.20;
+                const tension = Math.max(0, Math.min(1, (1 - t) * 2.4));
+                if (t > 0 && cyVal > sourceY) {
+                    neck = Qt.vector4d(sourceY, cyVal, tension, Math.sin(Math.PI * t));
+                }
+            }
+            if (prog < 1 && e.cy.parts.length) {
+                const stretch = 1 + Math.min(springSpeed(e.cy, now) / 1100, 0.22) * (1 - prog);
+                phVal *= stretch;
+                pwVal /= stretch;
+            }
 
             const effW = dripRoot.sideMode ? Math.min(pwVal, dripRoot.sideMaxWidth) : pwVal;
             const cx = baseCX;
@@ -1031,7 +1082,7 @@ Item {
             // Content opacity cue
             let tOp = 0;
             if (e.leaving) {
-                tOp = Math.max(0, 1 - (now - e.exitStart) / 0.11);
+                tOp = e.exitOpacity * Math.max(0, 1 - (now - e.exitStart) / 0.11);
             } else if (now >= e.contentCue) {
                 tOp = Math.min(1, (now - e.contentCue) / 0.18);
             }
@@ -1114,6 +1165,7 @@ Item {
         dripRoot.uCard2 = cardVecs[2];
         dripRoot.uOverflow = ovVec;
         dripRoot.uSeed = sVec;
+        dripRoot.uNeck = neck;
         dripRoot.uRadii = Qt.vector4d(rArr[0], rArr[1], rArr[2], rArr[3]);
         dripRoot.uBlends = Qt.vector4d(bArr[0], bArr[1], bArr[2], bArr[3]);
         dripRoot.uSeedBlends = sbVec;
@@ -1124,6 +1176,8 @@ Item {
         _animating = stillMoving || _queue.length > 0;
     }
 
+    onAnchorHeightChanged: if (_entries?.length) placeEntries(_clock, true)
+    onAnchorYChanged: if (_entries?.length) placeEntries(_clock, true)
     onSideModeChanged: {
         placeEntries(dripRoot._clock, true);
         syncFrame();
@@ -1182,8 +1236,8 @@ Item {
         property real uHasShadow: dripRoot.glass ? 0.0 : 1.0
         property vector2d uSize: Qt.vector2d(width, height)
         property vector2d _pad0: Qt.vector2d(0, 0)
-        property color uFillColor: dripRoot.fillColor
-        property color uBorderColor: Qt.rgba(1, 1, 1, dripRoot.glass ? 0.055 : 0.035)
+        property color uFillColor: dripRoot.liquid ? dripRoot.fillColor : Theme.bannerColor
+        property color uBorderColor: Qt.rgba(1, 1, 1, Prefs.bannerLook === "glass" ? 0.22 : dripRoot.glass ? 0.055 : 0.035)
         property color uShadowColor: Qt.rgba(0, 0, 0, 0.46)
         property vector4d uAnchor: dripRoot.detached
             ? Qt.vector4d(0, 0, 0, 0)
@@ -1200,6 +1254,8 @@ Item {
         property vector4d uSeed: dripRoot.uSeed
         property vector4d uRadii: dripRoot.uRadii
         property vector4d uBlends: dripRoot.uBlends
+        property vector4d uNeck: dripRoot.uNeck
+        property color uAccent: Theme.accent
         property vector4d uSeedBlends: dripRoot.uSeedBlends
     }
 
@@ -1227,6 +1283,14 @@ Item {
         opacity: geom.textOpacity
         clip: true
         enabled: geom.active
+
+        Rectangle {
+            visible: dripRoot.minimal
+            x: 18; y: parent.height - 5
+            width: Math.max(0,parent.width - 36) * slotItem.geom.ringRatio
+            height: 2; radius: 1
+            color: slotItem.ringColor
+        }
 
         HoverHandler {
             id: cardHover
@@ -1409,7 +1473,7 @@ Item {
                     textFormat: Text.PlainText
                     renderType: Text.NativeRendering
                     wrapMode: Text.Wrap
-                    maximumLineCount: 2
+                    maximumLineCount: dripRoot.compact || dripRoot.minimal ? 1 : 2
                     elide: Text.ElideRight
                 }
 
@@ -1423,7 +1487,7 @@ Item {
                     textFormat: Text.PlainText
                     renderType: Text.NativeRendering
                     wrapMode: Text.Wrap
-                    maximumLineCount: 2
+                    maximumLineCount: dripRoot.compact ? 1 : 2
                     elide: Text.ElideRight
                 }
             }
@@ -1531,7 +1595,7 @@ Item {
                 Shape {
                     anchors.fill: parent
                     preferredRendererType: Shape.CurveRenderer
-                    opacity: slotItem.geom.showOpenHint ? 0 : 1
+                    opacity: dripRoot.minimal || slotItem.geom.showOpenHint ? 0 : 1
                     Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
                     // Subtle track ring

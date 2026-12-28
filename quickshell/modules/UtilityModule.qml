@@ -105,7 +105,7 @@ Item {
         property: "opacity"
         from: 0.12
         to: 1
-        duration: NotchConfig.animContentSwitch
+        duration: Prefs.fluidMotion ? 160 : NotchConfig.animContentSwitch
         easing.type: Easing.OutCubic
     }
 
@@ -146,7 +146,7 @@ Item {
     readonly property color colCard: (Theme.colors && Theme.colors.card_bg) ? Theme.colors.card_bg : "#271e19"
     readonly property color colCardHover: (Theme.colors && Theme.colors.hover_bg) ? Theme.colors.hover_bg : "#312823"
     readonly property color colCardActive: Qt.alpha(Theme.accent, 0.24)
-    readonly property color colAccent: Theme.accent
+    readonly property color colAccent: Theme.actionAccent
     readonly property var connectivityTone: Theme.toneFor("connectivity")
     readonly property var displayTone: Theme.toneFor("display")
     readonly property var notificationTone: Theme.toneFor("notifications")
@@ -852,7 +852,9 @@ Item {
     component CrispText: Text {
         property int weightAxis: 500
 
-        font.family: "Google Sans Flex"
+        font.family: Theme.uiFamily
+        font.letterSpacing: Theme.tracking
+        font.variableAxes: Theme.styledAxes(({wght:weightAxis}))
         font.weight: weightAxis >= 580 ? Font.DemiBold : (weightAxis >= 480 ? Font.Medium : Font.Normal)
         font.hintingPreference: Font.PreferVerticalHinting
         renderType: Text.NativeRendering
@@ -1887,7 +1889,7 @@ Item {
             enabled: utilModule.showingQuickSettings
             NumberAnimation {
                 id: resize
-                duration: options.expanded ? 310 : 245
+                duration: Prefs.fluidMotion ? (options.expanded ? 225 : 185) : (options.expanded ? 270 : 215)
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: NotchConfig.curveMorph
             }
@@ -1914,8 +1916,7 @@ Item {
             x: 14
             y: 8
             width: parent.width - 28
-            opacity: options.expanded ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: options.expanded ? 190 : 120 } }
+            opacity: NotchConfig.revealBetween(options.revealHeight / Math.max(1, options.naturalHeight), 0.08, 0.72)
         }
     }
 
@@ -1940,7 +1941,7 @@ Item {
                 text: "expand_more"
                 rotation: setting.expanded ? 180 : 0
                 Behavior on rotation {
-                    NumberAnimation { duration: 270; easing.type: Easing.BezierSpline; easing.bezierCurve: NotchConfig.curveSpatial }
+                    NumberAnimation { duration: 185; easing.type: Easing.BezierSpline; easing.bezierCurve: NotchConfig.curveSpatial }
                 }
                 color: setting.expanded || parent.hovered || parent.visualFocus ? utilModule.colAccent : utilModule.colSubtext
             }
@@ -1966,10 +1967,11 @@ Item {
         contentItem: RowLayout {
             spacing: 10
 
-            VectorIcon {
-                name: setting.glyph
-                size: 18
-                ink: setting.checked ? utilModule.colAccent : utilModule.colSubtext
+            Matus.MatusIcon {
+                text: setting.glyph
+                font.pixelSize: 18
+                fill: 0
+                color: setting.checked || Prefs.materialAccent === "icons" ? Theme.iconAccent : utilModule.colSubtext
             }
 
             CrispText {
@@ -2004,7 +2006,7 @@ Item {
                 width: 14
                 height: 14
                 radius: 7
-                color: setting.checked ? Theme.onAccent : utilModule.colSubtext
+                color: setting.checked ? Theme.m3.on_primary : utilModule.colSubtext
                 Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
             }
         }
@@ -2540,7 +2542,7 @@ Item {
             onSelectedChanged: if (selected) active = true
             Component.onCompleted: if (selected) active = true
             sourceComponent: Flickable {
-                readonly property bool resizingRows: dockDetails.moving || glassDetails.moving || visualizerDetails.moving || wallTransDetails.moving
+                readonly property bool resizingRows: materialDetails.moving || dockDetails.moving || glassDetails.moving || visualizerDetails.moving || wallTransDetails.moving
                 contentWidth: width
                 contentHeight: quickSettingsRows.implicitHeight
                 clip: true
@@ -2788,6 +2790,89 @@ Item {
 
                     SettingsGroup {
                         heading: "Appearance"
+                        MatusCtrl.MatusExpressiveButton {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 14
+                            Layout.rightMargin: 14
+                            Layout.topMargin: 6
+                            Layout.bottomMargin: 4
+                            buttonHeight: 32
+                            text: "Customize appearance"
+                            iconName: "tune"
+                            active: true
+                            onClicked: root.openSettings("appearance")
+                        }
+                        QuickSettingSwitch {
+                            glyph: "motion_photos_on"
+                            text: "Fluid motion"
+                            checked: Prefs.fluidMotion
+                            onToggled: Prefs.fluidMotion = checked
+                        }
+                        AbstractButton {
+                            id: materialRow
+                            readonly property bool expanded: utilModule.quickDetail === "material"
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 40
+                            leftPadding: 14
+                            rightPadding: 14
+                            hoverEnabled: true
+                            text: "Material & surfaces"
+                            Accessible.name: text
+                            Accessible.expanded: expanded
+                            onClicked: utilModule.quickDetail = expanded ? "" : "material"
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            background: Rectangle {
+                                x: 4
+                                width: materialRow.width - 8
+                                radius: 12
+                                bottomLeftRadius: materialRow.expanded ? 4 : 12
+                                bottomRightRadius: bottomLeftRadius
+                                color: materialRow.expanded ? Qt.alpha(utilModule.colAccent, 0.13)
+                                    : materialRow.hovered || materialRow.visualFocus ? utilModule.colCardHover : "transparent"
+                                Behavior on color { ColorAnimation { duration: 120 } }
+                            }
+                            contentItem: RowLayout {
+                                spacing: 10
+                                Matus.MatusIcon {
+                                    text: "palette"
+                                    font.pixelSize: 18
+                                    fill: 0
+                                    color: materialRow.expanded || Prefs.materialAccent === "icons" ? Theme.iconAccent : utilModule.colSubtext
+                                }
+                                CrispText {
+                                    Layout.fillWidth: true
+                                    text: materialRow.text
+                                    font.pixelSize: 14
+                                    color: utilModule.colText
+                                }
+                                Row {
+                                    spacing: 3
+                                    Repeater {
+                                        model: [Theme.bg, Theme.m3.surface_container_highest, Theme.pigment]
+                                        Rectangle {
+                                            required property var modelData
+                                            width: 14
+                                            height: 14
+                                            radius: 7
+                                            color: modelData
+                                            border.color: Qt.alpha(utilModule.colText, 0.16)
+                                        }
+                                    }
+                                }
+                                Matus.MatusIcon {
+                                    text: "expand_more"
+                                    font.pixelSize: 17
+                                    color: utilModule.colSubtext
+                                    rotation: materialRow.expanded ? 180 : 0
+                                    Behavior on rotation { NumberAnimation { duration: 185; easing.type: Easing.BezierSpline; easing.bezierCurve: NotchConfig.curveSpatial } }
+                                }
+                            }
+                        }
+                        InlineOptions {
+                            id: materialDetails
+                            expanded: materialRow.expanded
+                            controls: MaterialOptions {}
+                        }
                         QuickSettingSwitch {
                             glyph: "partly_cloudy_day"
                             text: "Desktop weather"
@@ -2796,6 +2881,10 @@ Item {
                         }
                         RowLayout {
                             Layout.fillWidth: true
+                            Layout.leftMargin: 14
+                            Layout.rightMargin: 14
+                            Layout.topMargin: 3
+                            Layout.bottomMargin: 8
                             spacing: 6
                             MatusCtrl.MatusExpressiveButton {
                                 Layout.fillWidth: true
@@ -2856,44 +2945,56 @@ Item {
 
                                 CrispText {
                                     Layout.fillWidth: true
-                                    text: !Prefs.barGlassEnabled
-                                        ? "Applies to the bar and all its panels."
-                                        : "Bar and panels share this effect. Tint and rim also affect dock glass."
+                                    text: !Prefs.barGlassEnabled ? "The bar and its panels use solid surfaces."
+                                        : "Shared with the dock when it uses glass."
                                     color: utilModule.colSubtext
                                     font.pixelSize: 12
                                     wrapMode: Text.Wrap
                                 }
-
-                                Repeater {
-                                    model: [
-                                        ["Tint", "dockGlassTint", 0, 95, "%"],
-                                        ["Rim", "dockGlassRim", 0, 200, "%"]
-                                    ]
-                                    RowLayout {
-                                        id: barGlassOpt
-                                        required property var modelData
-                                        visible: Prefs.barGlassEnabled
-                                        Layout.fillWidth: true
-                                        spacing: 8
-                                        CrispText { Layout.preferredWidth: 74; text: barGlassOpt.modelData[0]; color: utilModule.colText; font.pixelSize: 13 }
-                                        MatusCtrl.MatusSlider {
-                                            Layout.fillWidth: true
-                                            trackHeight: 22
-                                            handleHeight: 30
-                                            iconClickable: false
-                                            icon: ""
-                                            value: (Prefs[barGlassOpt.modelData[1]] - barGlassOpt.modelData[2]) / (barGlassOpt.modelData[3] - barGlassOpt.modelData[2])
-                                            onMoved: val => Prefs[barGlassOpt.modelData[1]] = Math.round(barGlassOpt.modelData[2] + val * (barGlassOpt.modelData[3] - barGlassOpt.modelData[2]))
-                                        }
-                                        CrispText {
-                                            Layout.preferredWidth: 46
-                                            horizontalAlignment: Text.AlignRight
-                                            text: (barGlassOpt.modelData[1] === "dockGlassTint" && Prefs[barGlassOpt.modelData[1]] === 0)
-                                                ? "Auto" : (Prefs[barGlassOpt.modelData[1]] + barGlassOpt.modelData[4])
-                                            color: utilModule.colSubtext
-                                            font.pixelSize: 12
-                                        }
-                                    }
+                                SurfaceSlider {
+                                    visible: Prefs.barGlassEnabled && Prefs.barGlassBehind === "compositor"
+                                    label: "Blur"
+                                    preference: "dynamicGlassBlur"
+                                    upper: 250
+                                    unit: "×"
+                                    commitOnRelease: true
+                                }
+                                SurfaceSlider {
+                                    visible: Prefs.barGlassEnabled && Prefs.barGlassBehind === "wallpaper"
+                                    label: "Blur"
+                                    preference: "dockGlassBlur"
+                                    upper: 64
+                                    unit: " px"
+                                }
+                                SurfaceSlider {
+                                    visible: Prefs.barGlassEnabled
+                                    label: "Opacity"
+                                    preference: "dockGlassTint"
+                                    upper: 95
+                                }
+                                SurfaceSlider {
+                                    visible: Prefs.barGlassEnabled
+                                    label: "Saturation"
+                                    preference: "glassSaturation"
+                                    upper: 175
+                                    commitOnRelease: Prefs.barGlassBehind === "compositor"
+                                        || (Prefs.dockGlassEnabled && Prefs.dockGlassBehind === "compositor")
+                                }
+                                SurfaceSlider {
+                                    visible: Prefs.barGlassEnabled && Prefs.materialEdge === "auto"
+                                    label: "Rim"
+                                    preference: "dockGlassRim"
+                                    upper: 200
+                                }
+                                MatusCtrl.MatusExpressiveButton {
+                                    visible: Prefs.barGlassEnabled
+                                    Layout.fillWidth: true
+                                    buttonHeight: 32
+                                    fontWeightAxis: 400
+                                    iconName: "restart_alt"
+                                    text: "Reset glass adjustments"
+                                    onClicked: Prefs.resetKeys(["dynamicGlassBlur", "dockGlassBlur",
+                                        "dockGlassTint", "glassSaturation", "dockGlassRim"])
                                 }
                             }
                         }

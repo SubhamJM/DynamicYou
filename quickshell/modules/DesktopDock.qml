@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
 import QtCore
 import Quickshell
 import Quickshell.Io
@@ -81,6 +82,15 @@ PanelWindow {
         return index
     }
 
+    // The Oracle main frame publishes an empty XWayland app ID. Its Java
+    // startup frame is transient and should never get a separate dock tile.
+    function windowId(win: var): string {
+        const raw = win.appId ?? win.class ?? ""
+        if (raw === "oracle-ide-osgi-boot-OracleIdeLauncher" && win.title === "SQL Developer") return ""
+        if (!raw && /^Oracle SQL Developer(?:$| : | - )/.test(win.initialTitle || win.title || "")) return "sqldeveloper"
+        return raw
+    }
+
     function mappedId(raw: string): string {
         switch (raw.toLowerCase()) {
         case "dev.ardia.browser": return "ardia"
@@ -107,12 +117,12 @@ PanelWindow {
             if (window) groups.get(id).windows.push(window)
         }
         for (const id of preferences.pins) add(id, null)
-        for (const win of ToplevelManager.toplevels.values) add(win.appId, win)
+        for (const win of ToplevelManager.toplevels.values) add(dock.windowId(win), win)
         return Array.from(groups.values()).filter(app => app.pinned || Prefs.dockShowRunning)
     }
     readonly property int pinCount: apps.filter(app => app.pinned).length
     readonly property bool divided: pinCount > 0 && pinCount < apps.length
-    readonly property int bottomGap: Prefs.dockBottomMargin
+    readonly property int bottomGap: Prefs.dockPlacement === "attached" ? 0 : Prefs.dockBottomMargin
     readonly property int step: Math.min(Prefs.dockIconSize + Prefs.dockSpacing,
         Math.floor((width - 48) / Math.max(1, apps.length)))
     readonly property int iconSize: Math.min(Prefs.dockIconSize, step - 6)
@@ -186,7 +196,7 @@ PanelWindow {
     property real reveal: shown ? 1 : 0
     Behavior on reveal {
         NumberAnimation {
-            duration: dock.shown ? 235 : NotchConfig.animContentEnter
+            duration: Theme.ms(dock.shown ? 235 : NotchConfig.animContentEnter)
             easing.type: dock.shown ? Easing.OutCubic : Easing.InOutQuad
         }
     }
@@ -215,21 +225,40 @@ PanelWindow {
     }
     onVisibleChanged: if (!visible) linger.stop()
 
+    RectangularShadow {
+        anchors.fill: body
+        visible: Prefs.dockPlacement !== "clear" && Theme.raised && body.opacity > 0
+        opacity: body.opacity
+        radius: body.radius
+        offset: Qt.vector2d(0, NotchConfig.shadowVerticalOffset)
+        blur: NotchConfig.surfaceShadowBlur
+        color: Qt.alpha(NotchConfig.shadowColor, NotchConfig.shadowOpacity)
+    }
+
     Rectangle {
         id: body
         anchors.horizontalCenter: parent.horizontalCenter
         width: row.width + 16
         height: dock.iconSize + 22
-        y: dock.height - Math.round((height + dock.bottomGap) * dock.reveal)
+        readonly property real travel: Prefs.dockAnimation === "fade" ? 1
+            : Prefs.dockAnimation === "rise" ? 0.7 + 0.3 * dock.reveal : dock.reveal
+        y: dock.height - Math.round((height + dock.bottomGap) * travel)
+        scale: Prefs.dockAnimation === "rise" ? 0.90 + 0.10 * dock.reveal : 1
+        transformOrigin: Item.Bottom
+        bottomLeftRadius: Prefs.dockPlacement === "attached" ? 0 : radius
+        bottomRightRadius: bottomLeftRadius
         opacity: dock.reveal
         radius: Math.min(Prefs.dockRadius, height / 2)
-        color: Prefs.dockGlassEnabled ? "transparent" : Matus.Theming.surface
+        color: Prefs.dockPlacement === "clear" || Prefs.dockGlassEnabled ? "transparent" : Matus.Theming.surface
 
         Loader {
             anchors.fill: parent
-            active: Prefs.dockGlassEnabled && dock.visible && dock.reveal > 0.01
+            active: Prefs.dockPlacement !== "clear" && (Prefs.dockGlassEnabled || Theme.customFinish) && dock.visible && dock.reveal > 0.01
             sourceComponent: DockLiquidGlass {
                 radius: body.radius
+                bottomLeftRadius: body.bottomLeftRadius
+                bottomRightRadius: body.bottomRightRadius
+                solid: !Prefs.dockGlassEnabled
                 compositorBacked: Prefs.dockGlassBehind === "compositor"
                 screenX: body.x
                 screenY: dock.dockTopOnScreen + body.y
@@ -330,13 +359,14 @@ PanelWindow {
                                 }
                                 width: dock.iconSize
                                 height: width
-                                scale: tile.lifted ? 1.12 : mouse.pressed ? 0.92 : tile.hovered && Prefs.dockMagnify ? 1.06 : 1
+                                scale: tile.lifted ? 1.12 : mouse.pressed ? 0.92 : tile.hovered && Prefs.dockMagnify ? Prefs.dockZoom / 100 : 1
                                 Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                                 sourceComponent: Item {
                                     Rectangle {
                                         anchors.fill: parent
                                         visible: Prefs.dockIconTiles
-                                        radius: Math.max(6, Math.min(Prefs.dockRadius - 8, width * 0.3))
+                                        radius: Prefs.dockTileShape === "circle" ? width / 2 : Prefs.dockTileShape === "square"
+                                            ? 4 : Math.max(6, Math.min(Prefs.dockRadius - 8, width * 0.3))
                                         color: Qt.alpha(Matus.Theming.surfaceOn, tile.hovered ? 0.16 : 0.08)
                                         border.width: 1
                                         border.color: Qt.alpha(Matus.Theming.surfaceOn, tile.hovered ? 0.18 : 0.10)
@@ -355,8 +385,19 @@ PanelWindow {
                                 visible: Prefs.dockShowIndicators
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 y: parent.height - 9
-                                width: tile.hovered ? 22 : tile.current ? 14 : tile.app.windows.length ? 4 : 0
-                                height: 4
+                                width: !tile.hovered && !tile.current && !tile.app.windows.length ? 0
+                                    : Prefs.dockMark === "dots" ? 4
+                                    : Prefs.dockMark === "underline" ? dock.iconSize * (tile.current ? 0.8 : 0.48)
+                                    : tile.hovered ? 22 : tile.current ? 14 : 4
+                                height: Prefs.dockMark === "underline" ? 2 : 4
+                                Loader {
+                                    anchors.fill: parent
+                                    active: parent.visible && parent.width > 0 && Prefs.dockMark === "glow"
+                                    sourceComponent: RectangularShadow {
+                                        radius: 2; spread: 1; blur: 10
+                                        color: Qt.alpha(Theme.pigment,0.78)
+                                    }
+                                }
                                 radius: 2
                                 color: tile.hovered || tile.current ? Matus.Theming.primary : Matus.Theming.surfaceVariantOn
                                 Behavior on width { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }

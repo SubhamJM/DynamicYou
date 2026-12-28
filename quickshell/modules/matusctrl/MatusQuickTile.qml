@@ -38,7 +38,8 @@ Rectangle {
 
     readonly property bool isPressed: bodyMouse.containsPress || iconMouse.containsPress
     readonly property bool isHovered: bodyMouse.containsMouse || iconMouse.containsMouse
-    readonly property real targetRadius: {
+    readonly property real targetRadius: Matus.Theming.buttonRadius(baseRadius,height,isPressed)
+    readonly property real baseRadius: {
         if (root.isPressed)
             return root.pressedRadius;
         return root.squareRadius;
@@ -56,14 +57,20 @@ Rectangle {
 
     color: root.connectivity
         ? "transparent"
-        : (root.active ? root.accentColor : root.inactiveColor)
+        : (Matus.Theming.buttonFill(root.active ? root.accentColor : root.inactiveColor,root.active,root.isHovered))
+    ButtonFinish {
+        pressed: root.isPressed
+        selected: root.active
+        corner: root.targetRadius
+        visible: !root.connectivity
+    }
     border.width: 0
 
-    scale: root.connectivity ? 1.0 : (root.isPressed ? root.pressScale : (root.isHovered ? root.hoverScale : 1.0))
+    scale: root.connectivity ? 1.0 : (root.isPressed ? root.pressScale : (Matus.Theming.buttonLift && root.isHovered ? root.hoverScale : 1.0))
     transformOrigin: Item.Center
 
     transform: Translate {
-        y: root.isPressed ? 0.5 : (root.isHovered ? root.nudgeY : 0)
+        y: root.isPressed ? 0.5 : (Matus.Theming.buttonLift && root.isHovered ? root.nudgeY : 0)
         Behavior on y {
             Matus.MatusAnim {
                 type: Matus.MatusAnim.FastSpatial

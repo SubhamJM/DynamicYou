@@ -13,6 +13,31 @@ Item {
     readonly property string effectiveMode: "dark"
 
     // 1:1 Dynamic You Theme.m3 bindings -> Matushell Theming role names
+    readonly property bool buttonRipple: Prefs.buttonRipple
+    readonly property bool buttonLift: Prefs.buttonLift
+    readonly property string buttonStyle: Prefs.buttonLook
+    readonly property int typeWeight: Prefs.styleWeight
+    readonly property real tracking: Theme.tracking
+    function textAxes(axes) { return Theme.styledAxes(axes) }
+    function buttonRadius(base, height, pressed) {
+        switch (buttonStyle) {
+        case "pop": return pressed ? 6 : Math.min(11, height * 0.29)
+        case "soft": return height * (pressed ? 0.32 : 0.40)
+        case "liquid": return height * (pressed ? 0.39 : 0.5)
+        case "minimal": return Math.min(11, height * 0.32)
+        default: return base
+        }
+    }
+    function buttonFill(base, active, hovered) {
+        switch (buttonStyle) {
+        case "soft": return active ? Qt.tint(base, "#28ffffff") : Qt.tint(surfaceContainerHigh,Qt.alpha(primary,0.055))
+        case "pop": return active ? base : Qt.lighter(base,1.08)
+        case "liquid": return Qt.alpha(base,active ? 0.9 : 0.57)
+        case "minimal": return active ? base : hovered ? Qt.alpha(surfaceOn,0.08) : "transparent"
+        default: return base
+        }
+    }
+    readonly property color iconAccent: Theme.iconAccent
     readonly property color primary: Theme.m3.primary ?? Theme.accent ?? "#c4b7ff"
     readonly property color primaryOn: Theme.m3.on_primary ?? Theme.onAccent ?? "#1e1b2e"
     readonly property color primaryContainer: Theme.m3.primary_container ?? Theme.primaryContainer ?? "#433a75"
@@ -71,7 +96,7 @@ Item {
     readonly property real floatSurfaceOpacity: 1
 
     // --- Typography ---
-    readonly property string fontFamily: flexLoader.status === FontLoader.Ready ? flexLoader.name : "Google Sans Flex"
+    readonly property string fontFamily: Prefs.styleFamily !== "flex" ? Theme.uiFamily : flexLoader.status === FontLoader.Ready ? flexLoader.name : "Google Sans Flex"
     readonly property string fontFamilyDisplay: fontFamily
     readonly property string fontFamilyMono: "JetBrainsMono Nerd Font"
     readonly property string fontFamilyNerd: "JetBrainsMono Nerd Font"

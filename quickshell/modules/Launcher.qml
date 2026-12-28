@@ -86,6 +86,7 @@ FocusScope {
         ["Identify music","recognize","graphic_eq","songrec shazam recognize song music recognition"],
         ["Focus profiles","profiles","workspaces","layouts"],
         ["Live crop","liveCrop","crop_free","window region pin peek"],
+        ["Scrolling screenshot","scrollShot","unfold_more","long capture page stitch screen"],
         ["Workspace overview","overview","view_carousel","windows switcher"],
         ["Themes","theme","palette","appearance colours colors"],
         ["Wallpapers","wallpaper","wallpaper","background"],

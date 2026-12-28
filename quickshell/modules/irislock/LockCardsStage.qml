@@ -6,11 +6,16 @@ import Quickshell
 import Quickshell.Io
 import qs
 import qs.services
+import Quickshell.Services.UPower
+import "../" as Looks
 
 Item {
     id: stage
 
     required property var context
+    property url backgroundImage
+    property real backgroundScale: 1
+    readonly property bool networkVisible: ["network", "both"].includes(Prefs.lockDetails)
     property bool previewMode: false
     property bool recordingActive: false
     property var notifModel: null
@@ -149,12 +154,14 @@ Item {
         anchors.margins: stage.inset
         spacing: 9
         Text {
+            visible: stage.networkVisible
             font.family: Theme.fontFamilyIcon
             font.pixelSize: 18
             color: LockPalette.sky
             text: NetworkState.wiredConnected ? "lan" : NetworkState.wifiConnected ? "wifi" : "wifi_off"
         }
         Text {
+            visible: stage.networkVisible
             color: LockPalette.ink
             font.family: "Google Sans Flex"
             font.pixelSize: 15
@@ -163,14 +170,16 @@ Item {
             Layout.maximumWidth: Math.min(150, stage.width * 0.17)
             text: NetworkState.wiredConnected ? "Ethernet" : NetworkState.wifiConnected ? NetworkState.wifiNetworkName || "Wi-Fi" : "Offline"
         }
-        Rectangle { implicitWidth: 1; implicitHeight: 15; color: LockPalette.inkSubtle; opacity: 0.4 }
+        Rectangle { visible: stage.networkVisible; implicitWidth: 1; implicitHeight: 15; color: LockPalette.inkSubtle; opacity: 0.4 }
         Text {
+            visible: stage.networkVisible
             font.family: Theme.fontFamilyIcon
             font.pixelSize: 18
             color: LockPalette.sky
             text: BluetoothStatus.connected ? "bluetooth_connected" : "bluetooth"
         }
         Text {
+            visible: stage.networkVisible
             color: LockPalette.ink
             font.family: "Google Sans Flex"
             font.pixelSize: 15
@@ -178,6 +187,13 @@ Item {
             elide: Text.ElideRight
             Layout.maximumWidth: Math.min(150, stage.width * 0.17)
             text: BluetoothStatus.connected ? BluetoothStatus.firstActiveDevice?.name || "Connected" : BluetoothStatus.enabled ? "On" : "Off"
+        }
+        Text {
+            visible: ["battery", "both"].includes(Prefs.lockDetails) && !!UPower.displayDevice?.isPresent
+            text: Math.round(100 * (UPower.displayDevice?.percentage ?? 0)) + "%"
+            font.family: Theme.numericFamily
+            font.pixelSize: 15
+            color: LockPalette.ink
         }
         Text {
             font.family: Theme.fontFamilyIcon
@@ -218,6 +234,36 @@ Item {
         y: stage.inset + 36
     }
 
+    Component {
+        id: forecastLine
+        RowLayout {
+            spacing: 7
+            Text {
+                font.family: Theme.fontFamilyIcon
+                font.pixelSize: 18
+                color: LockPalette.sky
+                text: ({
+                    "clear": "sunny", "clear-night": "clear_night", "partly": "partly_cloudy_day",
+                    "partly-night": "partly_cloudy_night", "fog": "foggy", "rain": "rainy",
+                    "snow": "weather_snowy", "storm": "thunderstorm"
+                })[stage.weatherKind] ?? "cloud"
+            }
+            Text {
+                Layout.maximumWidth: stage.width - 64
+                font.family: "Google Sans Flex"
+                font.pixelSize: 15
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                text: stage.forecast ? [
+                    Units.deg(stage.forecast.tempC, stage.forecast.tempF),
+                    WeatherSource.descFor(stage.forecast.code),
+                    stage.weatherHint || WeatherSource.place.split(",")[0]
+                ].filter(Boolean).join("  ·  ") : ""
+                color: Qt.alpha(LockPalette.ink, 0.9)
+            }
+        }
+    }
+
     Item {
         id: main
         anchors.fill: parent
@@ -225,7 +271,9 @@ Item {
         anchors.bottomMargin: stage.keyboardOpen ? oskLoader.height + 32 : Math.min(190, stage.height * 0.23)
 
         Column {
-            anchors.horizontalCenter: parent.horizontalCenter
+            id: clockColumn
+            readonly property real inset: Math.min(Math.max(stage.inset, main.width * 0.085), Math.max(0,(main.width - width) / 2))
+            x: Prefs.lockPosition === "left" ? inset : Prefs.lockPosition === "right" ? main.width - width - inset : (main.width - width) / 2
             y: Math.max(0, (authCard.y - height) * 0.55)
             spacing: 2
             visible: height + 12 <= authCard.y
@@ -256,50 +304,48 @@ Item {
                 color: LockPalette.sky
                 font.pixelSize: 21
             }
-            Text {
-                color: LockPalette.ink
-                font.family: "Google Sans Flex"
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
+            Loader {
                 anchors.horizontalCenter: parent.horizontalCenter
+                active: Prefs.lockWeather === "above" && !!stage.forecast && main.height > 365
+                visible: active
+                sourceComponent: forecastLine
+            }
+            Text {
+                id: clockDigits
+                color: LockPalette.ink
+                anchors.horizontalCenter: parent.horizontalCenter
+                textFormat: Text.PlainText
                 text: stage.clockText
-                readonly property real clockSize: Math.min(142, Math.max(48, main.height * 0.2))
+                readonly property real clockSize: Math.min(142 * Prefs.lockClockSize / 100,
+                    Math.max(48, main.height * 0.2) * Prefs.lockClockSize / 100,
+                    Math.max(36, (authCard.y - 128) / 1.35), (main.width - 48) / (3.8 * Prefs.lockWidth / 100))
+                readonly property int weight: Math.max(100, Math.min(900,(stage.night ? 310 : stage.hour < 12 ? 440 : 510) + Prefs.lockWeight))
+                font.family: Theme.face(Prefs.lockTypeface)
+                font.weight: weight
                 font.variableAxes: ({
-                    "wght": stage.night ? 310 : stage.hour < 12 ? 440 : 510,
-                    "wdth": stage.night ? 106 : 98,
+                    "wght": weight, "wdth": Prefs.lockWidth + (stage.night ? 6 : -2),
                     "ROND": stage.night ? 90 : 45
                 })
                 font.pixelSize: clockSize
                 font.letterSpacing: -clockSize * 0.04
                 font.features: ({ "tnum": 1 })
+                transform: Scale {
+                    origin.x: clockDigits.width / 2
+                    xScale: Prefs.lockTypeface === "flex" ? 1 : Prefs.lockWidth / 100
+                }
+                layer.enabled: Prefs.lockDepth && stage.backgroundImage.toString() !== ""
+                layer.effect: Looks.LockDepth {
+                    imageUrl: stage.backgroundImage
+                    clockRect: Qt.vector4d(clockColumn.x + clockDigits.x,main.y + clockColumn.y + clockDigits.y,clockDigits.width,clockDigits.height)
+                    frame: Qt.size(stage.width, stage.height)
+                    imageScale: stage.backgroundScale
+                }
             }
-            RowLayout {
+            Loader {
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: !!stage.forecast && main.height > 365
-                spacing: 7
-                Text {
-                    font.family: Theme.fontFamilyIcon
-                    font.pixelSize: 18
-                    color: LockPalette.sky
-                    text: ({
-                        "clear": "sunny", "clear-night": "clear_night", "partly": "partly_cloudy_day",
-                        "partly-night": "partly_cloudy_night", "fog": "foggy", "rain": "rainy",
-                        "snow": "weather_snowy", "storm": "thunderstorm"
-                    })[stage.weatherKind] ?? "cloud"
-                }
-                Text {
-                    Layout.maximumWidth: stage.width - 64
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 15
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    text: stage.forecast ? [
-                        Units.deg(stage.forecast.tempC, stage.forecast.tempF),
-                        WeatherSource.descFor(stage.forecast.code),
-                        stage.weatherHint || WeatherSource.place.split(",")[0]
-                    ].filter(Boolean).join("  ·  ") : ""
-                    color: Qt.alpha(LockPalette.ink, 0.9)
-                }
+                active: Prefs.lockWeather === "below" && !!stage.forecast && main.height > 365
+                visible: active
+                sourceComponent: forecastLine
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -375,12 +421,12 @@ Item {
         Item {
             width: parent.width
             height: list.height
-            visible: !stage.notificationsOpen && stage.notifications > 0
+            visible: !stage.notificationsOpen && stage.notifications > 0 && Prefs.lockAlerts !== "count"
 
             ListView {
                 id: list
                 width: parent.width
-                readonly property int rowHeight: 48
+                readonly property int rowHeight: Prefs.lockAlerts === "compact" ? 28 : 48
                 height: Math.min(stage.groups.length, stage.height < 650 ? 2 : 3) * rowHeight
                 clip: true
                 interactive: false
@@ -414,6 +460,7 @@ Item {
                     Text {
                         width: parent.width
                         horizontalAlignment: Text.AlignRight
+                        visible: Prefs.lockAlerts !== "compact"
                         text: groupRow.modelData.summary
                         opacity: hover.hovered ? 1 : 0.88
                         textFormat: Text.PlainText

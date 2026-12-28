@@ -41,15 +41,33 @@ def atomic(path, data):
     os.replace(tmp.name, path)
 
 
+def get(url, **options):
+    # Retry one interrupted read or transient gateway failure. Never repeat a
+    # write, authentication request, or a rate-limited request.
+    try:
+        response = requests.get(url, **options)
+    except (requests.Timeout, requests.ConnectionError):
+        pass
+    else:
+        if response.status_code not in (502, 503, 504):
+            return response
+        response.close()
+    time.sleep(0.35)
+    return requests.get(url, **options)
+
+
 def fetch(path, params=None, ttl=600, refresh=False):
     url = SITE + path
     digest = hashlib.sha256(
         (url + json.dumps(params, sort_keys=True)).encode()
     ).hexdigest()
     cache = CACHE / (digest + ".json")
-    if not refresh and cache.exists() and time.time() - cache.stat().st_mtime < ttl:
-        return json.loads(cache.read_bytes())
-    response = requests.get(url, params=params, headers=HEADERS, timeout=(5, 15))
+    try:
+        if not refresh and time.time() - cache.stat().st_mtime < ttl:
+            return json.loads(cache.read_bytes())
+    except (OSError, ValueError):
+        pass
+    response = get(url, params=params, headers=HEADERS, timeout=(4, 9))
     response.raise_for_status()
     data = response.json()
     if data.get("error"):
@@ -66,8 +84,9 @@ def image(url, dest):
     if dest.is_file() and dest.stat().st_size:
         return dest
     dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with requests.get(
-        url, headers=HEADERS, timeout=(5, 25), stream=True, allow_redirects=False
+    thumbnail = dest.name.endswith("-thumb.jpg")
+    with get(
+        url, headers=HEADERS, timeout=(3, 4) if thumbnail else (5, 20), stream=True, allow_redirects=False
     ) as response:
         response.raise_for_status()
         if not response.headers.get("Content-Type", "").startswith("image/"):
@@ -113,7 +132,8 @@ def number(value):
 
 def normalize(row):
     if (
-        row.get("xRestrict") != 0
+        not isinstance(row, dict)
+        or row.get("xRestrict") != 0
         or row.get("sl") not in (0, 1, 2)
         or row.get("illustType") != 0
         or row.get("isMasked")
@@ -408,7 +428,11 @@ def stream_thumbs(rows):
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         jobs = {pool.submit(thumb, w): w["id"] for w in rows}
         for job in concurrent.futures.as_completed(jobs):
-            emit(thumb=job.result(), id=jobs[job])
+            try:
+                result = job.result()
+            except (ValueError, OSError, TypeError, KeyError, Notice):
+                result = ""
+            emit(thumb=result, id=jobs[job])
 
 
 def detail_or_none(ident):

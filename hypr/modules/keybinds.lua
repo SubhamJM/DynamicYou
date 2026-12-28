@@ -19,6 +19,9 @@ hl.bind(mainMod .. " + T", hl.dsp.global("quickshell:toggleThemeNotch"))
 hl.bind(mainMod .. " + SHIFT + T", hl.dsp.global("quickshell:toggleTaskManagerNotch"))
 hl.bind(mainMod .. " + W", hl.dsp.global("quickshell:toggleWallpaperNotch"))
 hl.bind(mainMod .. " + SHIFT + P", hl.dsp.global("quickshell:togglePixivNotch"))
+hl.bind(mainMod .. " + ALT + P", hl.dsp.global("quickshell:pocketWindow"))
+hl.bind(mainMod .. " + CTRL + P", hl.dsp.global("quickshell:peekPocket"))
+hl.bind(mainMod .. " + ALT + SHIFT + P", hl.dsp.global("quickshell:restorePocket"))
 hl.bind(mainMod .. " + ALT + W", hl.dsp.global("quickshell:toggleWallpaperEngineNotch"))
 hl.bind(mainMod .. " + CTRL + W", hl.dsp.global("quickshell:toggleWallpaperEngineNotch"))
 hl.bind(mainMod .. " + SHIFT + W", hl.dsp.global("quickshell:toggleTransitionNotch"))
@@ -148,6 +151,7 @@ end
 
 hl.bind(mainMod .. " + S", hl.dsp.workspace.toggle_special("magic"))
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/hypr/scripts/screenshot.sh snip"))
+hl.bind(mainMod .. " + ALT + S", hl.dsp.global("quickshell:scrollingScreenshot"))
 hl.bind(mainMod .. " + CTRL + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
 
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })

@@ -398,6 +398,65 @@ Singleton {
     property alias accentPunch: s.accentPunch
     property alias surfaceDarkness: s.surfaceDarkness
     property alias surfaceTint: s.surfaceTint
+    property alias islandShape: s.islandShape
+    property alias islandDensity: s.islandDensity
+    property alias islandBattery: s.islandBattery
+    property alias islandWorkspace: s.islandWorkspace
+    property alias islandClock: s.islandClock
+    property alias clockPunctuation: s.clockPunctuation
+    property alias buttonLook: s.buttonLook
+    property alias styleFamily: s.styleFamily
+    property alias styleWeight: s.styleWeight
+    property alias styleRound: s.styleRound
+    property alias styleTracking: s.styleTracking
+    property alias styleNumbers: s.styleNumbers
+    property alias lyricFamily: s.lyricFamily
+    property alias lyricSize: s.lyricSize
+    property alias lockTypeface: s.lockTypeface
+    property alias lockClockSize: s.lockClockSize
+    property alias lockWidth: s.lockWidth
+    property alias lockWeight: s.lockWeight
+    property alias lockPosition: s.lockPosition
+    property alias lockDepth: s.lockDepth
+    property alias lockScene: s.lockScene
+    property alias lockDetails: s.lockDetails
+    property alias lockAlerts: s.lockAlerts
+    property alias lockWeather: s.lockWeather
+    property alias wingDirection: s.wingDirection
+    property alias wingPalette: s.wingPalette
+    property alias wingLow: s.wingLow
+    property alias wingMid: s.wingMid
+    property alias wingHigh: s.wingHigh
+    property alias wingTips: s.wingTips
+    property alias wingGlow: s.wingGlow
+    property alias wingRest: s.wingRest
+    property alias wingColorA: s.wingColorA
+    property alias wingColorB: s.wingColorB
+    property alias wingColorC: s.wingColorC
+    property alias buttonRipple: s.buttonRipple
+    property alias buttonLift: s.buttonLift
+    property alias bannerSeconds: s.bannerSeconds
+    property alias bannerWidth: s.bannerWidth
+    property alias bannerLook: s.bannerLook
+    property alias dockMark: s.dockMark
+    property alias dockPlacement: s.dockPlacement
+    property alias dockZoom: s.dockZoom
+    property alias dockTileShape: s.dockTileShape
+    property alias dockAnimation: s.dockAnimation
+    property alias stylePace: s.stylePace
+    property alias followIdentity: s.followIdentity
+    property alias lastIdentity: s.lastIdentity
+    property alias savedStyles: s.savedStyles
+    property alias materialTint: s.materialTint
+    property alias materialWarmth: s.materialWarmth
+    property alias materialContrast: s.materialContrast
+    property alias materialElevation: s.materialElevation
+    property alias materialAccent: s.materialAccent
+    property alias materialTexture: s.materialTexture
+    property alias materialEdge: s.materialEdge
+    property alias dynamicGlassBlur: s.dynamicGlassBlur
+    property alias glassSaturation: s.glassSaturation
+    property alias fluidMotion: s.fluidMotion
     property alias motionScale: s.motionScale
     property alias jellyMotion: s.jellyMotion
     property alias jellyAmount: s.jellyAmount
@@ -1019,6 +1078,63 @@ Singleton {
         "accentPunch": 1,
         "surfaceDarkness": -1,
         "surfaceTint": -1,
+        "islandShape": "capsule",
+        "islandDensity": "balanced",
+        "islandBattery": "capsule",
+        "islandWorkspace": "dots",
+        "islandClock": "flex",
+        "clockPunctuation": "static",
+        "buttonLook": "expressive",
+        "styleFamily": "flex",
+        "styleWeight": 400,
+        "styleRound": 0,
+        "styleTracking": 0,
+        "styleNumbers": "tabular",
+        "lyricFamily": "flex",
+        "lyricSize": 13,
+        "lockTypeface": "flex",
+        "lockClockSize": 100,
+        "lockWidth": 100,
+        "lockWeight": 0,
+        "lockPosition": "center",
+        "lockDepth": false,
+        "lockScene": "mountains",
+        "lockDetails": "both",
+        "lockAlerts": "stack",
+        "lockWeather": "below",
+        "wingDirection": "out",
+        "wingPalette": "theme",
+        "wingLow": 100,
+        "wingMid": 100,
+        "wingHigh": 100,
+        "wingTips": "round",
+        "wingGlow": 0,
+        "wingRest": "fade",
+        "wingColorA": 212,
+        "wingColorB": 273,
+        "wingColorC": 345,
+        "buttonRipple": true,
+        "buttonLift": true,
+        "bannerSeconds": 5,
+        "bannerWidth": 440,
+        "bannerLook": "liquid",
+        "dockMark": "pill",
+        "dockPlacement": "floating",
+        "dockZoom": 106,
+        "dockTileShape": "rounded",
+        "dockAnimation": "slide",
+        "stylePace": 100,
+        "followIdentity": false,
+        "materialTint": 20,
+        "materialWarmth": 0,
+        "materialContrast": 0,
+        "materialElevation": "soft",
+        "materialAccent": "auto",
+        "materialTexture": "clean",
+        "materialEdge": "auto",
+        "dynamicGlassBlur": 85,
+        "glassSaturation": 100,
+        "fluidMotion": true,
         "motionScale": 1,
         "jellyMotion": true,
         "jellyAmount": 1,
@@ -1795,6 +1911,65 @@ Singleton {
             property real accentPunch: 1
             property real surfaceDarkness: -1
             property real surfaceTint: -1
+            property string islandShape: "capsule"
+            property string islandDensity: "balanced"
+            property string islandBattery: "capsule"
+            property string islandWorkspace: "dots"
+            property string islandClock: "flex"
+            property string clockPunctuation: "static"
+            property string buttonLook: "expressive"
+            property string styleFamily: "flex"
+            property int styleWeight: 400
+            property int styleRound: 0
+            property int styleTracking: 0
+            property string styleNumbers: "tabular"
+            property string lyricFamily: "flex"
+            property int lyricSize: 13
+            property string lockTypeface: "flex"
+            property int lockClockSize: 100
+            property int lockWidth: 100
+            property int lockWeight: 0
+            property string lockPosition: "center"
+            property bool lockDepth: false
+            property string lockScene: "mountains"
+            property string lockDetails: "both"
+            property string lockAlerts: "stack"
+            property string lockWeather: "below"
+            property string wingDirection: "out"
+            property string wingPalette: "theme"
+            property int wingLow: 100
+            property int wingMid: 100
+            property int wingHigh: 100
+            property string wingTips: "round"
+            property int wingGlow: 0
+            property string wingRest: "fade"
+            property int wingColorA: 212
+            property int wingColorB: 273
+            property int wingColorC: 345
+            property bool buttonRipple: true
+            property bool buttonLift: true
+            property int bannerSeconds: 5
+            property int bannerWidth: 440
+            property string bannerLook: "liquid"
+            property string dockMark: "pill"
+            property string dockPlacement: "floating"
+            property int dockZoom: 106
+            property string dockTileShape: "rounded"
+            property string dockAnimation: "slide"
+            property int stylePace: 100
+            property bool followIdentity: false
+            property string lastIdentity: ""
+            property string savedStyles: "[]"
+            property int materialTint: 20
+            property int materialWarmth: 0
+            property int materialContrast: 0
+            property string materialElevation: "soft"
+            property string materialAccent: "auto"
+            property string materialTexture: "clean"
+            property string materialEdge: "auto"
+            property int dynamicGlassBlur: 85
+            property int glassSaturation: 100
+            property bool fluidMotion: true
             property real motionScale: 1
             property bool jellyMotion: true
             property real jellyAmount: 1

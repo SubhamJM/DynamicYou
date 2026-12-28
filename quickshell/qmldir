@@ -1,6 +1,7 @@
 module qs
 singleton Theme 1.0 Theme.qml
 singleton Prefs 1.0 Prefs.qml
+singleton StyleBook 1.0 StyleBook.qml
 singleton NotchConfig 1.0 NotchConfig.qml
 singleton GlobalStates 1.0 GlobalStates.qml
 singleton Audio 1.0 Audio.qml

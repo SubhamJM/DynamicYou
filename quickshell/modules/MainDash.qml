@@ -310,8 +310,8 @@ Item {
     readonly property int activeWsId: Hyprland.focusedWorkspace?.id > 0 ? Hyprland.focusedWorkspace.id : 1
     readonly property int workspaceGroupStart: Math.floor((activeWsId - 1) / 10) * 10 + 1
     property var workspaceIds: [1, 2]
-    readonly property int workspaceDotWidth: 8
-    readonly property int workspacePillWidth: 28
+    readonly property int workspaceDotWidth: Prefs.islandWorkspace === "numbers" ? 21 : Prefs.islandWorkspace === "dots" ? 8 : 11
+    readonly property int workspacePillWidth: Prefs.islandWorkspace === "liquid" ? 31 : Prefs.islandWorkspace === "dots" ? 28 : 21
     readonly property int workspaceDotSpacing: 8
     readonly property int workspacePeekWidth: workspacePillWidth
         + Math.max(0, workspaceIds.length - 1) * (workspaceDotWidth + workspaceDotSpacing) + 28
@@ -612,18 +612,12 @@ Item {
                             NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
                         }
 
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: parent.width
-                            height: 8
-                            radius: height / 2
-                            color: indicator.isFocused ? Theme.accent
-                                : dotMouse.containsMouse ? Theme.text
-                                : Qt.alpha(Theme.text, 0.4)
-
-                            Behavior on color {
-                                ColorAnimation { duration: 180; easing.type: Easing.OutCubic }
-                            }
+                        WorkspaceMark {
+                            anchors.fill: parent
+                            selected: indicator.isFocused
+                            number: indicator.modelData
+                            dot: 8
+                            ink: selected ? Theme.accent : Qt.alpha(Theme.text, dotMouse.containsMouse ? 1 : 0.4)
                         }
 
                         MouseArea {
@@ -1002,7 +996,7 @@ Item {
         anchors.centerIn: parent
         width: implicitWidth
         height: 28
-        readonly property int groupGap: 10
+        readonly property int groupGap: Prefs.islandDensity === "compact" ? 7 : Prefs.islandDensity === "spacious" ? 15 : 10
         readonly property int dividerOffset: groupGap / 2
         implicitWidth: leftGroupRow.implicitWidth + centerItem.width + rightGroupRow.implicitWidth + 2 * groupGap
         readonly property color fgPrimary: Theme.colors.text_primary ?? "#f5f5f7"
@@ -1068,7 +1062,7 @@ Item {
                         readonly property bool focused: modelData === dash.activeWsId
                         readonly property int windowCount: dash.workspaceCounts[modelData] ?? 0
 
-                        width: focused ? 40 : 18
+                        width: Prefs.islandWorkspace === "numbers" ? 26 : focused ? 40 : 18
                         height: workspaceRail.height
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
@@ -1089,22 +1083,13 @@ Item {
                             NumberAnimation { duration: Theme.ms(260); easing.type: Easing.OutCubic }
                         }
 
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: workspace.focused ? 28 : dotSize
-                            readonly property int dotSize: workspace.containsMouse ? 8 : workspace.windowCount > 0 ? 6 : 5
-                            height: workspace.focused ? 6 : dotSize
-                            radius: height / 2
-                            color: workspace.focused ? Theme.accent : Qt.alpha(dashRow.fgPrimary,
+                        WorkspaceMark {
+                            anchors.fill: parent
+                            selected: workspace.focused
+                            number: workspace.modelData
+                            dot: selected ? 6 : workspace.containsMouse ? 8 : workspace.windowCount > 0 ? 6 : 5
+                            ink: selected ? Theme.accent : Qt.alpha(dashRow.fgPrimary,
                                 workspace.containsMouse ? 0.96 : workspace.windowCount > 0 ? 0.72 : 0.34)
-
-                            Behavior on width {
-                                NumberAnimation { duration: Theme.ms(260); easing.type: Easing.OutCubic }
-                            }
-                            Behavior on height {
-                                NumberAnimation { duration: Theme.ms(260); easing.type: Easing.OutCubic }
-                            }
-                            Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
                         }
                     }
                 }
@@ -1170,13 +1155,9 @@ Item {
                     color: Qt.alpha(Theme.subtext, 0.68)
                 }
 
-                IrisClock {
+                StyleClock {
                     id: hoverClock
                     pixelSize: 16
-                    family: "Google Sans Flex"
-                    axisWeight: 560
-                    renderType: Text.NativeRendering
-                    weight: Font.Medium
                     text: {
                         const hours = clock.date.getHours() % 12 || 12;
                         const minutes = clock.date.getMinutes();
@@ -1185,7 +1166,6 @@ Item {
                     color: centerItem.containsMouse ? Theme.accent : dashRow.fgPrimary
                     Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
                     separatorColor: Theme.accent
-                    isScreenRecording: root.isScreenRecording
                 }
                 BarTimeReadouts {
                     anchors.verticalCenter: parent.verticalCenter

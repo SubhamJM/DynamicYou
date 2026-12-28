@@ -10,6 +10,13 @@ portraits. Desktop requires at least the current monitor resolution.
 Click the period in Ranking to cycle daily, weekly and monthly.
 Only general-audience static illustrations are supported.
 
+Open a picture and hold Space for a desktop preview. Release to return to the
+same spot, or click Preview and use Escape to leave. The list button beside
+Preview adds or removes a comparison. Use the arrow keys or wheel to compare
+across Pixiv and Wallhaven. Enter opens the selected artwork in its gallery.
+Delete removes it from the comparison list. Locking or reloading the shell
+clears the list. Previewing never applies the wallpaper.
+
 The heart toggles a local favorite. Saved uses
 `$XDG_DATA_HOME/dynamic-you/pixiv/favorites.json`, defaulting to
 `~/.local/share/dynamic-you/pixiv/favorites.json`.
