@@ -90,10 +90,20 @@ Item {
     }
     Rectangle {
         anchors.fill: parent
+        // One gradient over the existing mountain texture. Preserve contrast
+        // behind the clock and the two bottom corners in every light condition.
+        property color zenith: Qt.tint(Qt.tint("#ce091329",
+            Qt.alpha("#246a91", 0.75 * stage.daylight)), Qt.alpha("#344454", stage.overcast * 0.62))
+        property color horizon: Qt.tint(Qt.tint("#891e203b",
+            Qt.alpha("#26465b", stage.daylight * 0.52)),
+            Qt.alpha("#ad5943", stage.twilight * (0.54 - stage.overcast * 0.30)))
+        id: skyTint
+        Behavior on zenith { ColorAnimation { duration: 1200 } }
+        Behavior on horizon { ColorAnimation { duration: 1200 } }
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.tint("#490f0e18", Qt.alpha(LockPalette.sky, 0.08)) }
-            GradientStop { position: 0.46; color: "#690f0e18" }
-            GradientStop { position: 1; color: "#bc0b0b12" }
+            GradientStop { position: 0; color: Qt.tint(skyTint.zenith, Qt.alpha(LockPalette.sky, 0.07)) }
+            GradientStop { position: 0.48; color: skyTint.horizon }
+            GradientStop { position: 1; color: "#c90b0b12" }
         }
     }
 

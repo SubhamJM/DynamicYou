@@ -9,8 +9,38 @@ import subprocess
 import time
 from contextlib import closing
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from gi.repository import Gio, GLib
+
+
+def phone_receipt(path, params):
+    """KDE Connect emits shareReceived after committing the final (possibly renamed) file."""
+    if params.get_type_string() != "(s)":
+        return None
+    parts = path.split("/")
+    if len(parts) != 6 or parts[1:4] != ["modules", "kdeconnect", "devices"] or not parts[4] or parts[5] != "share":
+        return None
+    uri, = params.unpack()
+    try:
+        url = urlsplit(uri)
+        if url.scheme in ("http", "https") and url.hostname:
+            return {"kind": "link"}
+        if url.scheme != "file" or url.netloc not in ("", "localhost") or not url.path.startswith("/"):
+            return None
+        local = Gio.File.new_for_uri(uri).get_path()
+        if local and filemode.S_ISREG(os.lstat(local).st_mode):
+            dest = Path(local)
+            return {"kind": "file", "name": dest.name, "folder": str(dest.parent)}
+    except (ValueError, OSError):
+        pass
+    return None
+
+
+def receive_share(conn, sender, path, interface, signal, params):
+    receipt = phone_receipt(path, params)
+    if receipt:
+        print(json.dumps({"phoneReceipt": receipt}), flush=True)
 
 
 def downloads():
@@ -180,6 +210,11 @@ class Transfers:
         except OSError:
             pass
         bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        # Follow the daemon's bus owner across restarts, even with Phone Link closed.
+        bus.signal_subscribe(
+            "org.kde.kdeconnect", "org.kde.kdeconnect.device.share", "shareReceived",
+            None, None, Gio.DBusSignalFlags.NONE, receive_share,
+        )
         bus.signal_subscribe(
             None,
             "com.canonical.Unity.LauncherEntry",

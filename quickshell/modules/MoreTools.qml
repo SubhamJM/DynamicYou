@@ -17,12 +17,6 @@ FocusScope {
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
     }
-    component Tool: Matus.MatusIconButton {
-        buttonSize: 32
-        iconSize: 18
-        iconColor: Theme.text
-        bgColor: Theme.glassHigh
-    }
     property var bindings: ({})
     property bool unavailable: false
     function refreshBindings(): void { debounce.restart() }
@@ -74,7 +68,7 @@ FocusScope {
             text: group.title
             color: Theme.accent
             font.pixelSize: 13
-            font.weight: Font.Medium
+            font.weight: Font.Normal
         }
         Rectangle {
             Layout.fillWidth: true
@@ -141,10 +135,10 @@ FocusScope {
         spacing: 10
         RowLayout {
             spacing: 10
-            Tool { iconName: "arrow_back"; Accessible.name: "Control Center"; onClicked: root.openUtility("", false) }
-            Label { text: "More tools"; font.pixelSize: 19; font.weight: Font.Medium; Layout.fillWidth: true }
+            IslandButton { iconName: "arrow_back"; Accessible.name: "Control Center"; onClicked: root.openUtility("", false) }
+            Label { text: "More tools"; font.pixelSize: 19; Layout.fillWidth: true }
             Label { visible: page.unavailable; text: "Shortcuts unavailable"; color: Theme.subtext; font.pixelSize: 12 }
-            Tool { iconName: "close"; flat: true; Accessible.name: "Close"; onClicked: root.collapseToIdle() }
+            IslandButton { iconName: "close"; Accessible.name: "Close"; onClicked: root.collapseToIdle() }
         }
         RowLayout {
             spacing: 12
@@ -164,6 +158,7 @@ FocusScope {
                 title: "System"
                 entries: [
                     ["Device hub","deviceHub","devices","toggleDeviceHub"],
+                    ["Phone link","phone","phonelink"],
                     ["Power & battery","battery","battery_full","toggleBatteryNotch"],
                     ["Notifications","notifications","notifications","toggleNotificationsNotch"],
                     ["Live activities","activities","bolt"],
@@ -178,10 +173,12 @@ FocusScope {
             Section {
                 title: "Desktop"
                 entries: [
+                    ["Live crop","liveCrop","crop_free","peekLiveCrop"],
                     ["Themes","theme","palette","toggleThemeNotch"],
                     ["Wallpapers","wallpaper","wallpaper","toggleWallpaperNotch"],
                     ["Lock screen","lockscreen","lock","toggleLockscreenNotch"],
                     ["Transitions","transition","animation","toggleTransitionNotch"],
+                    ["Weather","calendar/today","partly_cloudy_day"],
                     ["Widgets","widgets","widgets","toggleWidgetSidebar"],
                     ["Pixiv","pixiv","imagesmode","togglePixivNotch"]
                 ]
@@ -190,7 +187,9 @@ FocusScope {
                 title: "Clock & media"
                 entries: [
                     ["Media player","music","music_note","toggleMusicInfoNotch"],
-                    ["Weather","calendar/today","partly_cloudy_day"],
+                    ["Sound mixer","mixer","tune"],
+                    ["Ambient sounds","ambient","nature"],
+                    ["Identify music","recognize","graphic_eq"],
                     ["Calendar","calendar/calendar","calendar_month","toggleCalendarNotch"],
                     ["Timer","calendar/timer","hourglass_top"],
                     ["Stopwatch","calendar/stopwatch","timer"],

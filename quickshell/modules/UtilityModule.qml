@@ -818,16 +818,31 @@ Item {
     // MATUSHELL CRISP TYPOGRAPHY & ICON PRIMITIVES
     // ========================================================
     component CrispIcon: Text {
+        id: cicon
         property real iconSize: 18
         property real fill: 0
-        property int weightAxis: 500
+        property int weightAxis: 400
+
+        readonly property int truncatedFill: cicon.fill >= 0.5 ? 1 : 0
+        readonly property int opticalSize: cicon.iconSize < 30 ? 20 : 40
+        readonly property bool transformed: {
+            for (let p = cicon; p; p = p.parent) {
+                if (Math.abs(p.scale - 1) > 0.001 || p.rotation % 360 !== 0)
+                    return true;
+            }
+            return false;
+        }
 
         font.family: Theme.fontFamilyIcon
-        font.pixelSize: iconSize
-        font.weight: weightAxis >= 600 ? Font.DemiBold : weightAxis >= 500 ? Font.Medium : Font.Normal
-        font.hintingPreference: Font.PreferNoHinting
-        font.variableAxes: fill >= 0.5 ? ({ "FILL": 1 }) : ({})
-        renderType: Text.NativeRendering
+        font.pixelSize: Math.round(cicon.iconSize)
+        font.weight: Font.Normal
+        font.hintingPreference: Font.PreferFullHinting
+        font.variableAxes: ({
+            "FILL": cicon.truncatedFill,
+            "wght": 400,
+            "opsz": cicon.opticalSize
+        })
+        renderType: cicon.transformed ? Text.CurveRendering : Text.NativeRendering
         antialiasing: true
         smooth: true
         horizontalAlignment: Text.AlignHCenter
@@ -1712,15 +1727,17 @@ Item {
                 }
             }
         }
-        contentItem: CrispIcon {
-            iconSize: 21
-            text: tile.glyph
-            fill: tile.lit || tile.hovered ? 1 : 0
-            color: tile.ink
-            scale: tile.down ? 0.88 : 1
-            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-            Behavior on fill { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+        contentItem: Item {
+            VectorIcon {
+                anchors.centerIn: parent
+                name: tile.glyph
+                size: 20
+                ink: tile.ink
+                progress: tile.lit || tile.hovered ? 1 : 0
+                scale: tile.down ? 0.88 : (tile.hovered ? 1.06 : 1)
+                Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+                Behavior on progress { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            }
         }
     }
 
@@ -1728,43 +1745,97 @@ Item {
         id: hbtn
         required property string glyph
         required property string hint
+        required property int btnIndex
+        property int hoveredIndex: -1
         property bool active: false
         property color accent: utilModule.colAccent
         property color ink: Matus.Theming.surfaceOn
         readonly property bool engaged: hovered || visualFocus
-        Layout.preferredWidth: 30
+        readonly property bool anyHovered: hoveredIndex >= 0
+        readonly property bool isNeighbor: anyHovered && Math.abs(hoveredIndex - btnIndex) === 1
+        property real hoverProgress: engaged ? 1 : 0
+        Behavior on hoverProgress {
+            NumberAnimation {
+                duration: hbtn.engaged ? 155 : 125
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Layout.preferredWidth: 28
         Layout.preferredHeight: 32
         padding: 0
         hoverEnabled: true
         Accessible.name: hint
-        ToolTip.visible: hovered && !down
-        ToolTip.delay: 550
-        ToolTip.text: hint
         HoverHandler { cursorShape: Qt.PointingHandCursor }
 
-        background: Item {
-            Rectangle {
-                anchors.centerIn: parent
-                width: 26
-                height: 26
-                radius: ButtonShape.radius(height, hbtn.down, hbtn.active)
-                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                color: Qt.alpha(hbtn.accent, hbtn.down ? 0.24 : hbtn.engaged ? 0.16 : hbtn.active ? 0.10 : 0)
-                Behavior on color { ColorAnimation { duration: 120 } }
+        ToolTip {
+            visible: hbtn.hovered && !hbtn.down
+            delay: 360
+            y: hbtn.height + 6
+            x: {
+                const centered = (hbtn.width - implicitWidth) / 2;
+                if (hbtn.btnIndex === 0) return Math.max(centered, -6);
+                if (hbtn.btnIndex >= 7) return Math.min(centered, hbtn.width - implicitWidth + 4);
+                return centered;
+            }
+            padding: 0
+            topPadding: 4
+            bottomPadding: 4
+            leftPadding: 9
+            rightPadding: 9
+            enter: Transition {
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120; easing.type: Easing.OutCubic }
+            }
+            exit: Transition {
+                NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 90 }
+            }
+            background: Rectangle {
+                radius: 8
+                color: Matus.Theming.surfaceContainerHighest
+                border.width: 1
+                border.color: Qt.alpha(utilModule.colText, 0.10)
+            }
+            contentItem: CrispText {
+                text: hbtn.hint
+                font.pixelSize: 11
+                weightAxis: 500
+                color: utilModule.colText
             }
         }
-        contentItem: CrispIcon {
-            iconSize: 17
-            text: hbtn.glyph
-            color: hbtn.active || hbtn.engaged ? hbtn.accent : hbtn.ink
-            fill: hbtn.active || hbtn.engaged ? 1 : 0
-            scale: hbtn.down ? 0.88 : 1
-            rotation: !hbtn.engaged ? 0 : hbtn.glyph === "settings" ? 60
-                : hbtn.glyph === "palette" ? -18 : hbtn.glyph === "sticky_note_2" ? -8 : 0
-            Behavior on rotation { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
-            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-            Behavior on fill { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+
+        background: Item {}
+        contentItem: Item {
+            HeaderActionIcon {
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: hbtn.down ? 0.5 : -hbtn.hoverProgress
+                name: hbtn.glyph
+                progress: hbtn.hoverProgress
+                active: hbtn.active
+                ink: hbtn.active || hbtn.engaged ? hbtn.accent : hbtn.ink
+                opacity: hbtn.down ? 0.78
+                    : hbtn.engaged || hbtn.active ? 1.0
+                    : hbtn.isNeighbor ? 0.84
+                    : hbtn.anyHovered ? 0.76
+                    : 0.86
+                scale: hbtn.down ? 0.94 : 1 + 0.10 * hbtn.hoverProgress
+                Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                Behavior on ink { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+            }
+
+            // Crisp floating micro-bar indicator (never a background box behind the glyph)
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 2.0
+                width: hbtn.down ? 6 : hbtn.engaged ? 10 : hbtn.active ? 3 : 0
+                height: hbtn.engaged ? 2 : 3
+                radius: height / 2
+                color: hbtn.accent
+                opacity: hbtn.engaged ? 1.0 : hbtn.active ? (hbtn.anyHovered ? 0.50 : 0.92) : 0
+                Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                Behavior on height { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 140 } }
+            }
         }
     }
 
@@ -1895,10 +1966,10 @@ Item {
         contentItem: RowLayout {
             spacing: 10
 
-            MaterialSymbol {
-                text: setting.glyph
-                iconSize: 18
-                color: setting.checked ? utilModule.colAccent : utilModule.colSubtext
+            VectorIcon {
+                name: setting.glyph
+                size: 18
+                ink: setting.checked ? utilModule.colAccent : utilModule.colSubtext
             }
 
             CrispText {
@@ -2082,73 +2153,102 @@ Item {
 
             // Quick shortcuts and system actions
             Rectangle {
-                Layout.preferredWidth: shortcuts.implicitWidth + 10
+                id: shortcutPill
+                property int hoveredIdx: -1
+                Layout.preferredWidth: shortcuts.implicitWidth + 14
                 Layout.preferredHeight: 32
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 visible: utilModule.activeSection === ""
                 radius: 16
                 color: Matus.Theming.surfaceContainer
+                border.width: 1
+                border.color: Qt.alpha(utilModule.colText, 0.07)
 
                 RowLayout {
                     id: shortcuts
                     anchors.centerIn: parent
                     spacing: 2
                     HeaderQuickBtn {
-                        glyph: "more_horiz"
+                        btnIndex: 0
+                        hoveredIndex: shortcutPill.hoveredIdx
+                        glyph: "more"
                         hint: "More"
+                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: root.switchMode("more", false)
                     }
                     HeaderQuickBtn {
+                        btnIndex: 1
+                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "lyrics"
                         hint: Config.options.bar.showMediaLyrics ? "Hide bar lyrics" : "Show bar lyrics"
                         active: Config.options.bar.showMediaLyrics
                         Accessible.role: Accessible.Button
                         Accessible.checkable: true
                         Accessible.checked: active
+                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: Config.options.bar.showMediaLyrics = !Config.options.bar.showMediaLyrics
                     }
 
                     HeaderQuickBtn {
-                        glyph: "sticky_note_2"
+                        btnIndex: 2
+                        hoveredIndex: shortcutPill.hoveredIdx
+                        glyph: "notes"
                         hint: "Notepad"
+                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: root.switchMode("notes", false)
                     }
 
                     HeaderQuickBtn {
+                        btnIndex: 3
+                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "palette"
                         hint: "Color Picker"
+                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: utilModule.triggerColorPicker()
                     }
 
                     HeaderQuickBtn {
-                        glyph: "auto_awesome_mosaic"
+                        btnIndex: 4
+                        hoveredIndex: shortcutPill.hoveredIdx
+                        glyph: "wallsort"
                         hint: "Sort wallpapers by theme color"
+                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: root.switchMode("wallsort", false)
                     }
 
                     HeaderQuickBtn {
-                        glyph: "equalizer"
+                        btnIndex: 5
+                        hoveredIndex: shortcutPill.hoveredIdx
+                        glyph: "taskmanager"
                         hint: "Task Manager"
+                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: root.switchMode("taskmanager", false)
                     }
 
                     HeaderQuickBtn {
+                        btnIndex: 6
+                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "settings"
                         hint: "Quick Settings"
+                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: utilModule.activeSection = "settings"
                     }
 
                     Rectangle {
                         Layout.preferredWidth: 1
                         Layout.preferredHeight: 14
-                        Layout.leftMargin: 2
-                        Layout.rightMargin: 2
-                        color: Qt.alpha(utilModule.colText, 0.16)
+                        Layout.leftMargin: 4
+                        Layout.rightMargin: 4
+                        color: Qt.alpha(utilModule.colText, shortcutPill.hoveredIdx >= 0 ? 0.10 : 0.16)
+                        Behavior on color { ColorAnimation { duration: 140 } }
                     }
 
                     HeaderQuickBtn {
+                        btnIndex: 7
+                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "lock"
                         hint: "Lock Screen"
+                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: {
                             root.collapseToIdle();
                             Quickshell.execDetached(["sh", "-c", "qs ipc call lock lock >/dev/null 2>&1 || pidof hyprlock || hyprlock"]);
@@ -2156,10 +2256,13 @@ Item {
                     }
 
                     HeaderQuickBtn {
-                        glyph: "power_settings_new"
+                        btnIndex: 8
+                        hoveredIndex: shortcutPill.hoveredIdx
+                        glyph: "power"
                         hint: "Power Menu"
                         accent: Theme.colors.error ?? "#ffb4ab"
-                        ink: accent
+                        ink: Qt.alpha(Theme.colors.error ?? "#ffb4ab", 0.85)
+                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: root.switchMode("powermenu", false)
                     }
                 }

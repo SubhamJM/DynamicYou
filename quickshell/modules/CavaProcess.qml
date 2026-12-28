@@ -8,9 +8,12 @@ Item {
     
     property bool active: false
     property bool wings: false
+    property string inputSource: ""
+    readonly property bool metering: inputSource !== ""
+    readonly property bool running: cavaProc.running
     property real response: 0
-    readonly property real attack: wings ? 0.28 + 0.72 * response : 0.48
-    readonly property real release: wings ? 0.08 + 0.92 * response * response : 0.14
+    readonly property real attack: metering ? 0.72 : wings ? 0.28 + 0.72 * response : 0.48
+    readonly property real release: metering ? 0.30 : wings ? 0.08 + 0.92 * response * response : 0.14
     property int bars: 5
     property var points: []
     property var peaks: []
@@ -25,11 +28,12 @@ Item {
 
     Process {
         id: cavaProc
-        running: root.active
         command: [
             Qt.resolvedUrl("../scripts/cava_runner.sh").toString().replace(/^file:\/\//, "") || (Quickshell.env("HOME") + "/.config/quickshell/scripts/cava_runner.sh"),
-            root.bars.toString(), root.wings ? "wings" : "standard"
+            root.bars.toString(), root.metering ? "finder" : root.wings ? "wings" : "standard",
+            root.inputSource
         ]
+        running: root.active
         
         stdout: SplitParser {
             splitMarker: "\n"
@@ -57,6 +61,7 @@ Item {
                     var now = Date.now();
                     var isSignaled = (rawPeak >= 2) || ((sum / root.bars) >= 0.35);
                     if (isSignaled) {
+                        if (root.metering) signalExpiry.restart();
                         root.lastAudioTime = now;
                         root.audioSignalActive = true;
                         root._zeroSent = false;
@@ -108,9 +113,17 @@ Item {
         }
     }
     
+    // Suspended Pulse sources can stop delivering frames without sending zeros.
+    Timer {
+        id: signalExpiry
+        interval: 420
+        onTriggered: root.audioSignalActive = false
+    }
+
     // Clean reset when inactive
     onActiveChanged: {
         if (!active) {
+            signalExpiry.stop();
             _smoothed = [];
             _peaks = [];
             points = [];

@@ -171,22 +171,6 @@ FocusScope {
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
     }
-    component Btn: Matus.MatusButton {
-        buttonHeight: 32
-        showIcon: false
-        size: Matus.MatusButton.Size.S
-        textAlignment: Text.AlignHCenter
-        customColor: active ? Theme.accent : Theme.glassHighest
-        customTextColor: active ? Theme.onAccent : Theme.text
-        opacity: enabled ? 1 : .45
-        Accessible.name: text
-    }
-    component Tool: Matus.MatusIconButton {
-        buttonSize: 32
-        iconSize: 18
-        iconColor: Theme.text
-        bgColor: Theme.glassHigh
-    }
     component Field: Rectangle {
         property alias input: field
         property string hint
@@ -234,22 +218,21 @@ FocusScope {
         enabled: !writer.running && !snapshot.running
         RowLayout {
             spacing: 10
-            Tool { iconName: "arrow_back"; Accessible.name: "Back"; onClicked: page.back() }
+            IslandButton { iconName: "arrow_back"; Accessible.name: "Back"; onClicked: page.back() }
             Label {
                 Layout.fillWidth: true
                 text: page.editing ? (page.current < 0 ? "New focus profile" : "Edit focus profile") : "Focus profiles"
                 font.pixelSize: 19
-                font.weight: Font.Medium
+                font.weight: Font.Normal
             }
-            Btn {
+            IslandButton {
                 visible: page.ready && !page.confirming
                 text: page.editing && page.rows.length ? "Merge desktop" : "Capture session"
-                showIcon: false
                 onClicked: snapshot.running = true
             }
-            Btn { visible: !page.editing && page.ready; text: "New profile"; active: true; onClicked: page.edit(-1) }
-            Tool { visible: page.editing && page.current >= 0; iconName: "delete"; Accessible.name: "Delete profile"; onClicked: page.confirming = !page.confirming }
-            Tool { iconName: "close"; flat: true; Accessible.name: "Close"; onClicked: root.collapseToIdle() }
+            IslandButton { visible: !page.editing && page.ready; text: "New profile"; active: true; onClicked: page.edit(-1) }
+            IslandButton { visible: page.editing && page.current >= 0; iconName: "delete"; Accessible.name: "Delete profile"; onClicked: page.confirming = !page.confirming }
+            IslandButton { iconName: "close"; Accessible.name: "Close"; onClicked: root.collapseToIdle() }
         }
         Label { visible: !page.editing && !!page.error; text: page.error }
         ListView {
@@ -284,12 +267,10 @@ FocusScope {
                         }
                     }
                     Label { visible: modelData.apps.length > 4; text: "+" + (modelData.apps.length-4); color: Theme.subtext }
-                    Tool { iconName: "edit"; Accessible.name: "Edit profile"; onClicked: page.edit(index) }
-                    Btn {
+                    IslandButton { iconName: "edit"; Accessible.name: "Edit profile"; onClicked: page.edit(index) }
+                    IslandButton {
                         text: modelData.apps.some(a => a.window !== undefined) ? "Restore" : "Start"
                         active: true
-                        showIcon: true
-                        iconName: "play_arrow"
                         onClicked: {
                             Quickshell.execDetached(["python3",page.script,"run",String(index)]);
                             root.collapseToIdle();
@@ -434,7 +415,7 @@ FocusScope {
         RowLayout {
             visible: page.editing
             spacing: 8
-            Btn {
+            IslandButton {
                 visible: !page.confirming
                 text: page.selectedOnly ? "All apps" : page.rows.length + " selected"
                 enabled: page.rows.length > 0
@@ -446,8 +427,8 @@ FocusScope {
                 color: Theme.subtext
                 font.pixelSize: 12
             }
-            Btn { visible: page.confirming; text: "Cancel"; onClicked: page.confirming = false }
-            Btn {
+            IslandButton { visible: page.confirming; text: "Cancel"; onClicked: page.confirming = false }
+            IslandButton {
                 active: true
                 text: page.confirming ? "Delete" : page.current < 0 ? "Save profile" : "Save changes"
                 enabled: page.confirming || (!!title.text.trim() && page.rows.length > 0 && page.dirty)

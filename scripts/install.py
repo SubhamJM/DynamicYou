@@ -569,9 +569,9 @@ def install_deps(selected, browser, updating=False):
             "xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xorg-xwayland xdg-utils "
             "sddm qt6-svg qt6-declarative gcc make binutils pkgconf pixman libdrm wayland "
             "imagemagick wl-clipboard cliphist grim slurp swappy ffmpeg qt6-5compat qt6-multimedia qt6-multimedia-ffmpeg wf-recorder "
-            "kitty yazi fd playerctl brightnessctl pamixer cava upower networkmanager iw bluez bluez-utils "
+            "kitty yazi fd playerctl brightnessctl pamixer songrec libpulse cava upower networkmanager iw bluez bluez-utils "
             "pipewire pipewire-pulse wireplumber power-profiles-daemon gnome-keyring libsecret dnsmasq iptables "
-            "curl dbus jq socat libnotify python python-dbus python-gobject python-pillow python-pygments python-pyudev qrencode translate-shell "
+            "curl dbus jq socat libnotify python python-dbus python-gobject kdeconnect python-pillow python-pygments python-pyudev qrencode 7zip translate-shell "
             "tesseract tesseract-data-eng "
             "papirus-icon-theme noto-fonts noto-fonts-emoji ttf-jetbrains-mono-nerd inter-font fastfetch fish "
             "neovim eza git zsh zsh-autosuggestions zsh-syntax-highlighting direnv zoxide lazygit").split()

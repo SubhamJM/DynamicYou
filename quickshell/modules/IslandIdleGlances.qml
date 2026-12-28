@@ -68,7 +68,7 @@ Item {
         Layout.alignment: Qt.AlignVCenter
         font.family: "Google Sans Flex"
         font.pixelSize: 15
-        font.weight: Font.Medium
+        font.weight: Font.Normal
         renderType: Text.NativeRendering
         color: root.fgPrimary
     }
@@ -93,8 +93,11 @@ Item {
         Behavior on x { enabled: root.editing; NumberAnimation { duration: 175; easing.type: Easing.OutCubic } }
         Layout.alignment: Qt.AlignVCenter
         spacing: 4
-        GlanceIcon {
-            text: {
+        VectorIcon {
+            Layout.alignment: Qt.AlignVCenter
+            size: 17
+            ink: root.accentColor
+            name: {
                 const wx = root.forecast;
                 if (!wx) return "cloud";
                 const kind = WeatherSource.kindFor(wx.code, !wx.isDay);
@@ -124,22 +127,23 @@ Item {
         GlanceLabel { text: Qt.formatTime(root.clockDate, "hh:mm") }
     }
 
-    GlanceIcon {
+    VectorIcon {
         id: connection
         anchors.verticalCenter: parent.verticalCenter
         x: root.offset(2)
         Behavior on x { enabled: root.editing; NumberAnimation { duration: 175; easing.type: Easing.OutCubic } }
-        onTextChanged: networkPulse.restart()
+        size: 16
+        onNameChanged: networkPulse.restart()
         SequentialAnimation on scale {
             id: networkPulse
             running: false
             NumberAnimation { from: 0.7; to: 1.12; duration: 125; easing.type: Easing.OutCubic }
             NumberAnimation { to: 1; duration: 125; easing.type: Easing.OutQuad }
         }
-        text: !root.isNetConnected ? "android_cell_5_bar_off"
+        name: !root.isNetConnected ? "cell_off"
             : root.ethernetConnected ? "lan"
-            : root.wifiSignalPct < 50 ? "android_cell_4_bar" : "android_cell_5_bar"
-        color: root.isNetConnected ? root.accentColor : Qt.alpha(root.fgPrimary, 0.6)
+            : root.wifiSignalPct < 50 ? "cell_med" : "cell_full"
+        ink: root.isNetConnected ? root.accentColor : Qt.alpha(root.fgPrimary, 0.6)
     }
 
     MatusBatteryCapsule {
@@ -191,7 +195,7 @@ Item {
         visible: root.editing
         width: 28; height: 28; radius: 14
         color: root.accentColor
-        GlanceIcon { anchors.centerIn: parent; text: "check"; color: Theme.onAccent }
+        VectorIcon { anchors.centerIn: parent; name: "check"; size: 16; ink: Theme.onAccent }
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor

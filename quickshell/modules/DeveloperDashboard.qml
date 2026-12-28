@@ -19,55 +19,6 @@ FocusScope {
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
     }
-    component Btn: Controls.AbstractButton {
-        id: action
-        property bool active: false
-        property bool flat: false
-        required property string glyph
-        implicitHeight: 32
-        implicitWidth: labelRow.implicitWidth + 24
-        padding: 0
-        hoverEnabled: true
-        Accessible.name: text
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
-        background: Rectangle {
-            radius: 10
-            color: action.active ? Theme.accent : action.flat ? "transparent" : Theme.glassHigh
-            Rectangle {
-                anchors.fill: parent
-                radius: parent.radius
-                color: Qt.alpha(action.active ? Theme.onAccent : Theme.accent,
-                    action.down ? .17 : action.hovered || action.visualFocus ? .09 : 0)
-                Behavior on color { ColorAnimation { duration: 110 } }
-            }
-        }
-        contentItem: Item {
-            Row {
-                id: labelRow
-                anchors.centerIn: parent
-                spacing: 7
-                Matus.MatusIcon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: action.glyph
-                    color: actionLabel.color
-                    font.pixelSize: 16
-                }
-                Label {
-                    id: actionLabel
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: action.text
-                    font.pixelSize: 13
-                    color: action.active ? Theme.onAccent : action.flat ? Theme.accent : Theme.text
-                }
-            }
-        }
-    }
-    component Tool: Matus.MatusIconButton {
-        buttonSize: 32
-        iconSize: 18
-        iconColor: Theme.text
-        bgColor: Theme.glassHigh
-    }
     property var dataSet: ({repos: [], ports: []})
     property string error: ""
     property bool showPorts: false
@@ -157,7 +108,7 @@ FocusScope {
         spacing: 12
         RowLayout {
             spacing: 10
-            Tool { iconName: "arrow_back"; Accessible.name: "Back"; onClicked: page.back() }
+            IslandButton { iconName: "arrow_back"; Accessible.name: "Back"; onClicked: page.back() }
             Label { Layout.fillWidth: true; text: inspector.path ? inspector.title : "Developer dashboard"; font.pixelSize: 19 }
             Rectangle {
                 visible: !inspector.path
@@ -193,8 +144,8 @@ FocusScope {
                 color: Theme.subtext
                 font.pixelSize: 12
             }
-            Tool { visible: !inspector.path; iconName: "refresh"; Accessible.name: "Refresh"; enabled: !scan.running; onClicked: scan.running = true }
-            Tool { iconName: "close"; flat: true; Accessible.name: "Close"; onClicked: root.collapseToIdle() }
+            IslandButton { visible: !inspector.path; iconName: "refresh"; Accessible.name: "Refresh"; enabled: !scan.running; onClicked: scan.running = true }
+            IslandButton { iconName: "close"; Accessible.name: "Close"; onClicked: root.collapseToIdle() }
         }
         DeveloperGit {
             id: inspector
@@ -335,10 +286,9 @@ FocusScope {
                             text: page.showPorts ? (details.row.project || "")
                                 : (details.row.ahead ? "↑ " + details.row.ahead : "") + (details.row.behind ? "   ↓ " + details.row.behind : "")
                         }
-                        Btn {
+                        IslandButton {
                             visible: !page.showPorts
                             flat: true
-                            glyph: "history"
                             text: "History"
                             onClicked: inspector.open(page.value, "")
                         }
@@ -430,17 +380,15 @@ FocusScope {
                     }
                     RowLayout {
                         spacing: 8
-                        Btn {
+                        IslandButton {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
-                            glyph: page.copied && page.copied === page.value ? "check" : "content_copy"
                             text: page.copied && page.copied === page.value ? "Copied" : page.showPorts ? "Copy address" : "Copy path"
                             onClicked: page.copy(page.value)
                         }
-                        Btn {
+                        IslandButton {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
-                            glyph: page.showPorts ? "open_in_new" : "terminal"
                             text: page.showPorts ? "Open HTTP" : "Open terminal"
                             active: true
                             onClicked: page.launch()

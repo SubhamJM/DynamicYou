@@ -153,7 +153,8 @@ Item {
     }
     CavaProcess {
         id: smallSpectrum
-        active: !Prefs.wingEnabled && dash.isMediaPlaying && !root.notchHidden && (root.activeMode === "idle" || root.activeMode === "hover")
+        active: !Prefs.wingEnabled && dash.isMediaPlaying && !root.notchHidden
+            && (root.activeMode === "idle" || root.activeMode === "hover")
         bars: 5
     }
 

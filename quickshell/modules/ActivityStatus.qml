@@ -6,6 +6,7 @@ import qs
 
 Item {
     id: status
+    signal phoneReceived(var receipt)
     property var transfers: []
     property string folder: ""
     property int cursor: 0
@@ -32,6 +33,10 @@ Item {
             onRead: line => {
                 try {
                     const data = JSON.parse(line)
+                    if (data.phoneReceipt) {
+                        status.phoneReceived(data.phoneReceipt)
+                        return
+                    }
                     status.folder = data.folder
                     status.transfers = data.rows
                 } catch (e) { console.warn("Invalid activity update") }

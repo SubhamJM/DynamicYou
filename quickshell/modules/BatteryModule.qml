@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import "ButtonShape.js" as ButtonShape
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import QtQuick.Controls
@@ -113,7 +114,6 @@ Item {
     component Readout: BatteryLabel {
         font.family: Theme.fontFamilyNerd
         font.pixelSize: 12
-        weightAxis: 550
         tabular: true
     }
 
@@ -300,11 +300,10 @@ Item {
     // SHARED TYPOGRAPHY & SURFACE PRIMITIVES (MusicModule parity)
     // ========================================================
     component BatteryLabel: Text {
-        property int weightAxis: 440
         property bool tabular: false
         font.family: "Google Sans Flex"
         font.pixelSize: 12
-        font.weight: weightAxis >= 580 ? Font.DemiBold : (weightAxis >= 480 ? Font.Medium : Font.Normal)
+        font.weight: Font.Normal
         font.features: tabular ? ({ "tnum": 1 }) : ({})
         renderType: Text.NativeRendering
         font.hintingPreference: Font.PreferNoHinting
@@ -317,7 +316,7 @@ Item {
         buttonSize: 32
         iconName: glyph
         iconSize: 17
-        bgColor: batteryModule.tileSurface
+        flat: true
         hoverColor: Qt.alpha(batteryModule.tone.accent, 0.22)
         iconColor: batteryModule.tone.accent
         Accessible.name: label
@@ -390,7 +389,6 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             text: stat.value
             font.pixelSize: 15
-            weightAxis: 570
             tabular: true
         }
         BatteryLabel {
@@ -427,7 +425,7 @@ Item {
                 spacing: 10
                 MaterialSymbol { text: setting.glyph; iconSize: 17; color: batteryModule.quiet }
                 BatteryLabel { text: setting.text; Layout.fillWidth: true; font.pixelSize: 13 }
-                BatteryLabel { text: setting.value; color: batteryModule.tone.accent; tabular: true; weightAxis: 540 }
+                BatteryLabel { text: setting.value; color: batteryModule.tone.accent; tabular: true }
                 MaterialSymbol { text: "swap_horiz"; iconSize: 15; color: batteryModule.quiet }
             }
         }
@@ -453,8 +451,7 @@ Item {
             BatteryLabel {
                 Layout.fillWidth: true
                 text: batteryModule.activityOpen ? "Battery activity" : "Power & battery"
-                font.pixelSize: 17
-                weightAxis: 580
+                font.pixelSize: 18
             }
             AbstractButton {
                 id: activityButton
@@ -473,26 +470,68 @@ Item {
                     radius: ButtonShape.radius(height, activityButton.down, false)
                     Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     color: activityButton.hovered || activityButton.visualFocus
-                        ? Qt.alpha(batteryModule.tone.accent, 0.22) : batteryModule.tileSurface
+                        ? Qt.alpha(batteryModule.tone.accent, 0.20) : "transparent"
+                    border.width: activityButton.hovered || activityButton.visualFocus ? 1 : 0
+                    border.color: Qt.alpha(batteryModule.tone.accent, 0.42)
                     Behavior on color { ColorAnimation { duration: 120 } }
                 }
                 contentItem: Item {
-                    Row {
+                    id: pulseGlyph
+                    property real hoverP: activityButton.hovered || activityButton.visualFocus ? 1 : 0
+                    Behavior on hoverP { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                    Item {
                         anchors.centerIn: parent
-                        height: 14
-                        spacing: 2
-                        scale: activityButton.down ? 0.88 : 1
-                        Behavior on scale { NumberAnimation { duration: 100 } }
-                        Repeater {
-                            model: 3
-                            delegate: Rectangle {
-                                required property int index
-                                anchors.bottom: parent.bottom
-                                width: 3
-                                height: activityButton.hovered ? [11, 7, 14][index] : [6, 14, 10][index]
-                                radius: 1.5
-                                color: batteryModule.tone.accent
-                                Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        width: 18
+                        height: 18
+                        scale: activityButton.down ? 0.88 : (1 + 0.08 * pulseGlyph.hoverP)
+                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+                        // Subtle horizontal baseline tick marks
+                        Rectangle {
+                            x: 1.5
+                            y: 9.2
+                            width: 15
+                            height: 1
+                            radius: 0.5
+                            color: Qt.alpha(batteryModule.tone.accent, 0.18 + 0.14 * pulseGlyph.hoverP)
+                        }
+
+                        // Crisp GPU-vector power-activity ECG pulse line
+                        Shape {
+                            anchors.fill: parent
+                            preferredRendererType: Shape.CurveRenderer
+                            ShapePath {
+                                strokeColor: batteryModule.tone.accent
+                                strokeWidth: 1.65
+                                capStyle: ShapePath.RoundCap
+                                joinStyle: ShapePath.RoundJoin
+                                fillColor: "transparent"
+                                startX: 1.6; startY: 9.7
+                                PathLine { x: 4.9; y: 9.7 }
+                                PathLine { x: 7.0; y: 4.2 - 1.0 * pulseGlyph.hoverP }
+                                PathLine { x: 10.1; y: 13.8 + 0.8 * pulseGlyph.hoverP }
+                                PathLine { x: 12.6; y: 7.2 - 0.8 * pulseGlyph.hoverP }
+                                PathLine { x: 14.0; y: 9.7 }
+                                PathLine { x: 16.4; y: 9.7 }
+                            }
+                        }
+
+                        // Crisp circular accent dot riding gently above the primary peak on hover
+                        Shape {
+                            anchors.fill: parent
+                            opacity: pulseGlyph.hoverP
+                            preferredRendererType: Shape.CurveRenderer
+                            ShapePath {
+                                strokeWidth: 0
+                                fillColor: batteryModule.white
+                                PathAngleArc {
+                                    centerX: 7.0
+                                    centerY: 3.2 - 1.0 * pulseGlyph.hoverP
+                                    radiusX: 1.15
+                                    radiusY: 1.15
+                                    startAngle: 0
+                                    sweepAngle: 360
+                                }
                             }
                         }
                     }
@@ -517,7 +556,6 @@ Item {
                     BatteryLabel {
                         text: batteryModule.hasBatteryLevel ? batteryModule.batteryLevel + "%" : "AC"
                         font.pixelSize: 38
-                        weightAxis: 595
                         color: batteryModule.levelColor
                     }
                     ColumnLayout {
@@ -526,7 +564,6 @@ Item {
                         BatteryLabel {
                             text: batteryModule.powerState
                             font.pixelSize: 14
-                            weightAxis: 560
                         }
                         BatteryLabel {
                             Layout.fillWidth: true
@@ -569,7 +606,6 @@ Item {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                         color: batteryModule.hours === period.modelData ? batteryModule.white : batteryModule.quiet
-                                        weightAxis: 500
                                         font.pixelSize: 11
                                     }
                                     onClicked: batteryModule.hours = modelData
@@ -616,12 +652,12 @@ Item {
                             readonly property int level: batteryModule.levels[index] ?? -1
                             x: Math.round(index * step)
                             width: Math.max(2, Math.round((index + 1) * step) - x - 2)
-                            height: level < 0 ? 2 : Math.max(3, Math.round((chart.height - 18) * level / 100))
+                            height: level < 0 ? 1 : Math.max(3, Math.round((chart.height - 18) * level / 100))
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 18
                             radius: 2
                             color: chart.selected === index ? batteryModule.white : level < 0
-                                ? batteryModule.tileSurface : level <= 15 ? Theme.error : batteryModule.tone.accent
+                                ? Qt.alpha(Theme.text, 0.18) : level <= 15 ? Theme.error : batteryModule.tone.accent
                             opacity: chart.selected < 0 || chart.selected === index ? 1 : 0.48
                             Behavior on opacity { NumberAnimation { duration: 100 } }
                         }
@@ -687,7 +723,7 @@ Item {
             visible: !batteryModule.activityOpen
             Layout.fillWidth: true
             spacing: 8
-            BatteryLabel { text: "Power mode"; color: batteryModule.quiet; weightAxis: 500 }
+            BatteryLabel { text: "Power mode"; color: batteryModule.quiet }
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 40
@@ -738,7 +774,7 @@ Item {
                                         iconSize: 15
                                         color: mode.ink
                                     }
-                                    BatteryLabel { text: mode.Accessible.name; color: mode.ink; weightAxis: 490 }
+                                    BatteryLabel { text: mode.Accessible.name; color: mode.ink }
                                 }
                             }
                             onClicked: if (index !== modes.selection) batteryModule.setPowerProfile(modelData)

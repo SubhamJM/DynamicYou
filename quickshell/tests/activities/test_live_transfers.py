@@ -9,7 +9,36 @@ from unittest.mock import patch
 from gi.repository import GLib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from live_transfers import Transfers
+from live_transfers import Transfers, phone_receipt
+
+
+class PhoneReceiptTests(unittest.TestCase):
+    plugin = "/modules/kdeconnect/devices/example/share"
+
+    def receipt(self, uri):
+        return phone_receipt(self.plugin, GLib.Variant("(s)", (uri,)))
+
+    def test_completed_file_with_escaped_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "photo #1 (copy).jpg"
+            self.assertIsNone(self.receipt(file.as_uri()))
+            file.touch()
+            self.assertEqual(self.receipt(file.as_uri()), {
+                "kind": "file", "name": file.name, "folder": directory,
+            })
+            alias = file.with_name("alias")
+            alias.symlink_to(file)
+            self.assertIsNone(self.receipt(alias.as_uri()))
+            self.assertIsNone(self.receipt(file.parent.as_uri()))
+
+    def test_link_keeps_payload_private(self):
+        self.assertEqual(self.receipt("https://example.org/?private=true"), {"kind": "link"})
+        for value in ("file://other-host/home/a", "https://", "data:text/plain,hello", "https://["):
+            self.assertIsNone(self.receipt(value))
+
+    def test_reject_wrong_signal_shape_or_path(self):
+        self.assertIsNone(phone_receipt(self.plugin, GLib.Variant("(i)", (42,))))
+        self.assertIsNone(phone_receipt("/other/share", GLib.Variant("(s)", ("https://example.org",))))
 
 
 class TransferTests(unittest.TestCase):

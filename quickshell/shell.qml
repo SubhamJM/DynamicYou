@@ -169,6 +169,7 @@ ShellRoot {
 
     readonly property alias hotspot: hotspotController
     readonly property alias notepadStore: notesData
+    property var externalNoteDraft: null // Keep unsaved work through panel unloads only.
     readonly property bool hotspotPanelOpen: activeMode === "hotspot"
     readonly property bool notesPinned: activeMode === "notes" && (notesMod?.isPinned ?? false)
 
@@ -200,6 +201,30 @@ ShellRoot {
     property string initialSettingsPage: "keybinds"
     property string previousExpandedMode: "theme"
     property string developerReturnMode: "idle"
+    DesktopModules.PhoneBridge {
+        id: phoneEngine
+        pageOpen: root.activeMode === "phone"
+        locked: root.recognitionLocked
+    }
+    readonly property alias phoneBridge: phoneEngine
+    DesktopModules.PhoneArrival {
+        id: phoneArrival
+        blocked: root.arrivalBlocked || root.dndEnabled || !root.isServerReady
+        edgeOccupied: phoneEngine.sharing || phoneEngine.busy || !!phoneEngine.directRecipient
+    }
+    function showPhoneReceipt(receipt) {
+        const output = Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name)
+        phoneArrival.present(receipt, output ?? Quickshell.screens[0])
+    }
+    property string phoneReturnMode: "idle"
+    DesktopModules.AmbientMixer { id: ambientEngine }
+    readonly property alias ambientMixer: ambientEngine
+    property string ambientReturnMode: "idle"
+    DesktopModules.SoundMixEngine { id: mixEngine; panelOpen: root.activeMode === "mixer" }
+    readonly property alias soundMix: mixEngine
+    property string mixerReturnMode: "idle"
+    property string recognitionReturnMode: "idle"
+    readonly property bool recognitionLocked: LockConfig.locked
     property string powerMenuReturnMode: "idle"
     property bool isWorkspacePeeking: false
     property bool isScreenRecording: false
@@ -546,6 +571,16 @@ ShellRoot {
             }
             globalNotifModel.insert(0, record);
 
+            // Text shares are reported via KNotification, not the file completion
+            // signal. Retain the notification's actions without duplicating its popup.
+            const hints = notification.hints
+            if (hints?.["x-kde-eventId"] === "textShareReceived"
+                    && (hints["x-kde-appname"] === "kdeconnect" || appNameText === "KDE Connect"
+                        || record.desktopId === "org.kde.kdeconnect.daemon")) {
+                root.showPhoneReceipt({ kind: "text" })
+                return
+            }
+
             const dndSelfNotice = appNameText === "Do Not Disturb" && Date.now() < root.allowDndNoticeUntil;
             if (dndSelfNotice) root.allowDndNoticeUntil = 0;
             if (root.isServerReady && (!root.dndEnabled || dndSelfNotice) && root.activeMode !== "notifications" && progress < 0) {
@@ -627,6 +662,10 @@ ShellRoot {
         root.settingsOpen = true;
     }
 
+    function usesIslandControls(mode) {
+        return ["more", "profiles", "liveCrop", "developer", "recognize", "mixer", "ambient", "phone"].includes(mode);
+    }
+
     function switchMode(newMode, fromShortcut = false) {
         if (newMode === "engine") return;
         if (newMode === "wallpaper" && Prefs.wallPickerStyle === "radial") {
@@ -640,7 +679,8 @@ ShellRoot {
         modulesContainer.pendingPage = "";
         modulesContainer.exitProgress = 0;
         if (!fromShortcut && root.isExpanding && newMode !== root.activeMode
-                && (root.activeMode === "utility" || newMode === "utility")
+                && (root.activeMode === "utility" || newMode === "utility"
+                    || (root.usesIslandControls(root.activeMode) && root.usesIslandControls(newMode)))
                 && !["idle", "hover", "osd"].includes(newMode)) {
             modulesContainer.pendingPage = newMode;
             pageExit.start();
@@ -651,7 +691,8 @@ ShellRoot {
 
     function commitMode(newMode, fromShortcut) {
         // An empty route would hide the dash and give an empty panel the full input mask.
-        if (!["idle", "hover", "osd", "switcher"].includes(newMode) && !root.getModuleSource(newMode)) {
+        if (newMode === "liveCrop" && LockConfig.locked) return;
+        if (!["idle", "hover", "osd", "switcher", "liveCrop"].includes(newMode) && !root.getModuleSource(newMode)) {
             modulesContainer.exitProgress = 0;
             root.collapseToIdle();
             return;
@@ -660,6 +701,14 @@ ShellRoot {
         if (root.activeMode === newMode) {
             root.collapseToIdle();
         } else {
+            if (newMode === "phone")
+                root.phoneReturnMode = ["more", "launcher"].includes(root.activeMode) ? root.activeMode : "idle";
+            if (newMode === "ambient")
+                root.ambientReturnMode = ["more", "launcher"].includes(root.activeMode) ? root.activeMode : "idle";
+            if (newMode === "mixer")
+                root.mixerReturnMode = ["more", "launcher", "music"].includes(root.activeMode) ? root.activeMode : "idle";
+            if (newMode === "recognize")
+                root.recognitionReturnMode = ["more", "launcher", "music"].includes(root.activeMode) ? root.activeMode : "idle";
             if (newMode === "developer")
                 root.developerReturnMode = ["more", "launcher", "taskmanager"].includes(root.activeMode) ? root.activeMode : "idle";
             if (newMode === "powermenu")
@@ -676,7 +725,7 @@ ShellRoot {
 
     // Dynamic Module Lazy Loader & State
     property var shelfFiles: []
-    function addShelfFiles(urls) {
+    function addShelfFiles(urls, reveal = true) {
         const incoming = []
         for (const url of urls) {
             const value = url.toString()
@@ -686,7 +735,7 @@ ShellRoot {
         }
         if (!incoming.length) return false
         shelfFiles = [...new Set(incoming.concat(shelfFiles))]
-        if (activeMode !== "shelf") switchMode("shelf", true)
+        if (reveal && activeMode !== "shelf") switchMode("shelf", true)
         return true
     }
     property string loadedExpandedMode: ""
@@ -900,6 +949,10 @@ ShellRoot {
             case "music":         return Qt.resolvedUrl("modules/MusicModule.qml");
             case "more":          return Qt.resolvedUrl("modules/MoreTools.qml");
             case "developer":     return Qt.resolvedUrl("modules/DeveloperDashboard.qml");
+            case "phone":         return Qt.resolvedUrl("modules/PhonePanel.qml");
+            case "ambient":       return Qt.resolvedUrl("modules/AmbientSounds.qml");
+            case "mixer":         return Qt.resolvedUrl("modules/SoundMixer.qml");
+            case "recognize":     return Qt.resolvedUrl("modules/MusicRecognition.qml");
             case "profiles":      return Qt.resolvedUrl("modules/FocusProfiles.qml");
             case "notes":         return Qt.resolvedUrl("modules/NotesModule.qml");
             case "cheatsheet":    return Qt.resolvedUrl("modules/KeybindsModule.qml");
@@ -918,6 +971,7 @@ ShellRoot {
     readonly property var themeMod:      (root.loadedExpandedMode === "theme") ? moduleLoader.item : null
     readonly property var wallMod:       (root.loadedExpandedMode === "wallpaper") ? moduleLoader.item : null
     readonly property var wallSortMod:   (root.loadedExpandedMode === "wallsort") ? moduleLoader.item : null
+    readonly property var phoneMod: (root.activeMode === "phone" && root.loadedExpandedMode === "phone") ? moduleLoader.item : null
     readonly property var transMod:      (root.loadedExpandedMode === "transition") ? moduleLoader.item : null
     readonly property var btMod:         (root.loadedExpandedMode === "bluetooth") ? moduleLoader.item : null
     readonly property var wifiMod:       (root.loadedExpandedMode === "wifi") ? moduleLoader.item : null
@@ -1074,6 +1128,7 @@ ShellRoot {
             calculatedWidth = (dim && dim.width !== undefined) ? dim.width : NotchConfig.modeDimensions["idle"].width;
         }
         if (activeMode === "switcher") calculatedWidth = altTab.implicitWidth
+        if (activeMode === "liveCrop") calculatedWidth = liveCrop.implicitWidth
         var maxW = (panel && panel.width > 32) ? (panel.width - 32) : 1920;
         return Math.min(maxW, calculatedWidth);
     }
@@ -1085,6 +1140,8 @@ ShellRoot {
 
         } else if (activeMode === "switcher") {
             calculatedHeight = altTab.implicitHeight;
+        } else if (activeMode === "liveCrop") {
+            calculatedHeight = liveCrop.implicitHeight;
         } else if (activeMode === "cheatsheet" && root.cheatsheetMod && root.cheatsheetMod.isAddingMode) {
             calculatedHeight = 500;
         } else if (activeMode === "launcher") {
@@ -1140,6 +1197,8 @@ ShellRoot {
                     : (root.utilMod.activeSection === "nightlight" ? root.utilMod.nightLightPanelHeight
                         : NotchConfig.calculateUtilityHeight(root.utilMod.activeSection)))
                 : 400;
+        } else if (activeMode === "mixer") {
+            calculatedHeight = root.loadedExpandedMode === "mixer" ? (moduleLoader.item?.calculatedHeight ?? 238) : 238;
         } else if (activeMode === "music") {
             calculatedHeight = (root.musicMod && root.musicMod.calculatedHeight) ? root.musicMod.calculatedHeight : NotchConfig.modeDimensions.music.height;
         } else if (activeMode === "pixiv") {
@@ -1276,6 +1335,15 @@ ShellRoot {
     }
 
     // Global Shortcuts
+    GlobalShortcut {
+        name: "selectLiveCrop"
+        onPressed: if (!root.settingsOpen && !root.isScreenshotIslandActive) liveCrop.choose()
+    }
+    GlobalShortcut {
+        name: "peekLiveCrop"
+        onPressed: if (!root.settingsOpen && !root.isScreenshotIslandActive) liveCrop.peek()
+        onReleased: liveCrop.release()
+    }
     GlobalShortcut {
         name: "toggleNotchLauncher"
         onPressed: {
@@ -1860,7 +1928,10 @@ ShellRoot {
                 if (root.settingsOpen) {
                     return fullMaskArea;
                 }
-                if (root.notesPinned || root.activeMode === "shelf") return notchContainer;
+                if (root.notesPinned || root.activeMode === "shelf" || root.activeMode === "liveCrop") return notchContainer;
+                // Leave the source app reachable when dragging into the phone card.
+                if (root.phoneMod?.embeddedPicker) return fullMaskArea;
+                if (root.phoneMod?.canSend || root.phoneMod?.pickingFiles) return notchContainer;
                 if (root.wallSortMod && root.wallSortMod.browsingFolder) return notchContainer;
                 if (root.activeMode !== "idle" && root.activeMode !== "hover" && root.activeMode !== "osd") {
                     return fullMaskArea;
@@ -1890,7 +1961,10 @@ ShellRoot {
             }
         }
 
-        WlrLayershell.keyboardFocus: (root.notesPinned || root.activeMode === "shelf") && !root.settingsOpen ? WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: root.activeMode === "liveCrop" && !root.settingsOpen ? WlrKeyboardFocus.None
+            : (root.notesPinned || root.activeMode === "shelf") && !root.settingsOpen ? WlrKeyboardFocus.OnDemand
+            : root.phoneMod?.pickingFiles && !root.phoneMod.embeddedPicker ? WlrKeyboardFocus.None
+            : root.phoneMod?.canSend && !root.phoneMod.pickingFiles ? WlrKeyboardFocus.OnDemand
             : (root.wallSortMod && root.wallSortMod.browsingFolder) ? WlrKeyboardFocus.None
             : (root.settingsOpen || (root.activeMode !== "idle" && root.activeMode !== "hover" && root.activeMode !== "compact" && root.activeMode !== "workspace_peek" && root.activeMode !== "dashboard_peek" && root.activeMode !== "osd" && (root.activeMode !== "switcher" || altTab.standalone)))
             ? WlrKeyboardFocus.Exclusive
@@ -2017,6 +2091,7 @@ ShellRoot {
             enabled: root.activeMode !== "idle" && root.activeMode !== "osd"
                 && !(root.activeMode === "wallsort" && root.wallSortMod?.sorting)
                 && !(root.wallSortMod && root.wallSortMod.browsingFolder)
+                && !root.phoneMod?.pickingFiles
                 && !root.notesPinned
             onClicked: {
                 root.collapseToIdle();
@@ -2272,7 +2347,9 @@ ShellRoot {
                 readonly property bool panelMotion: root.isExpanding ? root.activeMode !== "launcher"
                     : root.closingPanel && root.loadedExpandedMode !== "launcher"
                 readonly property bool isDirectSwitch: root.isExpanding && pageReveal.running
-                readonly property int morphDuration: (panelMotion || root.activeMode === "launcher") ? (root.closingPanel ? 215 : isDirectSwitch ? 220 : 265)
+                readonly property bool islandMotion: root.usesIslandControls(root.closingPanel ? root.loadedExpandedMode : root.activeMode)
+                readonly property int morphDuration: islandMotion ? (root.closingPanel ? 205 : isDirectSwitch ? 255 : 305)
+                    : (panelMotion || root.activeMode === "launcher") ? (root.closingPanel ? 215 : isDirectSwitch ? 220 : 265)
                     : root.closingPanel ? NotchConfig.animNotchExit
                     : root.isOsdMode ? NotchConfig.animOsdMorph
                     : !root.barAttached && root.activeMode === "hover" ? NotchConfig.animBarStretch
@@ -2282,7 +2359,9 @@ ShellRoot {
                     : isDirectSwitch ? NotchConfig.animNotchSwitch
                     : root.isExpanding ? NotchConfig.popupOpenDuration(root.targetWidth, root.targetHeight)
                     : NotchConfig.animNotchExit
-                readonly property var morphCurve: (panelMotion || root.activeMode === "launcher")
+                readonly property var morphCurve: islandMotion
+                    ? (root.closingPanel ? [0.34, 0, 0.23, 1, 1, 1] : [0.22, 0.04, 0.18, 1, 1, 1])
+                    : (panelMotion || root.activeMode === "launcher")
                     ? (root.closingPanel ? [0.32, 0.08, 0.26, 1, 1, 1] : [0.27, 0.16, 0.18, 1, 1, 1])
                     : root.closingPanel ? NotchConfig.curveAccel
                     : !root.barAttached && root.isDashMode
@@ -2351,7 +2430,8 @@ ShellRoot {
                         : notch.panelMotion ? 1 - NotchConfig.revealBetween(modulesContainer.expansion, 0.01, 0.27)
                         : Math.min(NotchConfig.revealBetween(root.targetHeight / Math.max(1, notch.height), 0.14, 0.85),
                             NotchConfig.revealBetween(root.targetWidth / Math.max(1, notch.width), 0.35, 0.90))
-                    opacity: dashBlend * surfaceReveal
+                    opacity: dashBlend * surfaceReveal * (notch.islandMotion && root.isExpanding
+                        ? 1 - NotchConfig.revealBetween(modulesContainer.expansion, 0, 0.22) : 1)
                     visible: opacity > 0.01
                     Behavior on dashBlend {
                         NumberAnimation {
@@ -2377,12 +2457,16 @@ ShellRoot {
                 Item {
                     id: modulesContainer
                     property size layoutSize: Qt.size(0, 0)
-                    readonly property bool fullBleed: ["more", "developer", "switcher", "music", "battery", "launcher", "theme", "wallpaper", "wallsort", "utility", "powermenu", "calendar", "activities", "anime", "deviceHub", "clipboard", "shelf", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
+                    readonly property bool fullBleed: ["liveCrop", "more", "developer", "recognize", "mixer", "ambient", "phone", "switcher", "music", "battery", "launcher", "theme", "wallpaper", "wallsort", "utility", "powermenu", "calendar", "activities", "anime", "deviceHub", "clipboard", "shelf", "translate", "imageText", "recorder"].includes(root.loadedExpandedMode)
                     readonly property int inset: fullBleed ? 0 : ["wifi", "hotspot", "bluetooth"].includes(root.loadedExpandedMode) ? 14 : 12
                     readonly property real expansion: Math.max(0, Math.min(1,
                         (notch.height - NotchConfig.modeDimensions.idle.height)
                         / Math.max(1, layoutSize.height - NotchConfig.modeDimensions.idle.height)))
                     readonly property real revealProgress: root.loadedExpandedMode === "launcher" ? 1
+                        // Fade out before the shrinking panel crops its controls.
+                        : notch.islandMotion ? Math.min(
+                            NotchConfig.revealBetween(expansion, root.closingPanel ? 0.66 : 0.32, 0.97),
+                            NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.72, 0.98))
                         : notch.panelMotion
                         ? Math.min(NotchConfig.revealBetween(expansion, 0.12, 0.84),
                             NotchConfig.revealBetween(notch.width / Math.max(1, layoutSize.width), 0.68, 0.99))
@@ -2462,6 +2546,16 @@ ShellRoot {
                         easing.bezierCurve: root.barAttached ? NotchConfig.curveMorph : NotchConfig.curvePanelSwitch
                     }
 
+                    DesktopModules.LiveCrop {
+                        id: liveCrop
+                        anchors.fill: parent
+                        visible: root.loadedExpandedMode === "liveCrop"
+                        expanded: root.activeMode === "liveCrop"
+                        locked: LockConfig.locked
+                        canSelect: root.isDashMode && !root.settingsOpen && !root.isScreenshotIslandActive
+                        onRequested: root.switchMode("liveCrop", true)
+                        onDismissed: root.collapseToIdle()
+                    }
                     DesktopModules.WindowSwitcher {
                         id: altTab
                         anchors.fill: parent
@@ -2475,11 +2569,11 @@ ShellRoot {
                         anchors.fill: parent
                         // Keep the hinge on the top edge of the island during panel changes.
                         transformOrigin: Item.Top
-                        scale: 1 - 0.023 * (1 - modulesContainer.pageBlend) - 0.014 * modulesContainer.exitProgress
+                        scale: notch.islandMotion ? 1 : 1 - 0.023 * (1 - modulesContainer.pageBlend) - 0.014 * modulesContainer.exitProgress
                         transform: Translate {
-                            x: 16 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
+                            x: notch.islandMotion ? 0 : 16 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
                                 + (modulesContainer.pendingPage === "utility" ? 8 : -8) * modulesContainer.exitProgress
-                            y: modulesContainer.entryDirection ? 0 : 7 * (1 - modulesContainer.pageBlend)
+                            y: notch.islandMotion ? 0 : modulesContainer.entryDirection ? 0 : 7 * (1 - modulesContainer.pageBlend)
                                 + (notch.panelMotion ? 0 : 6 * (1 - modulesContainer.revealProgress))
                         }
                         asynchronous: false
@@ -2641,6 +2735,7 @@ ShellRoot {
 
         ActivityStatus {
             id: liveStatus
+            onPhoneReceived: receipt => root.showPhoneReceipt(receipt)
             z: 3
             x: notchContainer.x + notch.x + notch.width + panel.activityBubbleGap
             y: root.barTopGap + (NotchConfig.modeDimensions.idle.height - height) / 2

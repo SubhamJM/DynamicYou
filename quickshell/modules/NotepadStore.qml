@@ -14,6 +14,10 @@ QtObject {
     property int savedRevision: 0
     property int writingRevision: 0
     property string error: ""
+    property var savedTasks: []
+    property string savedText: ""
+    property int taskRevision: 0
+    property int savedTaskRevision: 0
 
     property ListModel tasks: ListModel { dynamicRoles: true }
 
@@ -31,7 +35,7 @@ QtObject {
         const title = text.trim();
         if (!loaded || title === "") return false;
         tasks.append({ id: Date.now(), text: title, done: false });
-        scheduleSave();
+        saveTasks();
         return true;
     }
 
@@ -39,13 +43,13 @@ QtObject {
         const done = !tasks.get(index).done;
         tasks.setProperty(index, "done", done);
         completedCount += done ? 1 : -1;
-        scheduleSave();
+        saveTasks();
     }
 
     function removeTask(index) {
         if (tasks.get(index).done) completedCount--;
         tasks.remove(index);
-        scheduleSave();
+        saveTasks();
     }
 
     function clearCompleted() {
@@ -53,7 +57,7 @@ QtObject {
             if (tasks.get(i).done) tasks.remove(i);
         }
         completedCount = 0;
-        scheduleSave();
+        saveTasks();
     }
 
     function textForTasks(heading = false) {
@@ -63,6 +67,12 @@ QtObject {
             lines.push("- [" + (task.done ? "x" : " ") + "] " + task.text);
         }
         return lines.join("\n");
+    }
+
+    function saveTasks() {
+        taskRevision++;
+        revision++;
+        flush();
     }
 
     function scheduleSave() {
@@ -88,6 +98,8 @@ QtObject {
             onStreamFinished: {
                 try {
                     const data = JSON.parse(text);
+                    store.savedText = data.scratchpad;
+                    store.savedTasks = data.todos;
                     store.scratchpad = data.scratchpad;
                     store.tasks.clear();
                     store.completedCount = 0;
@@ -109,21 +121,39 @@ QtObject {
     }
 
     property Process saveProcess: Process {
-        command: ["python3", store.script, "save-stdin"]
+        command: ["python3", store.script, "patch-stdin"]
         stdinEnabled: true
+        property var snapshot: ({})
+        property int writingTasks: 0
         onStarted: {
             store.writingRevision = store.revision;
-            const todos = [];
-            for (let i = 0; i < store.tasks.count; i++) {
-                const task = store.tasks.get(i);
-                todos.push({ id: task.id, text: task.text, done: task.done });
+            writingTasks = store.taskRevision;
+            const patch = {};
+            if (store.scratchpad !== store.savedText) {
+                patch.scratchpad = store.scratchpad;
+                patch.baseText = store.savedText;
             }
-            write(JSON.stringify({ scratchpad: store.scratchpad, todos }) + "\n");
+            if (writingTasks !== store.savedTaskRevision) {
+                patch.baseTasks = store.savedTasks;
+                patch.todos = [];
+                for (let i = 0; i < store.tasks.count; i++) {
+                    const task = store.tasks.get(i);
+                    patch.todos.push({ id: task.id, text: task.text, done: task.done });
+                }
+            }
+            snapshot = patch;
+            write(JSON.stringify(patch) + "\n");
         }
         onExited: code => {
-            if (code === 0) store.savedRevision = store.writingRevision;
-            store.error = code === 0 ? "" : "Couldn’t save notes.";
-            if (store.writingRevision !== store.revision) saveTimer.restart();
+            if (code === 0) {
+                if (snapshot.todos !== undefined) store.savedTasks = snapshot.todos;
+                if (snapshot.scratchpad !== undefined) store.savedText = snapshot.scratchpad;
+                store.savedRevision = store.writingRevision;
+                store.savedTaskRevision = writingTasks;
+            }
+            snapshot = {};
+            store.error = code === 0 ? "" : code === 4 ? "Notes changed elsewhere. Reopen the shell." : "Couldn’t save notes.";
+            if (store.writingRevision !== store.revision) Qt.callLater(store.flush);
         }
     }
 }

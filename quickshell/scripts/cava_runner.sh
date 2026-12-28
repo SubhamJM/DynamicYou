@@ -3,16 +3,24 @@
 # Supports variable bar counts and dynamic pipewire audio streams
 
 BARS="${1:-12}"
-CONF_FILE="/tmp/dy_cava_$(id -u)_${BARS}.conf"
+METHOD=pipewire
+SOURCE=auto
 
 FPS=30
 FILTERS=$'noise_reduction = 25\nintegral = 80\ngravity = 90\nmonstercat = 1.2'
 if [[ ${2:-} == wings ]]; then
     FPS=60
     FILTERS='noise_reduction = 20'
+elif [[ ${2:-} == finder ]]; then
+    # The finder always names its source. Never substitute the default input.
+    [[ -n ${3:-} && $3 != auto && $3 != *$'\n'* && $3 != *$'\r'* ]] || exit 1
+    SOURCE=$3
+    METHOD=pulse
+    FILTERS='noise_reduction = 15'
 fi
 
-cat > "$CONF_FILE" << CAVA_EOF
+# A private config per process keeps concurrent meters independent.
+exec setpriv --pdeathsig TERM cava -p /dev/stdin << CAVA_EOF
 [general]
 framerate = ${FPS}
 bars = ${BARS}
@@ -22,8 +30,8 @@ lower_cutoff_freq = 50
 higher_cutoff_freq = 12000
 
 [input]
-method = pipewire
-source = auto
+method = ${METHOD}
+source = ${SOURCE}
 
 [output]
 method = raw
@@ -36,5 +44,3 @@ mono_option = average
 [smoothing]
 ${FILTERS}
 CAVA_EOF
-
-exec setpriv --pdeathsig TERM cava -p "$CONF_FILE" < /dev/null

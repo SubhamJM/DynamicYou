@@ -168,13 +168,13 @@ FocusScope {
             HubText {
                 Layout.fillWidth: true
                 text: "Device Hub"
-                font.pixelSize: 23
-                font.weight: Font.DemiBold
+                font.pixelSize: 18
+                font.weight: Font.Normal
                 Accessible.role: Accessible.Heading
             }
-            GalleryButton {
+            IslandButton {
                 iconName: "close"
-                tooltip: "Close Device Hub"
+                Accessible.name: "Close Device Hub"
                 onClicked: root.collapseToIdle()
             }
         }
@@ -228,12 +228,12 @@ FocusScope {
                                 }
                             }
                         }
-                        Symbol {
+                        VectorIcon {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: hub.batteryLevel >= 0 ? 22 : 42
-                            font.pixelSize: hub.batteryLevel >= 0 ? 19 : 34
-                            color: dial.ink
-                            text: !hub.laptop ? "desktop_windows" : hub.charging ? "bolt" : UPower.onBattery ? "laptop_mac" : "power"
+                            size: hub.batteryLevel >= 0 ? 19 : 32
+                            ink: dial.ink
+                            name: !hub.laptop ? "desktop_windows" : hub.charging ? "bolt" : UPower.onBattery ? "laptop_mac" : "power"
                         }
                         Row {
                             visible: hub.batteryLevel >= 0
@@ -243,7 +243,7 @@ FocusScope {
                                 id: number
                                 text: hub.batteryLevel
                                 font.pixelSize: hub.batteryLevel === 100 ? 34 : 40
-                                font.weight: Font.Medium
+                                font.weight: Font.Normal
                             }
                             HubText {
                                 anchors.baseline: number.baseline
@@ -304,13 +304,13 @@ FocusScope {
                                 anchors.leftMargin: hub.inset
                                 anchors.rightMargin: hub.inset
                                 spacing: 10
-                                Symbol { text: tab.info.icon; color: tab.selected ? tab.ink : Theme.subtext }
+                                VectorIcon { name: tab.info.icon; size: 18; ink: tab.selected ? tab.ink : Theme.subtext }
                                 HubText {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     text: tab.info.name
                                     color: tab.ink
-                                    font.weight: tab.selected ? Font.DemiBold : Font.Medium
+                                    font.weight: Font.Normal
                                 }
                                 Rectangle {
                                     implicitWidth: Math.max(27, countLabel.implicitWidth + 12)
@@ -323,7 +323,7 @@ FocusScope {
                                         text: tab.info.count
                                         color: tab.ink
                                         font.pixelSize: 12
-                                        font.weight: Font.DemiBold
+                                        font.weight: Font.Normal
                                     }
                                 }
                             }
@@ -355,10 +355,11 @@ FocusScope {
                     Layout.preferredHeight: 42
                     radius: 15
                     color: Theme.secondaryContainer
-                    Symbol {
+                    VectorIcon {
                         anchors.centerIn: parent
-                        text: hub.pages[hub.page].icon
-                        color: Theme.fgSecondaryContainer
+                        name: hub.pages[hub.page].icon
+                        size: 20
+                        ink: Theme.fgSecondaryContainer
                     }
                 }
                 HubText {
@@ -400,11 +401,11 @@ FocusScope {
                         Layout.preferredHeight: 34
                         radius: 17
                         color: card.selected ? Theme.secondary : Theme.primaryContainer
-                        Symbol {
+                        VectorIcon {
                             anchors.centerIn: parent
-                            text: card.entry.icon ?? "devices"
-                            color: card.selected ? Theme.fgSecondary : Theme.fgPrimaryContainer
-                            font.pixelSize: 18
+                            name: card.entry.icon ?? "devices"
+                            size: 18
+                            ink: card.selected ? Theme.fgSecondary : Theme.fgPrimaryContainer
                         }
                     }
 
@@ -416,7 +417,7 @@ FocusScope {
                             Layout.fillWidth: true
                             text: card.entry.name ?? ""
                             color: card.selected ? Theme.fgSecondaryContainer : Theme.text
-                            font.weight: Font.DemiBold
+                            font.weight: Font.Normal
                         }
                         HubText {
                             Layout.fillWidth: true
@@ -430,7 +431,7 @@ FocusScope {
                     RowLayout {
                         visible: card.entry.detail === "USB"
                         spacing: 4
-                        Symbol { text: "usb"; color: Theme.subtext; font.pixelSize: 16 }
+                        VectorIcon { name: "usb"; ink: Theme.subtext; size: 15 }
                         HubText { text: "USB"; color: Theme.subtext; font.pixelSize: 12 }
                     }
                     DeviceLevel { value: card.entry.level ?? -1; visible: value >= 0 }
@@ -453,10 +454,11 @@ FocusScope {
                         onClicked: if (card.entry.node && !card.selected) Pipewire.preferredDefaultAudioSink = card.entry.node
                     }
 
-                    Symbol {
+                    VectorIcon {
                         visible: card.selected
-                        text: "check_circle"
-                        color: Theme.fgSecondaryContainer
+                        name: "check_circle"
+                        size: 19
+                        ink: Theme.fgSecondaryContainer
                     }
                 }
             }

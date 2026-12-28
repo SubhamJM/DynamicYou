@@ -32,7 +32,8 @@ Item {
     }
 
     Timer {
-        interval: 1000
+        // Realign to the next minute when the surface appears or resumes.
+        interval: 60000 - (stage.now.getSeconds() * 1000 + stage.now.getMilliseconds())
         repeat: true
         running: stage.visible
         triggeredOnStart: true
@@ -59,11 +60,51 @@ Item {
     property bool notificationsOpen: false
     property bool powerOpen: false
     readonly property int inset: Math.max(16, Math.min(48, Math.round(width * 0.035)))
-    readonly property var forecast: WeatherSource.report
+    property var forecast: WeatherSource.report
     readonly property int notifications: notifModel?.count ?? 0
 
+    property bool use24h: Prefs.clock24h
+    readonly property string timeFormat: use24h ? "hh:mm" : "h:mm AP"
+    readonly property string clockText: Qt.formatTime(now, timeFormat).split(" ")[0]
     readonly property int hour: now.getHours()
-    readonly property bool night: forecast ? !forecast.isDay : hour < 6 || hour >= 19
+    readonly property int minute: hour * 60 + now.getMinutes()
+    readonly property string today: Qt.formatDate(now, "yyyy-MM-dd")
+    // Open-Meteo reports local wall time without a timezone suffix.
+    function solarMinute(value) {
+        if (typeof value !== "string" || !value.startsWith(today + "T")) return -1
+        const date = new Date(value)
+        return isNaN(date.getTime()) ? -1 : date.getHours() * 60 + date.getMinutes()
+    }
+    readonly property int dawn: solarMinute(forecast?.sunrise)
+    readonly property int dusk: solarMinute(forecast?.sunset)
+    readonly property bool solarTimes: dawn >= 0 && dusk > dawn
+    readonly property bool night: solarTimes ? minute < dawn || minute >= dusk
+        : forecast && forecast.days?.[0]?.date === today ? !forecast.isDay : hour < 6 || hour >= 19
+    readonly property real daylight: solarTimes
+        ? Math.max(0, Math.min(1, (minute - dawn + 35) / 70, (dusk - minute + 35) / 70))
+        : night ? 0 : 1
+    readonly property real twilight: solarTimes
+        ? Math.max(0, 1 - Math.min(Math.abs(minute - dawn), Math.abs(minute - dusk)) / 85) : 0
+    readonly property real overcast: Math.max(0, Math.min(1, (forecast?.cloudCover ?? 0) / 100))
+    readonly property string weatherHint: {
+        if (!forecast) return ""
+        const current = weatherKind
+        const wet = ["rain", "storm", "snow"]
+        if (!wet.includes(current)) {
+            for (const h of forecast.hours ?? []) {
+                const at = new Date(h.time)
+                const ahead = at.getTime() - now.getTime()
+                if (!(ahead > 0 && ahead <= 3 * 3600000)) continue
+                if (wet.includes(WeatherSource.kindFor(h.code, !h.day)) && h.pop >= 50)
+                    return WeatherSource.descFor(h.code) + " around " + Qt.formatTime(at, timeFormat)
+            }
+        }
+        if (!solarTimes || wet.includes(current)) return ""
+        const next = minute < dawn ? dawn : dusk
+        if (next <= minute || next - minute > 90) return ""
+        return (next === dawn ? "Sunrise " : "Sunset ") + Qt.formatTime(
+            new Date(next === dawn ? forecast.sunrise : forecast.sunset), timeFormat)
+    }
     readonly property string weatherKind: forecast ? WeatherSource.kindFor(forecast.code, night) : (night ? "clear-night" : "")
     property string selectedApp: ""
     property var groups: []
@@ -196,7 +237,7 @@ Item {
                 elide: Text.ElideRight
                 visible: main.height > 290
                 text: {
-                    const hour = stage.now.getHours();
+                    const hour = stage.hour;
                     const period = hour < 5 || hour >= 21 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
                     return "Good " + period + ", " + authCard.displayUser;
                 }
@@ -221,7 +262,7 @@ Item {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: Qt.formatTime(stage.now, "h:mm AP").split(" ")[0]
+                text: stage.clockText
                 readonly property real clockSize: Math.min(142, Math.max(48, main.height * 0.2))
                 font.variableAxes: ({
                     "wght": stage.night ? 310 : stage.hour < 12 ? 440 : 510,
@@ -232,19 +273,33 @@ Item {
                 font.letterSpacing: -clockSize * 0.04
                 font.features: ({ "tnum": 1 })
             }
-            Text {
-                font.family: "Google Sans Flex"
-                font.pixelSize: 15
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
+            RowLayout {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(stage.width - 32, implicitWidth)
-                horizontalAlignment: Text.AlignHCenter
                 visible: !!stage.forecast && main.height > 365
-                text: [WeatherSource.place.split(",")[0],
-                    stage.forecast ? Units.deg(stage.forecast.tempC, stage.forecast.tempF) : "",
-                    stage.forecast ? WeatherSource.descFor(stage.forecast.code) : ""].filter(Boolean).join("  ·  ")
-                color: LockPalette.inkMuted
+                spacing: 7
+                Text {
+                    font.family: Theme.fontFamilyIcon
+                    font.pixelSize: 18
+                    color: LockPalette.sky
+                    text: ({
+                        "clear": "sunny", "clear-night": "clear_night", "partly": "partly_cloudy_day",
+                        "partly-night": "partly_cloudy_night", "fog": "foggy", "rain": "rainy",
+                        "snow": "weather_snowy", "storm": "thunderstorm"
+                    })[stage.weatherKind] ?? "cloud"
+                }
+                Text {
+                    Layout.maximumWidth: stage.width - 64
+                    font.family: "Google Sans Flex"
+                    font.pixelSize: 15
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    text: stage.forecast ? [
+                        Units.deg(stage.forecast.tempC, stage.forecast.tempF),
+                        WeatherSource.descFor(stage.forecast.code),
+                        stage.weatherHint || WeatherSource.place.split(",")[0]
+                    ].filter(Boolean).join("  ·  ") : ""
+                    color: Qt.alpha(LockPalette.ink, 0.9)
+                }
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -265,7 +320,7 @@ Item {
                             return (timer.label || "Timer") + "  ·  " + Chrono.countdown(timer.left);
                     }
                     const next = Agenda.next;
-                    return Agenda.soon && next ? Qt.formatDateTime(next.at, "ddd h:mm AP") + "  ·  " + next.item.name : "";
+                    return Agenda.soon && next ? Qt.formatDateTime(next.at, "ddd " + stage.timeFormat) + "  ·  " + next.item.name : "";
                 }
             }
         }

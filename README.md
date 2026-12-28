@@ -149,6 +149,7 @@ Dynamic You organizes its shell panels as notch modules (mode names in `quickshe
 | `wifi` | Wi-Fi (`WifiModule.qml`) | Scan, connect, saved networks, forget and auto-connect | Control Center |
 | `bluetooth` | Bluetooth (`BluetoothModule.qml`) | Adapter toggle, pair, connect, auto-reconnect, wake, block and rename | Control Center |
 | `hotspot` | Hotspot (`HotspotModule.qml`) | Wi-Fi AP sharing with SSID, password and 2.4 GHz option | Control Center |
+| `phone` | [Phone Link](#phone-link) | KDE Connect pairing, file picker, edge sharing and receipts | More Tools → System → Phone link |
 | `deviceHub` | Device Hub (`DeviceHub.qml`) | Connected USB and external devices | `Super + Shift + D` |
 
 ### Media, time & productivity
@@ -212,6 +213,108 @@ With the native engine, press **M** and click a mark to select it. Drag to move,
 - **Settings** (`SettingsWindow.qml`) — shell preferences and appearance configuration.
 - **Desktop Dock** (`DesktopDock.qml`), **Tool Deck** (`ToolDeck.qml`), **Screen Snip / Screenshot Hub** (`ScreenSnip.qml`), **Lock Screen** (`modules/irislock/`) and **Screen Corners** (`ScreenCorners.qml`).
 - **Desktop Widgets** (`modules/widgets/`) — pinnable widget sidebar (`qs ipc call sidebar toggle`) with clock, calendar, weather, media/lyrics, vitals/resources, battery tank, GitHub contributions and image cards (including Nothing, End4, iNiR and NiHiL card faces).
+
+## Phone Link
+
+Open **More Tools → System → Phone link**, search for `>phone link` in the launcher, or run `qs ipc call notch switchMode phone`. The panel uses [KDE Connect](https://kdeconnect.kde.org/) for discovery, device trust and file transport. Dynamic You supplies the island controls, right-edge drop target and receipt animation.
+
+### Pair a phone
+
+1. Install KDE Connect on the phone. Connect both devices to the same trusted local network and open the app. Guest Wi-Fi may prevent devices from talking to each other.
+2. Open Phone Link. Use **Find devices** or press **R**. If several devices appear, use the arrows to select yours.
+3. Select **Pair device** and compare the code on both screens before accepting. If you started on the phone, choose **Accept pairing** on the laptop only when the codes match. Decline unexpected requests.
+4. Check for **Connected**. Battery, charging state, mobile signal, notification count, **Ping** and **Ring** depend on the plugins and permissions available on both devices. Ring makes the phone sound.
+5. If discovery fails, click **Copy IP** beside **Find devices**. On the phone, choose **Add devices by IP** in KDE Connect and enter the **computer's** Wi-Fi IPv4 address. With multiple network interfaces, verify it using `ip -br -4 addr`.
+
+The normal Arch install includes `kdeconnect`, `python-dbus` and `python-gobject` through [scripts/install.py](scripts/install.py). For an existing Arch installation that skipped dependencies, install them with `sudo pacman -S --needed kdeconnect python-dbus python-gobject`. Run the shell and KDE Connect as your desktop user.
+
+### Send directly
+
+With the paired phone connected and its **Share and receive** plugin enabled, click **Send files** or press **Ctrl+O** while Phone Link has focus. Pick one or more local files and confirm **Send**. You can also drop files, links or selected text directly on the phone card. The panel stays open while you drag from another app. Use its close button when finished.
+
+Direct sending leaves the edge drop setting alone. The queue keeps the selected recipient even if you close the panel. A three-second countdown lets you cancel before the first handoff. A changed or disconnected phone stops the operation.
+
+### Receive from your phone
+
+Use the phone's Share menu to send a file to this computer through KDE Connect. Phone Link can stay closed and **Edge drop** can stay off. Keep the desktop KDE Connect daemon running.
+
+After a file is saved, a spinning checkmark appears at the right edge. Use the folder icon to open its containing directory. Nearby arrivals in the same directory update the count. Hover to keep the card open or use the close icon to dismiss it. Text and link receipts omit the content. The card stays hidden on the lock screen, in fullscreen and during Do Not Disturb.
+
+### Share from the right edge
+
+1. Select the paired phone and click **Edge drop**. The island closes and a glowing strip appears at the right edge of each screen. Hover over its badge to check the destination.
+2. Drag a local file, several files, a web link or selected text to the edge. Release when the target expands. The drop uses a copy action. The original file stays on the computer.
+3. A three-second countdown runs before the first handoff. Use the badge's cancel button or **Cancel queue** in Phone Link to stop pending items. The panel also accepts **Esc** while the queue is busy. After a handoff, cancelling cannot recall that item.
+4. Check the receiving phone for the file. **Handed to KDE Connect** counts requests accepted by the desktop service. A transfer can still fail after this point. The count measures items, not bytes or confirmed deliveries.
+5. Use **Stop sharing** or the edge power button when finished. Closing the panel leaves sharing enabled. Locking the desktop, losing the connection or losing the share plugin turns it off. Reconnecting requires another explicit **Edge drop**.
+
+One batch can contain up to 100 items. Wait for it to finish before dropping another. Zip directories first. The helper accepts readable local files, HTTP(S) links and nonempty text. It limits each text or URI string to 65,536 UTF-8 bytes. File contents travel separately through KDE Connect. A failed item stops the remaining queue, so check what arrived before retrying.
+
+### What failed during setup
+
+| Symptom | Evidence | Fix and result |
+| --- | --- | --- |
+| The phone and laptop were on Wi-Fi but the device list was empty. | The daemon listened on TCP and UDP 1716. UFW logged 22 blocked UDP discovery packets from the phone. Adding the address directly also failed. | Allowing TCP and UDP 1716 from the phone on the Wi-Fi interface made discovery and pairing work. |
+| The phone was paired and showed battery data, but receiving a file failed. | The phone tried to connect back to TCP 1739. UFW blocked that second connection even though the control channel worked. | Allowing TCP 1739–1764 from the same phone let a one-line test file establish a connection on 1739. The phone received the test file. |
+| The paired device later showed **Offline**. | KDE Connect retained the pairing record but reported the phone unreachable. No new matching firewall drops appeared during that check. | The helper now retries discovery on startup if no device is online. Check phone connectivity and background restrictions before re-pairing. A later check returned paired, online and share enabled without re-pairing. The reason for the temporary disconnect remains unknown. |
+| The popup briefly showed the wrong state or jumped as it closed. | The first device snapshot arrived after the opening animation began. Closing the panel cleared device data before the collapse finished. | The header appears first. Details fade in with the snapshot, and the helper keeps the last frame through the close animation. |
+
+### Diagnose a connection
+
+Run these checks in the logged-in desktop session. The Python check starts KDE Connect if needed, prints only connection flags and exits without pairing or sending anything.
+
+```bash
+ip -br -4 addr
+ss -lntu | grep ':1716'
+python3 -B "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/scripts/phone_bridge.py" </dev/null |
+  python3 -c 'import json,sys
+for line in sys.stdin:
+    msg = json.loads(line)
+    print(msg.get("error") or [{k: d[k] for k in ("paired", "online", "share")} for d in msg.get("devices", [])])'
+```
+
+| Result | Next check |
+| --- | --- |
+| Empty list | Open KDE Connect on the phone and try manual discovery. Check Wi-Fi isolation, VPN routing and firewall logs. |
+| Paired but offline | Reopen the phone app, check both Wi-Fi addresses, then press **R**. If disconnects only happen with the display off, check whether the phone restricts KDE Connect in the background. |
+| Online and paired but `share` is false | Enable **Share and receive** in KDE Connect and check the phone's file permissions. |
+| All three flags true, file missing | Test a small text file. Check the phone's receiving folder, free space and the laptop's transfer ports. A successful ping only tests the control channel. |
+
+### UFW rules for one phone
+
+The installer leaves firewall policy alone. Use this example **only if UFW is active and its logs show matching blocks**. These rules match the ports observed on this setup. KDE Connect can use other ports on other systems. See [KDE's troubleshooting guide](https://userbase.kde.org/KDEConnect#Troubleshooting), the [upload port definitions](https://github.com/KDE/kdeconnect-kde/blob/master/core/backends/lan/uploadjob.h) and the [UFW manual](https://manpages.ubuntu.com/manpages/noble/en/man8/ufw.8.html).
+
+```bash
+sudo ufw status numbered
+sudo journalctl -k --since '10 minutes ago' --no-pager | grep 'UFW BLOCK' | grep 'DPT=17'
+```
+
+Match the log's `IN` field to your Wi-Fi interface, `SRC` to the **phone's** current Wi-Fi address and `DPT` to the blocked destination port. Replace both example values below. The first rule covers discovery and pairing over TCP and UDP. Add the second for blocked file transfers.
+
+```bash
+WIFI_IF='wlan0'
+PHONE_IP='192.0.2.50'
+sudo ufw allow in on "$WIFI_IF" from "$PHONE_IP" to any port 1716 comment 'Phone link KDE Connect'
+sudo ufw allow in on "$WIFI_IF" proto tcp from "$PHONE_IP" to any port 1739:1764 comment 'Phone link KDE Connect file transfers'
+sudo ufw status numbered
+```
+
+UFW rules persist after the panel closes. They match an IP address, which a router may later assign to another device. KDE Connect pairing still controls trust. If the phone changes address or you stop using this integration, remove the old rules with the original values. Review the rules before deleting them, especially if another setup also uses KDE Connect.
+
+```bash
+sudo ufw delete allow in on "$WIFI_IF" from "$PHONE_IP" to any port 1716
+sudo ufw delete allow in on "$WIFI_IF" proto tcp from "$PHONE_IP" to any port 1739:1764
+sudo ufw status numbered
+```
+
+### How Phone Link works
+
+- [shell.qml](quickshell/shell.qml) owns one bridge so a transfer survives closing the panel. [NotchConfig.qml](quickshell/NotchConfig.qml) sets the panel to 408 × 274 logical pixels. [MoreTools.qml](quickshell/modules/MoreTools.qml) and [Launcher.qml](quickshell/modules/Launcher.qml) both open the `phone` route.
+- [PhonePanel.qml](quickshell/modules/PhonePanel.qml) renders a theme-colored battery dial, device information and the available actions. The island opens over 305 ms from rest, switches directly in 255 ms and closes in 205 ms. The detail fade waits for data or a 185 ms fallback.
+- [PhoneBridge.qml](quickshell/modules/PhoneBridge.qml) starts the helper on demand and retires it after 420 ms with the panel closed, edge sharing off and no queued sends. It creates a [Quickshell PanelWindow](https://quickshell.org/docs/v0.2.1/types/Quickshell/PanelWindow/) per screen while sharing. The input mask covers the narrow drop strip and badge. The overlay takes no keyboard focus. A queue token prevents late replies from advancing a cancelled batch. Successive handoffs are spaced by 500 ms.
+- [live_transfers.py](quickshell/scripts/live_transfers.py) subscribes to KDE Connect’s [shareReceived signal](https://github.com/KDE/kdeconnect-kde/blob/master/plugins/share/shareplugin.cpp) on the session bus. It checks the final file path and forwards the filename and directory to [PhoneArrival.qml](quickshell/modules/PhoneArrival.qml) through [ActivityStatus.qml](quickshell/modules/ActivityStatus.qml). This uses the existing activity monitor. Ordinary downloads do not trigger a phone receipt. KDE Connect reports incoming text through the desktop notification server. The notification history retains its actions.
+- [phone_bridge.py](quickshell/scripts/phone_bridge.py) exchanges newline-delimited JSON with QML over standard input and output. It talks to `org.kde.kdeconnect` on the session D-Bus, coalesces device signals over 200 ms and rechecks reachability, pairing and plugin availability before dispatch. It uses `shareUrls` for local file URIs and links, and `shareText` for text.
+- The helper reuses a running daemon, then looks for `kdeconnectd` on the system path. The original machine used a user-local copy under `~/.local/lib/dynamic-you/phone/usr` as a fallback. That directory is machine-specific. A normal install uses the distribution package. Retiring the helper leaves KDE Connect running and preserves pairing.
 
 ## Shortcuts
 
