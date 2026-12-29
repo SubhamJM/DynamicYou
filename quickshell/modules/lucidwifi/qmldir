@@ -12,3 +12,14 @@ StateLayer 1.0 StateLayer.qml
 Switch 1.0 Switch.qml
 WifiPanel 1.0 WifiPanel.qml
 WifiShare 1.0 WifiShare.qml
+MatusWifiToggle 1.0 MatusWifiToggle.qml
+MatusScanRail 1.0 MatusScanRail.qml
+MatusWifiCookie 1.0 MatusWifiCookie.qml
+MatusWifiSpinner 1.0 MatusWifiSpinner.qml
+MatusWifiInput 1.0 MatusWifiInput.qml
+MatusActionIcon 1.0 MatusActionIcon.qml
+MatusSectionHeader 1.0 MatusSectionHeader.qml
+MatusEdgeFade 1.0 MatusEdgeFade.qml
+MatusDisclosure 1.0 MatusDisclosure.qml
+MatusDeviceRow 1.0 MatusDeviceRow.qml
+MatusRadioButton 1.0 MatusRadioButton.qml

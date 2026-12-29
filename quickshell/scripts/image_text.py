@@ -4,12 +4,70 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import venv
 from pathlib import Path
 
 from PIL import Image, ImageOps
+
+_ACTIVE_CHILD = None
+
+
+def _terminate_child(proc):
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=0.5)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def _handle_term(_signum, _frame):
+    _terminate_child(_ACTIVE_CHILD)
+    sys.exit(143)
+
+
+signal.signal(signal.SIGTERM, _handle_term)
+
+
+def run_managed(cmd, *, input_bytes=None, timeout=20, text=False):
+    global _ACTIVE_CHILD
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE if input_bytes is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+    )
+    _ACTIVE_CHILD = proc
+    try:
+        out, err = proc.communicate(input=input_bytes, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _terminate_child(proc)
+        raise
+    except BaseException:
+        _terminate_child(proc)
+        raise
+    finally:
+        if _ACTIVE_CHILD is proc:
+            _ACTIVE_CHILD = None
+    if text:
+        out = out.decode("utf-8", errors="replace")
+        err = err.decode("utf-8", errors="replace")
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 LANGUAGE_NAMES = {
     "ara": "Arabic", "ben": "Bengali", "chi_sim": "Chinese (Simplified)",
@@ -59,7 +117,9 @@ def setup_rapid():
 
 
 def languages():
-    result = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=5, check=True)
+    result = run_managed(["tesseract", "--list-langs"], timeout=5, text=True)
+    if result.returncode != 0:
+        raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
     return sorted(
         ({"code": code, "name": LANGUAGE_NAMES.get(code, code)}
          for code in result.stdout.splitlines()[1:] if code.strip() and code not in {"osd", "equ"}),
@@ -111,13 +171,46 @@ def try_rapid(image, language):
     if language not in RAPID_LANGUAGES or not python.is_file():
         return ""
     try:
-        result = subprocess.run(
-            [python, Path(__file__).resolve(), "rapid-worker"], input=png_bytes(image),
-            capture_output=True, timeout=8, check=True,
+        result = run_managed(
+            [str(python), str(Path(__file__).resolve()), "rapid-worker"],
+            input_bytes=png_bytes(image),
+            timeout=8,
         )
+        if result.returncode != 0:
+            return ""
         return json.loads(result.stdout).get("text", "")
     except (OSError, subprocess.SubprocessError, ValueError):
         return ""
+
+
+def save_private_png(path_str, image):
+    if not path_str:
+        return False
+    target = Path(path_str)
+    if target.is_symlink():
+        return False
+    data = png_bytes(image)
+    tmp_path = target.with_suffix(target.suffix + ".tmp")
+    fd = -1
+    try:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(tmp_path, flags, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            fd = -1
+            handle.write(data)
+        os.replace(tmp_path, target)
+        return True
+    except OSError:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return False
 
 
 def is_repeated_fragments(line):
@@ -140,39 +233,63 @@ def clean_text(text):
     return "\n".join(lines).strip()
 
 
-def extract(mode, language, geometry=""):
-    capture = ["grim", "-g", geometry, "-"] if mode == "region" else ["wl-paste", "--type", "image", "--no-newline"]
-    try:
-        image = subprocess.run(capture, capture_output=True, timeout=8, check=True).stdout
-    except (OSError, subprocess.SubprocessError):
-        message = "Could not capture the screen region." if mode == "region" else "Copy an image to the clipboard first."
-        return {"error": message}
+def extract(mode, language, arg="", save_path=""):
+    if not re.fullmatch(r"[A-Za-z0-9_+-]+", language or ""):
+        return {"error": "Invalid language code."}
+
+    if mode == "file":
+        source_path = Path(arg)
+        if not arg or source_path.is_symlink() or not source_path.is_file():
+            return {"error": "No previous capture available. Select a region or read the clipboard.", "saved": False}
+        try:
+            raw = source_path.read_bytes()
+        except OSError:
+            return {"error": "Could not read the previous capture.", "saved": False}
+        saved = True
+    else:
+        capture = ["grim", "-g", arg, "-"] if mode == "region" else ["wl-paste", "--type", "image", "--no-newline"]
+        try:
+            proc = run_managed(capture, timeout=8)
+            if proc.returncode != 0:
+                raise subprocess.CalledProcessError(proc.returncode, capture)
+            raw = proc.stdout
+        except (OSError, subprocess.SubprocessError):
+            message = "Could not capture the screen region." if mode == "region" else "Copy an image to the clipboard first."
+            return {"error": message}
+        saved = False
 
     try:
-        image = normalize(image)
+        image = normalize(raw)
     except (OSError, ValueError, Image.DecompressionBombError):
         return {"error": "Could not read that image. Try a smaller screen region or a PNG."}
 
+    if mode != "file" and save_path:
+        saved = save_private_png(save_path, image)
+
     text = try_rapid(image, language)
     if text:
-        return {"text": text}
+        return {"text": text, "engine": "rapid", "saved": saved}
 
-    image = image.convert("L")
-    if image.width <= 1800 and image.height <= 1400:
-        image = image.resize((image.width * 2, image.height * 2), Image.Resampling.LANCZOS)
-    image = png_bytes(image)
+    tess_image = image.convert("L")
+    w, h = tess_image.size
+    if max(w, h) < 1600 and w * h < 1_000_000:
+        scale = min(2.0, 1800.0 / max(1, max(w, h)), (2_500_000.0 / max(1, w * h)) ** 0.5)
+        if scale > 1.15:
+            tess_image = tess_image.resize((round(w * scale), round(h * scale)), Image.Resampling.LANCZOS)
+    payload = png_bytes(tess_image)
 
     for segmentation in (("11",) if mode == "region" else ("3", "11")):
-        result = subprocess.run(
+        result = run_managed(
             ["tesseract", "stdin", "stdout", "-l", language, "--psm", segmentation, "quiet"],
-            input=image, capture_output=True, timeout=20,
+            input_bytes=payload,
+            timeout=20,
         )
         if result.returncode != 0:
-            return {"error": "Text recognition failed. Check the selected language pack."}
+            return {"error": "Text recognition failed. Check the selected language pack.", "saved": saved}
         text = clean_text(result.stdout.decode("utf-8", errors="replace"))
         if text:
-            return {"text": text}
-    return {"error": "No text found. Try a clearer or tighter crop."}
+            return {"text": text, "engine": "tesseract", "saved": saved}
+    return {"error": "No text found. Try a clearer or tighter crop.", "saved": saved}
 
 
 def main():

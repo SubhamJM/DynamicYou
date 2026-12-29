@@ -1,27 +1,34 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Networking
 import "../"
 import "lucidwifi" as Lucid
+import "matusnip" as Matus
 
+// 1:1 Matus SidebarDialogHost Wi-Fi wrapper preserving Dynamic You's shell.qml contract
 FocusScope {
     id: wifi
     readonly property var tone: Theme.toneFor("connectivity")
 
     property string activeTab: "wifi"
     readonly property bool resizingRows: panel.resizingRows > 0
-    readonly property int calculatedHeight: Math.min(540, Math.max(240,
-        header.height + 10 + panel.implicitHeight + 28))
+    readonly property int calculatedHeight: Math.round(Math.min(680, Math.max(240,
+        frame.implicitHeight + 28)))
 
     function refreshStatus() {
-        scroller.contentY = 0;
+        frame.scrollToTop();
         panel.refreshActiveNetwork();
     }
 
     function navigate(method, args = []) {
         if (typeof root !== "undefined") {
+            if (method === "back" && typeof root.navigateBack === "function") {
+                root.navigateBack();
+                return;
+            }
             if (method === "collapse" && typeof root.collapseToIdle === "function") {
                 root.collapseToIdle();
                 return;
@@ -31,59 +38,92 @@ FocusScope {
                 return;
             }
         }
-        Quickshell.execDetached(["quickshell", "ipc", "--id", Quickshell.instanceId, "call", "notch", method].concat(args));
+        Quickshell.execDetached(["quickshell", "ipc", "--id", Quickshell.instanceId, "call", "notch", method === "back" ? "navigateBack" : method].concat(args));
     }
 
     focus: true
     Keys.onEscapePressed: (event) => {
-        if (panel.expandedKey !== "")
+        if (panel.confirmForgetKey !== "")
+            panel.confirmForgetKey = "";
+        else if (panel.expandedKey !== "")
             panel.expandedKey = "";
         else if (panel.hiddenFormOpen)
             panel.hiddenFormOpen = false;
         else
-            wifi.navigate("collapse");
+            wifi.navigate("back");
         event.accepted = true;
     }
 
-    ConnectivityHeader {
-        id: header
+    RadioFrame {
+        id: frame
+        anchors.fill: parent
         tone: wifi.tone
-
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: implicitHeight
-        title: Lucid.I18n.tr("Internet")
-        status: !Networking.wifiHardwareEnabled ? Lucid.I18n.tr("Wi-Fi hardware disabled")
-            : !Networking.wifiEnabled ? Lucid.I18n.tr("Wi-Fi off") : panel.statusText
-        showPower: true
+        title: Lucid.I18n.tr("Network Connection")
+        powerVisible: Networking.wifiHardwareEnabled && !panel.ethernetConnected
         powered: Networking.wifiEnabled
-        powerAvailable: Networking.wifiHardwareEnabled
-        onBackRequested: wifi.navigate("switchMode", ["utility"])
-        onPowerRequested: enabled => Networking.wifiEnabled = enabled
-    }
+        scanning: panel.progressVisible
+        bodyHeight: panel.implicitHeight
+        onBackRequested: wifi.navigate("back")
+        onPowerRequested: enabled => panel.requestPower(enabled)
 
-    Flickable {
-        id: scroller
-
-        anchors.top: header.bottom
-        anchors.topMargin: 10
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        contentWidth: width
-        contentHeight: panel.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-
-        Lucid.WifiPanel {
+        body: Lucid.WifiPanel {
             id: panel
-
-            width: scroller.width
+            width: frame.viewportWidth
             height: implicitHeight
             tone: wifi.tone
-            visible: true
             active: typeof root === "undefined" || root.activeMode === "wifi"
+        }
+    }
+
+    // Matus ConnectionStateBar bottom status toast overlay
+    Rectangle {
+        id: statusToast
+        readonly property string message: panel.statusToastText
+        onMessageChanged: if (message) toastLabel.text = message
+        visible: opacity > 0
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        anchors.bottomMargin: 8
+        height: toastRow.implicitHeight + 12
+        radius: 16
+        color: Matus.Theming.surfaceContainerHighest
+        border.width: 1
+        border.color: Matus.Theming.withAlpha(Matus.Theming.outlineVariant, 0.35)
+        opacity: message ? 1 : 0
+        z: 5
+
+        Behavior on opacity {
+            Matus.MatusAnim { type: Matus.MatusAnim.DefaultEffects }
+        }
+
+        RowLayout {
+            id: toastRow
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width - 28)
+            spacing: 8
+
+            Matus.MatusIcon {
+                text: panel.statusToastIsError ? "error" : "check_circle"
+                color: panel.statusToastIsError ? Matus.Theming.error : wifi.tone.accent
+                font.pixelSize: 18
+                Layout.alignment: Qt.AlignVCenter
+            }
+
+            Matus.MatusText {
+                id: toastLabel
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                color: panel.statusToastIsError ? Matus.Theming.error : Matus.Theming.surfaceOn
+                size: 14
+                weight: Matus.MatusText.Weight.Regular
+                axes: ({ "wght": 400, "opsz": 18 })
+                Layout.alignment: Qt.AlignVCenter
+            }
         }
     }
 }

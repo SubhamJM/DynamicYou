@@ -1,192 +1,292 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import "../"
 import "matusnip" as Matus
 import "matusctrl" as MatusCtrl
+import "lucidwifi" as Radio
 
-ColumnLayout {
+Column {
     id: panel
     required property var hotspot
-    spacing: 8
-
-    readonly property color cardBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-    readonly property string networkName: nameField.text.trim()
-    readonly property bool validPassword: /^[ -~]{8,63}$/.test(passwordField.text) || /^[0-9a-fA-F]{64}$/.test(passwordField.text)
-    readonly property bool validCredentials: networkName !== "" && validPassword
-    readonly property bool edited: networkName !== hotspot.ssid || passwordField.text !== hotspot.password
+    readonly property var tone: Theme.toneFor("connectivity")
+    property int resizingRows: 0
+    property string drawer: ""
+    property bool closingEditor: false
+    readonly property bool editing: drawer === "edit"
     readonly property bool editable: hotspot.ready && !hotspot.busy
+    readonly property string networkName: nameField.text.trim()
+    readonly property bool edited: networkName !== hotspot.ssid || passwordField.text !== hotspot.password
+    readonly property string validation: {
+        if (!editing) return "";
+        if (!networkName || /[\x00-\x1f]/.test(networkName)
+                || encodeURIComponent(networkName).replace(/%../g, "_").length > 32)
+            return "Use a network name of 1–32 bytes.";
+        if (!/^[ -~]{8,63}$/.test(passwordField.text) && !/^[0-9a-fA-F]{64}$/.test(passwordField.text))
+            return "Use 8–63 printable ASCII characters or a 64-digit hexadecimal key.";
+        return "";
+    }
+    readonly property bool canPower: editable && (hotspot.active || (hotspot.sharingAvailable && !validation))
+    spacing: 12
 
-    function credentials() {
-        return { ssid: networkName, password: passwordField.text, compatible: compatibility.checked };
+    function credentials(): var {
+        return { ssid: networkName, password: passwordField.text, compatible: hotspot.compatible };
     }
 
-    Rectangle {
-        Layout.fillWidth: true
-        Layout.preferredHeight: settings.implicitHeight + 16
-        radius: 10
-        color: panel.cardBg
+    function power(): void {
+        if (!canPower) return;
+        if (hotspot.active) hotspot.request("stop");
+        else hotspot.request("start", editing ? credentials() : null);
+    }
 
-        GridLayout {
-            columns: 2
-            id: settings
-            anchors.fill: parent
-            anchors.leftMargin: 14
-            anchors.rightMargin: 14
-            anchors.topMargin: 8
-            anchors.bottomMargin: 8
-            columnSpacing: 16
-            rowSpacing: 4
+    function showDrawer(next: string): void {
+        closingEditor = editing && next === "";
+        passwordField.revealed = false;
+        if (next === "edit") {
+            if (!hotspot.restartNeeded) hotspot.feedback = "";
+            nameField.text = hotspot.ssid;
+            passwordField.text = hotspot.password;
+        }
+        drawer = next;
+        if (editing) {
+            nameField.focusInput();
+        } else {
+            nameField.blurInput();
+            passwordField.blurInput();
+        }
+    }
 
-            FieldLabel { text: "Network name" }
-            SettingsField {
-                id: nameField
-                text: panel.hotspot.ssid
-                placeholderText: "Hotspot name"
-                Accessible.name: "Network name"
+    Connections {
+        target: panel.hotspot
+        function onSaved() { panel.showDrawer(""); }
+        function onActiveChanged() {
+            if (panel.hotspot.active && panel.editing && panel.hotspot.action === "start") panel.showDrawer("");
+        }
+        function onSsidChanged() { if (panel.drawer === "qr") panel.showDrawer(""); }
+        function onPasswordChanged() { if (panel.drawer === "qr") panel.showDrawer(""); }
+    }
+
+    Radio.MatusDeviceRow {
+        id: network
+        width: parent.width
+        tone: panel.tone
+        rowIndex: 0
+        rowCount: 1
+        pressedIndex: -1
+        connected: panel.hotspot.active && !expanded
+        expanded: panel.drawer !== ""
+        enabled: panel.editable
+        title: panel.hotspot.ssid || "Wi-Fi hotspot"
+        subtitle: {
+            if (!panel.hotspot.ready) return panel.hotspot.statusError ? "Unavailable" : "Checking…";
+            if (panel.hotspot.busy) return "Updating…";
+            if (panel.hotspot.restartNeeded) return "Restart to apply changes";
+            if (!panel.hotspot.active) return "Off";
+            const count = panel.hotspot.clients;
+            return !count ? "Sharing" : count === 1 ? "1 device connected" : count + " devices connected";
+        }
+        icon: "wifi_tethering"
+        onActivated: panel.showDrawer(expanded ? "" : "edit")
+
+        actions: [
+            Radio.MatusActionIcon {
+                visible: !panel.editing && !panel.hotspot.restartNeeded
+                text: panel.drawer === "qr" ? "close" : "qr_code_2"
+                restColor: network.ink
+                hoverColor: network.muted
+                Accessible.name: panel.drawer === "qr" ? "Hide QR code" : "Show QR code"
+                onClicked: panel.showDrawer(panel.drawer === "qr" ? "" : "qr")
+            },
+            Radio.MatusActionIcon {
+                text: panel.editing ? "expand_less" : "edit"
+                restColor: network.ink
+                hoverColor: network.muted
+                Accessible.name: panel.editing ? "Close settings" : "Edit hotspot"
+                onClicked: panel.showDrawer(panel.editing ? "" : "edit")
             }
+        ]
 
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.columnSpan: 2
-                implicitHeight: 1
-                color: Qt.alpha(Theme.text, 0.12)
+        details: Radio.MatusDisclosure {
+            id: reveal
+            panel: panel
+            width: parent.width
+            expanded: network.expanded
+            contentHeight: contents.implicitHeight + 14
+            onSettledClosed: {
+                panel.closingEditor = false;
+                nameField.text = "";
+                passwordField.text = "";
             }
-
-            FieldLabel { text: "Password" }
-            RowLayout {
-                Layout.fillWidth: true
-                SettingsField {
-                    id: passwordField
-                    text: panel.hotspot.password
-                    echoMode: reveal.checked ? TextInput.Normal : TextInput.Password
-                    placeholderText: "8–63 characters"
-                    Accessible.name: "Hotspot password"
-                }
-
-                ToolButton {
-                    id: reveal
-                    implicitWidth: 32
-                    implicitHeight: 32
-                    checkable: true
-                    enabled: panel.editable
-                    Accessible.name: checked ? "Hide password" : "Show password"
-                    background: Rectangle {
-                        radius: 6
-                        color: reveal.hovered ? Qt.alpha(Theme.accent, 0.12) : "transparent"
+            Column {
+                id: contents
+                x: 14
+                width: parent.width - 2 * x
+                opacity: reveal.contentOpacity
+                enabled: panel.editing || panel.drawer === "qr"
+                spacing: 14
+                Rectangle { width: parent.width; height: 1; color: Qt.alpha(network.ink, 0.12) }
+                Loader {
+                    width: parent.width
+                    active: panel.drawer === "qr"
+                    visible: active
+                    sourceComponent: HotspotShare {
+                        ssid: panel.hotspot.ssid
+                        password: panel.hotspot.password
+                        sharing: panel.hotspot.active
                     }
-                    contentItem: MaterialSymbol {
-                        text: reveal.checked ? "visibility_off" : "visibility"
-                        iconSize: 18
-                        color: reveal.checked ? Theme.accent : Theme.subtext
+                }
+                Column {
+                    width: parent.width
+                    visible: panel.editing || panel.closingEditor
+                    spacing: 14
+                    Radio.MatusWifiInput {
+                        id: nameField
+                        width: parent.width
+                        label: "Network name"
+                        accentColor: panel.tone.accent
+                        onAccepted: passwordField.focusInput()
+                    }
+                    Radio.MatusWifiInput {
+                        id: passwordField
+                        width: parent.width
+                        label: "Password"
+                        isPassword: true
+                        accentColor: panel.tone.accent
+                        onAccepted: if (save.enabled) save.clicked()
+                    }
+                    Matus.MatusText {
+                        width: parent.width
+                        visible: text !== ""
+                        text: panel.validation
+                        size: 12
+                        wrapMode: Text.WordWrap
+                    }
+                    RowLayout {
+                        width: parent.width
+                        spacing: 8
+                        Action {
+                            text: "Cancel"
+                            onClicked: panel.showDrawer("")
+                        }
+                        Action {
+                            id: save
+                            text: "Save"
+                            active: true
+                            enabled: panel.editable && panel.edited && !panel.validation
+                            onClicked: panel.hotspot.request("set-config", panel.credentials())
+                        }
                     }
                 }
             }
         }
-    }
-
-    CheckBox {
-        id: compatibility
-        text: "Use 2.4 GHz for older devices"
-        enabled: panel.editable && !panel.hotspot.active
-        font.family: Theme.fontFamilyBody
-        font.pixelSize: 12
-        palette.windowText: Theme.text
-        palette.text: Theme.text
-        palette.highlight: Theme.accent
     }
 
     RowLayout {
-        Layout.fillWidth: true
-        spacing: 8
-
-        MaterialSymbol {
-            iconSize: 16
-            text: "wifi_tethering"
-            color: panel.hotspot.active ? Theme.accent : Theme.subtext
+        width: parent.width
+        spacing: 10
+        Matus.MatusIcon {
+            Layout.leftMargin: 4
+            text: "router"
+            font.pixelSize: 18
+            color: Matus.Theming.surfaceVariantOn
         }
-        FieldLabel {
+        Column {
             Layout.fillWidth: true
-            elide: Text.ElideRight
-            text: {
-                if (panel.hotspot.busy) return "Updating…";
-                if (!panel.hotspot.ready) return panel.hotspot.statusError ? "Unavailable" : "Checking…";
-                if (!panel.hotspot.active) return "Off";
-                const count = panel.hotspot.clients;
-                return count === null ? "Sharing" : count + (count === 1 ? " device connected" : " devices connected");
+            spacing: 2
+            Matus.MatusText { text: "Use 2.4 GHz"; size: 14 }
+            Matus.MatusText {
+                width: parent.width
+                text: panel.hotspot.active ? "Stop sharing to change this setting." : "For devices that can’t connect on 5 GHz"
+                size: 12
+                color: Matus.Theming.surfaceVariantOn
+                wrapMode: Text.WordWrap
             }
         }
-        ActionButton {
-            visible: panel.edited
-            text: "Save"
-            enabled: panel.editable && panel.validCredentials
-            onClicked: panel.hotspot.request("set-config", panel.credentials())
-        }
-        ActionButton {
-            text: panel.hotspot.active ? "Stop hotspot" : "Start hotspot"
-            active: true
-            enabled: panel.editable && (panel.hotspot.active || (panel.validCredentials && panel.hotspot.sharingAvailable))
-            onClicked: {
-                if (panel.hotspot.active) panel.hotspot.request("stop");
-                else panel.hotspot.request("start", panel.credentials());
-            }
+        Radio.MatusWifiToggle {
+            checked: panel.hotspot.compatible
+            enabled: panel.editable && !panel.hotspot.active
+            Accessible.name: "Use 2.4 GHz"
+            accentColor: panel.tone.accent
+            accentFg: panel.tone.onAccent
+            onToggled: panel.hotspot.request("set-band")
         }
     }
 
-    Text {
-        Layout.fillWidth: true
+    Matus.MatusText {
+        width: parent.width
         visible: text !== ""
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
-        text: {
-            if (panel.hotspot.statusError) return panel.hotspot.statusError;
-            if (panel.hotspot.feedback) return panel.hotspot.feedback;
-            if (!panel.hotspot.sharingAvailable) return "Install dnsmasq to share your connection.";
-            if (passwordField.text !== "" && !panel.validPassword) return "Use 8–63 printable ASCII characters or 64 hex digits.";
-            return "";
+        text: panel.hotspot.statusError || panel.hotspot.feedback
+            || (!panel.hotspot.sharingAvailable ? "Install dnsmasq to share your connection." : "")
+        size: 12
+        color: Matus.Theming.surfaceVariantOn
+    }
+
+    Column {
+        visible: panel.hotspot.active && panel.hotspot.ready
+        width: parent.width
+        spacing: 4
+        Radio.MatusSectionHeader { label: "Connected devices" }
+        Matus.MatusText {
+            width: parent.width
+            leftPadding: 4
+            visible: !panel.hotspot.clients
+            text: panel.hotspot.clients === null ? "Device details unavailable" : "No devices connected yet"
+            size: 12
+            color: Matus.Theming.surfaceVariantOn
         }
-        color: panel.hotspot.statusError || panel.hotspot.operationFailed ? Theme.error : Theme.subtext
-        font.family: Theme.fontFamilyBody
-        font.pixelSize: 11
-    }
-
-    component ActionButton: MatusCtrl.MatusExpressiveButton {
-        buttonHeight: 32
-        fixedRounding: true
-        fixedRadius: 8
-        fontSize: 12
-    }
-
-    component FieldLabel: Text {
-        color: Theme.subtext
-        font.family: Theme.fontFamilyBody
-        font.pixelSize: 12
-        font.weight: Font.Normal
-    }
-
-    component SettingsField: TextField {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 32
-        readOnly: !panel.editable
-        selectByMouse: true
-        leftPadding: 0
-        rightPadding: 10
-        font.family: Theme.fontFamilyBody
-        font.pixelSize: 13
-        color: Theme.text
-        placeholderTextColor: Theme.subtext
-        selectionColor: Theme.accent
-        selectedTextColor: Theme.fgPrimary
-        onTextEdited: panel.hotspot.feedback = ""
-        background: Rectangle {
-            color: "transparent"
-            Rectangle {
-                anchors.bottom: parent.bottom
+        Repeater {
+            model: panel.hotspot.devices.length
+            delegate: Rectangle {
+                id: client
+                required property int index
+                readonly property var peer: panel.hotspot.devices[index] ?? ({})
                 width: parent.width
-                height: 1
-                visible: parent.parent.activeFocus
-                color: Theme.accent
+                height: 50
+                color: Matus.Theming.surfaceContainerHigh
+                topLeftRadius: index === 0 ? 16 : 6
+                bottomLeftRadius: index === panel.hotspot.devices.length - 1 ? 16 : 6
+                topRightRadius: topLeftRadius
+                bottomRightRadius: bottomLeftRadius
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    spacing: 10
+                    Matus.MatusIcon { text: "devices"; font.pixelSize: 18; color: Matus.Theming.surfaceOn }
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Matus.MatusText { text: client.peer.ip || "Connected device"; size: 14 }
+                        Matus.MatusText { text: client.peer.address ?? ""; size: 12; color: Matus.Theming.surfaceVariantOn }
+                    }
+                    Matus.MatusText { text: client.peer.signal != null ? client.peer.signal + " dBm" : ""; size: 12 }
+                }
             }
         }
+    }
+
+    component Action: MatusCtrl.MatusExpressiveButton {
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        buttonHeight: 32
+        chipIcon: false
+        fontWeightAxis: 400
+        motionEnabled: false
+        accentColor: panel.tone.accent
+        onAccentColor: panel.tone.onAccent
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Accessible.onPressAction: clicked()
+        Keys.onPressed: event => {
+            if (![Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(event.key)) return;
+            event.accepted = true;
+            if (!event.isAutoRepeat) clicked();
+        }
+        border.width: activeFocus ? 1 : 0
+        border.color: Matus.Theming.surfaceOn
     }
 }

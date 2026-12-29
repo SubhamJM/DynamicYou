@@ -22,7 +22,32 @@ def shell_scale():
     return "1.00"
 
 
+def configure_egl(drm=Path("/sys/class/drm"), vendors=Path("/usr/share/glvnd/egl_vendor.d")):
+    # shell.qml uses a shell-only Mesa default to skip loading both drivers
+    # on hybrid laptops. Keep all vendors available for other display setups.
+    key = "__EGL_VENDOR_LIBRARY_FILENAMES"
+    if key in os.environ:
+        return
+    try:
+        displays = {
+            port.parent.name.split("-", 1)[0]
+            for port in drm.glob("card*-*/enabled")
+            if port.read_text().strip() == "enabled"
+        }
+        if (displays and (vendors / "50_mesa.json").is_file()
+                and all((drm / card / "device/vendor").read_text().strip() == "0x8086"
+                        for card in displays)
+                and os.environ.get("__NV_PRIME_RENDER_OFFLOAD") != "1"):
+            return
+    except OSError:
+        pass
+    manifests = sorted(vendors.glob("*.json"))
+    if manifests:
+        os.environ[key] = os.pathsep.join(map(str, manifests))
+
+
 def main():
+    configure_egl()
     # Let Hyprland handle output scaling unless the user requests a shell multiplier.
     os.environ["QT_SCALE_FACTOR"] = shell_scale()
     # Drop idle jemalloc pages promptly after closing QML panels.

@@ -24,6 +24,28 @@ FocusScope {
         : title.text !== profiles[current]?.name || JSON.stringify(rows) !== JSON.stringify(profiles[current]?.apps)
     readonly property int targetHeight: editing || !ready ? 410 + (session ? 44 : 0) : 88 + Math.min(4, Math.max(1, profiles.length)) * 74
     property bool editing: false
+    property real _subpageReveal: 1.0
+    property int _subpageDir: 1
+    onEditingChanged: {
+        _subpageDir = editing ? 1 : -1;
+        _subpageReveal = 0.0;
+        _subpageAnim.restart();
+    }
+    NumberAnimation {
+        id: _subpageAnim
+        target: page
+        property: "_subpageReveal"
+        from: 0.0
+        to: 1.0
+        duration: 150
+        easing.type: Easing.OutCubic
+    }
+    Keys.onEscapePressed: event => {
+        if (confirming) confirming = false;
+        else if (customIndex >= 0) customIndex = -1;
+        else back();
+        event.accepted = true;
+    }
     property bool selectedOnly: false
     onSelectedOnlyChanged: customIndex = -1
     property int customIndex: -1
@@ -52,7 +74,7 @@ FocusScope {
         if (editing && profiles.length) {
             editing = false;
             choose(-1);
-        } else root.switchMode("utility", false);
+        } else root.navigateBack();
     }
     function choose(i) {
         skipped = 0;
@@ -237,6 +259,8 @@ FocusScope {
         Label { visible: !page.editing && !!page.error; text: page.error }
         ListView {
             visible: !page.editing
+            opacity: page._subpageReveal
+            transform: Translate { x: (1.0 - page._subpageReveal) * 8 * page._subpageDir }
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -281,6 +305,8 @@ FocusScope {
         }
         RowLayout {
             visible: page.editing
+            opacity: page._subpageReveal
+            transform: Translate { x: (1.0 - page._subpageReveal) * 8 * page._subpageDir }
             spacing: 8
             Field { id: nameField; glyph: "edit"; hint: "Name, e.g. Coding"; Layout.preferredWidth: 210; input.onAccepted: query.forceActiveFocus() }
             Field {
@@ -298,6 +324,8 @@ FocusScope {
         }
         RowLayout {
             visible: page.editing && page.session
+            opacity: page._subpageReveal
+            transform: Translate { x: (1.0 - page._subpageReveal) * 8 * page._subpageDir }
             Layout.preferredHeight: 34
             spacing: 9
             Matus.MatusIcon { text: "layers"; color: Theme.accent; font.pixelSize: 19 }
@@ -317,6 +345,8 @@ FocusScope {
         }
         Rectangle {
             visible: page.editing
+            opacity: page._subpageReveal
+            transform: Translate { x: (1.0 - page._subpageReveal) * 8 * page._subpageDir }
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 16
@@ -414,6 +444,8 @@ FocusScope {
         }
         RowLayout {
             visible: page.editing
+            opacity: page._subpageReveal
+            transform: Translate { x: (1.0 - page._subpageReveal) * 8 * page._subpageDir }
             spacing: 8
             IslandButton {
                 visible: !page.confirming

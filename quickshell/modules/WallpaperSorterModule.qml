@@ -86,7 +86,7 @@ FocusScope {
             editingPath = false;
             sorter.forceActiveFocus();
         } else if (!sorting && !browsingFolder) {
-            root.switchMode("utility", true);
+            root.navigateBack();
         }
         event.accepted = true;
     }
@@ -240,7 +240,7 @@ FocusScope {
                 accentColor: sorter.cAccent
                 onAccentColor: sorter.cOnAccent
                 enabled: !sorter.busy
-                onClicked: root.switchMode("utility", true)
+                onClicked: root.navigateBack()
             }
 
             ColumnLayout {

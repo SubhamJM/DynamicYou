@@ -29,7 +29,26 @@ Item {
     readonly property int inset: 14
 
     property bool activityOpen: false
+    property real activityProgress: 1
+    property int activityDir: 1
     readonly property bool subpage: activityOpen
+
+    onActivityOpenChanged: {
+        activityDir = activityOpen ? 1 : -1;
+        activityAnim.stop();
+        activityProgress = 0;
+        activityAnim.restart();
+    }
+
+    NumberAnimation {
+        id: activityAnim
+        target: batteryModule
+        property: "activityProgress"
+        from: 0
+        to: 1
+        duration: 150
+        easing.type: Easing.OutCubic
+    }
 
     readonly property int calculatedHeight: Math.ceil(mainCol.implicitHeight + 2 * inset)
 
@@ -43,7 +62,7 @@ Item {
         if (batteryModule.subpage) {
             batteryModule.activityOpen = false;
         } else {
-            root.collapseToIdle();
+            root.navigateBack();
         }
         event.accepted = true;
     }
@@ -442,10 +461,10 @@ Item {
             spacing: 10
             CircleAction {
                 glyph: "arrow_back"
-                label: batteryModule.activityOpen ? "Back to battery" : "Back to Control Center"
+                label: batteryModule.activityOpen ? "Back to battery" : "Back"
                 onClicked: {
                     if (batteryModule.activityOpen) batteryModule.activityOpen = false;
-                    else root.switchMode("utility", true);
+                    else root.navigateBack();
                 }
             }
             BatteryLabel {
@@ -542,6 +561,8 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             visible: !batteryModule.activityOpen
+            opacity: batteryModule.activityProgress
+            transform: Translate { x: (1 - batteryModule.activityProgress) * 8 * batteryModule.activityDir }
             Layout.preferredHeight: batteryModule.hasBatteryLevel || !batteryModule.telemetryReady ? 206 : 132
             color: Theme.glassLow
             radius: 16
@@ -721,6 +742,8 @@ Item {
 
         ColumnLayout {
             visible: !batteryModule.activityOpen
+            opacity: batteryModule.activityProgress
+            transform: Translate { x: (1 - batteryModule.activityProgress) * 8 * batteryModule.activityDir }
             Layout.fillWidth: true
             spacing: 8
             BatteryLabel { text: "Power mode"; color: batteryModule.quiet }
@@ -786,6 +809,8 @@ Item {
 
         ColumnLayout {
             visible: batteryModule.activityOpen
+            opacity: batteryModule.activityProgress
+            transform: Translate { x: (1 - batteryModule.activityProgress) * 8 * batteryModule.activityDir }
             Layout.fillWidth: true
             spacing: 10
             RowLayout {

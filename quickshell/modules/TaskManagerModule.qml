@@ -9,6 +9,8 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import "../"
 import "matusnip" as Matus
+import "lucidwifi" as Sidebar
+import "wallhaven" as Wall
 
 FocusScope {
     id: taskManagerRoot
@@ -18,8 +20,35 @@ FocusScope {
 
     Keys.onEscapePressed: (event) => {
         if (expandedResourceIndex >= 0) expandedResourceIndex = -1;
-        else root.collapseToIdle();
+        else root.navigateBack();
         event.accepted = true;
+    }
+
+    component HeaderButton: Matus.MatusIconButton {
+        required property string label
+        Layout.preferredWidth: 32
+        Layout.preferredHeight: 32
+        buttonSize: 32
+        iconSize: 17
+        flat: true
+        nudgeOnHover: false
+        engage: Matus.MatusIconButton.Engage.Morph
+        iconColor: Theme.subtext
+        hoverIconColor: Theme.accent
+        Accessible.name: label
+        Accessible.role: Accessible.Button
+        Accessible.onPressAction: clicked()
+        activeFocusOnTab: true
+        Keys.onSpacePressed: clicked()
+        Keys.onReturnPressed: clicked()
+        Wall.WToolTip { visible: parent.hovered; text: parent.label }
+        Rectangle {
+            anchors.fill: parent
+            visible: parent.activeFocus
+            radius: 16
+            color: "transparent"
+            border.color: Theme.accent
+        }
     }
 
     component TLabel: Text {
@@ -48,10 +77,10 @@ FocusScope {
     readonly property color colMemory: Theme.useRoleAccents ? Theme.tertiary : themeHarmonize("#ff7d85")
     readonly property color colGraphics: Theme.useRoleAccents ? Theme.colors.warning : themeHarmonize("#f6c768")
     readonly property color colNetwork: Theme.useRoleAccents ? Theme.secondary : themeHarmonize("#73df9d")
-    readonly property color colUpload: Qt.alpha(Theme.text, 0.55)
+    readonly property color colUpload: Qt.alpha(Theme.text, 0.72)
     readonly property int tableInset: 14
     readonly property int tableGap: 6
-    readonly property int pidWidth: 57
+    readonly property int pidWidth: 70
     readonly property int cpuWidth: 72
     readonly property int memoryWidth: 84
     readonly property int actionsWidth: 92
@@ -111,7 +140,7 @@ FocusScope {
 
     // Clickable Resource Group Expansion (-1 = Overview, 0..3 = Detailed Panel)
     property int expandedResourceIndex: -1
-    readonly property int calculatedHeight: 660
+    readonly property int calculatedHeight: 584
     onActiveTabChanged: expandedResourceIndex = -1
     onSearchQueryChanged: expandedResourceIndex = -1
 
@@ -122,7 +151,7 @@ FocusScope {
     property var netHistory: []
     property var uploadHistory: []
     readonly property real networkScale: Math.pow(2, Math.ceil(Math.log2(
-        Math.max(128 * 1024, ...netHistory, ...uploadHistory))))
+        Math.max(1024, ...netHistory, ...uploadHistory))))
 
     function pushHistory(arr, val, maxLen) {
         const sample = typeof val === "number" ? val : 0;
@@ -142,7 +171,7 @@ FocusScope {
     property var rawAll: []
 
     property int activeTab: 0 // 0: Apps, 1: Background, 2: All
-    property string sortField: "cpu" // "cpu", "mem", "name"
+    property string sortField: "cpu" // "cpu", "mem", "pid", "name"
     property bool sortAsc: false
     property string searchQuery: ""
     property string statusMessage: ""
@@ -193,7 +222,7 @@ FocusScope {
     function copyPidToClipboard(pid) {
         if (!pid) return;
         Quickshell.execDetached(["sh", "-c", "printf '%s' '" + pid + "' | (wl-copy 2>/dev/null || xclip -selection clipboard 2>/dev/null || true)"]);
-        statusMessage = "Copied PID " + pid + " to clipboard";
+        statusMessage = "Copied PID " + pid;
         statusTimer.restart();
     }
 
@@ -378,6 +407,8 @@ FocusScope {
             if (sortField === "cpu") {
                 diff = (a.cpu_raw ?? a.cpu) - (b.cpu_raw ?? b.cpu);
                 if (Math.abs(diff) < 0.001) diff = a.mem_mb - b.mem_mb;
+            } else if (sortField === "pid") {
+                diff = a.pid - b.pid;
             } else if (sortField === "mem") {
                 diff = a.mem_mb - b.mem_mb;
             } else if (sortField === "name") {
@@ -640,7 +671,7 @@ FocusScope {
 
     readonly property var resources: [
         {
-            name: "Processor", tone: colCpuMetric, level: cpuTotal / 100, icon: "memory",
+            name: "CPU", tone: colCpuMetric, level: cpuTotal / 100, icon: "memory",
             value: Math.round(cpuTotal) + "%", compact: Math.round(cpuTotal) + "%",
             detail: [cpuCount + " threads", cpuTemp >= 0 ? Math.round(cpuTemp) + " °C" : "",
                 cpuMhz > 0 ? (cpuMhz / 1000).toFixed(1) + " GHz" : ""].filter(Boolean).join(" · "),
@@ -655,7 +686,7 @@ FocusScope {
             series: memHistory, ceiling: 100, hot: memPercent >= 90
         },
         {
-            name: "Graphics", tone: colGraphics, level: gpuUsage / 100, icon: "developer_board",
+            name: "GPU", tone: colGraphics, level: gpuUsage / 100, icon: "developer_board",
             value: Math.round(gpuUsage) + "%", compact: Math.round(gpuUsage) + "%",
             detail: [gpuName !== "Graphics" ? gpuName.replace(" Laptop GPU", "") : "",
                 gpuTemp >= 0 ? Math.round(gpuTemp) + " °C" : ""].filter(Boolean).join(" · "),
@@ -677,7 +708,7 @@ FocusScope {
     }
 
     function sortBy(field: string): void {
-        sortAsc = sortField === field ? !sortAsc : field === "name";
+        sortAsc = sortField === field ? !sortAsc : (field === "name" || field === "pid");
         sortField = field;
         applyFilterAndSort(true);
     }
@@ -688,38 +719,95 @@ FocusScope {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 2
-        spacing: 10
+        anchors.margins: 0
+        spacing: 12
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 9
-
-            Matus.MatusIconButton {
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                buttonSize: 32
-                iconSize: 17
+            spacing: 8
+            HeaderButton {
                 iconName: "arrow_back"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Leap
-                bgColor: "transparent"
-                hoverColor: Theme.glassHighest
-                iconColor: Theme.text
-                hoverIconColor: Theme.accent
-                onClicked: root.switchMode("utility", true)
+                label: "Back"
+                onClicked: root.navigateBack()
             }
-
             TLabel {
-                Layout.fillWidth: true
-                text: "System Monitor"
-                font.pixelSize: 21
-                weightAxis: 620
+                text: "Task Manager"
+                font.pixelSize: 18
+                weightAxis: 560
+                Layout.rightMargin: 8
+            }
+            Rectangle {
+                Layout.preferredWidth: scopeButtons.implicitWidth + 8
+                Layout.preferredHeight: 40
+                radius: 20
+                color: Theme.glassCard
+
+                Rectangle {
+                    readonly property Item target: tabRepeater.count > taskManagerRoot.activeTab ? tabRepeater.itemAt(taskManagerRoot.activeTab) : null
+                    x: 4 + (target?.x ?? 0)
+                    y: 4
+                    width: target?.width ?? 92
+                    height: 32
+                    radius: 16
+                    color: Theme.accent
+                    Behavior on x { NumberAnimation { duration: 215; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 215; easing.type: Easing.OutCubic } }
+                }
+                Row {
+                    id: scopeButtons
+                    anchors.centerIn: parent
+                    spacing: 3
+                    Repeater {
+                        id: tabRepeater
+                        model: ["Apps", "Background", "All"]
+                        delegate: ToolButton {
+                            id: scope
+                            required property int index
+                            required property string modelData
+                            readonly property bool selected: taskManagerRoot.activeTab === index
+                            width: index === 1 ? 128 : index === 0 ? 92 : 76
+                            height: 32
+                            text: modelData
+                            Accessible.selected: selected
+                            background: Rectangle {
+                                radius: 16
+                                color: scope.hovered && !scope.selected ? Qt.alpha(Theme.text, 0.08) : "transparent"
+                            }
+                            contentItem: Item {
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 6
+                                MaterialSymbol {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: ["apps", "layers", "list"][scope.index]
+                                    iconSize: 16
+                                    color: scope.selected ? Theme.onAccent : Theme.subtext
+                                }
+                                TLabel {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: scope.text
+                                    weightAxis: 520
+                                    color: scope.selected ? Theme.onAccent : Theme.text
+                                }
+                            }
+                        }
+                        onClicked: {
+                                taskManagerRoot.expandedResourceIndex = -1;
+                                if (selected) return;
+                                taskManagerRoot.activeTab = index;
+                                taskManagerRoot.applyFilterAndSort(true);
+                                processList.positionViewAtBeginning();
+                                taskManagerRoot.forceSearchFocus();
+                            }
+                        }
+                    }
+                }
             }
 
             Rectangle {
-                Layout.preferredWidth: 314
+                Layout.fillWidth: true
+                Layout.minimumWidth: 120
+                Layout.leftMargin: 6
                 Layout.preferredHeight: 32
                 radius: 16
                 color: searchInput.activeFocus ? Qt.tint(Theme.glassCard, Qt.alpha(Theme.accent, 0.09)) : Theme.glassCard
@@ -744,7 +832,7 @@ FocusScope {
                         color: Theme.text
                         font.family: "Google Sans Flex"
                         font.pixelSize: 13
-                        placeholderText: "Search processes, windows, users or PID"
+                        placeholderText: "Search or enter PID"
                         placeholderTextColor: Theme.subtext
                         background: null
                         selectByMouse: true
@@ -797,46 +885,19 @@ FocusScope {
                 }
             }
 
-            IconAction {
-                glyph: "terminal"
-                hint: "Developer dashboard"
-                onTriggered: root.switchMode("developer", true)
+            HeaderButton {
+                iconName: "terminal"
+                label: "Developer dashboard"
+                onClicked: root.switchMode("developer", false)
             }
-
-            TLabel {
-                text: taskManagerRoot.uptimeStr ? "Uptime  " + taskManagerRoot.uptimeStr : ""
-                color: taskManagerRoot.colSubtext
-                font.pixelSize: 11
-            }
-
-            Matus.MatusIconButton {
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                buttonSize: 32
-                iconSize: 17
+            HeaderButton {
                 iconName: "refresh"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Leap
-                bgColor: "transparent"
-                hoverColor: Theme.glassHighest
-                iconColor: Theme.subtext
-                hoverIconColor: Theme.accent
+                label: "Refresh"
                 onClicked: taskManagerRoot.refresh()
             }
-
-            Matus.MatusIconButton {
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                buttonSize: 32
-                iconSize: 17
+            HeaderButton {
                 iconName: "close"
-                restShape: Matus.MaterialShape.Shape.Circle
-                morphShape: Matus.MaterialShape.Shape.Cookie9Sided
-                engage: Matus.MatusIconButton.Engage.Leap
-                bgColor: "transparent"
-                hoverColor: Theme.glassHighest
-                iconColor: Theme.subtext
+                label: "Close"
                 hoverIconColor: Theme.error
                 onClicked: root.collapseToIdle()
             }
@@ -853,21 +914,6 @@ FocusScope {
                 Layout.fillHeight: true
                 spacing: 8
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 40
-                    Layout.leftMargin: 6
-                    spacing: 8
-                    MaterialSymbol { text: "computer"; iconSize: 17; color: Theme.accent }
-                    TLabel {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        text: taskManagerRoot.distroName + (taskManagerRoot.kernelVer ? "  ·  " + taskManagerRoot.kernelVer : "")
-                        color: Theme.subtext
-                        font.pixelSize: 12
-                    }
-                }
-
                 Repeater {
                     model: taskManagerRoot.resources.length
 
@@ -879,10 +925,7 @@ FocusScope {
                         readonly property color tone: resource.hot ? Theme.error : (resource.tone || Theme.accent)
                         readonly property var samples: resource.series || []
                         readonly property real ceiling: resource.ceiling || 100
-                        readonly property int slotsCount: 24
-                        readonly property int sampleIndex: chartHover.hovered
-                            ? Math.min(samples.length - 1, Math.floor(chartHover.point.position.x / Math.max(1, chart.width) * slotsCount) - slotsCount + samples.length)
-                            : -1
+                        readonly property int sampleIndex: chartHover.hovered ? trend.sampleAt(chartHover.point.position.x) : -1
 
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -906,54 +949,50 @@ FocusScope {
                             spacing: 5
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 10
-                                Item {
-                                    Layout.preferredWidth: 39
-                                    Layout.preferredHeight: 39
-                                    Matus.MaterialShape {
-                                        anchors.fill: parent
-                                        color: resourceCard.tone
-                                        shape: resourceCardHover.hovered || resourceCard.isExpanded
-                                            ? Matus.MaterialShape.Shape.Circle
-                                            : [Matus.MaterialShape.Shape.Cookie9Sided, Matus.MaterialShape.Shape.Cookie4Sided,
-                                               Matus.MaterialShape.Shape.Cookie6Sided, Matus.MaterialShape.Shape.Clover8Leaf][resourceCard.index]
-                                    }
-                                    MaterialSymbol {
-                                        anchors.centerIn: parent
-                                        text: resourceCard.resource.icon
-                                        color: Theme.bg
-                                        iconSize: 20
-                                    }
+                                spacing: 6
+                                MaterialSymbol {
+                                    text: resourceCard.resource.icon
+                                    iconSize: 17
+                                    color: resourceCard.tone
                                 }
-                                ColumnLayout {
+                                TLabel {
+                                    text: resourceCard.resource.name
+                                    color: resourceCard.tone
+                                    font.pixelSize: 13
+                                    weightAxis: 520
+                                }
+                                TLabel {
                                     Layout.fillWidth: true
-                                    spacing: 0
-                                    TLabel {
-                                        text: resourceCard.resource.name
-                                        color: resourceCard.tone
-                                        font.pixelSize: 12
-                                        weightAxis: 520
+                                    horizontalAlignment: Text.AlignRight
+                                    text: {
+                                        if (!taskManagerRoot.snapshotReady) return "";
+                                        const i = resourceCard.index;
+                                        if (i === 3 && resourceCard.sampleIndex >= 0 && resourceCard.sampleIndex < resourceCard.resource.upload.length)
+                                            return "↑ " + taskManagerRoot.chartValue(i, resourceCard.resource.upload[resourceCard.sampleIndex]);
+                                        if (resourceCard.sampleIndex >= 0)
+                                            return "Peak " + taskManagerRoot.chartValue(resourceCard.index, Math.max(...resourceCard.samples));
+                                        if (i === 1) return resourceCard.resource.compact;
+                                        if (i === 3) return "↑ " + taskManagerRoot.netTxStr;
+                                        const temp = i === 0 ? taskManagerRoot.cpuTemp : taskManagerRoot.gpuTemp;
+                                        return temp >= 0 ? Math.round(temp) + " °C" : "";
                                     }
-                                    TLabel {
-                                        Layout.fillWidth: true
-                                        text: taskManagerRoot.snapshotReady ? resourceCard.resource.value : "—"
-                                        font.pixelSize: 23
-                                        fontSizeMode: Text.HorizontalFit
-                                        minimumPixelSize: 14
-                                        weightAxis: 600
-                                        tabular: true
-                                    }
+                                    tabular: true
+                                    color: Theme.subtext
+                                    font.pixelSize: 12
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 10
                                 }
                             }
                             TLabel {
                                 Layout.fillWidth: true
-                                text: chartHover.hovered && resourceCard.sampleIndex >= 0
-                                    ? taskManagerRoot.chartValue(resourceCard.index, resourceCard.samples[resourceCard.sampleIndex])
-                                        + "   ·   Peak " + taskManagerRoot.chartValue(resourceCard.index, Math.max(...resourceCard.samples))
-                                    : resourceCard.resource.detail
-                                color: chartHover.hovered ? resourceCard.tone : Theme.subtext
-                                font.pixelSize: 11
-                                elide: Text.ElideRight
+                                text: resourceCard.sampleIndex >= 0
+                                    ? (resourceCard.index === 3 ? "↓ " : "") + taskManagerRoot.chartValue(resourceCard.index, resourceCard.samples[resourceCard.sampleIndex])
+                                    : taskManagerRoot.snapshotReady ? resourceCard.resource.value : "—"
+                                font.pixelSize: 23
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 14
+                                weightAxis: 560
+                                tabular: true
                             }
                             Item {
                                 id: chart
@@ -962,39 +1001,26 @@ FocusScope {
                                 Layout.minimumHeight: 20
                                 clip: true
                                 HoverHandler { id: chartHover }
-                                // Right-align real samples, keeping unobserved intervals empty.
-                                Repeater {
-                                    model: resourceCard.slotsCount
-                                    delegate: Rectangle {
-                                        id: bar
-                                        required property int index
-                                        readonly property int sample: index + resourceCard.samples.length - resourceCard.slotsCount
-                                        readonly property real pitch: chart.width / resourceCard.slotsCount
-                                        readonly property bool hovered: sample >= 0 && sample === resourceCard.sampleIndex
-                                        x: index * pitch + 1.2
-                                        width: pitch - 2.4
-                                        height: chart.height
-                                        radius: width / 2
-                                        color: Qt.alpha(resourceCard.tone, hovered ? 0.32 : 0.09)
-                                        Rectangle {
-                                            visible: bar.sample >= 0
-                                            anchors.bottom: parent.bottom
-                                            width: parent.width
-                                            height: Math.max(1.5, Math.min(1, (resourceCard.samples[bar.sample] || 0) / resourceCard.ceiling) * bar.height)
-                                            radius: width / 2
-                                            color: bar.hovered ? Theme.text : resourceCard.tone
-                                            Behavior on height { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
-                                        }
-                                        Rectangle {
-                                            visible: bar.sample >= 0 && !!resourceCard.resource.upload
-                                            width: parent.width
-                                            height: 2
-                                            radius: 1
-                                            y: (bar.height - height) * (1 - Math.min(1, (resourceCard.resource.upload?.[bar.sample] || 0) / resourceCard.ceiling))
-                                            color: Theme.text
-                                            Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
-                                        }
-                                    }
+                                Sparkline {
+                                    id: trend
+                                    anchors.fill: parent
+                                    values: resourceCard.samples
+                                    maximum: resourceCard.ceiling
+                                    cursorIndex: resourceCard.sampleIndex
+                                    strokeColor: resourceCard.tone
+                                    animateUpdates: true
+                                }
+                                Sparkline {
+                                    anchors.fill: parent
+                                    visible: resourceCard.index === 3
+                                    values: resourceCard.resource.upload || []
+                                    maximum: resourceCard.ceiling
+                                    strokeColor: taskManagerRoot.colUpload
+                                    strokeWidth: 1.4
+                                    showPeakDot: false
+                                    dashed: true
+                                    fillArea: false
+                                    animateUpdates: true
                                 }
                             }
                         }
@@ -1012,91 +1038,6 @@ FocusScope {
                 Layout.minimumWidth: 0
                 Layout.fillHeight: true
                 spacing: 8
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-
-                    Rectangle {
-                        Layout.preferredWidth: scopeButtons.implicitWidth + 8
-                        Layout.preferredHeight: 40
-                        radius: 20
-                        color: Theme.glassCard
-
-                        Rectangle {
-                            readonly property Item target: tabRepeater.count > taskManagerRoot.activeTab ? tabRepeater.itemAt(taskManagerRoot.activeTab) : null
-                            x: 4 + (target?.x ?? 0)
-                            y: 4
-                            width: target?.width ?? 92
-                            height: 32
-                            radius: 16
-                            color: Theme.accent
-                            Behavior on x { NumberAnimation { duration: 215; easing.type: Easing.OutCubic } }
-                            Behavior on width { NumberAnimation { duration: 215; easing.type: Easing.OutCubic } }
-                        }
-                        Row {
-                            id: scopeButtons
-                            anchors.centerIn: parent
-                            spacing: 3
-                            Repeater {
-                                id: tabRepeater
-                                model: ["Apps", "Background", "All"]
-                                delegate: ToolButton {
-                                    id: scope
-                                    required property int index
-                                    required property string modelData
-                                    readonly property bool selected: taskManagerRoot.activeTab === index
-                                    width: index === 1 ? 128 : index === 0 ? 92 : 76
-                                    height: 32
-                                    text: modelData
-                                    Accessible.selected: selected
-                                    background: Rectangle {
-                                        radius: 16
-                                        color: scope.hovered && !scope.selected ? Qt.alpha(Theme.text, 0.08) : "transparent"
-                                    }
-                                    contentItem: Item {
-                                    Row {
-                                        anchors.centerIn: parent
-                                        spacing: 6
-                                        MaterialSymbol {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: ["apps", "layers", "list"][scope.index]
-                                            iconSize: 16
-                                            color: scope.selected ? Theme.onAccent : Theme.subtext
-                                        }
-                                        TLabel {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: scope.text
-                                            weightAxis: 520
-                                            color: scope.selected ? Theme.onAccent : Theme.text
-                                        }
-                                    }
-                                }
-                                onClicked: {
-                                        taskManagerRoot.expandedResourceIndex = -1;
-                                        if (selected) return;
-                                        taskManagerRoot.activeTab = index;
-                                        taskManagerRoot.applyFilterAndSort(true);
-                                        processList.positionViewAtBeginning();
-                                        taskManagerRoot.forceSearchFocus();
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    TLabel {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignRight
-                        Layout.rightMargin: 6
-                        text: taskManagerRoot.statusMessage || (taskManagerRoot.displayCount + " shown · "
-                            + taskManagerRoot.tasksTotalCount + " total")
-                        color: taskManagerRoot.statusMessage ? Theme.accent : Theme.subtext
-                        font.pixelSize: 12
-                        Accessible.role: Accessible.StaticText
-                    }
-
-                }
-
                 Rectangle {
                     id: table
                     Layout.fillWidth: true
@@ -1123,17 +1064,15 @@ FocusScope {
 
                             SortHeader {
                                 field: "name"
-                                title: "Process"
+                                title: taskManagerRoot.statusMessage || ("Process  ·  " + taskManagerRoot.displayCount)
                                 Layout.fillWidth: true
                                 alignLeft: true
                                 leftPadding: taskManagerRoot.processNameInset
                             }
-                            TLabel {
-                                text: "PID"
+                            SortHeader {
+                                field: "pid"
+                                title: "PID"
                                 Layout.preferredWidth: taskManagerRoot.pidWidth
-                                horizontalAlignment: Text.AlignRight
-                                color: Theme.subtext
-                                font.pixelSize: 11
                             }
                             SortHeader {
                                 field: "cpu"
@@ -1238,6 +1177,7 @@ FocusScope {
                                     open: processGroup.detailExpanded
                                     width: processGroup.width
                                     pid: processGroup.model.pid
+                                    windowTitle: processGroup.model.has_window ? (processGroup.model.title || "") : ""
                                     cmd: processGroup.model.cmd || processGroup.model.title || processGroup.model.name || ""
                                     user: processGroup.model.user || ""
                                     stateText: processGroup.model.state || "Running"
@@ -1332,7 +1272,8 @@ FocusScope {
                         readonly property var activeSeries: activeRes ? (activeRes.series || []) : []
                         readonly property real activeCeiling: activeRes ? (activeRes.ceiling || 100) : 100
                         readonly property string hardwareSubtitle: {
-                            if (resIdx === 0) return taskManagerRoot.cpuModel;
+                            if (resIdx === 0) return [taskManagerRoot.cpuModel, taskManagerRoot.distroName + " · " + taskManagerRoot.kernelVer,
+                                taskManagerRoot.uptimeStr ? "Uptime " + taskManagerRoot.uptimeStr : ""].filter(Boolean).join("\n");
                             if (resIdx === 1) return taskManagerRoot.memTotalGb.toFixed(1) + " GB System Memory";
                             if (resIdx === 2) return taskManagerRoot.gpuName + (taskManagerRoot.gpuDriver ? (" · Driver " + taskManagerRoot.gpuDriver) : "");
                             if (resIdx === 3) return (taskManagerRoot.netIface || "Network") + (taskManagerRoot.netIp ? (" · " + taskManagerRoot.netIp) : "") + " · Root Disk";
@@ -1415,7 +1356,7 @@ FocusScope {
 
                                         TLabel {
                                             Layout.fillWidth: true
-                                            text: (resourceDetailDrawer.activeRes ? resourceDetailDrawer.activeRes.name : "") + " Performance"
+                                            text: resourceDetailDrawer.activeRes?.name ?? ""
                                             font.pixelSize: 13
                                             weightAxis: 500
                                             elide: Text.ElideRight
@@ -1423,6 +1364,7 @@ FocusScope {
                                         TLabel {
                                             Layout.fillWidth: true
                                             text: resourceDetailDrawer.hardwareSubtitle
+                                            textFormat: Text.PlainText
                                             color: Theme.subtext
                                             font.pixelSize: 11
                                             elide: Text.ElideRight
@@ -1481,6 +1423,7 @@ FocusScope {
                                             maximum: resourceDetailDrawer.activeCeiling
                                             strokeColor: taskManagerRoot.colUpload
                                             strokeWidth: 1.5
+                                            dashed: true
                                             showPeakDot: false
                                             fillArea: false
                                         }
@@ -1659,7 +1602,7 @@ FocusScope {
 
                                     TLabel {
                                         Layout.fillWidth: true
-                                        text: "Hardware details"
+                                        text: "Details"
                                         font.pixelSize: 15
                                         weightAxis: 500
                                         color: Theme.subtext
@@ -1725,7 +1668,7 @@ FocusScope {
                                     spacing: 10
 
                                     TLabel {
-                                        text: resourceDetailDrawer.resIdx === 1 ? "Top memory consumers" : "Top CPU consumers"
+                                        text: resourceDetailDrawer.resIdx === 1 ? "Top by memory" : "Top by CPU"
                                         font.pixelSize: 12
                                         color: Theme.subtext
                                     }
@@ -1810,7 +1753,9 @@ FocusScope {
 
         contentItem: TLabel {
             text: header.title + (header.sorted ? (taskManagerRoot.sortAsc ? "  ↑" : "  ↓") : "")
-            horizontalAlignment: header.alignLeft ? Text.AlignLeft : Text.AlignHCenter
+            horizontalAlignment: header.alignLeft ? Text.AlignLeft : Text.AlignRight
+            rightPadding: header.alignLeft || header.field === "pid" ? 0 : 11
+            elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 11
             weightAxis: 480
@@ -1822,6 +1767,7 @@ FocusScope {
         id: drawer
         required property int pid
         property string cmd: ""
+        property string windowTitle: ""
         property string user: ""
         property string stateText: "Running"
         property int threads: 1
@@ -1847,7 +1793,7 @@ FocusScope {
             active: drawer.open || drawer.height > 0
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: taskManagerRoot.tableInset + (drawer.nested ? 42 : 32)
+            anchors.leftMargin: taskManagerRoot.tableInset
             anchors.rightMargin: taskManagerRoot.tableInset
             y: 4
             sourceComponent: ColumnLayout {
@@ -1881,7 +1827,9 @@ FocusScope {
                 }
                 TLabel {
                     Layout.fillWidth: true
-                    text: drawer.cmd || ("PID " + drawer.pid)
+                    text: drawer.windowTitle || drawer.cmd || ("PID " + drawer.pid)
+                    Wall.WToolTip { visible: cmdHover.hovered && !!drawer.cmd && drawer.cmd !== parent.text; text: drawer.cmd }
+                    HoverHandler { id: cmdHover }
                     textFormat: Text.PlainText
                     font.pixelSize: 11
                     color: Theme.subtext
@@ -1892,7 +1840,7 @@ FocusScope {
                     spacing: 8
                     Repeater {
                         model: ["Focus", "Copy PID", "End task", "Force quit"]
-                        delegate: Button {
+                        delegate: Sidebar.MatusRadioButton {
                             id: actionButton
                             required property int index
                             required property string modelData
@@ -1902,20 +1850,14 @@ FocusScope {
                             Layout.preferredWidth: 1
                             Layout.preferredHeight: 32
                             text: modelData
-                            background: Rectangle {
-                                radius: 16
-                                color: actionButton.index === 0 ? Theme.text
-                                    : actionButton.index === 3 ? Qt.alpha(Theme.error, 0.14) : Theme.glassHighest
-                                opacity: actionButton.down ? 0.58 : actionButton.hovered ? 1 : 0.84
-                                Behavior on opacity { NumberAnimation { duration: 100 } }
-                            }
-                            contentItem: TLabel {
-                                text: actionButton.text
-                                weightAxis: 540
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                                color: actionButton.index === 0 ? Theme.bg : actionButton.index >= 2 ? Theme.error : Theme.text
-                            }
+                            fillColor: index === 0 ? Theme.accent
+                                : index === 3 ? Qt.alpha(Theme.error, 0.15) : Theme.glassHighest
+                            textColor: index === 0 ? Theme.onAccent : index >= 2 ? Theme.error : Theme.text
+                            activeFocusOnTab: true
+                            border.width: activeFocus ? 1 : 0
+                            border.color: Theme.accent
+                            Keys.onSpacePressed: event => { if (!event.isAutoRepeat) clicked(); }
+                            Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked(); }
                             onClicked: {
                                 if (index === 0) taskManagerRoot.focusWindow(drawer.windowAddress, drawer.pid);
                                 else if (index === 1) taskManagerRoot.copyPidToClipboard(drawer.pid);
@@ -1954,7 +1896,7 @@ FocusScope {
         signal selectedByUser()
         signal inspectRequested()
 
-        height: nested ? 37 : 48
+        height: nested ? 34 : 41
         radius: nested ? 0 : 15
         color: selected || detailExpanded ? Qt.alpha(Theme.accent, 0.12)
             : lineHover.hovered ? Qt.alpha(Theme.text, 0.065)
@@ -1963,6 +1905,9 @@ FocusScope {
         Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
 
         HoverHandler { id: lineHover }
+        Accessible.name: line.title
+        Accessible.description: line.subtitle
+        Wall.WToolTip { visible: titleHover.hovered && line.subtitle !== "" && !line.detailExpanded; text: line.subtitle }
 
         MouseArea {
             anchors.fill: parent
@@ -2032,13 +1977,14 @@ FocusScope {
                     Layout.preferredHeight: 28
                     icon: line.appIcon || line.glyph
                     isApp: line.appIcon !== ""
-                    iconSize: line.nested ? 18 : 26
+                    iconSize: line.nested ? 18 : 23
                     color: Theme.subtext
                     fallbackSymbol: line.glyph
                 }
 
                 ColumnLayout {
                     id: titleCol
+                    HoverHandler { id: titleHover }
                     Layout.fillWidth: true
                     spacing: 1
 
@@ -2083,15 +2029,6 @@ FocusScope {
                         }
                     }
 
-                    TLabel {
-                        Layout.fillWidth: true
-                        visible: line.subtitle !== ""
-                        text: line.subtitle
-                        textFormat: Text.PlainText
-                        color: Qt.alpha(Theme.subtext, 0.80)
-                        font.pixelSize: 11
-                        elide: Text.ElideRight
-                    }
                 }
             }
 
@@ -2121,7 +2058,7 @@ FocusScope {
                     width: 28
                     height: 28
                     glyph: "info"
-                    hint: line.detailExpanded ? "Hide process details" : "Inspect process details"
+                    hint: line.detailExpanded ? "Hide details" : "Details"
                     opacity: line.showActions ? 1 : 0
                     enabled: line.showActions
                     Behavior on opacity { NumberAnimation { duration: 130 } }
@@ -2143,7 +2080,7 @@ FocusScope {
                     width: 28
                     height: 28
                     glyph: "stop_circle"
-                    hint: "End process · Right-click to force quit"
+                    hint: "End task · Right-click to force quit"
                     destructive: true
                     opacity: line.showActions ? (enabled ? 1 : 0.35) : 0
                     enabled: line.showActions && !taskKiller.running
@@ -2213,6 +2150,7 @@ FocusScope {
         Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
         Accessible.role: Accessible.Button
         Accessible.name: hint
+        Wall.WToolTip { visible: pointer.containsMouse && action.enabled; delay: 900; text: action.hint }
         Accessible.onPressAction: action.triggered(false)
 
         MaterialSymbol {

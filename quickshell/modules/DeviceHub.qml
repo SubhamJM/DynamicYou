@@ -12,6 +12,11 @@ import "./wallhaven"
 FocusScope {
     id: hub
     focus: true
+    Keys.onEscapePressed: event => {
+        if (root.canNavigateBack) root.navigateBack();
+        else root.collapseToIdle();
+        event.accepted = true;
+    }
     property int page: 0
     property var usb: []
     property bool usbUnavailable: false
@@ -165,6 +170,12 @@ FocusScope {
             Layout.preferredHeight: hub.headerHeight
             spacing: 8
 
+            IslandButton {
+                visible: root.canNavigateBack
+                iconName: "arrow_back"
+                Accessible.name: "Back"
+                onClicked: root.navigateBack()
+            }
             HubText {
                 Layout.fillWidth: true
                 text: "Device Hub"
@@ -192,7 +203,7 @@ FocusScope {
                 padding: 0
                 hoverEnabled: true
                 Accessible.name: hub.batteryLevel >= 0 ? "Power settings, battery " + hub.batteryLevel + "%" : "Power settings"
-                onClicked: root.switchMode("battery", true)
+                onClicked: root.switchMode("battery", false)
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                 background: Rectangle {

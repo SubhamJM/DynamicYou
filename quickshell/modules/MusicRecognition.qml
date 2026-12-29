@@ -55,8 +55,7 @@ FocusScope {
             match = null
             browsing = fromHistory
             fromHistory = false
-        } else if (root.recognitionReturnMode === "idle") root.collapseToIdle()
-        else root.switchMode(root.recognitionReturnMode, true)
+        } else root.navigateBack()
     }
     property bool mic: false
     property bool pending: false
@@ -139,8 +138,8 @@ FocusScope {
     Keys.onEscapePressed: event => {
         if (pending) stop()
         else if (showDetails) showDetails = false
-        else if (browsing || match) back()
-        else root.collapseToIdle()
+        else back()
+        event.accepted = true
     }
     Keys.onReturnPressed: event => {
         if (!event.isAutoRepeat) pending ? stop() : start()

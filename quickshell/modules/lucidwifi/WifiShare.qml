@@ -1,18 +1,23 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import "." as WifiUi
+import "../matusnip" as Matus
 
-// a saved Wi-Fi network as a QR code a phone camera can join from, with the
-// password beside it. the password is read when this appears and dropped
-// when it goes, and it stays dotted until asked for
+// Saved Wi-Fi network share QR view styled with Matus tokens (password read on open, cleared on close).
 Item {
     id: share
 
     required property string ssid
-    // stacks the code over the password, for the narrow bar panel
     property bool compact: false
-    property int qrSize: share.compact ? WifiUi.Theme.dp(124) : WifiUi.Theme.dp(156)
+    property int qrSize: share.compact ? 144 : 156
     property bool revealed: false
     property bool copied: false
+    property color accentColor: Matus.Theming.primary
+    property color accentFg: Matus.Theming.primaryOn
+    property color textColor: Matus.Theming.surfaceOn
+    property color subtextColor: Matus.Theming.surfaceVariantOn
+    property color fieldBg: Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.06)
 
     readonly property var info: WifiUi.Net.sharedSsid === share.ssid ? WifiUi.Net.shared : ({})
     readonly property bool loading: WifiUi.Net.sharedSsid === share.ssid && WifiUi.Net.shareLoading
@@ -21,33 +26,37 @@ Item {
     readonly property string problem: {
         if (share.loading || share.info.found === undefined)
             return "";
-
         if (!share.info.found)
             return WifiUi.I18n.tr("There is no saved profile for this network, so there is nothing to share.");
-
         if (share.info.security === "enterprise")
             return WifiUi.I18n.tr("This network signs in with an account, not a password a phone could scan.");
-
         if (!share.open && !share.info.psk)
-            return share.info.agentOwned ? WifiUi.I18n.tr("The password is kept in your keyring, not by NetworkManager, so it can't be read from here.") : WifiUi.I18n.tr("No password is saved for this network.");
-
+            return share.info.agentOwned
+                ? WifiUi.I18n.tr("The password is kept in your keyring, not by NetworkManager, so it can't be read from here.")
+                : WifiUi.I18n.tr("No password is saved for this network.");
         return "";
     }
     readonly property bool ready: share.problem === "" && share.info.found === true
+    // High-contrast optical colors required for reliable phone camera scanning
     readonly property color paper: "#ffffff"
     readonly property color ink: "#000000"
 
-    implicitHeight: grid.implicitHeight
-    Component.onCompleted: WifiUi.Net.loadShare(share.ssid)
+    implicitHeight: share.qrSize
+    // Required ssid is set before completion. Read it only once per opening.
+    property bool mounted: false
+    Component.onCompleted: {
+        mounted = true;
+        WifiUi.Net.loadShare(share.ssid);
+    }
     Component.onDestruction: WifiUi.Net.clearShare(share.ssid)
     onSsidChanged: {
         share.revealed = false;
-        WifiUi.Net.loadShare(share.ssid);
+        share.copied = false;
+        if (mounted) WifiUi.Net.loadShare(share.ssid);
     }
 
     Timer {
         id: copiedTimer
-
         interval: 1600
         onTriggered: share.copied = false
     }
@@ -55,26 +64,22 @@ Item {
     component QrTile: Rectangle {
         width: share.qrSize
         height: share.qrSize
-        radius: WifiUi.Theme.rad(14)
+        radius: 14
         color: share.paper
 
         Canvas {
             id: qr
-
-            // a quiet zone of about three modules keeps phones locking on
             anchors.fill: parent
-            anchors.margins: Math.round(share.qrSize * 0.08)
             visible: share.rows.length > 0
+            smooth: false
             onPaint: {
                 const ctx = getContext("2d");
                 ctx.reset();
                 const rows = share.rows;
                 const n = rows.length;
                 if (n === 0)
-                    return ;
-
-                // whole pixels per module, or the edges blur and scanners slip
-                const m = Math.max(1, Math.floor(Math.min(width, height) / n));
+                    return;
+                const m = Math.max(1, Math.floor(share.qrSize / (n + 8)));
                 const ox = Math.floor((width - m * n) / 2);
                 const oy = Math.floor((height - m * n) / 2);
                 ctx.fillStyle = share.ink;
@@ -83,94 +88,135 @@ Item {
                     for (let x = 0; x < row.length; x++) {
                         if (row.charAt(x) === "1")
                             ctx.fillRect(ox + x * m, oy + y * m, m, m);
-
                     }
                 }
             }
 
             Connections {
-                function onRowsChanged() {
-                    qr.requestPaint();
-                }
-
-                function onInkChanged() {
-                    qr.requestPaint();
-                }
-
                 target: share
+                function onRowsChanged() { qr.requestPaint(); }
+                function onInkChanged() { qr.requestPaint(); }
             }
-
         }
 
-        Text {
+        Matus.MatusText {
             anchors.centerIn: parent
-            width: parent.width - WifiUi.Theme.dp(28)
+            width: parent.width - 28
             visible: share.rows.length === 0
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: share.loading ? WifiUi.I18n.tr("Reading…") : (share.ready ? WifiUi.I18n.tr("Install qrencode to show a code.") : WifiUi.I18n.tr("No code"))
-            color: WifiUi.Theme.alpha(share.ink, 0.6)
-            font.family: WifiUi.Theme.fontFamily
-            font.pixelSize: WifiUi.Theme.fontLabel
+            text: share.loading
+                ? WifiUi.I18n.tr("Reading…")
+                : (share.ready ? WifiUi.I18n.tr("Install qrencode to show a code.") : WifiUi.I18n.tr("No code"))
+            color: Matus.Theming.withAlpha(share.ink, 0.6)
+            size: 12
+            axes: ({ "wght": 450, "opsz": 13 })
         }
-
     }
 
     component Details: Column {
-        spacing: WifiUi.Theme.dp(10)
-
-        Text {
+        spacing: 8
+        Matus.MatusText {
             width: parent.width
-            wrapMode: Text.WordWrap
-            horizontalAlignment: share.compact ? Text.AlignHCenter : Text.AlignLeft
-            text: share.problem !== "" ? share.problem : (share.open ? WifiUi.I18n.tr("Point a phone's camera at the code to join %1. It's an open network, so there is no password.", share.ssid) : WifiUi.I18n.tr("Point a phone's camera at the code to join %1, or type the password in.", share.ssid))
-            color: share.problem !== "" ? WifiUi.Theme.error : WifiUi.Theme.subtext
-            font.family: WifiUi.Theme.fontFamily
-            font.pixelSize: WifiUi.Theme.fs(11)
-            lineHeight: 1.2
+            text: share.problem ? WifiUi.I18n.tr("Unable to share")
+                : share.rows.length || !share.ready ? WifiUi.I18n.tr("Scan to join") : WifiUi.I18n.tr("Wi-Fi password")
+            size: 15
+            axes: ({ "wght": 540, "opsz": 16 })
+            color: share.textColor
+            elide: Text.ElideRight
+        }
+        Matus.MatusText {
+            visible: share.problem !== "" || share.open
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: share.problem || WifiUi.I18n.tr("No password needed")
+            color: share.problem ? Matus.Theming.error : share.subtextColor
+            size: 12
+            axes: ({ "wght": 425, "opsz": 13 })
+            maximumLineCount: 7
+            elide: Text.ElideRight
         }
 
         Rectangle {
             width: parent.width
-            height: WifiUi.Theme.dp(36)
-            radius: WifiUi.Theme.rad(10)
-            visible: share.ready && !share.open
-            color: WifiUi.Theme.alpha(WifiUi.Theme.text, 0.06)
+            height: 36
+            radius: 10
+            visible: !share.problem && !share.open
+            enabled: share.ready
+            color: share.fieldBg
 
-            Text {
+            Matus.MatusText {
                 anchors.left: parent.left
-                anchors.leftMargin: WifiUi.Theme.dp(12)
+                anchors.leftMargin: 12
                 anchors.right: eye.left
-                anchors.rightMargin: WifiUi.Theme.dp(8)
+                anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                // a fixed row of dots, so hidden it doesn't give the length away
-                text: share.revealed ? (share.info.psk || "") : "••••••••••"
-                color: WifiUi.Theme.text
-                font.family: WifiUi.Theme.fontFamily
-                font.pixelSize: WifiUi.Theme.fs(13)
-                font.letterSpacing: share.revealed ? 0.5 : 2
+                // Fixed row of dots so hidden state never leaks password length
+                textFormat: Text.PlainText
+                text: !share.ready ? "" : share.revealed ? (share.info.psk || "") : "••••••••••"
+                color: share.textColor
+                size: 13
+                axes: ({ "wght": 450, "opsz": 13 })
+                font.letterSpacing: share.revealed ? 0.3 : 2
                 elide: Text.ElideRight
             }
 
-            M3IconButton {
+            Rectangle {
                 id: eye
-
                 anchors.right: parent.right
-                anchors.rightMargin: WifiUi.Theme.dp(4)
+                anchors.rightMargin: 4
                 anchors.verticalCenter: parent.verticalCenter
-                size: WifiUi.Theme.dp(28)
-                // eye / eye-off, Material Design Icons
-                iconPath: share.revealed ? "visibility_off" : "visibility"
-                onClicked: share.revealed = !share.revealed
-            }
+                width: 28
+                height: 28
+                radius: 14
+                color: Matus.Theming.withAlpha(
+                    share.textColor,
+                    shareEyeArea.containsPress ? 0.12 : (shareEyeArea.containsMouse ? 0.08 : 0)
+                )
+                scale: shareEyeArea.containsPress ? 0.90 : 1.0
+                transformOrigin: Item.Center
 
+                Behavior on color {
+                    Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
+                }
+
+                Behavior on scale {
+                    NumberAnimation {
+                        duration: 140
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                Matus.MatusIcon {
+                    anchors.centerIn: parent
+                    text: share.revealed ? "visibility_off" : "visibility"
+                    font.pixelSize: 16
+                    fill: 0
+                    color: (shareEyeArea.containsMouse || shareEyeArea.containsPress)
+                        ? share.textColor
+                        : share.subtextColor
+
+                    Behavior on color {
+                        Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
+                    }
+                }
+
+                MouseArea {
+                    id: shareEyeArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: share.revealed = !share.revealed
+                }
+            }
         }
 
-        M3Button {
-            visible: share.ready && !share.open
+        WifiUi.MatusRadioButton {
+            visible: !share.problem && !share.open
+            enabled: share.ready
             width: parent.width
-            height: WifiUi.Theme.dp(36)
-            variant: "tonal"
+            fillColor: share.accentColor
+            textColor: share.accentFg
             text: share.copied ? WifiUi.I18n.tr("Copied") : WifiUi.I18n.tr("Copy password")
             onClicked: {
                 WifiUi.Net.copyShared();
@@ -178,28 +224,13 @@ Item {
                 copiedTimer.restart();
             }
         }
-
     }
 
-    Grid {
-        id: grid
-
-        width: parent.width
-        topPadding: WifiUi.Theme.dp(6)
-        bottomPadding: WifiUi.Theme.dp(6)
-        columns: share.compact ? 1 : 2
-        columnSpacing: WifiUi.Theme.dp(20)
-        rowSpacing: WifiUi.Theme.dp(12)
-        verticalItemAlignment: Grid.AlignVCenter
-        horizontalItemAlignment: share.compact ? Grid.AlignHCenter : Grid.AlignLeft
-
-        QrTile {
-        }
-
-        Details {
-            width: share.compact ? grid.width : grid.width - share.qrSize - grid.columnSpacing
-        }
-
+    QrTile { id: tile }
+    Details {
+        anchors.left: tile.right
+        anchors.leftMargin: 14
+        anchors.right: parent.right
+        anchors.verticalCenter: tile.verticalCenter
     }
-
 }

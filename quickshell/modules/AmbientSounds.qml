@@ -10,8 +10,7 @@ FocusScope {
     focus: true
     readonly property var mix: root.ambientMixer
     function back() {
-        if (root.ambientReturnMode === "idle") root.collapseToIdle()
-        else root.switchMode(root.ambientReturnMode, true)
+        root.navigateBack()
     }
     Keys.onEscapePressed: page.back()
     component Label: Text {

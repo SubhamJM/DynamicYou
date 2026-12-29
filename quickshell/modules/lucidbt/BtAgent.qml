@@ -6,7 +6,7 @@ import "." as BtUi
 // bluez's pairing agent. lucidprefs/bt-agent.py lets paired devices open
 // their audio and input profiles and turns codes to confirm into
 // notifications; without it bluez refuses anything not marked trusted.
-Singleton {
+Scope {
     id: root
     readonly property alias helperRunning: helper.running
 

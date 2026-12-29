@@ -7,6 +7,11 @@ import subprocess
 import sys
 from urllib.parse import urlencode
 
+try:
+    import requests
+except ImportError:
+    requests = None
+
 MAX_CHARS = 12000
 CHUNK_CHARS = 2500
 GOOGLE_TRANSLATE = "https://translate.googleapis.com/translate_a/single"
@@ -46,7 +51,35 @@ def chunks(text):
     yield text, ""
 
 
-def request_translation(url, text):
+def parse_google_payload(body):
+    try:
+        data = json.loads(body)
+        segments = data[0]
+        translated = "".join(part[0] for part in segments if part and isinstance(part[0], str))
+        detected = data[2] if len(data) > 2 and isinstance(data[2], str) else ""
+    except (IndexError, TypeError, KeyError, json.JSONDecodeError):
+        translated = ""
+        detected = ""
+    if not translated:
+        raise ValueError("Google Translate returned no translation.")
+    return translated, detected
+
+
+def request_translation_requests(session, url, text):
+    try:
+        resp = session.post(url, data={"q": text}, timeout=(3, 7))
+    except requests.Timeout as exc:
+        raise ValueError("Google Translate took too long. Try again.") from exc
+    except requests.RequestException as exc:
+        raise ValueError("Google Translate is unavailable. Try again in a moment.") from exc
+    if resp.status_code == 429:
+        raise ValueError("Google Translate is busy. Try again in a moment.")
+    if resp.status_code != 200:
+        raise ValueError("Google Translate is unavailable. Try again in a moment.")
+    return parse_google_payload(resp.text)
+
+
+def request_translation_curl(url, text):
     # curl reads the POST body from stdin, keeping selected text out of argv.
     process = subprocess.Popen(
         ["curl", "--disable", "--silent", "--show-error", "--proto", "=https",
@@ -68,15 +101,7 @@ def request_translation(url, text):
         raise ValueError("Google Translate took too long. Try again.")
     if process.returncode or status != "200":
         raise ValueError("Google Translate is unavailable. Try again in a moment.")
-
-    try:
-        segments = json.loads(body)[0]
-        translated = "".join(part[0] for part in segments if part and isinstance(part[0], str))
-    except (IndexError, TypeError, KeyError, json.JSONDecodeError):
-        translated = ""
-    if not translated:
-        raise ValueError("Google Translate returned no translation.")
-    return translated
+    return parse_google_payload(body)
 
 
 def translate(source, target):
@@ -85,11 +110,34 @@ def translate(source, target):
         return {"error": "Enter between 1 and 12,000 characters."}
 
     params = urlencode([("client", "gtx"), ("ie", "UTF-8"), ("oe", "UTF-8"),
-                        ("dt", "t"), ("dt", "qc"), ("sl", source), ("tl", target), ("hl", "en")])
+                        ("dt", "t"), ("sl", source), ("tl", target), ("hl", "en")])
     url = f"{GOOGLE_TRANSLATE}?{params}"
     try:
-        return {"text": "".join((request_translation(url, piece) if piece else "") + separator
-                                for piece, separator in chunks(text))}
+        pieces = []
+        detected = ""
+        if requests is not None:
+            with requests.Session() as session:
+                for piece, separator in chunks(text):
+                    if piece:
+                        translated, piece_lang = request_translation_requests(session, url, piece)
+                        if not detected and piece_lang:
+                            detected = piece_lang
+                        pieces.append(translated)
+                    if separator:
+                        pieces.append(separator)
+        else:
+            for piece, separator in chunks(text):
+                if piece:
+                    translated, piece_lang = request_translation_curl(url, piece)
+                    if not detected and piece_lang:
+                        detected = piece_lang
+                    pieces.append(translated)
+                if separator:
+                    pieces.append(separator)
+        result = {"text": "".join(pieces)}
+        if detected:
+            result["detectedSource"] = detected
+        return result
     except ValueError as error:
         return {"error": str(error)}
     except OSError:
@@ -101,7 +149,7 @@ def stop_on_signal(_signum, _frame):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "selection":
+    if len(sys.argv) > 1 and sys.argv[1] == "selection":
         selection()
     else:
         signal.signal(signal.SIGTERM, stop_on_signal)

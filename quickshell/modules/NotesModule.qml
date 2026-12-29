@@ -773,8 +773,15 @@ FocusScope {
 
             NoteAction {
                 glyph: "arrow_back"
-                text: "Close notes"
-                onClicked: notes.close()
+                text: (typeof root !== "undefined" && root.canNavigateBack) ? "Back" : "Close notes"
+                onClicked: {
+                    if (typeof root !== "undefined" && root.canNavigateBack) {
+                        notes.isPinned = false;
+                        root.navigateBack();
+                    } else {
+                        notes.close();
+                    }
+                }
             }
 
             Rectangle {

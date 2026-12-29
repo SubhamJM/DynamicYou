@@ -6,7 +6,7 @@ import "." as BtUi
 // files sent to this machine over bluetooth. lucidprefs/bt-receive.py answers
 // obexd's push requests with notifications; this keeps it running, hands it
 // the settings and remembers what came in for the settings page.
-Singleton {
+Scope {
     id: root
 
     readonly property bool active: (typeof Prefs !== "undefined" ? (Prefs.loaded && Prefs.btReceive) : true) && BtUi.Bt.present && BtUi.Bt.on

@@ -29,6 +29,7 @@ Rectangle {
     property real buttonHeight: 40
     property real squareRadius: ButtonShape.selected(height)
     property real pressedRadius: ButtonShape.pressed(height)
+    property bool motionEnabled: true
     property bool fixedRounding: false
     property real fixedRadius: 14
     property int fontSize: 13
@@ -70,12 +71,12 @@ Rectangle {
     }
     border.width: 0
 
-    // Keep resting & hover at 1.0 when fixedRounding is used so NativeRendering text stays crisp
-    scale: root.enabled ? (root.isPressed ? 0.985 : ((Matus.Theming.buttonLift && !root.fixedRounding && root.isHovered) ? 1.01 : 1.0)) : 1.0
+    // Radio panels keep the label stationary and use corner and color feedback.
+    scale: root.enabled && root.motionEnabled ? (root.isPressed ? 0.985 : ((Matus.Theming.buttonLift && !root.fixedRounding && root.isHovered) ? 1.01 : 1.0)) : 1.0
     transformOrigin: Item.Center
 
     transform: Translate {
-        y: root.enabled ? (root.isPressed ? 0.5 : ((Matus.Theming.buttonLift && !root.fixedRounding && root.isHovered) ? -0.75 : 0)) : 0
+        y: root.enabled && root.motionEnabled ? (root.isPressed ? 0.5 : ((Matus.Theming.buttonLift && !root.fixedRounding && root.isHovered) ? -0.75 : 0)) : 0
         Behavior on y {
             Matus.MatusAnim {
                 type: Matus.MatusAnim.FastSpatial

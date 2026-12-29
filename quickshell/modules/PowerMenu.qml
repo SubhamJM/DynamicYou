@@ -92,7 +92,7 @@ FocusScope {
         event.accepted = true;
     }
     Keys.onEscapePressed: (event) => {
-        root.collapseToIdle();
+        root.navigateBack();
         event.accepted = true;
     }
 
@@ -146,11 +146,7 @@ FocusScope {
                 hoverIconColor: Theme.text
                 rippleColor: Theme.accent
                 Accessible.name: "Back"
-                onClicked: {
-                    const target = root.powerMenuReturnMode;
-                    if (target === "idle") root.collapseToIdle();
-                    else root.switchMode(target, true);
-                }
+                onClicked: root.navigateBack()
             }
 
             PLabel {

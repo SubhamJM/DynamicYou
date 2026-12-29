@@ -70,7 +70,9 @@ FocusScope {
             event.accepted = true;
             return;
         }
-        if (typeof root !== "undefined" && typeof root.collapseToIdle === "function") {
+        if (typeof root !== "undefined" && typeof root.navigateBack === "function") {
+            root.navigateBack();
+        } else if (typeof root !== "undefined" && typeof root.collapseToIdle === "function") {
             root.collapseToIdle();
         }
         event.accepted = true;
@@ -81,7 +83,7 @@ FocusScope {
         audition: root.wallpaperAudition
         anchors.fill: parent
         anchors.margins: 14
-        onBackRequested: root.switchMode(root.previousExpandedMode === "wallpaper" ? "wallpaper" : "launcher", true)
+        onBackRequested: root.navigateBack()
         onPixivRequested: root.switchMode("pixiv", true)
         onCloseRequested: root.collapseToIdle()
         screenWidth: Hyprland.focusedMonitor?.width ?? (wallhavenModule.displayScreen ? wallhavenModule.displayScreen.width : 1920)

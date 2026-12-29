@@ -38,7 +38,7 @@ Item {
     Keys.forwardTo: (activeTab === "theme") ? [searchInput, themeCarousel] : ((activeTab === "wallpaper") ? [wallpaperCarousel] : [lockscreenCarousel])
 
     Keys.onEscapePressed: (event) => {
-        if (typeof root !== "undefined") root.collapseToIdle();
+        if (typeof root !== "undefined") root.navigateBack();
         event.accepted = true;
     }
 
@@ -625,7 +625,7 @@ for f in sorted_files:
                     cursorShape: Qt.PointingHandCursor
                     hoverEnabled: true
                     onClicked: {
-                        if (typeof root !== "undefined") root.switchMode("utility", true);
+                        if (typeof root !== "undefined") root.navigateBack();
                     }
                 }
             }

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.UPower
 
 // Luxury smoothed Cava audio visualizer process with Sekai-Pop asymmetric DSP filter
 Item {
@@ -16,13 +17,15 @@ Item {
     readonly property real release: metering ? 0.30 : wings ? 0.08 + 0.92 * response * response : 0.14
     property int bars: 5
     property var points: []
-    property var peaks: []
+    readonly property bool saverWings: wings && !metering && PowerProfiles.profile === PowerProfile.PowerSaver
+    property bool _skipPaint: false
+    onSaverWingsChanged: _skipPaint = false
     property real normalizationCeiling: 100
     property bool audioSignalActive: false
 
     // Internal smoothed buffer
     property var _smoothed: []
-    property var _peaks: []
+    property real _ceiling: 100
     property real lastAudioTime: 0
     property bool _zeroSent: false
 
@@ -71,9 +74,7 @@ Item {
                     }
 
                     var newSmooth = [];
-                    var newPeaks = [];
                     var curSmooth = root._smoothed || [];
-                    var curPeaks = root._peaks || [];
                     var anyNonZero = false;
 
                     for (var b = 0; b < root.bars; b++) {
@@ -88,26 +89,19 @@ Item {
                         if (s < 0.05) s = 0;
                         else anyNonZero = true;
                         newSmooth.push(s);
-
-                        var prevPk = (curPeaks.length > b) ? curPeaks[b] : 0;
-                        var pk = Math.max(s, prevPk * 0.94);
-                        if (pk < 0.05) pk = 0;
-                        else anyNonZero = true;
-                        newPeaks.push(pk);
                     }
 
+                    // Keep every audio transient and the same envelope at 60 Hz.
+                    // Only publish alternate wing frames in power saver, plus final silence.
+                    const targetCeil = Math.max(20, rawPeak * 1.15);
+                    root._ceiling = targetCeil >= root._ceiling ? targetCeil : Math.max(20, root._ceiling * 0.99);
                     root._smoothed = newSmooth;
-                    root._peaks = newPeaks;
-                    root.points = newSmooth;
-                    root.peaks = newPeaks;
-                    root._zeroSent = (!anyNonZero && rawPeak === 0);
-                    
-                    var targetCeil = Math.max(20, rawPeak * 1.15);
-                    if (targetCeil >= root.normalizationCeiling) {
-                        root.normalizationCeiling = targetCeil;
-                    } else {
-                        root.normalizationCeiling = Math.max(20, root.normalizationCeiling * 0.99);
+                    root._zeroSent = !anyNonZero && rawPeak === 0;
+                    if (!root._skipPaint || root._zeroSent) {
+                        root.normalizationCeiling = root._ceiling;
+                        root.points = newSmooth;
                     }
+                    root._skipPaint = root.saverWings && !root._zeroSent && !root._skipPaint;
                 }
             }
         }
@@ -125,9 +119,9 @@ Item {
         if (!active) {
             signalExpiry.stop();
             _smoothed = [];
-            _peaks = [];
+            _skipPaint = false;
             points = [];
-            peaks = [];
+            _ceiling = 100;
             normalizationCeiling = 100;
             audioSignalActive = false;
             _zeroSent = false;

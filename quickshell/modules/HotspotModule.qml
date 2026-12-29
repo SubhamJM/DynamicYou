@@ -4,35 +4,28 @@ import "../"
 FocusScope {
     id: page
     focus: true
-    readonly property int calculatedHeight: header.implicitHeight + 10 + form.implicitHeight + 28
-    Keys.onEscapePressed: root.collapseToIdle()
-
-    ConnectivityHeader {
-        id: header
-        anchors.top: parent.top
-        width: parent.width
-        height: implicitHeight
-        title: "Hotspot"
-        status: "Wi-Fi sharing"
-        powered: root.hotspot.active
-        tone: Theme.toneFor("connectivity")
-        showPower: false
-        onBackRequested: root.switchMode("utility", true)
+    readonly property bool resizingRows: form.resizingRows > 0
+    readonly property int calculatedHeight: Math.min(680, Math.round(frame.implicitHeight + 28))
+    Keys.onEscapePressed: event => {
+        if (form.drawer !== "") form.showDrawer("");
+        else root.navigateBack();
+        event.accepted = true;
     }
 
-    Flickable {
-        anchors.top: header.bottom
-        anchors.topMargin: 10
-        anchors.bottom: parent.bottom
-        width: parent.width
-        contentWidth: width
-        contentHeight: form.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-
-        HotspotPanel {
+    RadioFrame {
+        id: frame
+        anchors.fill: parent
+        tone: form.tone
+        title: "Hotspot"
+        powered: root.hotspot.active
+        powerAvailable: form.canPower
+        scanning: root.hotspot.busy
+        bodyHeight: form.implicitHeight
+        onPowerRequested: form.power()
+        onBackRequested: root.navigateBack()
+        body: HotspotPanel {
             id: form
-            width: page.width
+            width: frame.viewportWidth
             hotspot: root.hotspot
         }
     }

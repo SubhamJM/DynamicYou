@@ -4,6 +4,7 @@ import re
 import sys
 import json
 import shutil
+import tempfile
 import argparse
 import subprocess
 
@@ -65,6 +66,85 @@ def normalize_key_combo(combo):
     all_tokens = ordered_mods + keys
     return " + ".join(all_tokens), all_tokens
 
+def loop_rows(source):
+    """Read the static tables used by scrolling_keys without evaluating Lua."""
+    tables = {}
+    for name, body in re.findall(r'local\s+(\w+)\s*=\s*\{\s*\n(.*?)^\}', source, re.M | re.S):
+        tables[name] = [re.findall(r'"([^"]*)"', row) for row in body.splitlines()
+                        if row.strip().startswith("{")]
+    return tables
+
+
+def expand_binding(table, rows, field, action):
+    """Yield the actual key suffix and label for each generated shortcut."""
+    if table == "numbers":
+        match = re.search(r'scrolling.workspace\("(\w+)",\s*(true|false)', action)
+        if match:
+            verb = {"focus": "Switch to", "move": "Move window to",
+                    "silent": "Send window to"}.get(match[1], "Select")
+            target = "group" if match[2] == "true" else "workspace"
+            for number in range(1, 11):
+                yield str(number % 10), "Workspaces", f"{verb} {target} {number}"
+        return
+    for row in rows:
+        if not row.get(field):
+            continue
+        key = row[field]
+        if table == "directions":
+            verb = "Move window" if "window.move" in action else "Focus window"
+            yield key, "Window", f"{verb} {row['arrow'].lower()}"
+        elif table == "workspaceSteps":
+            direction = "previous" if row['nextWorkspace'].startswith("-") else "next"
+            target = "group" if "nextGroup" in action else "occupied workspace" if "existing" in action else "workspace"
+            verb = "Move window to" if action == "move" else "Switch to"
+            yield key, "Workspaces", f"{verb} {direction} {target}"
+        elif table == "resizeSteps":
+            label = {"Equal": "Increase width", "Minus": "Decrease width",
+                     "SHIFT + Equal": "Increase height", "SHIFT + Minus": "Decrease height"}
+            yield key, "Window", label.get(row["key"], "Resize window")
+
+
+def describe_action(action, key, cat, desc):
+    if ".. browser .." in action:
+        return "Launchers", "Web browser"
+    if "direction =" in action and "hl.dsp.focus" in action:
+        return "Window", "Focus window " + key.split()[-1].lower()
+    special = re.search(r'(toggle_special\("|special:)(\w+)', action)
+    if special:
+        verb = "Toggle" if special[1].startswith("toggle") else "Send window to"
+        return "Workspaces", f"{verb} {special[2]} workspace"
+    capture = re.search(r'screenshot.sh (\w+)', action)
+    if capture:
+        label = {"area": "Capture area", "screen": "Capture screen", "snip": "Snip and annotate",
+                 "hub": "Screenshot tools", "active": "Capture active window"}
+        return "Media", label.get(capture[1], "Screenshot")
+    if "quickshell:" in action and desc == action:
+        name = re.search(r'quickshell:(\w+)', action)
+        if name:
+            label = name[1].removesuffix("Notch")
+            return cat, re.sub(r'([a-z])([A-Z])', r'\1 \2', label).capitalize()
+    if action == "function()" and key == "SUPER + E":
+        return "Launchers", "File manager / Zed explorer"
+    if "lock-screen.sh" in action:
+        return "System", "Lock screen"
+    if "workspaces toggle" in action:
+        return "Workspaces", "Workspace overview"
+    if "cycleWindow(" in action:
+        return "Window", "Next window" if "Next" in action else "Previous window"
+    if "workspace =" in action and '"previous"' in action:
+        return "Workspaces", "Previous workspace"
+    labels = {'scrolling.split()': 'Toggle split', 'scrolling.center()': 'Center window',
+              'scrolling.preselect("l")': 'Place next window left',
+              'scrolling.preselect("r")': 'Place next window right',
+              'hl.dsp.layout("colresize +conf")': 'Cycle column width'}
+    if action in labels:
+        return "Window", labels[action]
+    size = re.match(r'scrolling.size\((\d+),\s*(\d+)\)', action)
+    if size:
+        return "Window", f"Resize to {size[1]}% × {size[2]}%"
+    return cat, desc
+
+
 def parse_hypr_lua(path):
     if not os.path.exists(path):
         return []
@@ -104,21 +184,40 @@ def parse_hypr_lua(path):
             "isCustom": False
         })
 
+    tables = loop_rows(full_text)
+    table, rows = None, []
     for idx, line_raw in enumerate(lines, 1):
         line = line_raw.strip()
-        if not line.startswith("hl.bind"):
-            continue
-        if "release = true" in line or "release=true" in line:
-            continue
+        loop = re.match(r'for _, \w+ in ipairs\((\w+)\) do', line)
+        if loop:
+            table = loop[1]
+            rows = []
+        if line == "for n = 1, 10 do":
+            table = "numbers"
+        if line_raw.rstrip() == "end":
+            table = None
+        unpack = re.match(r'local (.+?) = table.unpack\(', line)
+        if table and unpack:
+            fields = [v.strip() for v in unpack[1].split(",")]
+            rows = [dict(zip(fields, row)) for row in tables.get(table, [])]
 
-        m = re.match(r'hl\.bind\s*\(\s*(.+?)\s*,\s*(.+?)(?:,\s*(\{.*?\}))?\s*\)', line)
-        if not m:
+        match = re.match(r'(?:local\s+\w+\s*=\s*)?hl\.bind\s*\(\s*([^,]+),\s*(.*)', line)
+        if not match or re.search(r'\brelease\s*=\s*true\s*\}\s*\)$', line):
             continue
-
-        raw_key = m.group(1).strip()
-        raw_dsp = m.group(2).strip()
-        raw_opts = m.group(3) or ""
-        if "release = true" in raw_opts or "release=true" in raw_opts:
+        raw_key = match[1].strip()
+        raw_dsp = match[2].strip()
+        if raw_dsp != "function()":
+            raw_dsp = raw_dsp.removesuffix(")").strip()
+            raw_dsp = re.sub(r',\s*\{[^{}]*\}$', '', raw_dsp)
+        field = re.search(r'\.\.\s*(\w+)$', raw_key)
+        if table and field:
+            prefix = raw_key[:field.start()].replace("mainMod", vars_map["mainMod"])
+            prefix = prefix.replace("..", "").replace('"', "").strip()
+            for n, (suffix, category, label) in enumerate(expand_binding(table, rows, field[1], raw_dsp)):
+                key = " + ".join(part.strip() for part in (prefix + " " + suffix).split("+"))
+                binds.append({"id": f"loop_{idx}_{n}", "lineNum": idx, "key": key,
+                              "keys": key.split(" + "), "desc": label, "cat": category,
+                              "cmd": raw_dsp, "canDelete": False, "isCustom": False})
             continue
 
         # Check if preceding line is a custom metadata comment
@@ -146,12 +245,9 @@ def parse_hypr_lua(path):
         clean_key = raw_key.replace('..', '').replace('"', '').replace("'", '').strip()
         clean_key = re.sub(r'\s+', ' ', clean_key)
 
-        # Substitute variable names in raw_dsp
-        clean_dsp = raw_dsp
-        for k, v in vars_map.items():
-            clean_dsp = re.sub(r'\b' + k + r'\b', v, clean_dsp)
-        if not clean_dsp.endswith(")") and clean_dsp.count("(") > clean_dsp.count(")"):
-            clean_dsp += ")" * (clean_dsp.count("(") - clean_dsp.count(")"))
+        # Expand command variables only at argument boundaries, never inside user text.
+        clean_dsp = re.sub(r'(?<=exec_cmd\()(\w+)(?=\))',
+                           lambda m: vars_map.get(m[1], m[1]), raw_dsp)
 
         # Categorization & human readable descriptions
         cat = custom_cat or "System"
@@ -160,19 +256,19 @@ def parse_hypr_lua(path):
         if not custom_desc or not custom_cat:
             # Smart category & description detection
             if "quickshell:toggleNotchLauncher" in clean_dsp:
-                desc = "Open Notch App Launcher"
+                desc = "App launcher"
                 cat = "Launchers"
             elif "quickshell:toggleThemeNotch" in clean_dsp:
-                desc = "Open Notch Theme Selector"
+                desc = "Theme picker"
                 cat = "Launchers"
             elif "quickshell:toggleWallpaperNotch" in clean_dsp:
-                desc = "Open Notch Wallpaper Selector"
+                desc = "Wallpaper picker"
                 cat = "Launchers"
             elif "quickshell:toggleTransitionNotch" in clean_dsp:
-                desc = "Open Notch Transition Selector"
+                desc = "Transition picker"
                 cat = "Launchers"
             elif "quickshell:toggleMusicInfoNotch" in clean_dsp:
-                desc = "Expand Apple-Style Music Card"
+                desc = "Media player"
                 cat = "Media"
             elif "quickshell:resetNotchToIdle" in clean_dsp:
                 desc = "Collapse Notch to Idle"
@@ -181,7 +277,7 @@ def parse_hypr_lua(path):
                 desc = "Open Notification Center"
                 cat = "System"
             elif "quickshell:toggleUtilityNotch" in clean_dsp:
-                desc = "Open Dynamic Control Center"
+                desc = "Control Center"
                 cat = "System"
             elif "quickshell:cycleWindowNext" in clean_dsp:
                 desc = "Alt-Tab: Cycle Next Window"
@@ -190,19 +286,19 @@ def parse_hypr_lua(path):
                 desc = "Alt-Tab: Cycle Previous Window"
                 cat = "Window"
             elif "quickshell:toggleClipboardNotch" in clean_dsp:
-                desc = "Open Clipboard History Manager"
+                desc = "Clipboard history"
                 cat = "Launchers"
             elif "quickshell:togglePowerMenuNotch" in clean_dsp:
-                desc = "Open Power Menu (Lock/Shutdown)"
+                desc = "Power menu"
                 cat = "System"
             elif "quickshell:toggleNotesNotch" in clean_dsp:
-                desc = "Open Quick Scratchpad & Todo Notes"
+                desc = "Scratchpad and tasks"
                 cat = "Launchers"
             elif "quickshell:toggleCheatsheetNotch" in clean_dsp:
-                desc = "Open Hyprland Keybind Cheat Sheet"
+                desc = "Keyboard shortcuts"
                 cat = "Launchers"
             elif "quickshell:toggleTaskManagerNotch" in clean_dsp:
-                desc = "Open Task Manager (Process Monitor)"
+                desc = "Task Manager"
                 cat = "System"
             elif "exec_cmd" in clean_dsp:
                 cat = "Launchers"
@@ -301,6 +397,7 @@ def parse_hypr_lua(path):
                 desc = "Toggle Layout Split (Horizontal / Vertical)"
                 cat = "Window"
 
+        cat, desc = describe_action(clean_dsp, clean_key, cat, desc)
         key_tokens = [k.strip() for k in clean_key.split("+") if k.strip()]
 
         binds.append({
@@ -312,11 +409,35 @@ def parse_hypr_lua(path):
             "cat": custom_cat or cat,
             "cmd": clean_dsp,
             "rawLine": line,
-            "canDelete": True,
+            "canDelete": line.startswith("hl.bind") and raw_dsp != "function()",
             "isCustom": is_custom
         })
 
     return binds
+
+def save_config(path, original, updated):
+    # Validate off-path so Hyprland never watches a half-written or invalid file.
+    path = os.path.realpath(path)
+    with tempfile.NamedTemporaryFile("w", dir=os.path.dirname(path), encoding="utf-8", delete=False) as tmp:
+        tmp.write(updated)
+    try:
+        check = subprocess.run(["luac", "-p", tmp.name], capture_output=True, text=True)
+        if check.returncode:
+            msg = re.sub(r'^luac:\s+.*?:\d+:\s*', '', check.stderr.strip())
+            return {"status": "error", "message": f"Invalid Lua syntax: {msg}" if msg else "Invalid Lua syntax."}
+        with open(path, encoding="utf-8") as current:
+            if current.read() != original:
+                return {"status": "error", "message": "Shortcuts changed. Reopen the panel and retry."}
+        shutil.copymode(path, tmp.name)
+        shutil.copyfile(path, path + ".bak")
+        os.replace(tmp.name, path)
+    finally:
+        if os.path.exists(tmp.name):
+            os.unlink(tmp.name)
+    reload = subprocess.run(["hyprctl", "reload"], capture_output=True)
+    if reload.returncode:
+        return {"status": "ok", "message": "Saved. Reload Hyprland to apply."}
+
 
 def add_keybind(key, cmd, desc="", cat="Custom"):
     path = os.path.expanduser("~/.config/hypr/modules/keybinds.lua")
@@ -329,6 +450,18 @@ def add_keybind(key, cmd, desc="", cat="Custom"):
         return {"status": "error", "message": "Command cannot be empty"}
 
     combo_str, key_tokens = normalize_key_combo(key)
+
+    if (not key_tokens or key_tokens[-1] in {"SUPER", "CONTROL", "SHIFT", "ALT"}
+            or any(t not in {"SUPER", "CONTROL", "SHIFT", "ALT"} for t in key_tokens[:-1])
+            or not re.fullmatch(r'[\w:./-]+', key_tokens[-1])):
+        return {"status": "error", "message": "Enter one key name, such as K, Return or F12."}
+    if any("\n" in value or "\r" in value for value in (cmd, desc, cat)) or "|" in desc + cat:
+        return {"status": "error", "message": "Use one line and omit | from the label."}
+    with open(path, encoding="utf-8") as src:
+        original = src.read()
+    for bind in parse_hypr_lua(path):
+        if normalize_key_combo(bind["key"])[0].lower() == combo_str.lower():
+            return {"status": "error", "message": "Already assigned to " + bind["desc"]}
 
     # Format Lua key definition
     if "SUPER" in key_tokens:
@@ -344,28 +477,18 @@ def add_keybind(key, cmd, desc="", cat="Custom"):
     if clean_cmd.startswith("hl.dsp."):
         lua_cmd = clean_cmd
     else:
-        lua_cmd = f'hl.dsp.exec_cmd([[{clean_cmd}]])'
+        lua_cmd = f'hl.dsp.exec_cmd({json.dumps(clean_cmd, ensure_ascii=False)})'
 
     desc_str = desc.strip() or f"Run `{clean_cmd}`"
     cat_str = cat.strip() or "Custom"
 
-    backup_path = path + ".bak"
-    shutil.copyfile(path, backup_path)
-
-    comment_line = f"\n-- desc: {desc_str} | cat: {cat_str} | custom: true\n"
+    prefix = "" if (not original or original.endswith("\n")) else "\n"
+    comment_line = f"{prefix}\n-- desc: {desc_str} | cat: {cat_str} | custom: true\n"
     bind_line = f"hl.bind({lua_key}, {lua_cmd})\n"
 
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(comment_line + bind_line)
-
-    # Validate Lua syntax with luac
-    val = subprocess.run(["luac", "-p", path], capture_output=True, text=True)
-    if val.returncode != 0:
-        shutil.copyfile(backup_path, path)
-        return {"status": "error", "message": f"Lua syntax error: {val.stderr.strip()}"}
-
-    # Reload Hyprland
-    subprocess.run(["hyprctl", "reload"], capture_output=True)
+    error = save_config(path, original, original + comment_line + bind_line)
+    if error:
+        return error
     return {
         "status": "ok",
         "message": f"Added keybind '{combo_str}'",
@@ -389,36 +512,18 @@ def remove_keybind(line_num=None, key_combo=None, raw_line=None):
     if not os.path.exists(path):
         return {"status": "error", "message": "keybinds.lua not found"}
 
-    backup_path = path + ".bak"
-    shutil.copyfile(path, backup_path)
-
     with open(path, "r", encoding="utf-8") as f:
         lines = f.readlines()
 
-    target_idx = None
-
-    # 1. Match by exact raw line if provided
-    if raw_line:
-        clean_target = raw_line.strip()
-        for idx, l in enumerate(lines):
-            if l.strip() == clean_target:
-                target_idx = idx
-                break
-
-    # 2. Match by 1-based line number if valid
-    if target_idx is None and line_num is not None and 1 <= line_num <= len(lines):
-        if lines[line_num - 1].strip().startswith("hl.bind"):
-            target_idx = line_num - 1
-
-    # 3. Match by key combo
-    if target_idx is None and key_combo:
-        for idx, l in enumerate(lines):
-            if match_bind_line(l, key_combo):
-                target_idx = idx
-                break
-
-    if target_idx is None:
-        return {"status": "error", "message": f"Could not find keybind to remove"}
+    matches = [b for b in parse_hypr_lua(path) if b["canDelete"]
+               and (line_num is None or b["lineNum"] == line_num)
+               and (not raw_line or b["rawLine"] == raw_line.strip())
+               and (not key_combo or match_bind_line(b["rawLine"], key_combo))]
+    if len(matches) != 1 or not (line_num or raw_line or key_combo):
+        return {"status": "error", "message": "Shortcut changed or protected. Reopen the panel."}
+    target_idx = matches[0]["lineNum"] - 1
+    if lines[target_idx].strip() != matches[0]["rawLine"]:
+        return {"status": "error", "message": "Shortcut changed. Reopen the panel."}
 
     remove_indices = {target_idx}
     # If the immediately preceding line is a comment metadata header, remove it too
@@ -426,21 +531,15 @@ def remove_keybind(line_num=None, key_combo=None, raw_line=None):
         prev = lines[target_idx - 1].strip()
         if prev.startswith("--") and ("desc:" in prev or "cat:" in prev or "custom:" in prev):
             remove_indices.add(target_idx - 1)
+            # Also drop the blank separator line added directly above a custom block
+            if "custom:" in prev and target_idx > 1 and lines[target_idx - 2].strip() == "":
+                remove_indices.add(target_idx - 2)
 
     new_lines = [l for i, l in enumerate(lines) if i not in remove_indices]
 
-    with open(path, "w", encoding="utf-8") as f:
-        f.writelines(new_lines)
+    return save_config(path, "".join(lines), "".join(new_lines)) or {
+        "status": "ok", "message": "Shortcut removed"}
 
-    # Validate Lua syntax with luac
-    val = subprocess.run(["luac", "-p", path], capture_output=True, text=True)
-    if val.returncode != 0:
-        shutil.copyfile(backup_path, path)
-        return {"status": "error", "message": f"Removal caused syntax error: {val.stderr.strip()}"}
-
-    # Reload Hyprland
-    subprocess.run(["hyprctl", "reload"], capture_output=True)
-    return {"status": "ok", "message": "Keybind removed successfully"}
 
 def main():
     parser = argparse.ArgumentParser(description="Hyprland keybindings manager and parser")

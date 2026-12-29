@@ -57,7 +57,10 @@ FocusScope {
     }
 
     Keys.onEscapePressed: event => {
-        if (typeof root !== "undefined") root.collapseToIdle()
+        if (typeof root !== "undefined") {
+            if (root.canNavigateBack) root.navigateBack()
+            else root.openUtility("settings", false, true)
+        }
         event.accepted = true
     }
     Keys.onLeftPressed: event => { transModule.stepFamily(-1); event.accepted = true }
@@ -222,8 +225,10 @@ FocusScope {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        if (typeof root !== "undefined" && typeof root.openUtility === "function")
-                            root.openUtility("settings", false)
+                        if (typeof root !== "undefined") {
+                            if (root.canNavigateBack) root.navigateBack()
+                            else if (typeof root.openUtility === "function") root.openUtility("settings", false, true)
+                        }
                     }
                 }
             }

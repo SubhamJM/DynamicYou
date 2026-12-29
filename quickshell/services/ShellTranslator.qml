@@ -10,6 +10,7 @@ Singleton {
 
     readonly property string helper: Quickshell.shellPath("scripts/shell_translate.py")
     readonly property int maxLength: 12000
+    readonly property int maxCacheEntries: 64
     readonly property var languages: [
         { code: "ar", name: "Arabic" }, { code: "bn", name: "Bengali" },
         { code: "zh-CN", name: "Chinese (Simplified)" }, { code: "zh-TW", name: "Chinese (Traditional)" },
@@ -38,10 +39,78 @@ Singleton {
     property bool waitingForBaseline: false
     property string lastSelection: ""
     property string watchError: ""
-    readonly property string targetName: languages.find(lang => lang.code === targetLanguage)?.name ?? ""
+    readonly property string targetName: languageName(targetLanguage)
+    readonly property string detectedName: languageName(manualJob.detectedSource)
+
+    // Simple in-memory LRU cache keyed by source + target + trimmed text
+    property var _cacheOrder: []
+    property var _cacheMap: ({})
 
     readonly property alias manual: manualJob
     readonly property alias live: liveJob
+
+    function languageName(code: string): string {
+        if (!code)
+            return "";
+        const found = languages.find(lang => lang.code === code || lang.code.toLowerCase() === code.toLowerCase());
+        return found ? found.name : code.toUpperCase();
+    }
+
+    function canSwap(): bool {
+        if (sourceLanguage !== "auto")
+            return sourceLanguage !== targetLanguage;
+        const det = manualJob.detectedSource;
+        return !!det && det !== targetLanguage && languages.some(lang => lang.code === det);
+    }
+
+    function swapLanguages(): bool {
+        if (!canSwap())
+            return false;
+        const nextTarget = sourceLanguage === "auto" ? manualJob.detectedSource : sourceLanguage;
+        const prevTarget = targetLanguage;
+        const prevTranslated = manualJob.translated;
+        sourceLanguage = prevTarget;
+        targetLanguage = nextTarget;
+        if (prevTranslated && prevTranslated.trim()) {
+            draft = prevTranslated;
+            manualJob.clear();
+            translateDraft();
+        } else {
+            manualJob.clear();
+        }
+        return true;
+    }
+
+    function _cacheKey(source: string, target: string, text: string): string {
+        return source + "\u0000" + target + "\u0000" + text;
+    }
+
+    function _cacheGet(source: string, target: string, text: string): var {
+        const key = _cacheKey(source, target, text);
+        const entry = _cacheMap[key];
+        if (!entry)
+            return null;
+        const nextOrder = _cacheOrder.filter(k => k !== key);
+        nextOrder.push(key);
+        _cacheOrder = nextOrder;
+        return entry;
+    }
+
+    function _cachePut(source: string, target: string, text: string, translated: string, detectedSource: string): void {
+        if (!translated)
+            return;
+        const key = _cacheKey(source, target, text);
+        const nextMap = Object.assign({}, _cacheMap);
+        const nextOrder = _cacheOrder.filter(k => k !== key);
+        nextMap[key] = { text: translated, detectedSource: detectedSource || "" };
+        nextOrder.push(key);
+        while (nextOrder.length > maxCacheEntries) {
+            const oldest = nextOrder.shift();
+            delete nextMap[oldest];
+        }
+        _cacheMap = nextMap;
+        _cacheOrder = nextOrder;
+    }
 
     function startWatching(): bool {
         if (locked)
@@ -98,6 +167,11 @@ Singleton {
         }
     }
 
+    function clearManual() {
+        draft = "";
+        manualJob.cancel();
+    }
+
     function translateDraft() {
         if (!locked && draft.trim())
             manualJob.submit(draft.trim());
@@ -107,6 +181,8 @@ Singleton {
         stopWatching();
         manualJob.cancel();
         draft = "";
+        _cacheMap = ({});
+        _cacheOrder = [];
     }
 
     onPanelOpenChanged: if (panelOpen) {
@@ -154,6 +230,7 @@ Singleton {
         id: job
 
         property string translated: ""
+        property string detectedSource: ""
         property string error: ""
         property bool busy: false
         property int revision: 0
@@ -165,6 +242,7 @@ Singleton {
             pending = null;
             busy = false;
             translated = "";
+            detectedSource = "";
             error = "";
         }
 
@@ -175,11 +253,20 @@ Singleton {
 
         function submit(text: string) {
             clear();
-            if (text.length > translator.maxLength) {
+            const trimmed = text.trim();
+            if (!trimmed)
+                return;
+            if (trimmed.length > translator.maxLength) {
                 error = "Enter up to 12,000 characters at a time.";
                 return;
             }
-            pending = { text: text, source: translator.sourceLanguage, target: translator.targetLanguage, revision: revision };
+            const cached = translator._cacheGet(translator.sourceLanguage, translator.targetLanguage, trimmed);
+            if (cached) {
+                translated = cached.text;
+                detectedSource = cached.detectedSource || "";
+                return;
+            }
+            pending = { text: trimmed, source: translator.sourceLanguage, target: translator.targetLanguage, revision: revision };
             busy = true;
             startNext();
         }
@@ -200,7 +287,10 @@ Singleton {
             try {
                 const result = JSON.parse(payload);
                 translated = result.text ?? "";
+                detectedSource = result.detectedSource ?? "";
                 error = result.error ?? "";
+                if (translated && !error)
+                    translator._cachePut(current.source, current.target, current.text, translated, detectedSource);
             } catch (e) {
                 error = "Could not read the translation. Try again.";
             }

@@ -154,7 +154,7 @@ Item {
     CavaProcess {
         id: smallSpectrum
         active: !Prefs.wingEnabled && dash.isMediaPlaying && !root.notchHidden
-            && (root.activeMode === "idle" || root.activeMode === "hover")
+            && musicExpandedCapsule.visible
         bars: 5
     }
 
@@ -226,12 +226,12 @@ Item {
     Timer { id: netTextTimer; interval: NotchConfig.timerIslandText; onTriggered: triggerNetText = false }
 
     Timer {
-        interval: 2000
+        interval: 4000
         running: true
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            if (!wifiSignal.running) netPoller.running = true;
+            if (!wifiSignal.running && !netPoller.running) netPoller.running = true;
         }
     }
 
@@ -915,8 +915,8 @@ Item {
                         height: parent.height
                         radius: parent.radius
                         color: Theme.accent
-                        width: parent.width * dash.trackProgress
-                        Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                        width: musicExpandedCapsule.visible ? parent.width * dash.trackProgress : 0
+                        Behavior on width { enabled: musicExpandedCapsule.visible; NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                     }
                 }
             }
@@ -952,7 +952,7 @@ Item {
 
             // Live Waveform
             IrisWaveform {
-                running: dash.isMediaPlaying && (root.activeMode === "idle" || root.activeMode === "hover")
+                running: musicExpandedCapsule.visible && dash.isMediaPlaying && !root.notchHidden
                 Layout.alignment: Qt.AlignVCenter
             }
         }

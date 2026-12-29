@@ -45,10 +45,13 @@ FocusScope {
         if (showPorts) portKey = keyFor(items[i])
         else repoKey = keyFor(items[i])
     }
+    Keys.onEscapePressed: event => {
+        back()
+        event.accepted = true
+    }
     function back(): void {
         if (inspector.path) { inspector.back(); return }
-        if (root.developerReturnMode === "idle") root.collapseToIdle()
-        else root.switchMode(root.developerReturnMode, true)
+        root.navigateBack()
     }
     function launch(): void {
         if (!chosen) return

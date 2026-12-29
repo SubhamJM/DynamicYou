@@ -1,11 +1,11 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Bluetooth
 import Quickshell.Io
 import qs
-import ".." as Connectivity
+import "../lucidwifi" as Radio
 import "." as BtUi
 import "../matusnip" as Matus
 import "../matusctrl" as MatusCtrl
@@ -27,7 +27,7 @@ Item {
     readonly property bool btEnabled: adapter ? adapter.enabled : false
     readonly property var deviceGroups: root.computeGroups()
     readonly property var connectedDevices: root.deviceGroups.connected
-    readonly property var pairedDevices: root.deviceGroups.paired
+    readonly property var savedDevices: root.connectedDevices.concat(root.deviceGroups.paired)
     readonly property var nearbyDevices: root.deviceGroups.nearby
     readonly property bool anyConnecting: (adapter && adapter.devices) ? adapter.devices.values.some((d) => {
         return d.state === BluetoothDeviceState.Connecting;
@@ -221,231 +221,161 @@ Item {
         }
     }
 
+    readonly property bool scanning: btEnabled && (discovering || scanAdapter !== null)
+    property string forgetKey: ""
+    onExpandedKeyChanged: forgetKey = ""
+
     Column {
         id: col
-
         width: root.width
-        spacing: BtUi.Theme.dp(10)
-
-        Connectivity.ConnectivityScanButton {
-            width: parent.width
-            visible: root.btEnabled
-            scanning: root.discovering || root.scanAdapter !== null
-            enabled: !root.hardwareBlocked && (!root.discovering || root.scanAdapter !== null)
-            glyph: "bluetooth_searching"
-            accentColor: root.connTone.accent
-            onAccentColor: root.connTone.onAccent
-            text: scanning ? BtUi.I18n.tr("Scanning for devices…") : BtUi.I18n.tr("Scan for devices")
-            actionLabel: scanning && root.scanAdapter !== null ? BtUi.I18n.tr("Stop") : ""
-            onClicked: {
-                if (root.scanAdapter) root.stopScan();
-                else root.startScan();
-            }
-        }
-
-        Rectangle {
-            visible: root.btEnabled
-            width: parent.width
-            height: 44
-            radius: 16
-            color: visibleRowMouse.containsMouse
-                ? Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.72)
-                : Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-
-            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-
-            MouseArea {
-                id: visibleRowMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    if (root.adapter)
-                        root.adapter.discoverable = !root.adapter.discoverable;
-                }
-            }
-
-            Matus.MatusIcon {
-                anchors.left: parent.left
-                anchors.leftMargin: 14
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.adapter && root.adapter.discoverable ? "visibility" : "visibility_off"
-                font.pixelSize: 18
-                color: root.adapter && root.adapter.discoverable ? root.connTone.accent : Matus.Theming.surfaceVariantOn
-            }
-
-            Matus.MatusText {
-                anchors.left: parent.left
-                anchors.leftMargin: 42
-                anchors.verticalCenter: parent.verticalCenter
-                size: 13
-                weight: Matus.MatusText.Weight.Regular
-                axes: ({ "wght": 450, "wdth": 100 })
-                color: Matus.Theming.surfaceOn
-                text: BtUi.I18n.tr("Visible to other devices")
-            }
-
-            Connectivity.ConnectivityToggle {
-                anchors.right: parent.right
-                anchors.rightMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                tone: root.connTone
-                powered: !!(root.adapter && root.adapter.discoverable)
-                enabled: root.btEnabled
-                Accessible.name: BtUi.I18n.tr("Visible to other devices")
-                onClicked: {
-                    if (root.adapter)
-                        root.adapter.discoverable = !powered;
-                }
-            }
-        }
-
-        Rectangle {
-            visible: !root.btEnabled
-            width: parent.width
-            height: helpText.implicitHeight + 24
-            radius: BtUi.Theme.dp(12)
-            color: BtUi.Theme.alpha(BtUi.Theme.text, 0.055)
-
-            Text {
-                id: helpText
-                anchors.fill: parent
-                anchors.margins: 12
-                text: root.unavailableDetail
-                color: BtUi.Theme.subtext
-                font.family: BtUi.Theme.fontFamily
-                font.pixelSize: BtUi.Theme.fs(13)
-                wrapMode: Text.WordWrap
-            }
-        }
-
-        Text {
-            visible: root.btEnabled && root.scanFailed
-            width: parent.width
-            text: BtUi.I18n.tr("Bluetooth couldn’t start scanning. Try again.")
-            color: BtUi.Theme.error
-            font.family: BtUi.Theme.fontFamily
-            font.pixelSize: BtUi.Theme.fs(13)
-            wrapMode: Text.WordWrap
-        }
+        spacing: 12
 
         Column {
-            id: listCol
-
-            visible: root.btEnabled
             width: parent.width
-            spacing: BtUi.Theme.dp(14)
-
-            Column {
-                width: parent.width
-                spacing: 8
-                visible: root.connectedDevices.length > 0
-
-                Matus.MatusText {
-                    text: BtUi.I18n.tr("Connected")
-                    color: Matus.Theming.surfaceVariantOn
-                    size: 12
-                    weight: Matus.MatusText.Weight.Medium
-                    axes: ({ "wght": 500, "wdth": 100 })
-                    leftPadding: 4
-                    bottomPadding: 2
-                }
-
-                Repeater {
-                    model: ScriptModel { values: root.connectedDevices }
-
-                    BtDeviceRow {
-                        group: "connected"
-                    }
-
-                }
-
+            visible: !root.btEnabled
+            spacing: 10
+            Radio.MatusWifiCookie {
+                anchors.horizontalCenter: parent.horizontalCenter
+                iconName: "bluetooth_disabled"
+                labelText: BtUi.I18n.tr("Bluetooth off")
+                containerColor: root.connTone.container
+                iconColor: root.connTone.onContainer
+                textColor: root.connTone.onContainer
             }
-
-            Column {
+            Matus.MatusText {
                 width: parent.width
-                spacing: 8
-                visible: root.pairedDevices.length > 0
-
-                Matus.MatusText {
-                    text: BtUi.I18n.tr("Paired")
-                    color: Matus.Theming.surfaceVariantOn
-                    size: 12
-                    weight: Matus.MatusText.Weight.Medium
-                    axes: ({ "wght": 500, "wdth": 100 })
-                    leftPadding: 4
-                    bottomPadding: 2
-                }
-
-                Repeater {
-                    model: ScriptModel { values: root.pairedDevices }
-
-                    BtDeviceRow {
-                        group: "paired"
-                    }
-
-                }
-
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: !root.adapter || root.hardwareBlocked || BtUi.Bt.powerPending || !!BtUi.Bt.blockReason
+                text: BtUi.Bt.powerPending ? root.unavailableTitle : root.unavailableDetail
+                size: 13
+                color: Matus.Theming.surfaceVariantOn
             }
-
-            Column {
-                width: parent.width
-                spacing: 8
-                visible: root.nearbyDevices.length > 0
-
-                Matus.MatusText {
-                    text: BtUi.I18n.tr("Nearby")
-                    color: Matus.Theming.surfaceVariantOn
-                    size: 12
-                    weight: Matus.MatusText.Weight.Medium
-                    axes: ({ "wght": 500, "wdth": 100 })
-                    leftPadding: 4
-                    bottomPadding: 2
-                }
-
-                Repeater {
-                    model: ScriptModel { values: root.nearbyDevices }
-
-                    BtDeviceRow {
-                        group: "nearby"
-                    }
-
-                }
-
-            }
-
-            Column {
-                width: parent.width
-                visible: root.connectedDevices.length === 0 && root.pairedDevices.length === 0 && root.nearbyDevices.length === 0
-                topPadding: BtUi.Theme.dp(18)
-                bottomPadding: BtUi.Theme.dp(6)
-                spacing: BtUi.Theme.dp(4)
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: root.discovering || root.scanAdapter ? BtUi.I18n.tr("Looking for devices…") : BtUi.I18n.tr("No devices found")
-                    color: BtUi.Theme.subtext
-                    font.family: BtUi.Theme.fontFamily
-                    font.pixelSize: BtUi.Theme.fs(12)
-                    font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(12), 420, 0)
-                }
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible: !root.scanFailed
-                    text: root.discovering || root.scanAdapter || !root.scanAttempted
-                        ? BtUi.I18n.tr("Put your device in pairing mode to find it here.")
-                        : BtUi.I18n.tr("Put your device in pairing mode, then scan again.")
-                    color: BtUi.Theme.alpha(BtUi.Theme.text, 0.50)
-                    font.family: BtUi.Theme.fontFamily
-                    font.pixelSize: BtUi.Theme.fs(10)
-                    font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(10), 420, 0)
-                }
-
-            }
-
         }
 
+        // BluetoothDetail puts connected devices first in one continuous saved group.
+        DeviceGroup {
+            groupName: "saved"
+            label: BtUi.I18n.tr("Saved devices")
+            devices: root.savedDevices
+        }
+        DeviceGroup {
+            groupName: "nearby"
+            label: BtUi.I18n.tr("Available devices")
+            devices: root.nearbyDevices
+        }
+
+        RowLayout {
+            visible: root.btEnabled
+            width: parent.width
+            spacing: 9
+            Matus.MatusIcon {
+                Layout.leftMargin: 4
+                text: visibilityToggle.checked ? "visibility" : "visibility_off"
+                font.pixelSize: 18
+                color: Matus.Theming.surfaceVariantOn
+            }
+            Matus.MatusText {
+                id: visibilityLabel
+                Layout.fillWidth: true
+                text: BtUi.I18n.tr("Discoverable")
+                size: 13
+                color: Matus.Theming.surfaceOn
+                elide: Text.ElideRight
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: visibilityToggle.toggled()
+                }
+            }
+            Radio.MatusWifiToggle {
+                id: visibilityToggle
+                checked: !!root.adapter?.discoverable
+                Accessible.name: visibilityLabel.text
+                accentColor: root.connTone.accent
+                accentFg: root.connTone.onAccent
+                onToggled: if (root.adapter) root.adapter.discoverable = !checked
+            }
+        }
+    }
+
+    component DeviceGroup: Column {
+        id: section
+        required property string groupName
+        required property string label
+        required property var devices
+        readonly property bool nearby: groupName === "nearby"
+        property int downIndex: -1
+        width: parent.width
+        visible: root.btEnabled && (nearby || devices.length > 0)
+        spacing: 4
+
+        Radio.MatusSectionHeader {
+            label: section.label
+            accentColor: root.connTone.accent
+            interactive: section.nearby && !root.hardwareBlocked
+                && (!root.discovering || !!root.scanAdapter)
+            actionName: root.scanAdapter ? BtUi.I18n.tr("Stop scan") : BtUi.I18n.tr("Scan for devices")
+            onClicked: root.scanAdapter ? root.stopScan() : root.startScan()
+        }
+        Matus.MatusText {
+            visible: section.nearby && !section.devices.length && !root.scanFailed
+            width: parent.width
+            leftPadding: 4
+            bottomPadding: 4
+            text: root.scanning ? BtUi.I18n.tr("Put your device in pairing mode to find it here.")
+                : BtUi.I18n.tr("No devices found")
+            size: 12
+            color: Matus.Theming.surfaceOn
+            opacity: Matus.Theming.opacityHint
+            wrapMode: Text.WordWrap
+        }
+        MatusCtrl.MatusExpressiveButton {
+            visible: section.nearby && !root.scanning && !root.savedDevices.length
+                && !section.devices.length && !root.hardwareBlocked
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: BtUi.I18n.tr("Rescan")
+            iconName: "refresh"
+            chipIcon: false
+            motionEnabled: false
+            buttonHeight: 32
+            fontWeightAxis: 400
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: text
+            Accessible.onPressAction: clicked()
+            Keys.onReturnPressed: clicked()
+            Keys.onEnterPressed: clicked()
+            Keys.onSpacePressed: clicked()
+            border.width: activeFocus ? 1 : 0
+            border.color: Matus.Theming.surfaceOn
+            onClicked: root.startScan()
+        }
+        Repeater {
+            model: ScriptModel { values: section.devices }
+            BtDeviceRow {
+                required property int index
+                group: section.groupName
+                rowIndex: index
+                rowCount: section.devices.length
+                pressedIndex: section.downIndex
+                onPressedChanged: {
+                    if (pressed) section.downIndex = index;
+                    else if (section.downIndex === index) section.downIndex = -1;
+                }
+            }
+        }
+        Matus.MatusText {
+            visible: section.nearby && root.scanFailed
+            width: parent.width
+            leftPadding: 4
+            topPadding: 4
+            bottomPadding: 4
+            wrapMode: Text.WordWrap
+            size: 13
+            color: Matus.Theming.error
+            text: BtUi.I18n.tr("Scan failed. Try again.")
+        }
     }
 
     component BtCheckOption: Item {
@@ -458,9 +388,9 @@ Item {
 
         readonly property bool hovered: optMa.containsMouse
 
-        implicitHeight: 22
+        implicitHeight: 32
         implicitWidth: optRow.implicitWidth
-        height: 22
+        height: 32
 
         Row {
             id: optRow
@@ -505,7 +435,7 @@ Item {
                 text: opt.label
                 size: 12
                 weight: Matus.MatusText.Weight.Regular
-                axes: ({ "wght": 450, "wdth": 100 })
+                axes: ({ "wght": 400, "wdth": 100 })
                 color: (opt.checked || opt.hovered) ? Matus.Theming.surfaceOn : Matus.Theming.surfaceVariantOn
 
                 Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
@@ -515,14 +445,13 @@ Item {
         MouseArea {
             id: optMa
             anchors.fill: parent
-            anchors.margins: -3
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: opt.toggled()
         }
     }
 
-    component BtDeviceRow: Column {
+    component BtDeviceRow: Radio.MatusDeviceRow {
         id: devItem
 
         required property var modelData
@@ -536,7 +465,6 @@ Item {
         property bool actionFailed: false
         property bool wasBusy: false
         property bool renaming: false
-        property string renameText: ""
 
         width: parent.width
 
@@ -569,422 +497,201 @@ Item {
             target: devItem.modelData
         }
 
-        Rectangle {
-            id: devCard
-            readonly property bool isPressed: rowArea.containsPress
-            readonly property bool isHovered: rowArea.containsMouse
-            readonly property color elevatedBg: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-
-            width: parent.width
-            height: 54
-            radius: 16
-            color: devItem.isConnected ? root.connTone.accent : devCard.elevatedBg
-            scale: devCard.isPressed ? 0.985 : 1.0
-            transformOrigin: Item.Center
-
-            Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-            Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-
-            Rectangle {
-                anchors.fill: parent
-                radius: devCard.radius
-                color: Matus.Theming.withAlpha(
-                    devItem.isConnected ? Qt.color(root.connTone.onAccent) : Matus.Theming.surfaceOn,
-                    devCard.isPressed ? Matus.Theming.opacityPress : (devCard.isHovered ? Matus.Theming.opacityHover : 0)
-                )
-                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-            }
-
-            Matus.MatusRipple {
-                id: devRipple
-                anchors.fill: parent
-                cornerRadius: devCard.radius
-                rippleColor: devItem.isConnected ? root.connTone.onAccent : root.connTone.accent
-            }
-
-            Row {
-                anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 14
-                spacing: 12
-                z: 2
-
-                Item {
-                    width: 34
-                    height: 34
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: width / 2
-                        color: devItem.isConnected
-                            ? Theme.alpha(root.connTone.onAccent, 0.16)
-                            : (devItem.isPaired
-                                ? root.connTone.accent
-                                : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.08))
-
-                        Behavior on color {
-                            Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects }
-                        }
-                    }
-
-                    Matus.MatusIcon {
-                        anchors.centerIn: parent
-                        text: ({"headphones": "headphones", "phone": "smartphone", "laptop": "computer", "speaker": "speaker", "keyboard": "keyboard", "mouse": "mouse"})[devItem.iconKind] || "bluetooth"
-                        font.pixelSize: 19
-                        fill: (devItem.isConnected || devItem.isPaired) ? 1 : 0
-                        color: (devItem.isConnected || devItem.isPaired) ? root.connTone.onAccent : Matus.Theming.surfaceVariantOn
-                    }
-                }
-
-                Column {
-                    width: parent.width - 34 - 24 - 30
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 1
-
-                    Matus.MatusText {
-                        width: parent.width
-                        text: root.deviceName(devItem.modelData)
-                        color: devItem.isConnected ? root.connTone.onAccent : Matus.Theming.surfaceOn
-                        size: 14
-                        weight: Matus.MatusText.Weight.Medium
-                        axes: ({ "wght": 480, "wdth": 100 })
-                        elide: Text.ElideRight
-                    }
-
-                    Row {
-                        width: parent.width
-                        spacing: 6
-
-                        Matus.MatusText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: {
-                                if (devItem.isPairing)
-                                    return BtUi.I18n.tr("Pairing…");
-
-                                if (devItem.isConnecting)
-                                    return BtUi.I18n.tr("Connecting…");
-
-                                if (devItem.isConnected) {
-                                    let batt = root.getBatteryText(devItem.modelData);
-                                    return BtUi.I18n.tr("Connected") + (batt !== "" ? " · " + batt : "");
-                                }
-                                if (devItem.isPaired)
-                                    return devItem.modelData.trusted ? BtUi.I18n.tr("Paired · Trusted") : BtUi.I18n.tr("Paired");
-
-                                return root.namedDevice(devItem.modelData) ? BtUi.I18n.tr("Available") : devItem.modelData.address;
-                            }
-                            color: devItem.isConnected ? Theme.alpha(root.connTone.onAccent, 0.85) : Matus.Theming.surfaceVariantOn
-                            size: 12
-                            weight: Matus.MatusText.Weight.Regular
-                            axes: ({ "wght": 420, "wdth": 100 })
-                        }
-
-                        Rectangle {
-                            visible: devItem.isConnected && devItem.modelData.batteryAvailable
-                            width: 24
-                            height: 5
-                            radius: 2.5
-                            color: Theme.alpha(root.connTone.onAccent, 0.25)
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            Rectangle {
-                                readonly property real pct: devItem.modelData.battery <= 1 ? devItem.modelData.battery : devItem.modelData.battery / 100
-
-                                anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(2, parent.width * Math.max(0, Math.min(1, pct)))
-                                height: parent.height
-                                radius: 2.5
-                                color: pct < 0.2 ? BtUi.Theme.error : root.connTone.onAccent
-                            }
-                        }
-                    }
-                }
-
-                Matus.MatusIcon {
-                    text: "expand_more"
-                    font.pixelSize: 20
-                    color: devItem.isConnected ? Theme.alpha(root.connTone.onAccent, 0.85) : Matus.Theming.surfaceVariantOn
-                    anchors.verticalCenter: parent.verticalCenter
-                    rotation: devItem.isExpanded ? 180 : 0
-
-                    Behavior on rotation {
-                        Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial }
-                    }
-                }
-            }
-
-            MouseArea {
-                id: rowArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onPressed: (mouse) => devRipple.triggerRipple(mouse.x, mouse.y)
+        tone: root.connTone
+        connected: isConnected
+        expanded: isExpanded
+        busy: isPairing || isConnecting
+        title: root.deviceName(modelData)
+        icon: iconKind === "phone" ? "smartphone" : iconKind || "bluetooth"
+        battery: isConnected && modelData.batteryAvailable
+            ? (modelData.battery > 1 ? modelData.battery / 100 : modelData.battery) : -1
+        actions: [
+            Radio.MatusActionIcon {
+                visible: devItem.isConnected && !devItem.busy
+                text: "link_off"
+                restColor: devItem.ink
+                Accessible.name: BtUi.I18n.tr("Disconnect")
+                onClicked: devItem.modelData.disconnect()
+            },
+            Radio.MatusActionIcon {
+                visible: devItem.isPaired && !devItem.isConnected && !devItem.busy
+                text: "delete"
+                restColor: devItem.muted
+                Accessible.name: BtUi.I18n.tr("Forget %1?", devItem.title)
                 onClicked: {
                     devItem.renaming = false;
-                    root.expandedKey = devItem.isExpanded ? "" : devItem.modelData.address;
+                    root.expandedKey = devItem.modelData.address;
+                    root.forgetKey = devItem.modelData.address;
+                }
+            },
+            Radio.MatusActionIcon {
+                visible: !devItem.isPaired && !devItem.isConnected && !devItem.busy
+                text: "add_circle_outline"
+                restColor: root.connTone.accent
+                hoverColor: devItem.ink
+                Accessible.name: BtUi.I18n.tr("Pair")
+                onClicked: {
+                    root.expandedKey = devItem.modelData.address;
+                    devItem.actionFailed = false;
+                    BtUi.Bt.pair(devItem.modelData);
                 }
             }
+        ]
+        subtitle: {
+            if (isPairing) return BtUi.I18n.tr("Pairing…");
+            if (isConnecting) return BtUi.I18n.tr("Connecting…");
+            if (modelData.blocked) return BtUi.I18n.tr("Blocked");
+            if (isConnected) return BtUi.I18n.tr("Connected") + (battery >= 0 ? "  ·  " + root.getBatteryText(modelData) : "");
+            if (isPaired) return modelData.trusted ? BtUi.I18n.tr("Saved · Trusted") : BtUi.I18n.tr("Saved");
+            return root.namedDevice(modelData) ? BtUi.I18n.tr("Available") : modelData.address;
+        }
+        onActivated: {
+            renaming = false;
+            root.expandedKey = isExpanded ? "" : modelData.address;
         }
 
-        Connectivity.ConnectivityDisclosure {
+        details: Radio.MatusDisclosure {
             id: expandArea
-
             width: parent.width
             panel: root
             expanded: devItem.isExpanded
             contentHeight: expandContent.implicitHeight
-
+            onSettledClosed: devItem.renaming = false
+            Rectangle {
+                x: 14
+                width: parent.width - 28
+                height: 1
+                color: Qt.alpha(devItem.ink, 0.13)
+            }
             Column {
                 id: expandContent
-
-                width: parent.width
-                leftPadding: 8
-                rightPadding: 8
-                topPadding: 8
-                bottomPadding: 10
-                spacing: 10
-                opacity: expandArea.reveal
+                x: 14
+                width: parent.width - 28
+                topPadding: 12
+                bottomPadding: 14
+                spacing: 8
+                opacity: expandArea.contentOpacity
                 enabled: devItem.isExpanded
-
-                Row {
-                    width: parent.width - expandContent.leftPadding - expandContent.rightPadding
-                    height: 36
-                    spacing: 8
-
-                    MatusCtrl.MatusExpressiveButton {
-                        id: primaryBtn
-                        readonly property bool busy: devItem.isPairing || devItem.isConnecting
-
-                        width: devItem.group === "nearby" ? parent.width : (parent.width - 8) / 2
-                        height: parent.height
-                        buttonHeight: 36
-                        fixedRounding: true
-                        fixedRadius: 12
-                        horizontalPadding: 14
-                        fontSize: 13
-                        fontWeightAxis: 480
-                        active: !busy && (devItem.group === "nearby" || !devItem.isConnected)
-                        enabled: !busy
-                        accentColor: root.connTone.accent
-                        onAccentColor: root.connTone.onAccent
-                        inactiveColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                        text: {
-                            if (devItem.isPairing)
-                                return BtUi.I18n.tr("Pairing…");
-
-                            if (devItem.isConnecting)
-                                return BtUi.I18n.tr("Connecting…");
-
-                            if (devItem.group === "nearby")
-                                return BtUi.I18n.tr("Pair");
-
-                            return devItem.isConnected ? BtUi.I18n.tr("Disconnect") : BtUi.I18n.tr("Connect");
-                        }
-                        onClicked: {
-                            devItem.actionFailed = false;
-                            if (devItem.group === "nearby")
-                                BtUi.Bt.pair(devItem.modelData);
-                            else if (devItem.isConnected)
-                                devItem.modelData.disconnect();
-                            else
-                                devItem.modelData.connect();
-                        }
-                    }
-
-                    MatusCtrl.MatusExpressiveButton {
-                        id: forgetBtn
-                        visible: devItem.group !== "nearby"
-                        width: (parent.width - 8) / 2
-                        height: parent.height
-                        buttonHeight: 36
-                        fixedRounding: true
-                        fixedRadius: 12
-                        horizontalPadding: 14
-                        fontSize: 13
-                        fontWeightAxis: 460
-                        active: false
-                        accentColor: root.connTone.accent
-                        onAccentColor: root.connTone.onAccent
-                        inactiveColor: Matus.Theming.mix(Matus.Theming.surfaceContainerHighest, Matus.Theming.surfaceContainerHigh, 0.55)
-                        text: BtUi.I18n.tr("Forget")
-                        onClicked: {
-                            root.expandedKey = "";
-                            devItem.modelData.forget();
-                        }
-                    }
-                }
-
-                Text {
-                    visible: devItem.isPairing
-                    text: BtUi.I18n.tr("Cancel pairing")
-                    color: BtUi.Theme.subtext
-                    font.family: BtUi.Theme.fontFamily
-                    font.pixelSize: BtUi.Theme.fs(11)
-                    font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(11), 420, 0)
-                    font.underline: cancelPairArea.containsMouse
-
-                    MouseArea {
-                        id: cancelPairArea
-
-                        anchors.fill: parent
-                        anchors.margins: -BtUi.Theme.dp(4)
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: devItem.modelData.cancelPair()
-                    }
-
-                }
-
-                Text {
-                    visible: devItem.actionFailed && !devItem.isConnected && !devItem.isPairing && !devItem.isConnecting
-                    width: parent.width - expandContent.leftPadding - expandContent.rightPadding
-                    text: devItem.group === "nearby" ? BtUi.I18n.tr("Pairing failed. Please try again.") : BtUi.I18n.tr("Failed to connect. The device may be out of range.")
-                    color: BtUi.Theme.error
-                    font.family: BtUi.Theme.fontFamily
-                    font.pixelSize: BtUi.Theme.fs(10)
-                    font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(10), 420, 0)
+                readonly property bool confirming: root.forgetKey === devItem.modelData.address
+                Matus.MatusText {
+                    visible: expandContent.confirming || devItem.actionFailed
+                    width: parent.width
                     wrapMode: Text.WordWrap
+                    size: 13
+                    color: expandContent.confirming ? devItem.ink : Matus.Theming.error
+                    textFormat: Text.PlainText
+                    text: expandContent.confirming ? BtUi.I18n.tr("Forget %1?", devItem.title)
+                        : devItem.group === "nearby" ? BtUi.I18n.tr("Pairing failed. Please try again.")
+                        : BtUi.I18n.tr("Failed to connect. The device may be out of range.")
                 }
-
                 Flow {
-                    width: parent.width - expandContent.leftPadding - expandContent.rightPadding
-                    visible: devItem.group !== "nearby"
-                    leftPadding: 2
-                    topPadding: 2
+                    width: parent.width
+                    visible: devItem.group !== "nearby" && !expandContent.confirming && !devItem.renaming
                     spacing: 14
-
                     BtCheckOption {
                         label: BtUi.I18n.tr("Auto-reconnect")
                         checked: devItem.modelData.trusted
-                        onToggled: devItem.modelData.trusted = !devItem.modelData.trusted
+                        onToggled: devItem.modelData.trusted = !checked
                     }
-
                     BtCheckOption {
                         visible: devItem.isConnected
                         label: BtUi.I18n.tr("Allow wake")
                         checked: devItem.modelData.wakeAllowed
-                        onToggled: devItem.modelData.wakeAllowed = !devItem.modelData.wakeAllowed
+                        onToggled: devItem.modelData.wakeAllowed = !checked
                     }
-
                     BtCheckOption {
                         label: BtUi.I18n.tr("Block")
                         checked: devItem.modelData.blocked
-                        tintColor: BtUi.Theme.error
-                        onTintColor: BtUi.Theme.fgError ?? "#ffffff"
-                        onToggled: devItem.modelData.blocked = !devItem.modelData.blocked
+                        tintColor: Matus.Theming.errorContainer
+                        onTintColor: Matus.Theming.errorContainerOn
+                        onToggled: devItem.modelData.blocked = !checked
                     }
                 }
-
-                Row {
-                    visible: devItem.group !== "nearby" && !devItem.renaming
-                    leftPadding: 2
-                    spacing: 16
-
-                    // object push needs no open link: a paired phone that is not
-                    // connected takes files just the same
-                    Matus.MatusText {
-                        visible: BtUi.Bt.canReceiveFiles(devItem.modelData.address)
-                        text: BtUi.I18n.tr("Send files")
-                        size: 11
-                        weight: Matus.MatusText.Weight.Regular
-                        axes: ({ "wght": 440, "wdth": 100 })
-                        color: sendArea.containsMouse ? Matus.Theming.surfaceOn : Matus.Theming.surfaceVariantOn
-                        font.underline: sendArea.containsMouse
-
-                        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-
-                        MouseArea {
-                            id: sendArea
-
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                // the file chooser opens next, and the panel would sit over it
-                                root.closeRequested();
-                                BtUi.Bt.sendFiles(devItem.modelData.address, devItem.modelData.name, []);
-                            }
-                        }
-                    }
-
-                    Matus.MatusText {
-                        text: BtUi.I18n.tr("Rename")
-                        size: 11
-                        weight: Matus.MatusText.Weight.Regular
-                        axes: ({ "wght": 440, "wdth": 100 })
-                        color: renameArea.containsMouse ? Matus.Theming.surfaceOn : Matus.Theming.surfaceVariantOn
-                        font.underline: renameArea.containsMouse
-
-                        Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
-
-                        MouseArea {
-                            id: renameArea
-
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                devItem.renameText = devItem.modelData.name;
-                                devItem.renaming = true;
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    id: renameBox
-
+                Radio.MatusWifiInput {
+                    id: editName
                     visible: devItem.renaming
-                    width: parent.width - expandContent.leftPadding - expandContent.rightPadding
-                    height: BtUi.Theme.dp(30)
-                    radius: BtUi.Theme.rad(8)
-                    color: renameInput.activeFocus ? BtUi.Theme.alpha(BtUi.Theme.text, 0.10) : BtUi.Theme.alpha(BtUi.Theme.text, 0.055)
-                    Behavior on color {
-                        ColorAnimation {
-                            duration: BtUi.Theme.barMs(120)
+                    width: parent.width
+                    label: BtUi.I18n.tr("Device name")
+                    accentColor: root.connTone.accent
+                    function save() {
+                        if (!text.trim()) return;
+                        devItem.modelData.name = text.trim();
+                        devItem.renaming = false;
+                    }
+                    onAccepted: save()
+                    Keys.onEscapePressed: devItem.renaming = false
+                }
+                RowLayout {
+                    width: parent.width
+                    spacing: 8
+                    visible: devItem.group !== "nearby" && !devItem.renaming && !expandContent.confirming
+                    Radio.MatusRadioButton {
+                        Layout.fillWidth: true
+                        visible: BtUi.Bt.canReceiveFiles(devItem.modelData.address)
+                        fillColor: Qt.alpha(devItem.ink, 0.10)
+                        textColor: devItem.ink
+                        text: BtUi.I18n.tr("Send files")
+                        onClicked: {
+                            BtUi.Bt.sendFiles(devItem.modelData.address, devItem.modelData.name, []);
+                            root.closeRequested();
                         }
                     }
-
-                    Connections {
-                        function onRenamingChanged() {
-                            if (devItem.renaming)
-                                renameInput.forceActiveFocus();
-
+                    Radio.MatusRadioButton {
+                        Layout.fillWidth: true
+                        fillColor: Qt.alpha(devItem.ink, 0.10)
+                        textColor: devItem.ink
+                        text: BtUi.I18n.tr("Rename")
+                        onClicked: {
+                            editName.text = devItem.modelData.name;
+                            devItem.renaming = true;
+                            editName.focusInput();
                         }
-
-                        target: devItem
-                    }
-
-                    TextInput {
-                        id: renameInput
-
-                        anchors.fill: parent
-                        anchors.leftMargin: BtUi.Theme.dp(10)
-                        anchors.rightMargin: BtUi.Theme.dp(10)
-                        verticalAlignment: Text.AlignVCenter
-                        color: BtUi.Theme.text
-                        font.family: BtUi.Theme.fontFamily
-                        font.pixelSize: BtUi.Theme.fs(12)
-                        font.variableAxes: BtUi.Theme.axes(BtUi.Theme.fs(12), 420, 0)
-                        selectByMouse: true
-                        text: devItem.renameText
-                        Keys.onReturnPressed: {
-                            if (text.trim().length > 0)
-                                devItem.modelData.name = text.trim();
-
-                            devItem.renaming = false;
-                        }
-                        Keys.onEscapePressed: devItem.renaming = false
                     }
                 }
-
+                RowLayout {
+                    width: parent.width
+                    spacing: 8
+                    Radio.MatusRadioButton {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        enabled: devItem.renaming ? !!editName.text.trim() : !devItem.isConnecting
+                        fillColor: root.connTone.accent
+                        textColor: root.connTone.onAccent
+                        text: expandContent.confirming ? BtUi.I18n.tr("Cancel")
+                            : devItem.renaming ? BtUi.I18n.tr("Save")
+                            : devItem.isPairing ? BtUi.I18n.tr("Cancel pairing")
+                            : devItem.isConnecting ? BtUi.I18n.tr("Connecting…")
+                            : devItem.group === "nearby" ? BtUi.I18n.tr("Pair")
+                            : devItem.isConnected ? BtUi.I18n.tr("Disconnect") : BtUi.I18n.tr("Connect")
+                        onClicked: {
+                            devItem.actionFailed = false;
+                            if (expandContent.confirming) root.forgetKey = "";
+                            else if (devItem.renaming) editName.save();
+                            else if (devItem.isPairing) devItem.modelData.cancelPair();
+                            else if (devItem.group === "nearby") BtUi.Bt.pair(devItem.modelData);
+                            else if (devItem.isConnected) devItem.modelData.disconnect();
+                            else devItem.modelData.connect();
+                        }
+                    }
+                    Radio.MatusRadioButton {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        visible: devItem.group !== "nearby"
+                        enabled: !devItem.busy
+                        fillColor: devItem.renaming ? Qt.alpha(devItem.ink, 0.10) : Matus.Theming.errorContainer
+                        textColor: devItem.renaming ? devItem.ink : Matus.Theming.errorContainerOn
+                        text: devItem.renaming ? BtUi.I18n.tr("Cancel") : BtUi.I18n.tr("Forget")
+                        onClicked: {
+                            if (devItem.renaming) devItem.renaming = false;
+                            else if (!expandContent.confirming) root.forgetKey = devItem.modelData.address;
+                            else {
+                                root.expandedKey = "";
+                                devItem.modelData.forget();
+                            }
+                        }
+                    }
+                }
             }
         }
-
     }
-
-
 }

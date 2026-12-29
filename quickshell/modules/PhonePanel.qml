@@ -57,8 +57,7 @@ FocusScope {
     }
 
     function back(): void {
-        if (root.phoneReturnMode === "idle") root.collapseToIdle()
-        else root.switchMode(root.phoneReturnMode, true)
+        root.navigateBack()
     }
 
     function step(delta: int): void {

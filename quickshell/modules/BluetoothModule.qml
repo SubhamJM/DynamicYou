@@ -1,5 +1,6 @@
 import QtQuick
-import "./wallhaven"
+import QtQuick.Controls
+import "./matusnip" as Matus
 import Quickshell
 import "../"
 import "lucidbt" as Lucid
@@ -14,16 +15,19 @@ FocusScope {
     property string activeTab: "bluetooth"
     property alias expandedKey: panel.expandedKey
     readonly property bool resizingRows: panel.resizingRows > 0
-    readonly property int calculatedHeight: Math.min(540, Math.max(240,
-        header.height + scroller.anchors.topMargin + panel.implicitHeight + 28))
+    readonly property int calculatedHeight: Math.min(680, Math.max(240, frame.implicitHeight + 28))
 
     function refreshStatus() {
-        scroller.contentY = 0;
+        frame.scrollToTop();
         Lucid.Bt.refresh();
     }
 
     function navigate(method, args = []) {
         if (typeof root !== "undefined") {
+            if (method === "back" && typeof root.navigateBack === "function") {
+                root.navigateBack();
+                return;
+            }
             if (method === "collapse" && typeof root.collapseToIdle === "function") {
                 root.collapseToIdle();
                 return;
@@ -33,61 +37,52 @@ FocusScope {
                 return;
             }
         }
-        Quickshell.execDetached(["quickshell", "ipc", "--id", Quickshell.instanceId, "call", "notch", method].concat(args));
+        Quickshell.execDetached(["quickshell", "ipc", "--id", Quickshell.instanceId, "call", "notch", method === "back" ? "navigateBack" : method].concat(args));
     }
 
     focus: true
     Keys.onEscapePressed: (event) => {
-        if (panel.expandedKey !== "")
+        if (panel.forgetKey) panel.forgetKey = "";
+        else if (panel.expandedKey !== "")
             panel.expandedKey = "";
         else
-            bt.navigate("collapse");
+            bt.navigate("back");
         event.accepted = true;
     }
 
-    GalleryButton {
-        id: hubButton
-        anchors.right: parent.right
-        anchors.verticalCenter: header.verticalCenter
-        iconName: "devices"
-        tooltip: "Device Hub · Super + Shift + D"
-        onClicked: bt.navigate("switchMode", ["deviceHub"])
-    }
-
-    ConnectivityHeader {
-        id: header
-        tone: bt.tone
-
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: hubButton.left
-        anchors.rightMargin: 10
-        height: implicitHeight
+    RadioFrame {
+        id: frame
+        anchors.fill: parent
         title: Lucid.I18n.tr("Bluetooth")
-        status: panel.label
+        tone: bt.tone
         powered: Lucid.Bt.on
         powerAvailable: Lucid.Bt.present && !Lucid.Bt.hardBlocked && !Lucid.Bt.powerPending
-        onBackRequested: bt.navigate("switchMode", ["utility"])
+        scanning: panel.scanning
+        bodyHeight: panel.implicitHeight
+        onBackRequested: bt.navigate("back")
         onPowerRequested: enabled => Lucid.Bt.setEnabled(enabled)
-    }
-
-    Flickable {
-        id: scroller
-
-        anchors.top: header.bottom
-        anchors.topMargin: 10
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        contentWidth: width
-        contentHeight: panel.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-
-        Lucid.BluetoothPanel {
+        accessory: Matus.MatusIconButton {
+            buttonSize: 32
+            iconSize: 18
+            iconName: "devices"
+            flat: true
+            engage: Matus.MatusIconButton.Engage.Morph
+            active: hovered || activeFocus
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: Lucid.I18n.tr("Device Hub")
+            Accessible.onPressAction: clicked()
+            Keys.onReturnPressed: clicked()
+            Keys.onEnterPressed: clicked()
+            Keys.onSpacePressed: clicked()
+            ToolTip.visible: hovered
+            ToolTip.delay: 450
+            ToolTip.text: "Device Hub · Super + Shift + D"
+            onClicked: bt.navigate("switchMode", ["deviceHub"])
+        }
+        body: Lucid.BluetoothPanel {
             id: panel
-
-            width: scroller.width
+            width: frame.viewportWidth
             height: implicitHeight
             tone: bt.tone
             active: typeof root === "undefined" || root.activeMode === "bluetooth"

@@ -6,11 +6,15 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Bluetooth
+import Quickshell.Networking
+import Quickshell.Services.Pipewire
+import Quickshell.Services.UPower
 import qs.modules.common
 import qs.services
 import "../"
 import "matusnip" as Matus
 import "matusctrl" as MatusCtrl
+import "wallhaven" as Wall
 import "SkwdTransitions.js" as Skwd
 
 Item {
@@ -32,6 +36,8 @@ Item {
     // ========================================================
     property string activeSection: "" // "" (main), "settings", "audio", "vpn", "nightlight"
     property string quickDetail: ""
+    property int sectionDir: 1
+    property real sectionProgress: 1
     function navigateBack() {
         if (quickDetail) quickDetail = "";
         else activeSection = "";
@@ -81,6 +87,7 @@ Item {
     readonly property bool showingQuickSettings: activeSection === "settings"
     onActiveSectionChanged: {
         quickDetail = "";
+        sectionDir = activeSection === "" ? -1 : 1;
         const page = activeSection === "audio" ? audioSubviewContainer
             : activeSection === "vpn" ? vpnSubviewContainer
             : activeSection === "nightlight" ? nightLightSubviewContainer
@@ -89,6 +96,11 @@ Item {
             sectionReveal.stop();
             sectionReveal.target = page;
             sectionReveal.restart();
+            sectionSlide.stop();
+            sectionProgress = 0;
+            sectionSlide.restart();
+        } else {
+            sectionProgress = 1;
         }
         if (activeSection === "audio") {
             fetchAudioDevices.running = true;
@@ -104,6 +116,15 @@ Item {
         id: sectionReveal
         property: "opacity"
         from: 0.12
+        to: 1
+        duration: Prefs.fluidMotion ? 160 : NotchConfig.animContentSwitch
+        easing.type: Easing.OutCubic
+    }
+    NumberAnimation {
+        id: sectionSlide
+        target: utilModule
+        property: "sectionProgress"
+        from: 0
         to: 1
         duration: Prefs.fluidMotion ? 160 : NotchConfig.animContentSwitch
         easing.type: Easing.OutCubic
@@ -129,13 +150,17 @@ Item {
     property real nightLightManualAt: 0
     readonly property int nightLightPanelHeight: Math.ceil(nightLightSubviewContainer.implicitHeight) + 74
     property bool caffeineActive: false
-    property bool audioMuted: false
-    property real audioVolume: 0.5
-    property bool audioMicMuted: false
-    property real audioMicVolume: 0.5
+    readonly property bool savingPower: PowerProfiles.profile === PowerProfile.PowerSaver
+    readonly property var outputNode: Pipewire.defaultAudioSink
+    readonly property var inputNode: Pipewire.defaultAudioSource
+    PwObjectTracker { objects: [utilModule.outputNode, utilModule.inputNode] }
+    readonly property bool volumeReady: !!outputNode?.ready && !!outputNode.audio
+    readonly property bool microphoneReady: !!inputNode?.ready && !!inputNode.audio
+    readonly property bool audioMuted: outputNode?.audio?.muted ?? false
+    readonly property bool audioMicMuted: inputNode?.audio?.muted ?? false
+    readonly property real audioVolume: Math.min(1, outputNode?.audio?.volume ?? 0)
+    readonly property real audioMicVolume: Math.min(1, inputNode?.audio?.volume ?? 0)
     property real displayBrightness: 0.5
-    property bool volumeReady: false
-    property bool microphoneReady: false
     property bool brightnessReady: false
 
     property bool isDraggingVolume: false
@@ -159,8 +184,7 @@ Item {
     readonly property color colBorderHover: "transparent"
 
     // Reactive Connectivity Data
-    property bool wifiEnabled: true
-    property bool isTogglingWifi: false
+    readonly property bool wifiEnabled: Networking.wifiEnabled
     readonly property bool btEnabled: typeof Bluetooth !== "undefined" && Bluetooth.defaultAdapter ? Bluetooth.defaultAdapter.enabled : false
     readonly property string activeNetName: typeof dashMod !== "undefined" ? dashMod.activeNetName : ""
     readonly property string activeNetType: typeof dashMod !== "undefined" ? dashMod.activeNetType : "wifi"
@@ -172,41 +196,9 @@ Item {
     // HARDWARE ACTIONS & PROCESSES
     // ========================================================
 
-    // 1. Wi-Fi Toggle & Monitoring
-    Process {
-        id: checkWifiRadio
-        running: true
-        command: ["nmcli", "radio", "wifi"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (utilModule.isTogglingWifi) return;
-                var isEnabled = this.text.trim() === "enabled";
-                utilModule.wifiEnabled = isEnabled;
-                if (root.wifiMod) root.wifiMod.wifiEnabled = isEnabled;
-            }
-        }
-    }
-
-    Timer {
-        id: wifiSettleTimer
-        interval: 350
-        repeat: false
-        onTriggered: {
-            utilModule.isTogglingWifi = false;
-            checkWifiRadio.running = true;
-            if (root.wifiMod) root.wifiMod.refreshStatus();
-        }
-    }
-
+    // Share the network panel's radio state even while that panel is unloaded.
     function toggleWifi() {
-        var targetState = !utilModule.wifiEnabled;
-        utilModule.isTogglingWifi = true;
-        utilModule.wifiEnabled = targetState;
-        if (root.wifiMod) {
-            root.wifiMod.wifiEnabled = targetState;
-        }
-        Quickshell.execDetached(["nmcli", "radio", "wifi", targetState ? "on" : "off"]);
-        wifiSettleTimer.restart();
+        if (Networking.wifiHardwareEnabled) Networking.wifiEnabled = !Networking.wifiEnabled
     }
 
     // 2. Bluetooth Toggle & Open
@@ -514,83 +506,26 @@ Item {
         Quickshell.execDetached(["bash", hubScript]);
     }
 
-    // 8. Audio Volume & Mute (wpctl)
-    Process {
-        id: fetchVolumeProcess
-        running: false
-        command: ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var txt = this.text.trim();
-                utilModule.audioMuted = txt.includes("[MUTED]");
-                var parts = txt.split(/\s+/);
-                if (parts.length >= 2 && !utilModule.isDraggingVolume) {
-                    var v = parseFloat(parts[1]);
-                    if (!isNaN(v)) {
-                        utilModule.audioVolume = Math.max(0.0, Math.min(1.0, v));
-                        utilModule.volumeReady = true;
-                    }
-                }
-            }
-        }
-    }
-
-    Process {
-        id: fetchMicProcess
-        running: false
-        command: ["wpctl", "get-volume", "@DEFAULT_AUDIO_SOURCE@"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var txt = this.text.trim();
-                utilModule.audioMicMuted = txt.includes("[MUTED]");
-                if (!utilModule.isDraggingMic) {
-                    var parts = txt.split(/\s+/);
-                    if (parts.length >= 2) {
-                        var v = parseFloat(parts[1]);
-                        if (!isNaN(v)) {
-                            utilModule.audioMicVolume = Math.max(0.0, Math.min(1.0, v));
-                            utilModule.microphoneReady = true;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
+    // PipeWire pushes updates from hardware keys and changes to the default device.
     function setVolume(ratio) {
-        var v = Math.max(0.0, Math.min(1.0, ratio));
-        utilModule.audioVolume = v;
-        if (v > 0.001) {
-            utilModule.audioMuted = false;
-            Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"]);
-        } else {
-            utilModule.audioMuted = true;
-            Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1"]);
-        }
-        Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", v.toFixed(2)]);
+        if (!volumeReady) return
+        const audio = outputNode.audio
+        const level = Math.max(0, Math.min(1, ratio))
+        if (audio.volume !== level) audio.volume = level
+        if (audio.muted !== (level <= 0.001)) audio.muted = level <= 0.001
     }
-
     function toggleMute() {
-        var willMute = !utilModule.audioMuted;
-        utilModule.audioMuted = willMute;
-        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", willMute ? "1" : "0"]);
-        fetchVolumeProcess.running = true;
+        if (volumeReady) outputNode.audio.muted = !audioMuted
     }
-
     function toggleMicMute() {
-        utilModule.audioMicMuted = !utilModule.audioMicMuted;
-        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]);
-        fetchMicProcess.running = true;
+        if (microphoneReady) inputNode.audio.muted = !audioMicMuted
     }
-
     function setMicVolume(ratio) {
-        var v = Math.max(0.0, Math.min(1.0, ratio));
-        utilModule.audioMicVolume = v;
-        if (v > 0 && utilModule.audioMicMuted) {
-            utilModule.audioMicMuted = false;
-            Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "0"]);
-        }
-        Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", v.toFixed(2)]);
+        if (!microphoneReady) return
+        const audio = inputNode.audio
+        const level = Math.max(0, Math.min(1, ratio))
+        if (audio.volume !== level) audio.volume = level
+        if (level > 0 && audio.muted) audio.muted = false
     }
 
     // 9. Display Brightness (brightnessctl)
@@ -601,7 +536,7 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 var val = parseInt(this.text.split(",")[3], 10);
-                if (!isNaN(val) && !utilModule.isDraggingBrightness) {
+                if (!isNaN(val) && !utilModule.isDraggingBrightness && !brightnessWrite.running && brightnessWrite.pending < 0) {
                     utilModule.displayBrightness = Math.max(0.01, Math.min(1.0, val / 100.0));
                     utilModule.brightnessReady = true;
                 }
@@ -612,7 +547,28 @@ Item {
     function setBrightness(ratio) {
         var pct = Math.max(1, Math.min(100, Math.round(ratio * 100)));
         utilModule.displayBrightness = pct / 100.0;
-        Quickshell.execDetached(["brightnessctl", "set", pct + "%"]);
+        // Keep pointer feedback immediate and send only the newest pending value.
+        brightnessWrite.pending = pct
+        if (!isDraggingBrightness) {
+            brightnessFlush.stop()
+            brightnessWrite.flush()
+        } else if (!brightnessFlush.running) brightnessFlush.start()
+    }
+    Timer {
+        id: brightnessFlush
+        interval: utilModule.savingPower ? 48 : 32
+        onTriggered: brightnessWrite.flush()
+    }
+    Process {
+        id: brightnessWrite
+        property int pending: -1
+        function flush() {
+            if (running || pending < 0) return
+            command = ["brightnessctl", "set", pending + "%"]
+            pending = -1
+            running = true
+        }
+        onExited: if (pending >= 0 && !brightnessFlush.running) Qt.callLater(flush)
     }
 
     // 10. Audio Devices Data (Sinks & Sources)
@@ -702,8 +658,6 @@ Item {
         running: false
         onTriggered: {
             fetchAudioDevices.running = true;
-            fetchVolumeProcess.running = true;
-            fetchMicProcess.running = true;
         }
     }
 
@@ -798,19 +752,30 @@ Item {
     }
 
     Timer {
-        interval: 1000
-        running: root.activeMode === "utility"
+        interval: utilModule.savingPower ? 5000 : 3000
+        running: root.activeMode === "utility" && utilModule.visible && !utilModule.showingQuickSettings
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            checkWifiRadio.running = true;
-            checkNightLight.running = true;
-            checkCaffeineState.running = true;
-            fetchVolumeProcess.running = true;
-            fetchMicProcess.running = true;
-            fetchBrightnessProcess.running = true;
-            if (utilModule.activeSection === "audio") fetchAudioDevices.running = true;
-            if (utilModule.activeSection === "vpn") fetchVpnStatus.running = true;
+            switch (utilModule.activeSection) {
+            case "audio":
+                if (!fetchAudioDevices.running) fetchAudioDevices.running = true
+                return
+            case "vpn":
+                if (!vpnPollTimer.running && !fetchVpnStatus.running) fetchVpnStatus.running = true
+                return
+            case "":
+                checkCaffeineState.running = true
+                break
+            case "nightlight":
+                break
+            default:
+                return
+            }
+            if (!utilModule.isDraggingNightTemp && !utilModule.isDraggingNightGamma)
+                checkNightLight.running = true
+            if (!utilModule.isDraggingBrightness && !brightnessWrite.running)
+                fetchBrightnessProcess.running = true
         }
     }
 
@@ -1651,36 +1616,67 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 36
             animateValueChanges: false
-            trackHeight: 30
-            handleHeight: 36
-            cornerRadius: 15
-            inactiveColor: Matus.Theming.surfaceContainerHigh
+            insetHandle: true
+            trackHeight: 18
+            handleHeight: 9
+            cornerRadius: trackHeight / 2
+            inactiveColor: Matus.Theming.mix(accentColor, Matus.Theming.surfaceContainer, 0.07)
         }
         CrispText {
             Layout.preferredWidth: 42
             horizontalAlignment: Text.AlignRight
             text: !track.valueReady ? "—" : track.muted ? "Muted" : Math.round(track.currentRatio * 100) + "%"
-            color: track.muted ? Theme.error : utilModule.colSubtext
-            font.pixelSize: 12
-            weightAxis: 550
+            color: track.muted ? Theme.error : utilModule.colText
+            font.family: track.muted ? Theme.uiFamily : Theme.numericFamily
+            font.pixelSize: track.muted ? 11 : 12
+            weightAxis: 500
             font.features: ({ "tnum": 1 })
         }
     }
 
     readonly property int mainTileHeight: 56
 
-    component ToolTile: MatusCtrl.MatusQuickTile {
-        property bool upper: false
+    component PanelTile: MatusCtrl.MatusQuickTile {
+        id: tool
+        property string hint: ""
+        property string iconHint: ""
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         Layout.preferredHeight: utilModule.mainTileHeight
         inactiveColor: Matus.Theming.surfaceContainer
-        topLeftRadius: upper ? targetRadius : 6
-        topRightRadius: upper ? targetRadius : 6
-        bottomLeftRadius: upper ? 6 : targetRadius
-        bottomRightRadius: upper ? 6 : targetRadius
+
+        Wall.WToolTip {
+            visible: tool.isHovered && !tool.isPressed && text !== ""
+            text: tool.iconHovered && tool.iconHint ? tool.iconHint : tool.hint
+            x: Math.max(-tool.x, Math.min((tool.width - implicitWidth) / 2, tool.parent.width - tool.x - implicitWidth))
+            y: -implicitHeight - 4
+        }
+        Accessible.role: Accessible.Button
+        Accessible.name: title
+        Accessible.description: subtitle || hint
+        Accessible.onPressAction: clicked()
+        activeFocusOnTab: true
+        Keys.onSpacePressed: clicked()
+        Keys.onReturnPressed: clicked()
+    }
+
+    component SplitTile: PanelTile {
+        connectivity: true
+        showChevron: true
+        accentColor: utilModule.connectivityTone.accent
+        onAccentColor: utilModule.connectivityTone.onAccent
+    }
+
+    component ToolTile: PanelTile {
+        property bool upper: false
+        grouped: true
+        topRadius: upper ? targetRadius : 6
+        bottomRadius: upper ? 6 : targetRadius
         hoverScale: 1
-        nudgeY: 0
+        hoverTint: false
+        nudgeY: -1
+        border.width: activeFocus ? 2 : 0
+        border.color: active ? onAccentColor : accentColor
     }
 
     component ControlTile: AbstractButton {
@@ -1701,9 +1697,12 @@ Item {
         hoverEnabled: true
         Accessible.name: text
         Accessible.description: hint
-        ToolTip.visible: hovered && !down
-        ToolTip.delay: 550
-        ToolTip.text: text + (hint ? " · " + hint : "")
+        Wall.WToolTip {
+            visible: tile.hovered && !tile.down
+            text: tile.text + (tile.hint ? " · " + tile.hint : "")
+            x: Math.max(-tile.x, Math.min((tile.width - implicitWidth) / 2, tile.parent.width - tile.x - implicitWidth))
+            y: -implicitHeight - 5
+        }
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         TapHandler {
             acceptedButtons: Qt.RightButton
@@ -1716,10 +1715,28 @@ Item {
             Rectangle {
                 id: face
                 anchors.fill: parent
-                radius: ButtonShape.radius(height, tile.down, tile.lit)
+                transform: MatusCtrl.HoverLift {
+                    id: tileLift
+                    hovered: tile.hovered
+                    pressed: tile.down
+                }
+                radius: Matus.Theming.buttonRadius(tile.down ? ButtonShape.pressed(height) : tile.lit ? 14 : 19, height, tile.down)
                 Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                color: tile.lit ? tile.tint : tile.hovered || tile.visualFocus
-                    ? Matus.Theming.surfaceContainerHighest : Matus.Theming.surfaceContainerHigh
+                color: Matus.Theming.buttonFill(tile.lit ? tile.tint : Matus.Theming.surfaceContainer,
+                    tile.lit, tile.visualFocus)
+                border.width: tile.visualFocus ? 2 : 0
+                border.color: tile.lit ? tile.onTint : tile.tint
+                MatusCtrl.ButtonFinish {
+                    pressed: tile.down
+                    selected: tile.lit
+                    corner: face.radius
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: face.radius
+                    color: Qt.alpha(tile.lit ? tile.onTint : tile.tint, ButtonShape.state(tile.down, false))
+                    Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                }
                 Behavior on color { ColorAnimation { duration: 120 } }
                 Matus.MatusRipple {
                     id: ripple
@@ -1730,15 +1747,15 @@ Item {
             }
         }
         contentItem: Item {
-            VectorIcon {
+            HeaderActionIcon {
                 anchors.centerIn: parent
                 name: tile.glyph
-                size: 20
+                size: 22
                 ink: tile.ink
-                progress: tile.lit || tile.hovered ? 1 : 0
-                scale: tile.down ? 0.88 : (tile.hovered ? 1.06 : 1)
-                Behavior on scale { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-                Behavior on progress { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                transform: tileLift
+                scale: tile.down ? 0.98 : Matus.Theming.buttonLift && tile.hovered ? 1.01 : 1
+                Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                Behavior on ink { ColorAnimation { duration: 110 } }
             }
         }
     }
@@ -1748,13 +1765,10 @@ Item {
         required property string glyph
         required property string hint
         required property int btnIndex
-        property int hoveredIndex: -1
         property bool active: false
         property color accent: utilModule.colAccent
         property color ink: Matus.Theming.surfaceOn
         readonly property bool engaged: hovered || visualFocus
-        readonly property bool anyHovered: hoveredIndex >= 0
-        readonly property bool isNeighbor: anyHovered && Math.abs(hoveredIndex - btnIndex) === 1
         property real hoverProgress: engaged ? 1 : 0
         Behavior on hoverProgress {
             NumberAnimation {
@@ -1763,11 +1777,12 @@ Item {
             }
         }
 
-        Layout.preferredWidth: 28
+        Layout.preferredWidth: 30
         Layout.preferredHeight: 32
         padding: 0
         hoverEnabled: true
         Accessible.name: hint
+        onPressed: headerRipple.triggerRipple(pressX, pressY)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
 
         ToolTip {
@@ -1805,39 +1820,34 @@ Item {
             }
         }
 
-        background: Item {}
+        background: Rectangle {
+            id: headerFace
+            radius: ButtonShape.radius(height, hbtn.down, hbtn.active)
+            Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
+            color: Qt.alpha(hbtn.accent, hbtn.down ? 0.22 : hbtn.visualFocus ? 0.14 : hbtn.active ? 0.10 : 0)
+            Matus.MatusRipple {
+                id: headerRipple
+                anchors.fill: parent
+                cornerRadius: headerFace.radius
+                rippleColor: hbtn.accent
+            }
+            Behavior on color { ColorAnimation { duration: 120 } }
+        }
         contentItem: Item {
             HeaderActionIcon {
                 anchors.centerIn: parent
-                anchors.verticalCenterOffset: hbtn.down ? 0.5 : -hbtn.hoverProgress
                 name: hbtn.glyph
                 progress: hbtn.hoverProgress
-                active: hbtn.active
-                ink: hbtn.active || hbtn.engaged ? hbtn.accent : hbtn.ink
-                opacity: hbtn.down ? 0.78
-                    : hbtn.engaged || hbtn.active ? 1.0
-                    : hbtn.isNeighbor ? 0.84
-                    : hbtn.anyHovered ? 0.76
-                    : 0.86
-                scale: hbtn.down ? 0.94 : 1 + 0.10 * hbtn.hoverProgress
-                Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                ink: hbtn.active ? hbtn.accent : hbtn.ink
+                opacity: hbtn.down ? 0.68 : hbtn.active ? 1 : 0.94
+                transform: MatusCtrl.HoverLift {
+                    hovered: hbtn.hovered
+                    pressed: hbtn.down
+                    distance: 0.65
+                }
                 Behavior on ink { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
             }
 
-            // Crisp floating micro-bar indicator (never a background box behind the glyph)
-            Rectangle {
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 2.0
-                width: hbtn.down ? 6 : hbtn.engaged ? 10 : hbtn.active ? 3 : 0
-                height: hbtn.engaged ? 2 : 3
-                radius: height / 2
-                color: hbtn.accent
-                opacity: hbtn.engaged ? 1.0 : hbtn.active ? (hbtn.anyHovered ? 0.50 : 0.92) : 0
-                Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                Behavior on height { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: 140 } }
-            }
         }
     }
 
@@ -2128,8 +2138,12 @@ Item {
                         : utilModule.activeSection === "audio" ? "Sound Devices"
                         : (utilModule.activeSection === "vpn" ? "VPN & Privacy"
                         : (utilModule.activeSection === "nightlight" ? "Night Light" : Qt.formatTime(clock.date, "hh:mm")))
-                    font.pixelSize: utilModule.activeSection === "" ? 21 : utilModule.showingQuickSettings ? 17 : 14
-                    weightAxis: 560
+                    font.family: utilModule.activeSection === "" ? Theme.numericFamily : Theme.uiFamily
+                    font.features: utilModule.activeSection === "" ? Theme.numberFeatures : ({})
+                    font.pixelSize: utilModule.activeSection === "" ? 22 : utilModule.showingQuickSettings ? 17 : 14
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 14
+                    weightAxis: utilModule.activeSection === "" ? 600 : 560
                     color: utilModule.colText
                     elide: Text.ElideRight
                 }
@@ -2145,9 +2159,9 @@ Item {
                                 : (utilModule.nightLightAuto
                                     ? ("Auto · " + utilModule.nightLightFrom + " – " + utilModule.nightLightTo)
                                     : "Warmth, gamma & schedule"))
-                            : Qt.formatDate(clock.date, "ddd, MMM d")))
+                            : Qt.formatDate(clock.date, "ddd, d MMM")))
                     font.pixelSize: 11
-                    weightAxis: 430
+                    weightAxis: utilModule.activeSection === "" ? 470 : 430
                     color: utilModule.colSubtext
                     elide: Text.ElideRight
                 }
@@ -2156,15 +2170,12 @@ Item {
             // Quick shortcuts and system actions
             Rectangle {
                 id: shortcutPill
-                property int hoveredIdx: -1
                 Layout.preferredWidth: shortcuts.implicitWidth + 14
                 Layout.preferredHeight: 32
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 visible: utilModule.activeSection === ""
                 radius: 16
                 color: Matus.Theming.surfaceContainer
-                border.width: 1
-                border.color: Qt.alpha(utilModule.colText, 0.07)
 
                 RowLayout {
                     id: shortcuts
@@ -2172,67 +2183,53 @@ Item {
                     spacing: 2
                     HeaderQuickBtn {
                         btnIndex: 0
-                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "more"
                         hint: "More"
-                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: root.switchMode("more", false)
                     }
                     HeaderQuickBtn {
                         btnIndex: 1
-                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "lyrics"
                         hint: Config.options.bar.showMediaLyrics ? "Hide bar lyrics" : "Show bar lyrics"
                         active: Config.options.bar.showMediaLyrics
                         Accessible.role: Accessible.Button
                         Accessible.checkable: true
                         Accessible.checked: active
-                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: Config.options.bar.showMediaLyrics = !Config.options.bar.showMediaLyrics
                     }
 
                     HeaderQuickBtn {
                         btnIndex: 2
-                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "notes"
                         hint: "Notepad"
-                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: root.switchMode("notes", false)
                     }
 
                     HeaderQuickBtn {
                         btnIndex: 3
-                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "palette"
                         hint: "Color Picker"
-                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: utilModule.triggerColorPicker()
                     }
 
                     HeaderQuickBtn {
                         btnIndex: 4
-                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "wallsort"
                         hint: "Sort wallpapers by theme color"
-                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: root.switchMode("wallsort", false)
                     }
 
                     HeaderQuickBtn {
                         btnIndex: 5
-                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "taskmanager"
                         hint: "Task Manager"
-                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: root.switchMode("taskmanager", false)
                     }
 
                     HeaderQuickBtn {
                         btnIndex: 6
-                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "settings"
                         hint: "Quick Settings"
-                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: utilModule.activeSection = "settings"
                     }
 
@@ -2241,16 +2238,14 @@ Item {
                         Layout.preferredHeight: 14
                         Layout.leftMargin: 4
                         Layout.rightMargin: 4
-                        color: Qt.alpha(utilModule.colText, shortcutPill.hoveredIdx >= 0 ? 0.10 : 0.16)
+                        color: Qt.alpha(utilModule.colText, 0.16)
                         Behavior on color { ColorAnimation { duration: 140 } }
                     }
 
                     HeaderQuickBtn {
                         btnIndex: 7
-                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "lock"
                         hint: "Lock Screen"
-                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: {
                             root.collapseToIdle();
                             Quickshell.execDetached(["sh", "-c", "qs ipc call lock lock >/dev/null 2>&1 || pidof hyprlock || hyprlock"]);
@@ -2259,12 +2254,10 @@ Item {
 
                     HeaderQuickBtn {
                         btnIndex: 8
-                        hoveredIndex: shortcutPill.hoveredIdx
                         glyph: "power"
                         hint: "Power Menu"
                         accent: Theme.colors.error ?? "#ffb4ab"
                         ink: Qt.alpha(Theme.colors.error ?? "#ffb4ab", 0.85)
-                        onHoveredChanged: shortcutPill.hoveredIdx = hovered ? btnIndex : (shortcutPill.hoveredIdx === btnIndex ? -1 : shortcutPill.hoveredIdx)
                         onClicked: root.switchMode("powermenu", false)
                     }
                 }
@@ -2306,6 +2299,7 @@ Item {
             Layout.alignment: Qt.AlignTop
             spacing: 10
             visible: utilModule.activeSection === ""
+            transform: Translate { x: (1 - utilModule.sectionProgress) * 10 * utilModule.sectionDir }
 
             // Connectivity
             RowLayout {
@@ -2313,20 +2307,9 @@ Item {
                 Layout.preferredHeight: utilModule.mainTileHeight
                 spacing: 8
 
-                MatusCtrl.MatusQuickTile {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: utilModule.mainTileHeight
-                    connectivity: true
-                    squareRadius: 18
-                    inactiveColor: Matus.Theming.surfaceContainerHigh
-                    showChevron: true
-                    nudgeY: 0
-                    hoverScale: 1
+                SplitTile {
                     icon: (utilModule.activeNetType === "eth") ? "lan" : (utilModule.wifiEnabled ? "wifi" : "wifi_off")
                     title: (utilModule.activeNetType === "eth") ? "Ethernet" : "Wi-Fi"
-                    accentColor: utilModule.connectivityTone.accent
-                    onAccentColor: utilModule.connectivityTone.onAccent
                     subtitle: {
                         if (utilModule.activeNetType === "eth") return "Connected";
                         if (!utilModule.wifiEnabled) return "Off";
@@ -2341,24 +2324,12 @@ Item {
                     onClicked: root.switchMode("wifi", false)
                 }
 
-                MatusCtrl.MatusQuickTile {
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: utilModule.mainTileHeight
-                    connectivity: true
-                    squareRadius: 18
-                    inactiveColor: Matus.Theming.surfaceContainerHigh
-                    showChevron: true
-                    nudgeY: 0
-                    hoverScale: 1
+                SplitTile {
                     icon: utilModule.btEnabled ? "bluetooth" : "bluetooth_disabled"
                     title: "Bluetooth"
-                    accentColor: utilModule.connectivityTone.accent
-                    onAccentColor: utilModule.connectivityTone.onAccent
                     subtitle: {
                         if (!utilModule.btEnabled) return "Off";
-                        if (utilModule.activeBtName) return utilModule.activeBtName;
-                        return "";
+                        return utilModule.activeBtName || "Not connected";
                     }
                     active: utilModule.btEnabled && utilModule.activeBtName !== ""
                     chipLit: utilModule.btEnabled
@@ -2377,8 +2348,8 @@ Item {
                         icon: utilModule.audioMuted ? "volume_off" : (utilModule.audioVolume > 0.5 ? "volume_up" : (utilModule.audioVolume > 0 ? "volume_down" : "volume_mute"))
                         muted: utilModule.audioMuted
                         onMoved: (val, d) => {
+                            if (d >= 0 || !utilModule.isDraggingVolume) utilModule.setVolume(val);
                             utilModule.isDraggingVolume = d >= 0;
-                            utilModule.setVolume(val);
                         }
                         onIconClicked: utilModule.toggleMute()
                     }
@@ -2403,8 +2374,8 @@ Item {
                         icon: utilModule.audioMicMuted ? "mic_off" : "mic"
                         muted: utilModule.audioMicMuted
                         onMoved: (val, d) => {
+                            if (d >= 0 || !utilModule.isDraggingMic) utilModule.setMicVolume(val);
                             utilModule.isDraggingMic = d >= 0;
-                            utilModule.setMicVolume(val);
                         }
                         onIconClicked: utilModule.toggleMicMute()
                     }
@@ -2419,8 +2390,8 @@ Item {
                     text: "Hotspot"
                     glyph: "wifi_tethering"
                     lit: root.hotspot.active
-                    hint: "Hotspot settings · Right-click to toggle"
-                    onClicked: root.switchMode("hotspot", true)
+                    hint: "Right-click to toggle"
+                    onClicked: root.switchMode("hotspot", false)
                     onSecondary: root.hotspot.request("toggle")
                 }
                 ControlTile {
@@ -2475,6 +2446,7 @@ Item {
                         upper: true
                         icon: "translate"
                         title: "Translate"
+                        hint: ShellTranslator.targetName ? "Translate to " + ShellTranslator.targetName : ""
                         subtitle: ShellTranslator.watching ? "Watching highlights" : "Text & highlights"
                         chipLit: ShellTranslator.watching
                         splitAction: false
@@ -2504,6 +2476,8 @@ Item {
                         subtitle: utilModule.defaultSink ? utilModule.cleanDeviceName(utilModule.defaultSink.name, utilModule.defaultSink.desc) : "Default Device"
                         active: false
                         chipLit: !utilModule.audioMuted
+                        hint: subtitleTruncated ? subtitle : ""
+                        iconHint: utilModule.audioMuted ? "Unmute" : "Mute"
                         onIconClicked: utilModule.toggleMute()
                         onClicked: {
                             utilModule.activeSection = "audio";
@@ -2514,10 +2488,15 @@ Item {
                     ToolTile {
                         icon: root.isScreenRecording ? "stop_circle" : "radio_button_checked"
                         title: "Screen Record"
-                        subtitle: root.isScreenRecording ? "Recording" : "Ready"
+                        hint: subtitleTruncated ? subtitle : ""
+                        iconHint: root.isScreenRecording ? "Stop recording" : "Start recording"
+                        subtitle: root.isScreenRecording
+                            ? (root.isScreenRecordingPaused ? "Paused" : "Recording") + " · " + root.formatRecTime(root.screenRecordSeconds)
+                            : "Ready"
                         active: root.isScreenRecording
                         chipLit: false
-                        accentColor: root.isScreenRecording ? (Theme.colors.error ?? "#ff453a") : utilModule.colAccent
+                        accentColor: root.isScreenRecording ? Matus.Theming.error : utilModule.colAccent
+                        onAccentColor: root.isScreenRecording ? Matus.Theming.errorOn : Theme.onAccent
                         onIconClicked: {
                             if (root.isScreenRecording) {
                                 root.stopRecording();
@@ -2535,6 +2514,7 @@ Item {
             id: quickSettingsContainer
             readonly property bool selected: utilModule.showingQuickSettings
             visible: selected
+            transform: Translate { x: (1 - utilModule.sectionProgress) * 10 * utilModule.sectionDir }
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0
@@ -3312,6 +3292,7 @@ Item {
             Layout.fillHeight: true
             readonly property bool selected: utilModule.activeSection === "audio"
             visible: selected
+            transform: Translate { x: (1 - utilModule.sectionProgress) * 10 * utilModule.sectionDir }
             active: false
             onSelectedChanged: if (selected) active = true
             Component.onCompleted: if (selected) active = true
@@ -3342,6 +3323,7 @@ Item {
             Layout.fillHeight: true
             readonly property bool selected: utilModule.activeSection === "vpn"
             visible: selected
+            transform: Translate { x: (1 - utilModule.sectionProgress) * 10 * utilModule.sectionDir }
             active: false
             onSelectedChanged: if (selected) active = true
             Component.onCompleted: if (selected) active = true
@@ -3490,6 +3472,7 @@ Item {
             Layout.alignment: Qt.AlignTop
             readonly property bool selected: utilModule.activeSection === "nightlight"
             visible: selected
+            transform: Translate { x: (1 - utilModule.sectionProgress) * 10 * utilModule.sectionDir }
             active: false
             onSelectedChanged: if (selected) active = true
             Component.onCompleted: if (selected) active = true

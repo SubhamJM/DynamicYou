@@ -12,6 +12,10 @@ QtObject {
     property string ssid: ""
     property string password: ""
     property var clients: null
+    property var devices: []
+    property bool compatible: false
+    property bool restartNeeded: false
+    signal saved()
     property bool sharingAvailable: true
     property string statusError: ""
     property string feedback: ""
@@ -80,6 +84,9 @@ QtObject {
                 hotspot.password = response.password;
                 hotspot.active = response.active;
                 hotspot.clients = response.clients;
+                hotspot.devices = response.devices ?? [];
+                hotspot.compatible = response.compatible === true;
+                if (!hotspot.active || hotspot.action === "start") hotspot.restartNeeded = false;
                 hotspot.sharingAvailable = response.dnsmasq_installed;
                 hotspot.statusError = "";
             }
@@ -92,6 +99,8 @@ QtObject {
                 if (!ok) {
                     hotspot.feedback = response?.message || "Couldn’t update the hotspot.";
                 } else if (hotspot.action === "set-config") {
+                    hotspot.restartNeeded = hotspot.active;
+                    hotspot.saved();
                     hotspot.feedback = hotspot.active ? "Saved. Restart the hotspot to apply these settings." : "Settings saved.";
                 } else {
                     hotspot.feedback = "";

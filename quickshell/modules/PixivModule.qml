@@ -273,7 +273,7 @@ FocusScope {
         if (work && expanded) { expanded = false; return }
         if (!work && (filters || accountMenu)) { filters = false; accountMenu = false; return }
         if (!history.length) {
-            if (!work) { root.collapseToIdle(); return }
+            if (!work) { root.navigateBack(); return }
             work = null
         } else {
             const s = history[history.length - 1]
@@ -433,8 +433,8 @@ FocusScope {
             GalleryButton {
                 quiet: true
                 iconName: "arrow_back"
-                tooltip: gallery.history.length ? "Back" : "Launcher"
-                onClicked: gallery.history.length ? gallery.back() : root.switchMode("launcher", true)
+                tooltip: gallery.history.length ? "Back" : (root.canNavigateBack ? "Back" : "Close")
+                onClicked: gallery.history.length ? gallery.back() : root.navigateBack()
             }
             LabelText { text: "Pixiv"; font.pixelSize: 20; font.weight: Font.DemiBold }
             GalleryButton {

@@ -313,15 +313,16 @@ Singleton {
                 return;
             }
 
+            // Coalesce paired legacy/v2 events and focus changes from one dispatch.
             switch (event.name) {
                 case "workspace":
                 case "workspacev2":
                 case "focusedmon":
                 case "activespecial":
                 case "activespecialv2":
-                    root.updateMonitors();
-                    root.updateWorkspaces();
-                    root.updateWindowList();
+                    Qt.callLater(root.updateMonitors);
+                    Qt.callLater(root.updateWorkspaces);
+                    Qt.callLater(root.updateWindowList);
                     break;
 
                 // Hyprland re-sends activewindow on every title change of the focused
@@ -335,32 +336,36 @@ Singleton {
                         break;
                     }
                     root._activeWindowAddress = event.data;
-                    root.updateWindowList();
-                    root.updateWorkspaces();
+                    Qt.callLater(root.updateWindowList);
+                    Qt.callLater(root.updateWorkspaces);
                     break;
 
                 case "openwindow":
                 case "closewindow":
                 case "movewindow":
                 case "movewindowv2":
-                    root.updateWindowList();
-                    root.updateWorkspaces();
-                    root.updateMonitors();
+                    Qt.callLater(root.updateWindowList);
+                    Qt.callLater(root.updateWorkspaces);
+                    Qt.callLater(root.updateMonitors);
                     break;
 
-                case "changefloatingmode":
                 case "fullscreen":
+                    Qt.callLater(root.updateMonitors);
+                    Qt.callLater(root.updateWindowList);
+                    Qt.callLater(root.updateWorkspaces);
+                    break;
+                case "changefloatingmode":
                 case "urgent":
                 case "minimize":
-                    root.updateWindowList();
-                    root.updateWorkspaces();
+                    Qt.callLater(root.updateWindowList);
+                    Qt.callLater(root.updateWorkspaces);
                     break;
 
                 case "createworkspace":
                 case "destroyworkspace":
                 case "moveworkspace":
                 case "renameworkspace":
-                    root.updateWorkspaces();
+                    Qt.callLater(root.updateWorkspaces);
                     break;
 
                 // The workspace arranger renumbers workspaces in place instead of moving
@@ -380,16 +385,16 @@ Singleton {
                     }
                     Hyprland.refreshWorkspaces();
                     Hyprland.refreshMonitors();
-                    root.updateMonitors();
-                    root.updateWorkspaces();
-                    root.updateWindowList();
+                    Qt.callLater(root.updateMonitors);
+                    Qt.callLater(root.updateWorkspaces);
+                    Qt.callLater(root.updateWindowList);
                     break;
                 }
 
                 case "monitoradded":
                 case "monitorremoved":
-                    root.updateMonitors();
-                    root.updateWorkspaces();
+                    Qt.callLater(root.updateMonitors);
+                    Qt.callLater(root.updateWorkspaces);
                     break;
             }
         }
@@ -400,22 +405,26 @@ Singleton {
         command: ["hyprctl", "clients", "-j"]
         stdout: StdioCollector {
             id: clientsCollector
+            property string previous: ""
             onStreamFinished: {
-                // The phone mirror's scrcpy window is a piece of the Phone
-                // sidebar, not a window of the user's: it lives under a
-                // cut-out in the panel and is painted over, so an overview or
-                // a task list offering to raise it would be offering to raise
-                // something that cannot be seen.
-                root.windowList = JSON.parse(clientsCollector.text)
-                    .filter(win => !String(win?.title ?? "").startsWith("ii-phone-embed-"));
-                root.windowListLoaded = true;
-                let tempWinByAddress = {};
-                for (var i = 0; i < root.windowList.length; ++i) {
-                    var win = root.windowList[i];
-                    tempWinByAddress[win.address] = win;
+                if (text && previous !== text) {
+                    // The phone mirror's scrcpy window is a piece of the Phone
+                    // sidebar, not a window of the user's: it lives under a
+                    // cut-out in the panel and is painted over, so an overview or
+                    // a task list offering to raise it would be offering to raise
+                    // something that cannot be seen.
+                    root.windowList = JSON.parse(clientsCollector.text)
+                        .filter(win => !String(win?.title ?? "").startsWith("ii-phone-embed-"));
+                    root.windowListLoaded = true;
+                    let tempWinByAddress = {};
+                    for (var i = 0; i < root.windowList.length; ++i) {
+                        var win = root.windowList[i];
+                        tempWinByAddress[win.address] = win;
+                    }
+                    root.windowByAddress = tempWinByAddress;
+                    root.addresses = root.windowList.map(win => win.address);
+                    previous = text;
                 }
-                root.windowByAddress = tempWinByAddress;
-                root.addresses = root.windowList.map(win => win.address);
 
                 if (root._windowListNeedsUpdate) {
                     root._windowListNeedsUpdate = false;
@@ -430,11 +439,15 @@ Singleton {
         command: ["hyprctl", "monitors", "all", "-j"]
         stdout: StdioCollector {
             id: monitorsCollector
+            property string previous: ""
             onStreamFinished: {
-                // Ordered by Hyprland's monitor id, not by `hyprctl` order: a monitor that
-                // reconnects (e.g. HDMI on resume) keeps its id but is listed last, and the
-                // workspace map is indexed by this position.
-                root.monitors = JSON.parse(monitorsCollector.text).sort((a, b) => a.id - b.id);
+                if (text && previous !== text) {
+                    // Ordered by Hyprland's monitor id, not by `hyprctl` order: a monitor that
+                    // reconnects (e.g. HDMI on resume) keeps its id but is listed last, and the
+                    // workspace map is indexed by this position.
+                    root.monitors = JSON.parse(monitorsCollector.text).sort((a, b) => a.id - b.id);
+                    previous = text;
+                }
 
                 if (root._monitorsNeedsUpdate) {
                     root._monitorsNeedsUpdate = false;
@@ -465,17 +478,21 @@ Singleton {
         command: ["hyprctl", "workspaces", "-j"]
         stdout: StdioCollector {
             id: workspacesCollector
+            property string previous: ""
             onStreamFinished: {
-                var rawWorkspaces = JSON.parse(workspacesCollector.text);
-                // Filter out invalid workspace ids (e.g. lock-screen temp workspace 2147483647 - N)
-                root.workspaces = rawWorkspaces.filter(ws => ws.id >= 1 && ws.id <= 100);
-                let tempWorkspaceById = {};
-                for (var i = 0; i < root.workspaces.length; ++i) {
-                    var ws = root.workspaces[i];
-                    tempWorkspaceById[ws.id] = ws;
+                if (text && previous !== text) {
+                    var rawWorkspaces = JSON.parse(workspacesCollector.text);
+                    // Filter out invalid workspace ids (e.g. lock-screen temp workspace 2147483647 - N)
+                    root.workspaces = rawWorkspaces.filter(ws => ws.id >= 1 && ws.id <= 100);
+                    let tempWorkspaceById = {};
+                    for (var i = 0; i < root.workspaces.length; ++i) {
+                        var ws = root.workspaces[i];
+                        tempWorkspaceById[ws.id] = ws;
+                    }
+                    root.workspaceById = tempWorkspaceById;
+                    root.workspaceIds = root.workspaces.map(ws => ws.id);
+                    previous = text;
                 }
-                root.workspaceById = tempWorkspaceById;
-                root.workspaceIds = root.workspaces.map(ws => ws.id);
 
                 if (root._workspacesNeedsUpdate) {
                     root._workspacesNeedsUpdate = false;
@@ -490,8 +507,12 @@ Singleton {
         command: ["hyprctl", "activeworkspace", "-j"]
         stdout: StdioCollector {
             id: activeWorkspaceCollector
+            property string previous: ""
             onStreamFinished: {
-                root.activeWorkspace = JSON.parse(activeWorkspaceCollector.text);
+                if (text && previous !== text) {
+                    root.activeWorkspace = JSON.parse(activeWorkspaceCollector.text);
+                    previous = text;
+                }
 
                 if (root._activeWorkspaceNeedsUpdate) {
                     root._activeWorkspaceNeedsUpdate = false;

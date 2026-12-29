@@ -28,15 +28,14 @@ FocusScope {
     function back() {
         if (choosing) choosing = ""
         else if (confirming) confirming = ""
-        else if (root.mixerReturnMode === "idle") root.collapseToIdle()
         else {
             if (root.mixerReturnMode === "music") root.requestedMusicPanel = "players"
-            root.switchMode(root.mixerReturnMode, true)
+            root.navigateBack()
         }
     }
     Keys.onEscapePressed: event => {
-        if (choosing || confirming) back()
-        else root.collapseToIdle()
+        back()
+        event.accepted = true
     }
     component Label: Text {
         textFormat: Text.PlainText

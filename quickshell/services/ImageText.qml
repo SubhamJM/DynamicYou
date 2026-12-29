@@ -9,19 +9,31 @@ Singleton {
     id: ocr
 
     readonly property string helper: Quickshell.shellPath("scripts/image_text.py")
+    readonly property string lastCapturePath: {
+        const rt = Quickshell.env("XDG_RUNTIME_DIR");
+        return rt ? rt + "/dynamic-you-ocr-last.png" : "";
+    }
     property var languages: []
     property string language: "eng"
     property string result: ""
+    property string engine: ""
     property string error: ""
     property string phase: ""
     property bool locked: false
     property bool copied: false
+    property bool hasLastCapture: false
     property bool showCard: false
     readonly property bool busy: phase !== ""
     readonly property bool regionActive: phase === "preparing" || phase === "selecting" || phase === "capture"
 
-    function loadLanguages() {
-        if (!languages.length && !languageProbe.running)
+    function purgeLastCapture(): void {
+        hasLastCapture = false;
+        if (lastCapturePath !== "")
+            Quickshell.execDetached(["rm", "-f", lastCapturePath]);
+    }
+
+    function loadLanguages(force = false): void {
+        if ((force || !languages.length) && !languageProbe.running)
             languageProbe.running = true;
     }
 
@@ -29,35 +41,65 @@ Singleton {
         if (busy || recognizer.running || locked || !languages.length)
             return false;
         error = "";
+        copied = false;
         phase = "preparing";
         showPicker.restart();
         return true;
     }
 
-    function captureRegion(x: int, y: int, width: int, height: int) {
+    function captureRegion(x: int, y: int, width: int, height: int): void {
         if (phase !== "selecting" || locked || width < 1 || height < 1)
             return;
         phase = "capture";
         const geometry = x + "," + y + " " + width + "x" + height;
-        recognizer.command = ["python3", helper, "region", language, geometry];
+        recognizer.command = lastCapturePath !== ""
+            ? ["python3", helper, "region", language, geometry, lastCapturePath]
+            : ["python3", helper, "region", language, geometry];
         captureDelay.restart();
     }
 
-    function cancelPicker() {
+    function cancelPicker(): void {
         if (phase === "selecting")
             phase = "";
     }
 
-    function readClipboard() {
+    function readClipboard(): void {
         if (busy || recognizer.running || locked || !languages.length)
             return;
         error = "";
+        copied = false;
         phase = "clipboard";
-        recognizer.command = ["python3", helper, "clipboard", language];
+        recognizer.command = lastCapturePath !== ""
+            ? ["python3", helper, "clipboard", language, "", lastCapturePath]
+            : ["python3", helper, "clipboard", language];
         recognizer.running = true;
     }
 
-    function copyResult() {
+    function retryLast(): void {
+        if (busy || recognizer.running || locked || !languages.length || !hasLastCapture || lastCapturePath === "")
+            return;
+        error = "";
+        copied = false;
+        phase = "retry";
+        recognizer.command = ["python3", helper, "file", language, lastCapturePath];
+        recognizer.running = true;
+    }
+
+    function clearResult(): void {
+        showPicker.stop();
+        captureDelay.stop();
+        recognizer.running = false;
+        clipboardWriter.running = false;
+        phase = "";
+        result = "";
+        engine = "";
+        error = "";
+        copied = false;
+        showCard = false;
+        purgeLastCapture();
+    }
+
+    function copyResult(): void {
         if (!result || locked || clipboardWriter.running)
             return;
         copied = false;
@@ -65,21 +107,29 @@ Singleton {
         clipboardWriter.running = true;
     }
 
-    function finish(response: var) {
+    function finish(response: var): void {
         if (!busy || locked)
             return;
         phase = "";
         error = response.error ?? "";
+        if (response.saved !== undefined)
+            hasLastCapture = !!response.saved;
         showCard = true;
         if (response.text) {
             result = response.text;
+            engine = response.engine ?? "";
             copyResult();
+        } else if (response.engine !== undefined) {
+            engine = response.engine ?? "";
         }
     }
+
+    Component.onDestruction: purgeLastCapture()
 
     onLockedChanged: if (locked) {
         phase = "";
         result = "";
+        engine = "";
         copied = false;
         showCard = false;
         error = "";
@@ -87,6 +137,7 @@ Singleton {
         captureDelay.stop();
         recognizer.running = false;
         clipboardWriter.running = false;
+        purgeLastCapture();
     }
 
     Timer {
@@ -125,6 +176,8 @@ Singleton {
         id: recognizer
         stdout: StdioCollector { id: resultOutput }
         onExited: {
+            if (!ocr.busy || ocr.locked)
+                return;
             try {
                 ocr.finish(JSON.parse(resultOutput.text));
             } catch (e) {

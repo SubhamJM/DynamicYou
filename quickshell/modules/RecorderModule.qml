@@ -85,7 +85,7 @@ Item {
     }
 
     Keys.onEscapePressed: event => {
-        root.collapseToIdle();
+        root.navigateBack();
         event.accepted = true;
     }
 
@@ -513,8 +513,8 @@ Item {
                 size: 32
                 glyphSize: 16
                 glyph: "arrow_back"
-                accessibleName: "Back to Control Center"
-                onTriggered: root.switchMode("utility", true)
+                accessibleName: "Back"
+                onTriggered: root.navigateBack()
             }
 
             ColumnLayout {

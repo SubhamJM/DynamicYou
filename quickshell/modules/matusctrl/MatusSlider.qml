@@ -7,7 +7,7 @@ import "../"
 import "../matusnip" as Matus
 
 // M3 Expressive Horizontal Slider ported from Matushell's MatusSlider + Zenith bar styling:
-// - Split rounded track with inner 2px seam corners
+// - Split track by default, or a continuous rail beside the icon with insetHandle
 // - Vertical pill handle that thins and widens gap during drag (FastSpatial)
 // - Inset clickable icon with contrast adaptation
 // - Trailing endDot and optional tabular percentage readout
@@ -24,6 +24,7 @@ Item {
     property bool muted: false
     property bool iconClickable: true
     property bool showEndDot: false
+    property bool insetHandle: false
     property real trackHeight: 36
     property real handleHeight: 44
     property real cornerRadius: 15
@@ -51,14 +52,15 @@ Item {
         }
     }
 
-    property real _handleThickness: root.isPressed ? 2 : 4
+    property real _handleThickness: insetHandle ? (isPressed ? 4 : 3) : (isPressed ? 2 : 4)
     Behavior on _handleThickness {
         Matus.MatusAnim {
             type: Matus.MatusAnim.DefaultSpatial
         }
     }
 
-    property real _handleGap: root.isPressed ? 7 : 5
+    // A fixed inset keeps the thumb under the pointer throughout the drag.
+    property real _handleGap: insetHandle ? trackHeight / 2 : (isPressed ? 7 : 5)
     Behavior on _handleGap {
         Matus.MatusAnim {
             type: Matus.MatusAnim.DefaultSpatial
@@ -76,7 +78,9 @@ Item {
     readonly property real _iconLane: iconClickable && icon !== "" && width >= 80 ? 36 : 0
     readonly property real _mainAvailable: Math.max(0, width - _iconLane - (_handleGap * 2))
     readonly property real _handlePos: _iconLane + _handleGap + (Math.max(0, Math.min(1, animPosition)) * _mainAvailable)
-    readonly property real _filledLength: valueReady ? Math.max(0, _handlePos - (_handleThickness / 2 + _handleGap)) : 0
+    readonly property real _filledLength: !valueReady ? 0 : insetHandle
+        ? Math.min(width, _handlePos + _handleGap) - _iconLane
+        : Math.max(0, _handlePos - (_handleThickness / 2 + _handleGap))
     readonly property real _emptyLength: root.valueReady
         ? Math.max(0, (width - _handlePos) - (_handleThickness / 2 + _handleGap)) : width
     readonly property real _remainingOpacity: Math.max(0, Math.min(1, _emptyLength / 14))
@@ -95,7 +99,9 @@ Item {
     // Left filled bar
     Rectangle {
         id: filledTrack
+        z: root.insetHandle ? 1 : 0
         anchors.left: parent.left
+        anchors.leftMargin: root.insetHandle ? root._iconLane : 0
         anchors.verticalCenter: parent.verticalCenter
         width: root._filledLength
         height: root.trackHeight
@@ -104,8 +110,8 @@ Item {
 
         topLeftRadius: root.cornerRadius
         bottomLeftRadius: root.cornerRadius
-        topRightRadius: 2
-        bottomRightRadius: 2
+        topRightRadius: root.insetHandle ? root.cornerRadius : 2
+        bottomRightRadius: topRightRadius
 
         Behavior on color {
             Matus.MatusColorAnim {
@@ -119,13 +125,13 @@ Item {
         id: emptyTrack
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        width: root._emptyLength
+        width: root.insetHandle ? parent.width - root._iconLane : root._emptyLength
         height: root.trackHeight
         visible: width > 0.5
         color: root._effectiveEmptyBg
 
-        topLeftRadius: 2
-        bottomLeftRadius: 2
+        topLeftRadius: root.insetHandle ? root.cornerRadius : 2
+        bottomLeftRadius: topLeftRadius
         topRightRadius: root.cornerRadius
         bottomRightRadius: root.cornerRadius
 
@@ -153,13 +159,16 @@ Item {
     // Expressive vertical pill handle
     Rectangle {
         id: handlePill
+        z: root.insetHandle ? 1 : 0
         visible: root.valueReady
         width: root._handleThickness
         height: root._liveHandleHeight
         radius: width / 2
         x: Math.max(0, Math.min(parent.width - width, root._handlePos - width / 2))
         y: (parent.height - height) / 2
-        color: root._effectiveActive
+        color: root.insetHandle ? (root.muted ? Matus.Theming.errorOn : root.onAccentColor) : root._effectiveActive
+        opacity: root.insetHandle && !root.hovered && !root.isPressed ? 0.65 : 1
+        Behavior on opacity { Matus.MatusAnim { type: Matus.MatusAnim.FastEffects } }
 
         Behavior on color {
             Matus.MatusColorAnim {
@@ -173,18 +182,18 @@ Item {
         id: iconWrap
         z: 4
         anchors.left: parent.left
-        anchors.leftMargin: 6
+        anchors.leftMargin: root.insetHandle ? 2 : 6
         anchors.verticalCenter: parent.verticalCenter
         width: 28
         height: 28
         visible: root.icon !== ""
 
-        readonly property bool onFill: root._filledLength >= 30
+        readonly property bool onFill: !root.insetHandle && root._filledLength >= 30
 
         Rectangle {
             anchors.fill: parent
             radius: 14
-            color: iconMouse.containsMouse
+            color: !root.insetHandle && iconMouse.containsMouse
                 ? (iconWrap.onFill ? Matus.Theming.withAlpha(root.onAccentColor, 0.14) : Matus.Theming.withAlpha(Matus.Theming.surfaceOn, 0.12))
                 : "transparent"
             scale: iconMouse.pressed ? 0.88 : (iconMouse.containsMouse ? 1.06 : 1.0)
@@ -201,24 +210,34 @@ Item {
             }
         }
 
-        Matus.MatusIcon {
+        Loader {
             anchors.centerIn: parent
-            text: root.icon
-            fill: (iconWrap.onFill || root.muted) ? 1 : 0
-            font.pixelSize: 18
-            color: root.muted
-                ? (iconWrap.onFill ? Matus.Theming.errorOn : root._errorColor)
-                : (iconWrap.onFill ? root.onAccentColor : Matus.Theming.surfaceVariantOn)
-
-            Behavior on color {
-                Matus.MatusColorAnim {
-                    type: Matus.MatusAnim.FastEffects
+            sourceComponent: root.insetHandle ? levelIcon : fillIcon
+        }
+        Component {
+            id: levelIcon
+            HeaderActionIcon {
+                name: root.icon
+                size: 19
+                ink: root.muted ? root._errorColor : root.valueReady ? Matus.Theming.surfaceOn : Matus.Theming.surfaceVariantOn
+                transform: HoverLift {
+                    hovered: iconMouse.containsMouse
+                    pressed: iconMouse.pressed
+                    distance: 0.65
                 }
+                Behavior on ink { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
             }
-            Behavior on fill {
-                Matus.MatusAnim {
-                    type: Matus.MatusAnim.FastEffects
-                }
+        }
+        Component {
+            id: fillIcon
+            Matus.MatusIcon {
+                text: root.icon
+                fill: (iconWrap.onFill || root.muted) ? 1 : 0
+                font.pixelSize: 18
+                color: root.muted ? (iconWrap.onFill ? Matus.Theming.errorOn : root._errorColor)
+                    : iconWrap.onFill ? root.onAccentColor : Matus.Theming.surfaceVariantOn
+                Behavior on color { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                Behavior on fill { Matus.MatusAnim { type: Matus.MatusAnim.FastEffects } }
             }
         }
 

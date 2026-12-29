@@ -730,6 +730,7 @@ Singleton {
     FileView {
         path: Quickshell.env("HOME") + "/.cache/current_theme"
         watchChanges: true
+        printErrors: false
         onFileChanged: reload()
         onLoaded: root.themeName = text().trim() || "matugen"
     }

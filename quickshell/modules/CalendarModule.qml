@@ -89,7 +89,10 @@ FocusScope {
                 hoverIconColor: Theme.text
                 rippleColor: calRoot.tone.accent
                 onClicked: {
-                    if (typeof root !== "undefined") root.collapseToIdle();
+                    if (typeof root !== "undefined") {
+                        if (root.canNavigateBack) root.navigateBack();
+                        else root.collapseToIdle();
+                    }
                 }
             }
 

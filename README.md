@@ -119,6 +119,17 @@ Use `1.00` in that file to reset. If you use `XDG_CONFIG_HOME`, put the file und
 
 Type a prefix and use ↑ or ↓ to browse matching commands. The cursor moves to the end so you can edit the result. New terminals share `~/.zsh_history`. Commands starting with a space are excluded. Open a fresh terminal after updating. If you customized `.zshrc`, compare its key bindings with [the shipped Zsh config](zsh/zshrc).
 
+### Customize appearance
+
+Open **Control Center → Quick Settings → Appearance → Customize appearance** or run `qs ipc call notch openSettingsPage appearance`. Changes apply immediately. Use **Undo changes** to restore the settings from when you opened the panel. The reset icon applies only to the current section.
+
+- **Island, Buttons and Typography** control the bar shape, clock, workspaces, battery, spacing, motion, shared button styles and fonts.
+- **Surfaces and Dock** control materials, glass, icon spacing, magnification, running indicators and entrance motion.
+- **Lock screen** previews the clock, status area, weather and notifications. Foreground depth blends the lower edge of the clock with the image using brightness. The wallpaper option uses a still image and falls back to the mountain scene for video wallpapers.
+- **Visualizer and Notifications** include an animated sample and a replayable notification. These previews work without music or incoming messages.
+- **Theme identities** offers a look for each built-in theme. Enable **Follow the selected theme** to apply its styling when you switch themes. Applying a look manually keeps the current color palette and wallpaper.
+- **My presets** stores named looks locally in `~/.config/quickshell/lucidprefs/prefs.json`. Choose **Save preset** or press **Ctrl+S** to save one. To remove it, choose the trash icon and confirm **Delete?**.
+
 ### Motion and surfaces
 
 Open **Control Center → Quick Settings → Appearance**.

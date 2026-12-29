@@ -1,4 +1,5 @@
 //@ pragma DefaultEnv QS_NO_RELOAD_POPUP=1
+//@ pragma DefaultEnv __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
 //@ pragma DefaultEnv QS_DROP_EXPENSIVE_FONTS=1
 //@ pragma DefaultEnv QSG_RENDER_LOOP=threaded
 //@ pragma DefaultEnv QT_QUICK_FLICKABLE_WHEEL_DECELERATION=10000
@@ -137,8 +138,11 @@ ShellRoot {
     }
 
     function openExtractedTranslation(text: string) {
-        ShellTranslator.manual.clear();
-        ShellTranslator.draft = text;
+        ImageText.showCard = false;
+        if (text && text.length > 0) {
+            ShellTranslator.manual.clear();
+            ShellTranslator.draft = text;
+        }
         if (root.activeMode !== "translate")
             root.switchMode("translate", true);
     }
@@ -217,6 +221,9 @@ ShellRoot {
     readonly property var appearanceBook: StyleBook
     property string previousExpandedMode: "theme"
     property string developerReturnMode: "idle"
+    property string shortcutsReturnMode: "idle"
+    property string translateReturnMode: "idle"
+    property string imageTextReturnMode: "idle"
     DesktopModules.PhoneBridge {
         id: phoneEngine
         pageOpen: root.activeMode === "phone"
@@ -242,6 +249,51 @@ ShellRoot {
     property string recognitionReturnMode: "idle"
     readonly property bool recognitionLocked: LockConfig.locked
     property string powerMenuReturnMode: "idle"
+    property var navStack: []
+    property int navDirection: 0
+    readonly property bool canNavigateBack: navStack.length > 0
+    property bool _resetNavNext: false
+    property int _pendingNavDir: 0
+    property string _pendingUtilitySection: ""
+    property string _pendingUtilityDetail: ""
+    property bool _pendingFromShortcut: false
+
+    function isOverlayMode(mode) {
+        return mode === "" || mode === "idle" || mode === "hover" || mode === "osd";
+    }
+
+    function isLateralPair(a, b) {
+        return (a === "translate" && b === "imageText")
+            || (a === "imageText" && b === "translate")
+            || (a === "wallhaven" && b === "pixiv")
+            || (a === "pixiv" && b === "wallhaven");
+    }
+
+    function _pushNav(mode) {
+        if (root.isOverlayMode(mode)) return;
+        const next = root.navStack.filter(m => m !== mode);
+        next.push(mode);
+        if (next.length > 6) next.splice(0, next.length - 6);
+        root.navStack = next;
+    }
+
+    function _syncLegacyReturnModes() {
+        const caller = root.navStack.length > 0 ? root.navStack[root.navStack.length - 1] : "idle";
+        root.phoneReturnMode = ["more", "launcher"].includes(caller) ? caller : "idle";
+        root.ambientReturnMode = ["more", "launcher"].includes(caller) ? caller : "idle";
+        root.mixerReturnMode = ["more", "launcher", "music"].includes(caller) ? caller : "idle";
+        root.recognitionReturnMode = ["more", "launcher", "music"].includes(caller) ? caller : "idle";
+        root.developerReturnMode = ["more", "launcher", "taskmanager"].includes(caller) ? caller : "idle";
+        root.shortcutsReturnMode = ["utility", "more", "launcher"].includes(caller) ? caller : "idle";
+        root.translateReturnMode = ["utility", "more", "launcher"].includes(caller) ? caller : "idle";
+        root.imageTextReturnMode = ["utility", "more", "launcher"].includes(caller) ? caller : "idle";
+        root.powerMenuReturnMode = caller;
+    }
+
+    function launchMode(newMode) {
+        root._resetNavNext = true;
+        root.switchMode(newMode, true);
+    }
     property bool isWorkspacePeeking: false
     property bool isScreenRecording: false
     property bool isScreenRecordingPaused: false
@@ -259,7 +311,6 @@ ShellRoot {
         )
         : false
     property bool barHoverRevealed: false
-    property bool fullscreenCheckPending: false
 
     onIsWindowFullscreenChanged: {
         root.barHoverRevealed = false;
@@ -297,40 +348,52 @@ ShellRoot {
         onTriggered: root.screenRecordSeconds++
     }
 
+    // The recorder writes its own state on start, pause and each elapsed second.
+    // Read those changes directly. A process check also covers external recorders
+    // and unexpected exits without invoking the recorder's state-writing script.
+    FileView {
+        id: recorderState
+        path: Quickshell.env("HOME") + "/.local/state/quickshell/recorder-state.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            let state
+            try { state = JSON.parse(text()) } catch (_) { return }
+            if (state?.active !== true) return
+            if (!root.isScreenRecording) {
+                if (!globalRecordChecker.running) globalRecordChecker.running = true
+                return
+            }
+            root.isScreenRecordingPaused = state.paused === true
+            if (Number.isFinite(state.seconds) && state.seconds >= 0)
+                root.screenRecordSeconds = state.seconds
+        }
+    }
+
     Process {
         id: globalRecordChecker
-        running: false
-        command: [Quickshell.shellPath("scripts/record.sh"), "--status"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var data = JSON.parse(this.text.trim());
-                    root.isScreenRecording = (data.active === true);
-                    root.isScreenRecordingPaused = (data.paused === true);
-                    if (data.seconds !== undefined && data.seconds > 0) {
-                        root.screenRecordSeconds = data.seconds;
-                    } else if (!data.active) {
-                        root.screenRecordSeconds = 0;
-                    }
-                } catch(e) {
-                    root.isScreenRecording = false;
-                    root.isScreenRecordingPaused = false;
+        command: ["pgrep", "-x", "wf-recorder"]
+        running: true
+        onExited: code => {
+            if (code === 0) {
+                if (!root.isScreenRecording) {
+                    root.isScreenRecording = true
+                    recorderState.reload()
                 }
+            } else if (code === 1) {
+                root.isScreenRecording = false
+                root.isScreenRecordingPaused = false
+                root.screenRecordSeconds = 0
             }
         }
     }
 
     Timer {
-        id: globalRecordPollTimer
         interval: root.isScreenRecording ? 1000 : 8000
         running: true
         repeat: true
-        triggeredOnStart: false
-        onTriggered: {
-            if (!globalRecordChecker.running) {
-                globalRecordChecker.running = true;
-            }
-        }
+        onTriggered: if (!globalRecordChecker.running) globalRecordChecker.running = true
     }
 
     function formatRecTime(sec) {
@@ -666,6 +729,17 @@ ShellRoot {
     // Set the exit timing before activeMode updates the geometry bindings.
     property bool closingPanel: false
     function collapseToIdle() {
+        pageExit.stop();
+        modulesContainer.pendingPage = "";
+        modulesContainer.exitProgress = 0;
+        modulesContainer.exitDirection = 0;
+        root._resetNavNext = false;
+        root._pendingNavDir = 0;
+        root._pendingUtilitySection = "";
+        root._pendingUtilityDetail = "";
+        root.navStack = [];
+        root.navDirection = 0;
+        root._syncLegacyReturnModes();
         root.closingPanel = root.isExpanding;
         root.isWorkspacePeeking = false;
         root.openedViaShortcut = false;
@@ -673,6 +747,37 @@ ShellRoot {
         if (typeof GlobalStates !== "undefined") {
             GlobalStates.overviewOpen = false;
         }
+    }
+
+    function navigateBack() {
+        if (root.navStack.length === 0) {
+            root.collapseToIdle();
+            return;
+        }
+        const nextStack = root.navStack.slice();
+        const target = nextStack.pop();
+        root.navStack = nextStack;
+        root._syncLegacyReturnModes();
+        if (!target || root.isOverlayMode(target) || target === root.activeMode) {
+            root.collapseToIdle();
+            return;
+        }
+        pageExit.stop();
+        modulesContainer.pendingPage = "";
+        modulesContainer.exitProgress = 0;
+        root._resetNavNext = false;
+        root._pendingUtilitySection = "";
+        root._pendingUtilityDetail = "";
+        root.navDirection = -1;
+        root._pendingNavDir = -1;
+        root._pendingFromShortcut = false;
+        if (root.isExpanding && !root.isOverlayMode(root.activeMode)) {
+            modulesContainer.exitDirection = -1;
+            modulesContainer.pendingPage = target;
+            pageExit.start();
+            return;
+        }
+        root.commitMode(target, false, -1);
     }
 
     function openSettings(page) {
@@ -692,6 +797,8 @@ ShellRoot {
 
     function switchMode(newMode, fromShortcut = false) {
         if (newMode === "engine") return;
+        const isReset = root._resetNavNext;
+        root._resetNavNext = false;
         if (newMode === "wallpaper" && Prefs.wallPickerStyle === "radial") {
             root.toggleRadialWallpaper();
             return;
@@ -699,45 +806,86 @@ ShellRoot {
         if (root.radialWallOpen && newMode !== "idle") {
             root.closeRadialWallpaperImmediate();
         }
+        if (root.isOverlayMode(newMode) || root.activeMode === newMode) {
+            pageExit.stop();
+            modulesContainer.pendingPage = "";
+            modulesContainer.exitProgress = 0;
+            modulesContainer.exitDirection = 0;
+            root.commitMode(newMode, fromShortcut, 0);
+            return;
+        }
+
+        const fromMode = root.activeMode;
+        const lateral = root.isLateralPair(fromMode, newMode);
+        let dir = 0;
+        if (isReset || !root.isExpanding || root.isOverlayMode(fromMode)) {
+            root.navStack = [];
+            dir = 0;
+        } else if (lateral) {
+            // Preserve the underlying caller on navStack for lateral tab swaps.
+            dir = 0;
+        } else {
+            const existingIdx = root.navStack.indexOf(newMode);
+            if (existingIdx >= 0) {
+                root.navStack = root.navStack.slice(0, existingIdx);
+                dir = -1;
+            } else {
+                root._pushNav(fromMode);
+                dir = 1;
+            }
+        }
+        root._syncLegacyReturnModes();
+
         pageExit.stop();
         modulesContainer.pendingPage = "";
         modulesContainer.exitProgress = 0;
-        if (!fromShortcut && root.isExpanding && newMode !== root.activeMode
-                && (root.activeMode === "utility" || newMode === "utility"
-                    || (root.usesIslandControls(root.activeMode) && root.usesIslandControls(newMode)))
-                && !["idle", "hover", "osd"].includes(newMode)) {
+        root.navDirection = dir;
+        root._pendingNavDir = dir;
+        root._pendingFromShortcut = fromShortcut;
+        root._pendingUtilitySection = "";
+        root._pendingUtilityDetail = "";
+        if (root.isExpanding && !root.isOverlayMode(fromMode) && (dir !== 0 || lateral)) {
+            modulesContainer.exitDirection = dir;
             modulesContainer.pendingPage = newMode;
             pageExit.start();
             return;
         }
-        root.commitMode(newMode, fromShortcut);
+        root.commitMode(newMode, fromShortcut, dir);
     }
 
-    function commitMode(newMode, fromShortcut) {
+    function commitMode(newMode, fromShortcut, dir) {
         // An empty route would hide the dash and give an empty panel the full input mask.
         if (newMode === "liveCrop" && LockConfig.locked) return;
         if (newMode === "scrollShot" && (LockConfig.locked || screenSnip.busy || liveInk.active)) return;
         if (!["idle", "hover", "osd", "switcher", "liveCrop"].includes(newMode) && !root.getModuleSource(newMode)) {
             modulesContainer.exitProgress = 0;
+            modulesContainer.exitDirection = 0;
             root.collapseToIdle();
             return;
         }
+        if (dir !== undefined) root.navDirection = dir;
         root.isWorkspacePeeking = false;
         if (root.activeMode === newMode) {
             root.collapseToIdle();
         } else {
-            if (newMode === "phone")
-                root.phoneReturnMode = ["more", "launcher"].includes(root.activeMode) ? root.activeMode : "idle";
-            if (newMode === "ambient")
-                root.ambientReturnMode = ["more", "launcher"].includes(root.activeMode) ? root.activeMode : "idle";
-            if (newMode === "mixer")
-                root.mixerReturnMode = ["more", "launcher", "music"].includes(root.activeMode) ? root.activeMode : "idle";
-            if (newMode === "recognize")
-                root.recognitionReturnMode = ["more", "launcher", "music"].includes(root.activeMode) ? root.activeMode : "idle";
-            if (newMode === "developer")
-                root.developerReturnMode = ["more", "launcher", "taskmanager"].includes(root.activeMode) ? root.activeMode : "idle";
-            if (newMode === "powermenu")
-                root.powerMenuReturnMode = root.isExpanding ? root.activeMode : "idle";
+            if (newMode === "utility" && root._pendingUtilitySection !== "__none__") {
+                if (root._pendingUtilitySection !== "" || root._pendingUtilityDetail !== "") {
+                    root.requestedUtilitySection = root._pendingUtilitySection;
+                    root.requestedDetail = root._pendingUtilityDetail;
+                    if (root.utilMod) {
+                        root.utilMod.activeSection = root._pendingUtilitySection;
+                        root.utilMod.quickDetail = root._pendingUtilityDetail;
+                        root.requestedDetail = "";
+                    }
+                    root._pendingUtilitySection = "";
+                    root._pendingUtilityDetail = "";
+                }
+            }
+            if (root.isOverlayMode(newMode)) {
+                root.navStack = [];
+                root.navDirection = 0;
+            }
+            root._syncLegacyReturnModes();
             root.openedViaShortcut = fromShortcut;
             root.activeMode = newMode;
             if (typeof GlobalStates !== "undefined")
@@ -750,6 +898,7 @@ ShellRoot {
 
     // Dynamic Module Lazy Loader & State
     property var shelfFiles: []
+    property bool shelfDragOver: false
     function addShelfFiles(urls, reveal = true) {
         const incoming = []
         for (const url of urls) {
@@ -793,7 +942,8 @@ ShellRoot {
 
     Timer {
         id: moduleUnloadTimer
-        interval: 4000 // Keep recently closed panels warm so rapid reopens are instant and stutter-free.
+        // Keep frequent entry points warm. Release large pages once the exit finishes.
+        interval: ["launcher", "utility"].includes(root.loadedExpandedMode) ? 4000 : 800
         repeat: false
         onTriggered: {
             if (root.activeMode === "idle" || root.activeMode === "hover" || root.activeMode === "osd") {
@@ -894,8 +1044,8 @@ ShellRoot {
     Timer {
         id: warmModules
         property int nextIndex: 0
-        readonly property var queue: ["launcher", "utility", "calendar", "music", "battery",
-            "wifi", "bluetooth", "taskmanager", "wallpaper", "theme", "notifications"]
+        // Precompile the two entry points. Resolve secondary pages on first use.
+        readonly property var queue: ["launcher", "utility"]
         property var definitions: []
         interval: 450
         running: root.activeMode === "idle" && nextIndex < queue.length
@@ -1029,9 +1179,9 @@ ShellRoot {
         }
     }
 
-    function openUtility(section = "", fromShortcut = false) {
-        root.requestedDetail = section === "material" ? "material" : section === "glass" ? "Glass" : "";
-        if (root.requestedDetail) section = "settings";
+    function openUtility(section = "", fromShortcut = false, isBack = false) {
+        const detail = section === "material" ? "material" : section === "glass" ? "Glass" : "";
+        if (detail) section = "settings";
         if (section === "pomo") {
             root.openClockTab("timer");
             return;
@@ -1040,21 +1190,66 @@ ShellRoot {
             root.closeRadialWallpaperImmediate();
         }
         root.isWorkspacePeeking = false;
-        if (root.activeMode === "utility" && root.utilMod && root.utilMod.activeSection === section && !root.requestedDetail) {
-            root.collapseToIdle();
-        } else {
-            root.requestedUtilitySection = section;
-            if (root.utilMod) {
-                root.utilMod.activeSection = section;
-                root.utilMod.quickDetail = root.requestedDetail;
-                root.requestedDetail = "";
+        if (root.activeMode === "utility") {
+            if (root.utilMod && root.utilMod.activeSection === section && !detail) {
+                root.collapseToIdle();
+            } else {
+                root.requestedUtilitySection = section;
+                root.requestedDetail = detail;
+                if (root.utilMod) {
+                    root.utilMod.activeSection = section;
+                    root.utilMod.quickDetail = detail;
+                    root.requestedDetail = "";
+                }
             }
-            root.openedViaShortcut = fromShortcut;
-            root.activeMode = "utility";
-            if (root.isWindowFullscreen) {
-                root.barHoverRevealed = true;
+            return;
+        }
+
+        const fromMode = root.activeMode;
+        let dir = 0;
+        if (fromShortcut || !root.isExpanding || root.isOverlayMode(fromMode)) {
+            root.navStack = [];
+            dir = 0;
+        } else if (isBack) {
+            const existingIdx = root.navStack.indexOf("utility");
+            root.navStack = existingIdx >= 0 ? root.navStack.slice(0, existingIdx) : [];
+            dir = -1;
+        } else {
+            const existingIdx = root.navStack.indexOf("utility");
+            if (existingIdx >= 0) {
+                root.navStack = root.navStack.slice(0, existingIdx);
+                dir = -1;
+            } else {
+                root._pushNav(fromMode);
+                dir = 1;
             }
         }
+        root._syncLegacyReturnModes();
+
+        pageExit.stop();
+        modulesContainer.pendingPage = "";
+        modulesContainer.exitProgress = 0;
+        root.navDirection = dir;
+        root._pendingNavDir = dir;
+        root._pendingFromShortcut = fromShortcut;
+        root._pendingUtilitySection = section;
+        root._pendingUtilityDetail = detail;
+        if (root.isExpanding && !root.isOverlayMode(fromMode) && dir !== 0) {
+            modulesContainer.exitDirection = dir;
+            modulesContainer.pendingPage = "utility";
+            pageExit.start();
+            return;
+        }
+        root.requestedUtilitySection = section;
+        root.requestedDetail = detail;
+        root._pendingUtilitySection = "";
+        root._pendingUtilityDetail = "";
+        if (root.utilMod) {
+            root.utilMod.activeSection = section;
+            root.utilMod.quickDetail = detail;
+            root.requestedDetail = "";
+        }
+        root.commitMode("utility", fromShortcut, dir);
     }
 
 	function regainFocus() {
@@ -1287,14 +1482,8 @@ ShellRoot {
     function triggerOsd(type, val) {
         root.osdType = type;
         root.osdValue = Math.max(0, Math.min(100, val));
-        if (root.utilMod) {
-            if (type === "volume") {
-                root.utilMod.audioVolume = root.osdValue / 100.0;
-                root.utilMod.audioMuted = (root.osdValue <= 0);
-            } else if (type === "brightness") {
-                root.utilMod.displayBrightness = Math.max(0.01, root.osdValue / 100.0);
-            }
-        }
+        if (root.utilMod && type === "brightness")
+            root.utilMod.displayBrightness = Math.max(0.01, root.osdValue / 100.0);
         if (root.activeMode !== "osd") {
             root.previousActiveMode = root.activeMode;
             root.activeMode = "osd";
@@ -1333,32 +1522,15 @@ ShellRoot {
         }
     }
 
-    function triggerFullscreenCheck() {
-        if (typeof HyprlandData !== "undefined") {
-            HyprlandData.updateMonitors();
-            HyprlandData.updateWindowList();
-        }
-    }
-
     Connections {
         target: typeof Hyprland !== "undefined" ? Hyprland : null
         function onRawEvent(event) {
             var evName = (typeof event === "object" && event !== null) ? event.name : event;
-            var evData = (typeof event === "object" && event !== null) ? (event.data || "") : "";
-
             if (evName === "configreloaded" && root.loadedExpandedMode === "more")
                 moduleLoader.item?.refreshBindings()
 
-            if (evName === "fullscreen" || evName === "workspace" || evName === "focusedmon"
-                || evName === "workspacev2" || evName === "activewindow" || evName === "activewindowv2"
-                || evName === "activespecial" || evName === "activespecialv2"
-                || evName === "openwindow" || evName === "closewindow"
-                || evName === "movewindow" || evName === "movewindowv2") {
-                root.triggerFullscreenCheck();
-            }
-
+            // HyprlandData owns fullscreen/focus refreshes, MainDash owns workspace IDs.
             if (evName === "workspace" || evName === "focusedmon" || evName === "workspacev2") {
-                if (typeof dashMod !== "undefined") dashMod.refreshWorkspaceIds();
                 if (root.activeMode === "idle") {
                     root.isWorkspacePeeking = true;
                     workspaceSwitchSettleTimer.restart();
@@ -1385,23 +1557,23 @@ ShellRoot {
             if (root.activeMode === "launcher") {
                 root.collapseToIdle();
             } else {
-                root.switchMode("launcher", true);
+                root.launchMode("launcher");
             }
         }
     }
-    GlobalShortcut { name: "toggleLockscreenNotch"; onPressed: root.switchMode("lockscreen", true) }
-    GlobalShortcut { name: "toggleThemeNotch"; onPressed: root.switchMode("theme", true) }
-    GlobalShortcut { name: "togglePixivNotch"; onPressed: root.switchMode("pixiv", true) }
-    GlobalShortcut { name: "toggleWallpaperNotch"; onPressed: root.switchMode("wallpaper", true) }
-    GlobalShortcut { name: "toggleTransitionNotch"; onPressed: root.switchMode("transition", true) }
+    GlobalShortcut { name: "toggleLockscreenNotch"; onPressed: root.launchMode("lockscreen") }
+    GlobalShortcut { name: "toggleThemeNotch"; onPressed: root.launchMode("theme") }
+    GlobalShortcut { name: "togglePixivNotch"; onPressed: root.launchMode("pixiv") }
+    GlobalShortcut { name: "toggleWallpaperNotch"; onPressed: root.launchMode("wallpaper") }
+    GlobalShortcut { name: "toggleTransitionNotch"; onPressed: root.launchMode("transition") }
     GlobalShortcut { name: "resetNotchToIdle"; onPressed: { altTab.finish(false); if (root.radialWallOpen && radialWallLoader.item) radialWallLoader.item.closeOverlay(); root.collapseToIdle() } }
-    GlobalShortcut { name: "toggleBatteryNotch"; onPressed: root.switchMode("battery", true) }
-    GlobalShortcut { name: "togglePowerMenuNotch"; onPressed: root.switchMode("powermenu", true) }
-    GlobalShortcut { name: "toggleCalendarNotch"; onPressed: root.switchMode("calendar", true) }
-    GlobalShortcut { name: "toggleDeviceHub"; onPressed: root.switchMode("deviceHub", true) }
-    GlobalShortcut { name: "toggleShelfNotch"; onPressed: root.switchMode("shelf", true) }
-    GlobalShortcut { name: "toggleClipboardNotch"; onPressed: root.switchMode("clipboard", true) }
-    GlobalShortcut { name: "toggleNotificationsNotch"; onPressed: root.switchMode("notifications", true) }
+    GlobalShortcut { name: "toggleBatteryNotch"; onPressed: root.launchMode("battery") }
+    GlobalShortcut { name: "togglePowerMenuNotch"; onPressed: root.launchMode("powermenu") }
+    GlobalShortcut { name: "toggleCalendarNotch"; onPressed: root.launchMode("calendar") }
+    GlobalShortcut { name: "toggleDeviceHub"; onPressed: root.launchMode("deviceHub") }
+    GlobalShortcut { name: "toggleShelfNotch"; onPressed: root.launchMode("shelf") }
+    GlobalShortcut { name: "toggleClipboardNotch"; onPressed: root.launchMode("clipboard") }
+    GlobalShortcut { name: "toggleNotificationsNotch"; onPressed: root.launchMode("notifications") }
     GlobalShortcut { name: "toggleDndNotch"; onPressed: root.dndEnabled = !root.dndEnabled }
     GlobalShortcut { 
         name: "toggleUtilityNotch"
@@ -1409,7 +1581,7 @@ ShellRoot {
     }
     GlobalShortcut { 
         name: "toggleHoverNotch"
-        onPressed: root.switchMode("hover", true)
+        onPressed: root.launchMode("hover")
     }
     GlobalShortcut { 
         name: "toggleMusicInfoNotch"
@@ -1417,24 +1589,24 @@ ShellRoot {
             if (root.activeMode === "music") {
                 root.collapseToIdle();
             } else {
-                root.switchMode("music", true);
+                root.launchMode("music");
             }
         }
     }
-    GlobalShortcut { name: "toggleNotesNotch"; onPressed: root.switchMode("notes", true) }
-    GlobalShortcut { name: "toggleCheatsheetNotch"; onPressed: root.switchMode("cheatsheet", true) }
-    GlobalShortcut { name: "toggleTaskManagerNotch"; onPressed: root.switchMode("taskmanager", true) }
+    GlobalShortcut { name: "toggleNotesNotch"; onPressed: root.launchMode("notes") }
+    GlobalShortcut { name: "toggleCheatsheetNotch"; onPressed: root.launchMode("cheatsheet") }
+    GlobalShortcut { name: "toggleTaskManagerNotch"; onPressed: root.launchMode("taskmanager") }
     GlobalShortcut { 
         name: "toggleWifiNotch"
-        onPressed: root.switchMode("wifi", true)
+        onPressed: root.launchMode("wifi")
     }
     GlobalShortcut { 
         name: "toggleBluetoothNotch"
-        onPressed: root.switchMode("bluetooth", true)
+        onPressed: root.launchMode("bluetooth")
     }
     GlobalShortcut { 
         name: "toggleRecorderNotch"
-        onPressed: root.switchMode("recorder", true)
+        onPressed: root.launchMode("recorder")
     }
     GlobalShortcut {
         name: "togglePomo"
@@ -1659,7 +1831,11 @@ ShellRoot {
             return "no router";
         }
         function switchMode(mode: string): string {
-            root.switchMode(mode, true);
+            root.launchMode(mode);
+            return "OK";
+        }
+        function navigateBack(): string {
+            root.navigateBack();
             return "OK";
         }
         function collapse(): string {
@@ -2043,6 +2219,7 @@ ShellRoot {
             height: root.notchHidden ? topHoverSensorArea.height : notch.height + root.barTopGap
             z: 8
             keys: ["text/uri-list"]
+            onContainsDragChanged: root.shelfDragOver = containsDrag
             onEntered: drag => {
                 if (!(drag.supportedActions & Qt.CopyAction)) drag.accepted = false
                 else drag.accept(Qt.CopyAction)
@@ -2052,19 +2229,41 @@ ShellRoot {
                 else drop.accepted = false
             }
             Rectangle {
-                visible: shelfDrop.containsDrag && root.activeMode !== "shelf"
+                readonly property bool showing: shelfDrop.containsDrag && root.activeMode !== "shelf"
+                visible: opacity > 0.01
+                opacity: showing ? 1 : 0
+                scale: showing ? 1.0 : 0.94
+                transformOrigin: Item.Center
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: root.barTopGap
-                width: Math.max(200, notch.width)
-                height: notch.height
+                width: Math.max(216, dropRow.implicitWidth + 32)
+                height: Math.max(34, notch.height)
                 radius: height / 2
                 color: Theme.accent
-                Text {
+                border.width: 1
+                border.color: Qt.alpha(Theme.onAccent, 0.25)
+
+                Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+                Row {
+                    id: dropRow
                     anchors.centerIn: parent
-                    text: "Drop on File Shelf"
-                    font.family: "Google Sans Flex"
-                    font.pixelSize: 14
-                    color: Theme.onAccent
+                    spacing: 8
+                    Matus.MatusIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "move_to_inbox"
+                        font.pixelSize: 18
+                        color: Theme.onAccent
+                    }
+                    Matus.MatusText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Drop on File Shelf"
+                        size: 13
+                        weight: Matus.MatusText.Weight.DemiBold
+                        axes: ({ "wght": 550, "opsz": 13 })
+                        color: Theme.onAccent
+                    }
                 }
             }
         }
@@ -2344,6 +2543,7 @@ ShellRoot {
                     && height > NotchConfig.modeDimensions.hover.height + 1
                 readonly property bool directHeight: (root.activeMode === "utility" && !!root.utilMod?.resizingRows)
                     || (root.activeMode === "wifi" && !!root.wifiMod?.resizingRows)
+                    || (root.activeMode === "hotspot" && !!moduleLoader.item?.resizingRows)
                     || (root.activeMode === "bluetooth" && !!root.btMod?.resizingRows)
                     || (root.activeMode === "music" && !!root.musicMod?.resizingRows)
                 DesktopModules.FluidFrame {
@@ -2568,6 +2768,7 @@ ShellRoot {
                     property real contentBlend: root.isExpanding ? 1 : 0
                     property real pageBlend: 1
                     property real exitProgress: 0
+                    property int exitDirection: 0
                     property string pendingPage: ""
                     property int entryDirection: 0
 
@@ -2580,17 +2781,19 @@ ShellRoot {
                         easing.type: Easing.InQuad
                         onFinished: {
                             const next = modulesContainer.pendingPage;
+                            const dir = root._pendingNavDir;
+                            const fromShortcut = root._pendingFromShortcut;
                             modulesContainer.pendingPage = "";
                             modulesContainer.exitProgress = 0;
-                            if (next) root.commitMode(next, false);
+                            modulesContainer.exitDirection = 0;
+                            if (next) root.commitMode(next, fromShortcut, dir);
                         }
                     }
 
                     function transitionToNextPage() {
                         const switching = root.loadedExpandedMode !== "" && contentBlend > 0.1;
                         pageReveal.stop();
-                        entryDirection = !switching ? 0 : root.activeMode === "utility" ? -1
-                            : root.loadedExpandedMode === "utility" ? 1 : 0
+                        entryDirection = switching ? root.navDirection : 0;
                         pageBlend = switching ? 0 : 1;
                         if (switching) pageReveal.start();
                     }
@@ -2664,9 +2867,8 @@ ShellRoot {
                         scale: fluid.active ? 1
                             : notch.islandMotion ? 1 : 1 - 0.023 * (1 - modulesContainer.pageBlend) - 0.014 * modulesContainer.exitProgress
                         transform: Translate {
-                            x: fluid.active ? 7 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
-                                : notch.islandMotion ? 0 : 16 * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
-                                + (modulesContainer.pendingPage === "utility" ? 8 : -8) * modulesContainer.exitProgress
+                            x: (fluid.active ? 10 : notch.islandMotion ? 0 : 18) * modulesContainer.entryDirection * (1 - modulesContainer.pageBlend)
+                                - (fluid.active ? 6 : notch.islandMotion ? 0 : 10) * modulesContainer.exitDirection * modulesContainer.exitProgress
                             y: fluid.active ? 0
                                 : notch.islandMotion ? 0 : modulesContainer.entryDirection ? 0 : 7 * (1 - modulesContainer.pageBlend)
                                 + (notch.panelMotion ? 0 : 6 * (1 - modulesContainer.revealProgress))
@@ -2690,12 +2892,15 @@ ShellRoot {
                             } else if (root.loadedExpandedMode === "theme") {
                                 item.notch = root;
                             } else if (root.loadedExpandedMode === "translate") {
-                                item.closeRequested.connect(() => root.switchMode("utility", true));
+                                item.closeRequested.connect(() => root.navigateBack());
                                 item.selectRequested.connect(() => root.collapseToIdle());
+                                item.imageTextRequested.connect(() => root.switchMode("imageText", false));
                             } else if (root.loadedExpandedMode === "imageText") {
-                                item.backRequested.connect(() => root.switchMode("utility", true));
+                                item.backRequested.connect(() => root.navigateBack());
                                 item.selectRequested.connect(() => root.collapseToIdle());
                                 item.translateRequested.connect(text => root.openExtractedTranslation(text));
+                                if (typeof item.openTranslateRequested !== "undefined")
+                                    item.openTranslateRequested.connect(() => root.switchMode("translate", false));
                             } else if (root.loadedExpandedMode === "wifi" || root.loadedExpandedMode === "bluetooth") {
                                 if (typeof item.refreshStatus === "function") item.refreshStatus();
                             } else if (root.loadedExpandedMode === "utility") {
@@ -3072,7 +3277,12 @@ ShellRoot {
 
             Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
             Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
-            Behavior on trackProgress { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+            // A one-second tick usually moves the tiny ring less than a pixel.
+            // Interpolate visible jumps such as seeks and track changes.
+            Behavior on trackProgress {
+                enabled: mediaBubble.visible && Math.abs(targetValue - mediaBubble.trackProgress) > 0.012
+                NumberAnimation { duration: 400; easing.type: Easing.OutCubic }
+            }
 
             Loader {
                 id: mediaBubbleLoader

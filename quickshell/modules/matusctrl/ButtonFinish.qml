@@ -8,12 +8,17 @@ Item {
     required property bool pressed
     required property bool selected
     required property real corner
+    property real topCorner: corner
+    property real bottomCorner: corner
     Loader {
         anchors.fill: parent
         active: Matus.Theming.buttonStyle === "liquid" || Matus.Theming.buttonStyle === "pop"
         sourceComponent: Rectangle {
             readonly property bool pop: Matus.Theming.buttonStyle === "pop"
-            radius: finish.corner
+            topLeftRadius: finish.topCorner
+            topRightRadius: finish.topCorner
+            bottomLeftRadius: finish.bottomCorner
+            bottomRightRadius: finish.bottomCorner
             border.width: 1
             border.color: pop ? "#85000000" : "#41ffffff"
             gradient: Gradient {

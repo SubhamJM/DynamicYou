@@ -9,6 +9,11 @@ FocusScope {
     id: page
     anchors.fill: parent
     focus: true
+    Keys.onEscapePressed: (event) => {
+        if (root.canNavigateBack) root.navigateBack();
+        else root.collapseToIdle();
+        event.accepted = true;
+    }
     component Label: Text {
         textFormat: Text.PlainText
         font.family: "Google Sans Flex"
@@ -135,7 +140,7 @@ FocusScope {
         spacing: 10
         RowLayout {
             spacing: 10
-            IslandButton { iconName: "arrow_back"; Accessible.name: "Control Center"; onClicked: root.openUtility("", false) }
+            IslandButton { iconName: "arrow_back"; Accessible.name: "Back"; onClicked: root.canNavigateBack ? root.navigateBack() : root.openUtility("", false, true) }
             Label { text: "More tools"; font.pixelSize: 19; Layout.fillWidth: true }
             Label { visible: page.unavailable; text: "Shortcuts unavailable"; color: Theme.subtext; font.pixelSize: 12 }
             IslandButton { iconName: "close"; Accessible.name: "Close"; onClicked: root.collapseToIdle() }

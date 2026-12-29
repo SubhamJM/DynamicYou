@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -23,16 +24,84 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".avif", ".tiff"
 VIDEO_EXTS = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v"}
 AUDIO_EXTS = {".mp3", ".ogg", ".opus", ".flac", ".wav", ".m4a", ".aac"}
 ARCHIVE_EXTS = {".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".zst"}
+MULTI_SUFFIXES = (".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tgz")
+
+_ACTIVE_CHILD = None
 
 
-def unique_path(target: Path) -> Path:
+def _terminate_child(proc) -> None:
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except OSError:
+        pass
+    try:
+        proc.wait(timeout=0.5)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def _handle_term(signum, _frame) -> None:
+    _terminate_child(_ACTIVE_CHILD)
+    sys.exit(128 + signum)
+
+
+if threading.current_thread() is threading.main_thread():
+    signal.signal(signal.SIGTERM, _handle_term)
+    signal.signal(signal.SIGINT, _handle_term)
+
+
+def run_managed(cmd: list[str], *, timeout: float | None = None, text: bool = True) -> subprocess.CompletedProcess:
+    global _ACTIVE_CHILD
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+    )
+    _ACTIVE_CHILD = proc
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except BaseException:
+        _terminate_child(proc)
+        try:
+            proc.communicate(timeout=0.5)
+        except Exception:
+            pass
+        raise
+    finally:
+        if _ACTIVE_CHILD is proc:
+            _ACTIVE_CHILD = None
+    if text:
+        out = out.decode("utf-8", errors="replace")
+        err = err.decode("utf-8", errors="replace")
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
+def split_name(name: str, is_dir: bool = False) -> tuple[str, str]:
+    if is_dir:
+        return name, ""
+    lower = name.lower()
+    for suf in MULTI_SUFFIXES:
+        if lower.endswith(suf):
+            return name[: -len(suf)], name[-len(suf) :]
+    p = Path(name)
+    return p.stem, p.suffix
+
+
+def unique_path(target: Path, is_dir: bool = False) -> Path:
     if not os.path.lexists(target):
         return target
-    stem = target.stem
-    suffix = target.suffix
-    if target.name.endswith(".tar.gz"):
-        stem = target.name[:-7]
-        suffix = ".tar.gz"
+    stem, suffix = split_name(target.name, is_dir=is_dir or target.is_dir())
     for idx in range(1, 500):
         candidate = target.parent / f"{stem}-{idx}{suffix}"
         if not os.path.lexists(candidate):
@@ -60,7 +129,7 @@ def savings_note(before: int, after: int) -> str:
 
 def run_magick(args: list[str]) -> None:
     cmd = ["magick"] if shutil.which("magick") else ["convert"]
-    res = subprocess.run(cmd + args, capture_output=True, text=True)
+    res = run_managed(cmd + args, text=True)
     if res.returncode != 0:
         raise RuntimeError((res.stderr or res.stdout or "Image conversion failed").strip())
 
@@ -68,7 +137,7 @@ def run_magick(args: list[str]) -> None:
 def run_ffmpeg(args: list[str]) -> None:
     if not shutil.which("ffmpeg"):
         raise RuntimeError("ffmpeg is not installed")
-    res = subprocess.run(["ffmpeg", "-nostdin", "-n", "-hide_banner", "-loglevel", "error"] + args, capture_output=True, text=True)
+    res = run_managed(["ffmpeg", "-nostdin", "-n", "-hide_banner", "-loglevel", "error"] + args, text=True)
     if res.returncode != 0:
         raise RuntimeError((res.stderr or res.stdout or "Media conversion failed").strip())
 
@@ -129,8 +198,6 @@ def convert_media(src: Path, action: str) -> Path:
 
 
 def archive_files(paths: list[Path], kind: str) -> Path:
-    parent = paths[0].parent
-    base = paths[0].stem if len(paths) == 1 else f"shelf-{time.strftime('%Y%m%d-%H%M%S')}"
     if kind not in ("archive-zip", "archive-targz"):
         raise ValueError("Unsupported archive type")
     # A selected ancestor already contains its descendants. Never write the
@@ -138,14 +205,16 @@ def archive_files(paths: list[Path], kind: str) -> Path:
     roots = [item for item in dict.fromkeys(paths)
              if not any(parent in paths for parent in item.parents)]
     parent = roots[0].parent
+    base = split_name(roots[0].name, is_dir=roots[0].is_dir())[0] if len(roots) == 1 else f"shelf-{time.strftime('%Y%m%d-%H%M%S')}"
     dest = unique_path(parent / (base + (".zip" if kind == "archive-zip" else ".tar.gz")))
     names = set()
     entries = []
     for item in roots:
         name = item.name
+        item_stem, item_suffix = split_name(item.name, is_dir=item.is_dir())
         n = 1
         while name.casefold() in names:
-            name = f"{item.stem}-{n}{item.suffix}"
+            name = f"{item_stem}-{n}{item_suffix}"
             n += 1
         names.add(name.casefold())
         entries.append((item, name))
@@ -174,11 +243,11 @@ def extract_archive(src: Path) -> Path:
         if name.lower().endswith(suf):
             stem = name[: -len(suf)]
             break
-    out_dir = unique_path(src.parent / (stem or "extracted"))
+    out_dir = unique_path(src.parent / (stem or "extracted"), is_dir=True)
     out_dir.mkdir(mode=0o700)
     try:
         return unpack(src, out_dir)
-    except Exception:
+    except BaseException:
         shutil.rmtree(out_dir, ignore_errors=True)
         raise
 
@@ -201,7 +270,7 @@ def unpack(src: Path, out_dir: Path) -> Path:
                 target.relative_to(resolved_root)
             tf.extractall(out_dir, filter="data")
     elif shutil.which("7z"):
-        res = subprocess.run(["7z", "x", "-aou", f"-o{out_dir}", str(src)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        res = run_managed(["7z", "x", "-aou", f"-o{out_dir}", str(src)], text=True)
         if res.returncode != 0:
             raise RuntimeError((res.stderr or res.stdout or "Extraction failed").strip())
     else:
@@ -209,15 +278,56 @@ def unpack(src: Path, out_dir: Path) -> Path:
     return out_dir
 
 
+def _is_usable_lan_ip(ip: str) -> bool:
+    if not ip or ip.startswith("127.") or ip.startswith("169.254.") or ip == "0.0.0.0":
+        return False
+    try:
+        socket.inet_aton(ip)
+        return True
+    except OSError:
+        return False
+
+
 def local_ip() -> str:
+    sock = None
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.connect(("1.1.1.1", 80))
         ip = sock.getsockname()[0]
-        sock.close()
-        return ip
+        if _is_usable_lan_ip(ip):
+            return ip
     except OSError:
-        return "127.0.0.1"
+        pass
+    finally:
+        if sock is not None:
+            sock.close()
+
+    # Offline / isolated LAN fallback: inspect global IPv4 addresses
+    if shutil.which("ip"):
+        try:
+            res = run_managed(["ip", "-4", "-j", "addr", "show", "scope", "global"], timeout=3, text=True)
+            if res.returncode == 0 and res.stdout:
+                for iface in json.loads(res.stdout):
+                    if iface.get("operstate") == "DOWN":
+                        continue
+                    for info in iface.get("addr_info", ()):
+                        if info.get("family") == "inet":
+                            cand = info.get("local", "")
+                            if _is_usable_lan_ip(cand):
+                                return cand
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+
+    try:
+        for fam, _type, _proto, _canon, sockaddr in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            if fam == socket.AF_INET:
+                cand = sockaddr[0]
+                if _is_usable_lan_ip(cand):
+                    return cand
+    except OSError:
+        pass
+
+    return "127.0.0.1"
 
 
 def serve_qr(file_path: Path) -> None:
@@ -268,7 +378,11 @@ def serve_qr(file_path: Path) -> None:
 
     httpd = http.server.ThreadingHTTPServer((ip, 0), FileHandler)
     url = f"http://{ip}:{httpd.server_port}{route}"
-    png = subprocess.check_output(["qrencode", "-o", "-", "-s", "6", "-m", "4", url])
+    qr_proc = run_managed(["qrencode", "-o", "-", "-s", "6", "-m", "4", url], timeout=5, text=False)
+    if qr_proc.returncode != 0:
+        httpd.server_close()
+        raise RuntimeError("Failed to generate QR code")
+    png = qr_proc.stdout
     print(json.dumps({
         "status": "ready",
         "url": url,
@@ -319,9 +433,12 @@ def run_batch(action: str, raw_paths: list[str]) -> dict:
     failures = []
     skipped = 0
     for src in paths:
+        if not src.is_file():
+            skipped += 1
+            continue
         ext = src.suffix.lower()
         try:
-            if action == "extract" and ext in ARCHIVE_EXTS:
+            if action == "extract" and (ext in ARCHIVE_EXTS or src.name.lower().endswith(MULTI_SUFFIXES)):
                 outputs.append(extract_archive(src))
                 continue
             if action in ("to-webp", "to-png", "to-jpg", "compress-img", "strip-meta") and ext in IMAGE_EXTS:
@@ -363,14 +480,84 @@ def run_batch(action: str, raw_paths: list[str]) -> dict:
     return {"status": "ok", "outputs": [o.as_uri() for o in outputs], "message": msg, "failures": failures}
 
 
+def _to_path(raw: str) -> Path:
+    if raw.startswith("file://"):
+        return Path(urllib.parse.unquote(urllib.parse.urlparse(raw).path))
+    return Path(raw).expanduser()
+
+
+def stat_paths(raw_paths: list[str], *, child_cap: int = 1000) -> dict:
+    items = []
+    for raw in raw_paths:
+        if not isinstance(raw, str) or not raw:
+            continue
+        try:
+            p = _to_path(raw)
+            st = p.stat()
+        except OSError:
+            items.append({
+                "path": raw,
+                "exists": False,
+                "isDir": False,
+                "size": 0,
+                "sizeText": "",
+                "children": -1,
+            })
+            continue
+        if p.is_dir():
+            count = 0
+            capped = False
+            try:
+                with os.scandir(p) as entries:
+                    for _ in entries:
+                        count += 1
+                        if count >= child_cap:
+                            capped = True
+                            break
+            except OSError:
+                count = -1
+            if count < 0:
+                size_text = "Folder"
+            elif count == 0:
+                size_text = "Empty"
+            elif capped:
+                size_text = f"{child_cap}+ items"
+            else:
+                size_text = "1 item" if count == 1 else f"{count} items"
+            items.append({
+                "path": raw,
+                "exists": True,
+                "isDir": True,
+                "size": 0,
+                "sizeText": size_text,
+                "children": count,
+            })
+        else:
+            sz = int(st.st_size)
+            items.append({
+                "path": raw,
+                "exists": True,
+                "isDir": False,
+                "size": sz,
+                "sizeText": fmt_size(sz),
+                "children": -1,
+            })
+    return {"status": "ok", "items": items}
+
+
 def main() -> None:
     if len(sys.argv) < 2:
         raise ValueError("Missing command")
     action = sys.argv[1]
     if action == "qr-serve":
+        if len(sys.argv) < 3:
+            raise ValueError("Missing file path")
         serve_qr(Path(sys.argv[2]).expanduser())
         return
     payload = json.loads(sys.stdin.readline() or "{}")
+    if action == "stat":
+        print(json.dumps(stat_paths(payload.get("paths", []))))
+        return
     result = run_batch(action, payload.get("paths", []))
     print(json.dumps(result))
 

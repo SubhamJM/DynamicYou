@@ -71,25 +71,46 @@ def wifi_interface():
 
 
 def clients(interface):
+    """Use station membership, never stale neighbor entries, to count peers."""
     if not interface or not shutil.which("iw"):
         return None
     try:
         result = subprocess.run(
             ["iw", "dev", interface, "station", "dump"], capture_output=True, text=True, timeout=2,
         )
-        if result.returncode == 0:
-            return sum(line.startswith("Station ") for line in result.stdout.splitlines())
     except (OSError, subprocess.TimeoutExpired):
-        pass
-    return None
+        return None
+    if result.returncode:
+        return None
+
+    peers = {}
+    for block in re.split(r"(?m)^Station ", result.stdout)[1:]:
+        address = block.partition(" ")[0].lower()
+        if not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", address):
+            continue
+        signal = re.search(r"(?m)^\s*signal:\s*(-?\d+)", block)
+        peers[address] = {"address": address, "ip": "", "signal": int(signal[1]) if signal else None}
+    if peers and shutil.which("ip"):
+        try:
+            result = subprocess.run(
+                ["ip", "-j", "-4", "neigh", "show", "dev", interface],
+                capture_output=True, text=True, timeout=1, check=True,
+            )
+            for entry in json.loads(result.stdout):
+                peer = peers.get(entry.get("lladdr", "").lower())
+                if peer and entry.get("dst") and (not peer["ip"] or "REACHABLE" in entry.get("state", [])):
+                    peer["ip"] = entry["dst"]
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass  # IPv4 is optional, including during DHCP.
+    return sorted(peers.values(), key=lambda peer: peer["address"])
 
 
-def save_config(ssid, password):
+def save_config(ssid, password, compatible=False):
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=CONFIG.parent, delete=False, encoding="utf-8") as file:
         temporary = Path(file.name)
         try:
-            json.dump({"ssid": ssid, "password": password}, file)
+            json.dump({"ssid": ssid, "password": password, "compatible": compatible}, file)
             file.flush()
             temporary.replace(CONFIG)
         finally:
@@ -101,7 +122,8 @@ def load_config(uuid):
         data = json.loads(CONFIG.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             try:
-                return validate(str(data.get("ssid", "")), str(data.get("password", "")))
+                ssid, password = validate(str(data.get("ssid", "")), str(data.get("password", "")))
+                return ssid, password, data.get("compatible") is True
             except ValueError:
                 pass
 
@@ -117,7 +139,7 @@ def load_config(uuid):
         if saved_password:
             password = saved_password
     save_config(ssid, password)
-    return ssid, password
+    return ssid, password, False
 
 
 def validate(ssid, password):
@@ -188,29 +210,41 @@ def start(uuid, ssid, password, compatible=False):
         "ipv6.method", "ignore",
     )
     activate_radio(uuid, device, compatible)
-    save_config(ssid, password)
+    save_config(ssid, password, compatible)
     return uuid
 
 
-def run(action, provided, compatible=False):
+def run(action, provided, compatible=None):
     uuid = profile_uuid()
     interface = active_interface(uuid)
-    ssid, password = validate(*provided) if provided is not None else load_config(uuid)
+    if provided is not None:
+        ssid, password = validate(*provided)
+        if compatible is None:
+            compatible = load_config(uuid)[2] if CONFIG.is_file() else False
+    else:
+        ssid, password, compatible = load_config(uuid)
     if action == "toggle":
         action = "stop" if interface else "start"
-    if action == "set-config":
+    if action == "set-band":
+        if interface:
+            raise RuntimeError("Stop sharing before changing the band.")
+        compatible = not compatible
+        save_config(ssid, password, compatible)
+    elif action == "set-config":
         if uuid:
             update_credentials(uuid, ssid, password)
-        save_config(ssid, password)
+        save_config(ssid, password, compatible)
     elif action == "start":
         uuid = start(uuid, ssid, password, compatible)
         interface = active_interface(uuid)
     elif action == "stop" and interface:
         nmcli("connection", "down", "uuid", uuid)
         interface = active_interface(uuid)
+    devices = clients(interface)
     return {
         "success": True, "ssid": ssid, "password": password,
-        "active": bool(interface), "clients": clients(interface),
+        "active": bool(interface), "clients": len(devices) if devices is not None else None,
+        "devices": devices or [], "compatible": compatible,
         "dnsmasq_installed": bool(shutil.which("dnsmasq")),
     }
 
@@ -219,14 +253,16 @@ def main():
     args = sys.argv[1:]
     action = args.pop(0) if args else "status"
     provided = None
-    compatible = False
+    compatible = None
     try:
-        if action not in ("status", "get", "config", "set-config", "start", "stop", "toggle"):
+        if action not in ("status", "get", "config", "set-config", "set-band", "start", "stop", "toggle"):
             raise ValueError("Unknown hotspot command.")
         if args == ["--stdin"]:
             credentials = json.loads(sys.stdin.readline())
             provided = (credentials["ssid"], credentials["password"])
-            compatible = credentials.get("compatible") is True
+            compatible = credentials.get("compatible") if "compatible" in credentials else None
+            if compatible is not None and not isinstance(compatible, bool):
+                raise ValueError("Invalid hotspot band setting.")
         elif len(args) == 2:
             provided = tuple(args)
         elif args or action == "set-config":
