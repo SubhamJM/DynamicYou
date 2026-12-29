@@ -1766,29 +1766,28 @@ Item {
         required property string hint
         required property int btnIndex
         property bool active: false
-        property color accent: utilModule.colAccent
+        property bool isDestructive: false
+        property color accent: utilModule.connectivityTone.accent
         property color ink: Matus.Theming.surfaceOn
-        readonly property bool engaged: hovered || visualFocus
-        property real hoverProgress: engaged ? 1 : 0
-        Behavior on hoverProgress {
-            NumberAnimation {
-                duration: hbtn.engaged ? 155 : 125
-                easing.type: Easing.OutCubic
-            }
-        }
+        property color activeInk: utilModule.connectivityTone.onAccent
 
         Layout.preferredWidth: 30
-        Layout.preferredHeight: 32
+        Layout.preferredHeight: 26
         padding: 0
         hoverEnabled: true
         Accessible.name: hint
         onPressed: headerRipple.triggerRipple(pressX, pressY)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
 
+        scale: hbtn.down ? 0.92 : 1.0
+        Behavior on scale {
+            NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+        }
+
         ToolTip {
             visible: hbtn.hovered && !hbtn.down
             delay: 360
-            y: hbtn.height + 6
+            y: hbtn.height + 9
             x: {
                 const centered = (hbtn.width - implicitWidth) / 2;
                 if (hbtn.btnIndex === 0) return Math.max(centered, -6);
@@ -1822,32 +1821,42 @@ Item {
 
         background: Rectangle {
             id: headerFace
-            radius: ButtonShape.radius(height, hbtn.down, hbtn.active)
-            Behavior on radius { Matus.MatusAnim { type: Matus.MatusAnim.FastSpatial } }
-            color: Qt.alpha(hbtn.accent, hbtn.down ? 0.22 : hbtn.visualFocus ? 0.14 : hbtn.active ? 0.10 : 0)
+            radius: height / 2
+            border.width: hbtn.visualFocus ? 1 : 0
+            border.color: Qt.alpha(hbtn.accent, 0.65)
+            color: hbtn.active
+                ? (hbtn.down ? Qt.darker(hbtn.accent, 1.08)
+                    : hbtn.hovered ? Qt.lighter(hbtn.accent, 1.06)
+                    : hbtn.accent)
+                : (hbtn.down ? Qt.alpha(hbtn.isDestructive ? hbtn.accent : Matus.Theming.surfaceOn, 0.18)
+                    : hbtn.hovered ? Qt.alpha(hbtn.isDestructive ? hbtn.accent : Matus.Theming.surfaceOn, hbtn.isDestructive ? 0.14 : 0.10)
+                    : hbtn.visualFocus ? Qt.alpha(hbtn.accent, 0.14)
+                    : "transparent")
+            Behavior on color { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
             Matus.MatusRipple {
                 id: headerRipple
                 anchors.fill: parent
                 cornerRadius: headerFace.radius
-                rippleColor: hbtn.accent
+                rippleColor: hbtn.active ? hbtn.activeInk : hbtn.accent
             }
-            Behavior on color { ColorAnimation { duration: 120 } }
         }
         contentItem: Item {
             HeaderActionIcon {
                 anchors.centerIn: parent
+                size: 16
                 name: hbtn.glyph
-                progress: hbtn.hoverProgress
-                ink: hbtn.active ? hbtn.accent : hbtn.ink
-                opacity: hbtn.down ? 0.68 : hbtn.active ? 1 : 0.94
-                transform: MatusCtrl.HoverLift {
-                    hovered: hbtn.hovered
-                    pressed: hbtn.down
-                    distance: 0.65
-                }
-                Behavior on ink { Matus.MatusColorAnim { type: Matus.MatusAnim.FastEffects } }
+                active: hbtn.active
+                progress: (hbtn.hovered || hbtn.visualFocus) ? 1 : 0
+                ink: hbtn.active ? hbtn.activeInk
+                    : (hbtn.isDestructive && (hbtn.hovered || hbtn.down)) ? hbtn.accent
+                    : hbtn.ink
+                opacity: hbtn.active ? 1.0
+                    : hbtn.down ? 0.85
+                    : (hbtn.hovered || hbtn.visualFocus) ? 1.0
+                    : 0.82
+                Behavior on ink { ColorAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
             }
-
         }
     }
 
@@ -2170,7 +2179,7 @@ Item {
             // Quick shortcuts and system actions
             Rectangle {
                 id: shortcutPill
-                Layout.preferredWidth: shortcuts.implicitWidth + 14
+                Layout.preferredWidth: shortcuts.implicitWidth + 6
                 Layout.preferredHeight: 32
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 visible: utilModule.activeSection === ""
@@ -2256,8 +2265,10 @@ Item {
                         btnIndex: 8
                         glyph: "power"
                         hint: "Power Menu"
-                        accent: Theme.colors.error ?? "#ffb4ab"
-                        ink: Qt.alpha(Theme.colors.error ?? "#ffb4ab", 0.85)
+                        isDestructive: true
+                        accent: Theme.error
+                        activeInk: Theme.colors.on_error || Theme.onAccent
+                        ink: Qt.alpha(Theme.error, 0.88)
                         onClicked: root.switchMode("powermenu", false)
                     }
                 }
