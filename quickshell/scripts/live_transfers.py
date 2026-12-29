@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Stream local download activity to Quickshell without reading file contents."""
 
+import ctypes
 import json
 import os
+import signal
 import sqlite3
 import stat as filemode
 import subprocess
+import sys
 import time
 from contextlib import closing
 from pathlib import Path
@@ -37,10 +40,30 @@ def phone_receipt(path, params):
     return None
 
 
+def _bind_parent_death_signal():
+    """Exit cleanly when Quickshell exits or crashes on Linux."""
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        # PR_SET_PDEATHSIG = 1
+        libc.prctl(1, signal.SIGTERM, 0, 0, 0)
+    except (OSError, AttributeError):
+        pass
+
+
+def _safe_emit(payload):
+    try:
+        print(payload, flush=True)
+        return True
+    except BrokenPipeError:
+        raise SystemExit(0)
+
+
 def receive_share(conn, sender, path, interface, signal, params):
     receipt = phone_receipt(path, params)
     if receipt:
-        print(json.dumps({"phoneReceipt": receipt}), flush=True)
+        _safe_emit(json.dumps({"phoneReceipt": receipt}))
 
 
 def downloads():
@@ -189,7 +212,7 @@ class Transfers:
         rows = self.sample(time.monotonic())
         line = json.dumps({"folder": str(self.folder), "rows": rows})
         if line != self.previous:
-            print(line, flush=True)
+            _safe_emit(line)
             self.previous = line
         if self.files or self.apps:
             self.tick = GLib.timeout_add(850, self.emit)
@@ -229,4 +252,5 @@ class Transfers:
 
 
 if __name__ == "__main__":
+    _bind_parent_death_signal()
     Transfers(downloads()).start()

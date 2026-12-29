@@ -102,7 +102,7 @@ Variants {
             && WeatherSource.report !== null
         readonly property bool hostActive: !isFullscreen
             && (!workspaceHasWindow || WidgetStore.sidebarOpen || win.menuTileId !== "" || win.desktopMenuOpen)
-        readonly property bool shouldPollTelemetry: visible && hostActive && win.desktopIds.length > 0
+        readonly property bool shouldPollTelemetry: visible && !win.isFullscreen && hostActive && win.desktopIds.length > 0
 
         onShouldPollTelemetryChanged: {
             WidgetTelemetry.hold("desktop:" + win.screenKey, win.shouldPollTelemetry);
@@ -120,7 +120,8 @@ Variants {
             }
         }
 
-        visible: !isFullscreen && (showAtmosphere || desktopRightClickEnabled || win.desktopIds.length > 0 || win.ownsExternalGhost || win.desktopMenuOpen || win.menuTileId !== "")
+        // Keep the layer surface mapped across fullscreen toggles; hide canvas and empty mask instead.
+        visible: showAtmosphere || desktopRightClickEnabled || win.desktopIds.length > 0 || win.ownsExternalGhost || win.desktopMenuOpen || win.menuTileId !== ""
         screen: modelData
         WlrLayershell.layer: (win.menuTileId !== "" || WidgetStore.desktopKeyboardFocus) ? WlrLayer.Top : WlrLayer.Bottom
         WlrLayershell.namespace: "quickshell-desktop-widgets"
@@ -137,38 +138,38 @@ Variants {
 
         // Static per-catalog-index mask regions + desktop backdrop + context menu regions
         mask: Region {
-            Region { item: win.desktopRightClickEnabled ? desktopBackdrop : null }
-            Region { item: win.cardDesktopIds.length > 0 ? win.slotItemFor(0) : null }
-            Region { item: win.cardDesktopIds.length > 1 ? win.slotItemFor(1) : null }
-            Region { item: win.cardDesktopIds.length > 2 ? win.slotItemFor(2) : null }
-            Region { item: win.cardDesktopIds.length > 3 ? win.slotItemFor(3) : null }
-            Region { item: win.cardDesktopIds.length > 4 ? win.slotItemFor(4) : null }
-            Region { item: win.cardDesktopIds.length > 5 ? win.slotItemFor(5) : null }
-            Region { item: win.cardDesktopIds.length > 6 ? win.slotItemFor(6) : null }
-            Region { item: win.cardDesktopIds.length > 7 ? win.slotItemFor(7) : null }
-            Region { item: win.cardDesktopIds.length > 8 ? win.slotItemFor(8) : null }
-            Region { item: win.cardDesktopIds.length > 9 ? win.slotItemFor(9) : null }
-            Region { item: win.cardDesktopIds.length > 10 ? win.slotItemFor(10) : null }
-            Region { item: win.cardDesktopIds.length > 11 ? win.slotItemFor(11) : null }
-            Region { item: win.cardDesktopIds.length > 12 ? win.slotItemFor(12) : null }
-            Region { item: win.cardDesktopIds.length > 13 ? win.slotItemFor(13) : null }
-            Region { item: win.cardDesktopIds.length > 14 ? win.slotItemFor(14) : null }
-            Region { item: win.cardDesktopIds.length > 15 ? win.slotItemFor(15) : null }
-            Region { item: win.cardDesktopIds.length > 16 ? win.slotItemFor(16) : null }
-            Region { item: win.cardDesktopIds.length > 17 ? win.slotItemFor(17) : null }
-            Region { item: win.cardDesktopIds.length > 18 ? win.slotItemFor(18) : null }
-            Region { item: win.cardDesktopIds.length > 19 ? win.slotItemFor(19) : null }
-            Region { item: win.cardDesktopIds.length > 20 ? win.slotItemFor(20) : null }
-            Region { item: win.cardDesktopIds.length > 21 ? win.slotItemFor(21) : null }
-            Region { item: win.cardDesktopIds.length > 22 ? win.slotItemFor(22) : null }
-            Region { item: win.cardDesktopIds.length > 23 ? win.slotItemFor(23) : null }
-            Region { item: win.cardDesktopIds.length > 24 ? win.slotItemFor(24) : null }
-            Region { item: win.cardDesktopIds.length > 25 ? win.slotItemFor(25) : null }
-            Region { item: win.cardDesktopIds.length > 26 ? win.slotItemFor(26) : null }
-            Region { item: win.cardDesktopIds.length > 27 ? win.slotItemFor(27) : null }
-            Region { item: win.cardDesktopIds.length > 28 ? win.slotItemFor(28) : null }
-            Region { item: win.menuTileId !== "" ? menuScrim : null }
-            Region { item: win.menuTileId !== "" ? contextMenuLoader.item : null }
+            Region { item: !win.isFullscreen && win.desktopRightClickEnabled ? desktopBackdrop : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 0 ? win.slotItemFor(0) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 1 ? win.slotItemFor(1) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 2 ? win.slotItemFor(2) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 3 ? win.slotItemFor(3) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 4 ? win.slotItemFor(4) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 5 ? win.slotItemFor(5) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 6 ? win.slotItemFor(6) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 7 ? win.slotItemFor(7) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 8 ? win.slotItemFor(8) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 9 ? win.slotItemFor(9) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 10 ? win.slotItemFor(10) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 11 ? win.slotItemFor(11) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 12 ? win.slotItemFor(12) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 13 ? win.slotItemFor(13) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 14 ? win.slotItemFor(14) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 15 ? win.slotItemFor(15) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 16 ? win.slotItemFor(16) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 17 ? win.slotItemFor(17) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 18 ? win.slotItemFor(18) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 19 ? win.slotItemFor(19) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 20 ? win.slotItemFor(20) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 21 ? win.slotItemFor(21) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 22 ? win.slotItemFor(22) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 23 ? win.slotItemFor(23) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 24 ? win.slotItemFor(24) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 25 ? win.slotItemFor(25) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 26 ? win.slotItemFor(26) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 27 ? win.slotItemFor(27) : null }
+            Region { item: !win.isFullscreen && win.cardDesktopIds.length > 28 ? win.slotItemFor(28) : null }
+            Region { item: !win.isFullscreen && win.menuTileId !== "" ? menuScrim : null }
+            Region { item: !win.isFullscreen && win.menuTileId !== "" ? contextMenuLoader.item : null }
         }
 
         Connections {
@@ -204,6 +205,7 @@ Variants {
         Item {
             id: desktopCanvas
             anchors.fill: parent
+            visible: !win.isFullscreen
 
             Loader {
                 anchors.fill: parent

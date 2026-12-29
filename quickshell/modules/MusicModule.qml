@@ -4,6 +4,7 @@ import "ButtonShape.js" as ButtonShape
 import QtQuick
 import "AudioDevices.js" as AudioDevices
 import QtQuick.Layouts
+import QtQuick.Controls
 import QtQuick.Effects
 import Qt5Compat.GraphicalEffects as FX
 import Quickshell
@@ -24,6 +25,7 @@ Item {
 
     property bool subpage: false
     property bool moreOpen: false
+    signal detachRequested(string dbusName)
 
     component MediaLabel: Text {
         property bool tabular: false
@@ -916,6 +918,18 @@ Item {
             mipmap: true
         }
         FX.RadialGradient {
+            anchors.left: parent.left
+            width: 68
+            height: 68
+            horizontalRadius: 34
+            verticalRadius: 34
+            opacity: 1 - artwork.t
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#a0000000" }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
+        FX.RadialGradient {
             anchors.right: parent.right
             width: 68
             height: 68
@@ -949,6 +963,42 @@ Item {
         reveal: 1 - musicModule.sheetProgress
         height: Math.min(NotchConfig.modeDimensions.music.height, Math.max(360, Screen.height - 48))
         readonly property real artBottom: artwork.heroHeight
+        AbstractButton {
+            id: detachButton
+            anchors.left: parent.left
+            anchors.leftMargin: 12
+            y: 12
+            width: 32
+            height: 32
+            padding: 0
+            hoverEnabled: true
+            opacity: 1 - musicModule.sheetProgress
+            visible: opacity > 0.01
+            Accessible.name: "Pop out mini player"
+            ToolTip.visible: hovered && !down
+            ToolTip.delay: 420
+            ToolTip.text: "Pop out mini player"
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            scale: down ? 0.90 : 1.0
+            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            onClicked: musicModule.detachRequested(musicModule.activePlayer?.dbusName ?? "")
+            background: Rectangle {
+                radius: height / 2
+                color: detachButton.down ? Qt.rgba(1, 1, 1, 0.24)
+                    : detachButton.hovered ? Qt.rgba(1, 1, 1, 0.16)
+                    : "transparent"
+                Behavior on color { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            }
+            contentItem: Item {
+                Matus.MatusIcon {
+                    anchors.centerIn: parent
+                    text: "picture_in_picture_alt"
+                    font.pixelSize: 18
+                    color: musicModule.white
+                    opacity: detachButton.hovered ? 1.0 : 0.88
+                }
+            }
+        }
         Item {
             anchors.right: parent.right
             anchors.rightMargin: 12

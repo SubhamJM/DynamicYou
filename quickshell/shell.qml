@@ -1893,6 +1893,39 @@ ShellRoot {
             }
             return "OK";
         }
+        function toggleMiniPlayer(): bool {
+            miniPlayer.toggle(MprisController.activePlayer?.dbusName ?? "");
+            return miniPlayer.isOpen;
+        }
+        function openMiniPlayer(): string {
+            miniPlayer.open(MprisController.activePlayer?.dbusName ?? "");
+            if (root.activeMode === "music") root.collapseToIdle();
+            return "OK";
+        }
+        function closeMiniPlayer(): string {
+            miniPlayer.close();
+            return "OK";
+        }
+        function resetMiniPlayer(): string {
+            miniPlayer.resetPosition();
+            return "OK";
+        }
+        function toggleMiniPlayerCompact(): bool {
+            miniPlayer.toggleCompact();
+            return miniPlayer.isCompact;
+        }
+        function dockMiniPlayerBarLeft(): string {
+            miniPlayer.dockBarLeft();
+            if (root.activeMode === "music") root.collapseToIdle();
+            return "OK";
+        }
+        function backToMediaBubble(): string {
+            miniPlayer.backToBubble();
+            return "OK";
+        }
+        function getMiniPlayerState(): string {
+            return miniPlayer.getState();
+        }
         function toggleTaskExpand(pidStr: string): string {
             if (root.activeMode !== "taskmanager") root.switchMode("taskmanager", true);
             var pid = parseInt(pidStr);
@@ -2044,6 +2077,27 @@ ShellRoot {
         locked: root.recognitionLocked
         suppressed: root.isWindowFullscreen || root.isScreenshotIslandActive
     }
+    DesktopModules.MediaMiniPlayer {
+        id: miniPlayer
+        locked: root.recognitionLocked
+        barLeftAnchorX: Math.max(192, notchContainer.x + notch.x - panel.activityBubbleGap)
+        barLeftCenterY: notchContainer.y + notch.y + Math.min(NotchConfig.hoverHeight, Math.max(NotchConfig.idleHeight, notch.height)) / 2
+        barLeftHeight: 32
+        barLeftMaxWidth: Math.max(168, Math.min(276, notchContainer.x + notch.x - panel.activityBubbleGap - 16))
+        barVisible: root.isDashMode && !root.notchHidden && (!notch.panelMotion || modulesContainer.expansion < 0.18)
+        barLeftHidden: root.notchHidden
+        barSurfaceColor: root.notchSurfaceColor
+        glassActive: root.compositorGlassLayerActive
+        glassTintOpacity: root.barGlassTintOpacity
+        suppressed: root.isWindowFullscreen || root.isScreenshotIslandActive || root.activeMode === "music"
+        onReattachRequested: {
+            miniPlayer.close();
+            root.switchMode("music", true);
+        }
+        onOpenMusicRequested: {
+            root.switchMode("music", true);
+        }
+    }
     DesktopDock {
         id: desktopDock
         visible: Prefs.dockEnabled && apps.length > 0 && !root.isWindowFullscreen && !LockConfig.locked
@@ -2055,7 +2109,7 @@ ShellRoot {
     // Scrolling windows otherwise reach the top edge when no bar is reserved.
     PanelWindow {
         id: reservationPanel
-        visible: !root.isWindowFullscreen
+        visible: true
         readonly property int reservedHeight: root.isWindowFullscreen ? 0
             : Prefs.barAutoHide ? 14
             : NotchConfig.baseExclusiveZone + root.barTopGap + bottomGap
@@ -2090,7 +2144,9 @@ ShellRoot {
         id: panel
         // Measure from the straight sides of the bar, inside the rounded shoulders.
         readonly property int activityBubbleGap: 16
-        visible: Prefs.barAutoHide || !(root.notchHidden && !notchContainer.visible && !floatingRightBubbles.visible && !mediaBubble.visible)
+        // Keep the overlay surface mapped across fullscreen toggles to avoid
+        // Qt 6.12 / QSG_RENDER_LOOP=threaded re-map crashes on fullscreen>>0.
+        visible: true
         anchors {
             top: true
             bottom: true
@@ -2197,7 +2253,7 @@ ShellRoot {
             Region { item: dripNotifications.visible && dripNotifications.hitOverflow.visible ? dripNotifications.hitOverflow : null }
 
             Region {
-                item: mediaBubble.visible ? mediaBubble : null
+                item: !root.notchHidden && !miniPlayer.isBarLeftDocked && mediaBubble.visible ? mediaBubble : null
             }
         }
 
@@ -2908,6 +2964,12 @@ ShellRoot {
                                 item.quickDetail = root.requestedDetail;
                                 root.requestedDetail = "";
                             } else if (root.loadedExpandedMode === "music") {
+                                if (item.detachRequested) {
+                                    item.detachRequested.connect(bus => {
+                                        miniPlayer.open(bus);
+                                        if (root.activeMode === "music") root.collapseToIdle();
+                                    });
+                                }
                                 if (root.requestedMusicPanel !== "" && typeof item.togglePanel === "function") {
                                     item.togglePanel(root.requestedMusicPanel);
                                     root.requestedMusicPanel = "";
@@ -2984,7 +3046,9 @@ ShellRoot {
                 readonly property var audio: root.dashMod?.cavaViz
                 readonly property real barLeft: notchContainer.x + notch.x
                 readonly property real barRight: barLeft + notch.width
-                readonly property real leftClearance: mediaBubble.visible ? mediaBubble.width + panel.activityBubbleGap : 0
+                readonly property real leftClearance: (miniPlayer.isBarLeftDocked && miniPlayer.barVisible)
+                    ? miniPlayer.barLeftWidth + panel.activityBubbleGap
+                    : (mediaBubble.visible ? mediaBubble.width + panel.activityBubbleGap : 0)
                 readonly property real rightClearance: Math.max(
                     liveStatus.enabled ? liveStatus.width + panel.activityBubbleGap : 0,
                     floatingRightBubbles.visible && floatingRightBubbles.width > 0 ? floatingRightBubbles.width + panel.activityBubbleGap : 0)
@@ -3270,9 +3334,9 @@ ShellRoot {
             }
 
             visible: opacity > 0.001
-            opacity: mediaActive && root.isDashMode && !root.notchHidden
+            opacity: mediaActive && !miniPlayer.isBarLeftDocked && root.isDashMode && !root.notchHidden
                 && (!notch.panelMotion || modulesContainer.expansion < 0.18) ? 1.0 : 0.0
-            scale: mediaActive ? 1.0 : 0.75
+            scale: mediaActive && !miniPlayer.isBarLeftDocked ? 1.0 : 0.75
             transformOrigin: Item.Center
 
             Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
