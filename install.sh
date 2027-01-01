@@ -8,7 +8,7 @@ if ! command -v python3 >/dev/null; then
         case "$flag" in
             --deps|--install|-i) deps=1 ;;
             --no-deps) deps=0 ;;
-            --dry-run|--rollback|--help|-h) preview=1 ;;
+            --dry-run|--doctor|--plan|--profile|--profile=*|--json|--rollback|--help|-h) preview=1 ;;
         esac
     done
     if (( EUID == 0 || ! deps || preview )) || [[ ! -f /etc/arch-release ]] ||
@@ -18,4 +18,4 @@ if ! command -v python3 >/dev/null; then
     fi
     sudo pacman -S --needed --noconfirm python
 fi
-exec python3 "$root/scripts/install.py" "$@"
+exec python3 -B "$root/scripts/install.py" "$@"

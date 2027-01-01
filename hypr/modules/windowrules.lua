@@ -30,6 +30,8 @@ hl.window_rule({
 -- Both Skwd renderers belong behind desktop widgets and must skip Hyprland popin/fade layer animations.
 hl.layer_rule({ name = "skwd-paper-noanim", match = { namespace = "^skwd-paper.*" }, order = 2, no_anim = true, blur = false })
 hl.layer_rule({ name = "skwd-wall-noanim", match = { namespace = "^skwd-wall.*" }, order = 2, no_anim = true, blur = false })
+hl.layer_rule({ name = "dynamic-you-ruler-noanim", match = { namespace = "^dynamic-you-ruler$" }, no_anim = true, blur = false })
+hl.layer_rule({ name = "dynamic-live-crop-noanim", match = { namespace = "^dynamic-live-crop$" }, no_anim = true, blur = false })
 hl.layer_rule({ name = "dynamic-you-snip-noanim", match = { namespace = "^(dynamic-you-snip(-preview)?|matushell:(snip|snippreview))$" }, no_anim = true, blur = false })
 hl.layer_rule({ name = "dynamic-you-radial-wall-noanim", match = { namespace = "^dynamic-you-radial-wall$" }, no_anim = true, blur = false })
 
@@ -84,6 +86,14 @@ hl.layer_rule({
 hl.layer_rule({
     name = "dynamic-you-bar-blur",
     match = { namespace = "quickshell" },
+    blur = bar_compositor_glass,
+    ignore_alpha = 0.22
+})
+
+hl.layer_rule({
+    name = "dynamic-you-mini-player-blur",
+    match = { namespace = "dynamic-you-mini-player" },
+    no_anim = true, -- the player animates its own card inside the transparent layer
     blur = bar_compositor_glass,
     ignore_alpha = 0.22
 })
@@ -157,6 +167,11 @@ if hl.plugin.hyprglass then
         hg.layer("quickshell", { preset = "dy_liquid", mask_mode = "contour", mask_threshold = 0.08, mask_feather = 0.04 })
     else
         hg.layer("quickshell", { exclude = true })
+    end
+    if bar_compositor_glass then
+        hg.layer("dynamic-you-mini-player", { preset = "dy_liquid", mask_mode = "contour", mask_threshold = 0.08, mask_feather = 0.04 })
+    else
+        hg.layer("dynamic-you-mini-player", { exclude = true })
     end
 end
 
@@ -325,7 +340,14 @@ hl.on("workspace.special_active", function(ws, _mon)
     -- Monitor.cpp emits special_active right after its focus attempt, so focus the
     -- newly shown special workspace's last window once no_focus has been cleared.
     if ws and ws.special and ws.visible and ws.last_window and ws.last_window.address then
-        hl.dispatch(hl.dsp.focus({ window = "address:" .. ws.last_window.address }))
+        local action = hl.dsp.focus({ window = "address:" .. ws.last_window.address })
+        local previous = hl.get_config("cursor.no_warps")
+        hl.config({ cursor = { no_warps = true } })
+        local ok, err = pcall(hl.dispatch, action)
+        hl.config({ cursor = { no_warps = previous } })
+        if not ok then
+            error(err)
+        end
     end
 end)
 hl.on("window.move_to_workspace", function() sync_hidden_special_focus() end)

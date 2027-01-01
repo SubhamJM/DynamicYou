@@ -4,11 +4,31 @@ A Hyprland desktop built around a Quickshell bar. Open the bar for quick setting
 
 [Install](#install) · [Update](#update) · [First login](#first-login) · [Modules](#modules) · [Shortcuts](#shortcuts) · [Recovery](#recovery)
 
+See the [TTY recovery guide and verification matrix](docs/install-recovery.md) for diagnostics, rollback and remaining graphical tests.
+
+## Preview the additive layout
+
+Run `./install.sh --plan` for the [desktop inventory and conflict report](docs/desktop-install-plan.md). Compare profiles with `--profile full` or `--profile shell-only`. Use `--json` for machine-readable output. These options always preview. Run `./install.sh --dry-run` to see the actual install targets. Both previews use the local checkout and skip Git fetches.
+
+**Already have a desktop?** Add Dynamic You alongside your current shell with these commands. The second command assumes the runtime dependencies are installed. Add `--import-settings` to copy missing preferences and widgets from your existing root installation once.
+
+```bash
+./install.sh --shell-only --no-deps --dry-run
+./install.sh --shell-only --no-deps
+"${XDG_BIN_HOME:-$HOME/.local/bin}/dynamic-you" start
+```
+
+Shell-only keeps your existing Hyprland setup, autostart, shortcuts and services. It seeds missing fonts, themes and an active palette. It does not turn off another running bar. If both bars register the same shortcuts or notification service, run them in separate sessions.
+
+Each release lives in `$XDG_CONFIG_HOME/quickshell/dynamic-you/releases/<id>/` (normally under `~/.config`). A conflicting namespace gets an unused numbered sibling. A linked Quickshell root or an unrelated launcher blocks installation. Repeated installs reuse matching content. Changed copies remain intact. Your selected release is recorded in `~/.config/dynamic-you/current` and user settings are stored alongside it. These paths respect XDG overrides.
+
+With the launcher on your PATH, use `dynamic-you path`, `dynamic-you reload`, `dynamic-you restart`, `dynamic-you ipc show` or `dynamic-you stop` to control just the selected release.
+
 ## Install
 
 **Target platform** — Arch Linux with a working Wayland graphics driver. The configuration uses Hyprland's Lua API and Quickshell's NetworkManager integration. The reference versions are Hyprland 0.57.2 and Quickshell 0.3.2. Hardware features depend on the laptop and its drivers.
 
-Run as your desktop user. On an existing desktop, review the preview carefully. The installer replaces matching configuration files in Hyprland, Quickshell, Kitty, GTK, Neovim and other included apps. It backs them up first. Eject an active Tapes profile before installing or restoring.
+Run as your desktop user. A fresh home defaults to a full desktop. An existing Hyprland, Quickshell or Dynamic You setup defaults to shell-only. Subsequent installs remember the profile. With `--full`, an existing Hyprland setup gets a separate Dynamic You session under `~/.config/dynamic-you/hypr/`. Both profiles preserve existing Quickshell entries. Eject an active Tapes profile before installing or restoring.
 
 ```bash
 git clone --depth 1 --branch extras https://github.com/SubhamJM/DynamicYou.git
@@ -18,7 +38,21 @@ cd DynamicYou
 
 **On Arch, this starts installation immediately.** Run `./install.sh --dry-run` first for a read-only preview if Python is installed. The normal installer can bootstrap Python. Enter your password only at the terminal’s sudo prompt. Packages and AUR builds run without confirmation. Review the installer and AUR packages before running it.
 
-The installer validates the staged Hyprland configuration and keeps saved app color choices. New installs leave optional app colors off unless you pass `--apps`. It sets up the ii-pixel SDDM greeter on first install when no other display manager is enabled. Select **Hyprland** at login.
+### Start the desktop
+
+From a TTY, run `~/.local/bin/dynamic-you session`. On a clean system you can also select **Hyprland** in an existing display manager. For a dedicated **Dynamic You** menu entry, choose `--login menu`. Use `--login sddm` to add the entry and enable SDDM for the next boot if no other manager is configured. Both menu options install system files and require `--deps`. The default `--login tty` leaves the login manager alone.
+
+**Super + Return** opens Kitty even if the shell fails. **Super + Shift + Escape** exits Hyprland and closes the session, so save work first. Choose your original session at login to go back.
+
+| Goal | Command |
+| --- | --- |
+| Preview the full desktop | `./install.sh --full --plan --deps` |
+| Fresh Arch desktop with a graphical login | `./install.sh --full --deps --login sddm` |
+| Separate session with an existing display manager | `./install.sh --separate-session --deps --login menu` |
+| Skip optional integrations and AUR wallpaper downloads | `./install.sh --full --deps --extras none` |
+| Start with Verdant and install Korean OCR | `./install.sh --full --deps --theme Verdant --ocr-languages kor` |
+
+The initial preset defaults to Afterglow. The installer keeps an existing active theme, custom app configs and edited session files. A separate session skips the global shell profiles and app dotfiles. The launcher uses the selected release and its own Hyprland configuration. Save custom XDG directory settings in your login environment if you use them.
 
 | If you want to… | Run |
 | --- | --- |
@@ -30,21 +64,31 @@ The installer validates the staged Hyprland configuration and keeps saved app co
 | Match a larger shell on a 1× display | `./install.sh --shell-scale 1.20` |
 | Review all options | `./install.sh --help` |
 
-**App colors** only controls theme integrations. Zen Browser theming has been removed and browser profiles are never modified; `--browser` only sets the **Super + B** shortcut. The configuration files listed in the preview are still installed. The installer updates the previous unmodified Dynamic You Zsh config. It keeps custom Zsh startup files, monitor rules, nonconflicting files, `shell-scale`, and wallpaper libraries. Kitty starts Zsh without changing the account login shell.
+**App colors** are opt-in through `--apps`. Browser profiles stay untouched. `--browser` selects the Super + B shortcut. Kitty uses Zsh on a clean install without changing your account shell.
 
-**Dependencies** are installed automatically on Arch Linux during installation and updates (pass `--no-deps` for config-only mode). The installer requests sudo access, installs repo packages via `pacman`, automatically bootstraps `yay-bin` from the AUR if neither `paru` nor `yay` is installed, installs `skwd-deck-bin` and `skwd-paper-bin`, builds `hyprglass`, builds `snip-native`, and enables `skwd-walld.service`. On other distributions, supply compatible packages yourself before using `--no-deps`. See the [package list](scripts/install.py) for the complete set.
+**Dependencies** install automatically on Arch. The installer checks storage, network interfaces, graphics devices and package resolution. It verifies the Qt versions and loads the required Quickshell imports offscreen. A failed optional component prints a retry command. Run `./install.sh --full --deps --update --no-pull` to retry from the local checkout. Use `--no-deps` to deploy configuration only.
 
-**Wallpaper backend** — Dynamic You uses Skwd Deck and Paper v2 for images and video. The user service is **`skwd-walld.service`** (with a `d`, not `skwd-wall.service`). `--deps` installs `skwd-deck-bin` and `skwd-paper-bin` (bootstrapping `yay-bin` if needed), runs `systemctl --user daemon-reload`, and enables/starts `skwd-walld.service` automatically. The picker also starts the service on demand. New installations leave theme colors and indexing to Dynamic You. On recent Intel laptops, install `intel-media-driver` for VAAPI video decoding.
+**Extras** default to `all`. Pass `--extras none` or a comma-separated selection of `skwd,hyprglass,ocr,kdeconnect,battery,bluetooth,power`. Hardware-specific services are conditional. `--ocr-languages kor,jpn` adds Tesseract language packs. Choosing fewer extras on update skips provisioning them and leaves installed packages in place.
 
-**Liquid glass (HyprGlass)** — Dynamic refractive blur on the dock and bar uses [hyprnux/hyprglass](https://github.com/hyprnux/hyprglass) loaded from `~/.local/lib/hyprglass/hyprglass.so`. `--deps` clones and builds the matching `hyprland-X.Y` branch automatically (and `--update --deps` rebuilds it after Hyprland upgrades). Without the plugin, the shell falls back to standard compositor blur. For a config-only install, clone the branch matching your Hyprland version, run `make`, and copy `hyprglass.so` to `~/.local/lib/hyprglass/hyprglass.so`.
+**Wallpapers** live in `~/Pictures/Wallpapers`. Skwd Deck and Paper come from the AUR. The installer can bootstrap `yay-bin` if neither `paru` nor `yay` is installed. If Skwd is unavailable at login, the session uses `swaybg` for the initial static wallpaper when available.
+
+**Liquid glass (HyprGlass)** — Dynamic refractive blur on the dock, bar, and mini media player uses [hyprnux/hyprglass](https://github.com/hyprnux/hyprglass) loaded from `~/.local/lib/hyprglass/hyprglass.so`. `--deps` clones and builds the matching `hyprland-X.Y` branch automatically, and `--update` rebuilds it when Hyprland or linked libraries (such as `libhyprgraphics`) bump soname versions. Without the plugin, the shell falls back to standard compositor blur. For a config-only install, clone the branch matching your Hyprland version, run `make`, and copy `hyprglass.so` to `~/.local/lib/hyprglass/hyprglass.so`.
 
 **Storage** — A new wallpaper library uses about 21 MiB (one sample wallpaper per theme). The local RapidOCR runtime installed by `--deps` needs roughly 411 MB and downloads pinned wheels from PyPI. OCR runs during scans. Tesseract provides an English fallback.
 
+**Local package inventory** — Run `scripts/snapshot-desktop.sh` on Arch to save installed versions, explicit repository and foreign packages, Git revision and status, install preferences and the Neovim lock file. Keep the printed private directory with your backups. Save uncommitted changes separately. Compare `versions.txt` with `pacman -Q` on a new system to identify drift. The inventory does not archive package binaries or reproduce the system byte for byte.
+
+**Screen ruler** — Press `Super + Alt + R` or open **More Tools → Workspace → Screen ruler**. Drag an area for width and height or press `L` for distance and angle. Press `A` to return to area mode. Hold `Shift` to lock the axis. Switch between screen pixels and QML layout units with `U`. Arrow keys move the selection, `Ctrl + arrows` resize it, and `Shift` steps by ten. Press `Space` to pin up to six measurements. `Ctrl + C` copies the selection or all pins when no selection is active. Use `Backspace` to undo, `Delete` to clear, `Tab` to move the toolbar, and `Esc` to exit.
+
+**Live translation lens** — Press `Super + C`, select a region inside an app window and choose **Translate**. Pick an installed Tesseract language on the left and the output language on the right. Choose **Translate** to send recognized text to Google Translate, or select **Text only · local** and choose **Read** to stay offline. The images stay on the device. Hover over a line in the crop to find its numbered translation, or hover over a translation to highlight its source. If the translation service merges lines, the lens shows the whole passage together. Pause keeps the last matched frame and text available to review. The arrow docks or detaches the lens, and the three-dot menu lets you reselect or clear the crop. Closing the crop, changing the selection or locking the screen stops the lens.
+
+**Detached player** — In Music, choose Pop out. Click the inward arrows to show only the current lyric. Click the line to expand, drag to move, or scroll over the line to resize. Hold Shift while scrolling to step through untimed lyrics. The track title appears when lyrics are unavailable. In the expanded player, use the lyrics icon to show the current line and the three dots to pin, resize, dock or return to Music. Pinning keeps the player on the current workspace and shows it on empty workspaces too. Unpin to show it everywhere.
+
 ## Update
 
-Run updates from inside your cloned `DynamicYou` checkout as your desktop user (without `sudo`). Every update backs up your existing configs first, preserves your preferences, and reloads Hyprland and Quickshell automatically when run inside a Hyprland session.
+Run updates inside the cloned checkout as your desktop user. The installer backs up changed files and preserves locally edited Hyprland modules. It targets the previous Dynamic You instance for reload and only reloads a compositor running the selected configuration. File rollback leaves installed packages, system services and system login entries in place.
 
-Preview incoming commits and config changes without writing anything, then update and reload the live session:
+Preview local file changes, then pull and update the selected installation.
 
 ```bash
 cd DynamicYou
@@ -58,7 +102,7 @@ cd DynamicYou
 | Update configs only, without packages or services | `./install.sh --update --no-deps` |
 | Preview a configuration-only update | `./install.sh --update --no-deps --dry-run` |
 | Redeploy your current checkout without running `git pull` | `./install.sh --update --no-pull` |
-| Preview incoming commits and file changes only | `./install.sh --update --dry-run` |
+| Preview local changes without fetching | `./install.sh --update --dry-run` |
 
 If you prefer to update manually:
 
@@ -68,10 +112,10 @@ git pull --ff-only
 ./install.sh --dry-run
 ./install.sh
 hyprctl reload
-~/.config/quickshell/reload.sh --restart
+dynamic-you restart
 ```
 
-**What stays untouched on update:** `monitors.lua`, `shell-scale`, `lucidprefs/prefs.json` (including wallpaper picker style, Skwd transition settings and glass options), `lucidprefs/widgets.json`, `skwd-wall-v2/config.json`, custom `.zshrc` files, saved app color choices, and existing wallpaper folders. Missing preset folders are seeded from the checkout. If your checkout has uncommitted edits to tracked files, `--update` stops before pulling—commit or stash them first, or pass `--no-pull`.
+**What stays untouched on update:** `monitors.lua`, `shell-scale`, `dynamic-you/prefs.json` (including wallpaper picker style, Skwd transition settings and glass options), `dynamic-you/widgets.json`, `skwd-wall-v2/config.json`, custom `.zshrc` files, saved app color choices, and existing wallpaper folders. Missing preset folders are seeded from the checkout. If your checkout has uncommitted edits to tracked files, `--update` stops before pulling—commit or stash them first, or pass `--no-pull`.
 
 ## First login
 
@@ -102,7 +146,7 @@ The last column approximates the old size on a **1×** display. To restore the p
 Check the active monitor scale with `hyprctl monitors`. To try a 10% larger shell for this session, run
 
 ```bash
-DYNAMIC_YOU_SCALE=1.10 ~/.config/quickshell/reload.sh --restart
+DYNAMIC_YOU_SCALE=1.10 dynamic-you restart
 ```
 
 For a persistent **per-user** override, save a multiplier outside the managed shell files. For example, on a 1× laptop display you can use 1.20 for a larger bar and panels.
@@ -110,25 +154,31 @@ For a persistent **per-user** override, save a multiplier outside the managed sh
 ```bash
 mkdir -p ~/.config/dynamic-you
 echo 1.20 > ~/.config/dynamic-you/shell-scale
-~/.config/quickshell/reload.sh --restart
+dynamic-you restart
 ```
 
 Use `1.00` in that file to reset. If you use `XDG_CONFIG_HOME`, put the file under that directory instead. The environment variable takes priority over the file. A QML reload keeps the running process's scale.
 
 ### Zsh history
 
+### Studio terminal
+
+Full installs seed missing Kitty and Zsh settings. Choose `--terminal keep` to skip Studio and its terminal color integrations. Updates remember this choice. Use `--terminal studio` to seed missing settings later. Shell-only and separate sessions leave existing terminal files alone.
+
+Open **Settings → Look & Feel → Terminal** to preview changes. **Apply** saves them, **Undo** discards unsaved changes and **Reset** previews the defaults. New windows pick up the greeting. See the [terminal guide](docs/terminal-roadmap.md) for workspaces, alerts and shortcuts.
+
 Type a prefix and use ↑ or ↓ to browse matching commands. The cursor moves to the end so you can edit the result. New terminals share `~/.zsh_history`. Commands starting with a space are excluded. Open a fresh terminal after updating. If you customized `.zshrc`, compare its key bindings with [the shipped Zsh config](zsh/zshrc).
 
 ### Customize appearance
 
-Open **Control Center → Quick Settings → Appearance → Customize appearance** or run `qs ipc call notch openSettingsPage appearance`. Changes apply immediately. Use **Undo changes** to restore the settings from when you opened the panel. The reset icon applies only to the current section.
+Open **Control Center → Quick Settings → Appearance → Customize appearance** or run `dynamic-you ipc call notch openSettingsPage appearance`. Changes apply immediately. Use **Undo changes** to restore the settings from when you opened the panel. The reset icon applies only to the current section.
 
 - **Island, Buttons and Typography** control the bar shape, clock, workspaces, battery, spacing, motion, shared button styles and fonts.
 - **Surfaces and Dock** control materials, glass, icon spacing, magnification, running indicators and entrance motion.
 - **Lock screen** previews the clock, status area, weather and notifications. Foreground depth blends the lower edge of the clock with the image using brightness. The wallpaper option uses a still image and falls back to the mountain scene for video wallpapers.
 - **Visualizer and Notifications** include an animated sample and a replayable notification. These previews work without music or incoming messages.
 - **Theme identities** offers a look for each built-in theme. Enable **Follow the selected theme** to apply its styling when you switch themes. Applying a look manually keeps the current color palette and wallpaper.
-- **My presets** stores named looks locally in `~/.config/quickshell/lucidprefs/prefs.json`. Choose **Save preset** or press **Ctrl+S** to save one. To remove it, choose the trash icon and confirm **Delete?**.
+- **My presets** stores named looks locally in `~/.config/dynamic-you/prefs.json`. Choose **Save preset** or press **Ctrl+S** to save one. To remove it, choose the trash icon and confirm **Delete?**.
 
 ### Motion and surfaces
 
@@ -138,7 +188,7 @@ Open **Control Center → Quick Settings → Appearance**.
 - **Material & surfaces** adjusts tint, warmth, contrast, accent emphasis, elevation, texture and edges. **Reset material** restores these seven choices and keeps the selected theme, glass and motion settings.
 - **Glass** offers Dynamic, Wallpaper and Solid. Click the row label to expand it. Dynamic blur and saturation use HyprGlass and apply on release. Wallpaper samples the wallpaper locally. The bar and dock share adjustments when using the same glass source. Choose **Auto** under **Edge** to adjust the rim.
 
-Open either section directly with `qs ipc call notch openUtility material` or `qs ipc call notch openUtility glass`.
+Open either section directly with `dynamic-you ipc call notch openUtility material` or `dynamic-you ipc call notch openUtility glass`.
 
 ### Themes and wallpapers
 
@@ -148,7 +198,7 @@ Add images or videos to `~/Pictures/Wallpapers`. MP4, WebM, MKV, MOV and M4V wal
 
 ## Modules
 
-Dynamic You organizes its shell panels as notch modules (mode names in `quickshell/shell.qml`) alongside overlays and desktop widgets.
+The [feature catalog](quickshell/core/features.json) lists panel routes, search terms and shortcut names. Implementations live in [feature folders](quickshell/features), with shared controls under `components/` and windows under `surfaces/`. The old `modules/` entry points still work.
 
 ### Core & navigation
 
@@ -177,7 +227,7 @@ Dynamic You organizes its shell panels as notch modules (mode names in `quickshe
 
 | Mode | Module | What it provides | Default trigger |
 | --- | --- | --- | --- |
-| `music` | Music (`MusicModule.qml`) | MPRIS player, synced lyrics, album art, visualizer and queue | `Super + Shift + M` |
+| `music` | Music (`MusicModule.qml`, `MediaMiniPlayer.qml`) | MPRIS player, synced lyrics, album art, visualizer, queue, and a floating player, a lyrics-only pill and left-side bar docking | `Super + Shift + M` |
 | `calendar` | Date & Time (`CalendarModule.qml`) | Calendar, clock, weather, alarms, timers and Pomodoro | Bar clock |
 | `notifications` | Notifications (`NotificationModule.qml`) | Notification history, inline actions, DND toggle and clear | `Super + N` |
 | `clipboard` | Clipboard (`ClipboardModule.qml`) | Text, syntax-highlighted code and full-preview image history | `Super + V` |
@@ -192,6 +242,8 @@ Dynamic You organizes its shell panels as notch modules (mode names in `quickshe
 | `snip` | Screenshot Studio | Select, annotate, redact, copy or save from the top bar | `Print` or `Super + Shift + S` |
 | `recorder` | Screen Recorder (`RecorderModule.qml`) | Screen/region recording controls and recordings folder shortcut | Control Center |
 | `translate` | Translate (`TranslateModule.qml`) | Highlight and clipboard translation | Control Center / IPC |
+| `screenRuler` | Screen ruler | Measure widths, heights, gaps, distances and angles on the focused display | `Super + Alt + R` |
+| `liveCrop` | Live crop and translation lens | Select part of an app window, detach it, and read or translate changing text | `Super + C` to select, hold `Super + Shift + C` to peek |
 | `imageText` | Extract Text (`ImageTextModule.qml`) | Screen region and clipboard OCR (RapidOCR with Tesseract fallback) | Control Center |
 
 #### Keyboard screenshots
@@ -214,7 +266,7 @@ Press **Print**, use **Tab** or **Shift + Tab** to choose a window, then press *
 | Color, size and fill | `1–4` for presets, `W` for the wheel, `+` or `-` for size or strength, `G` for shape fill or text background |
 | Undo, redo, cancel | `Ctrl + Z`, `Ctrl + Shift + Z`, `Esc` |
 
-The dependency installer builds [Caelestia’s annotation engine](quickshell/scripts/snip-native/README.md) in the user cache. For a configuration-only install or after a Qt upgrade, run `bash ~/.config/quickshell/scripts/snip-native/build.sh` with Qt 6 development files, a C++20 compiler and pkg-config installed, then reload the shell. The QML editor remains available without the plugin.
+The dependency installer builds [Caelestia’s annotation engine](quickshell/scripts/snip-native/README.md) in the user cache. For a configuration-only install or after a Qt upgrade, run `bash "$(dynamic-you path)/scripts/snip-native/build.sh"` with Qt 6 development files, a C++20 compiler and pkg-config installed, then reload the shell. The QML editor remains available without the plugin.
 
 With the native engine, press **M** and click a mark to select it. Drag to move, double-click text to edit, or use **Delete**, **Ctrl + D** to duplicate and **Ctrl + C/V** to copy and paste a mark. **Esc** deselects. **Enter** copies the whole crop.
 
@@ -238,7 +290,7 @@ With the native engine, press **M** and click a mark to select it. Drag to move,
 - **Window Switcher** (`WindowSwitcher.qml`) — Alt-Tab switcher across windows and workspaces.
 - **Settings** (`SettingsWindow.qml`) — shell preferences and appearance configuration.
 - **Desktop Dock** (`DesktopDock.qml`), **Tool Deck** (`ToolDeck.qml`), **Screen Snip / Screenshot Hub** (`ScreenSnip.qml`), **Lock Screen** (`modules/irislock/`) and **Screen Corners** (`ScreenCorners.qml`).
-- **Desktop Widgets** (`modules/widgets/`) — pinnable widget sidebar (`qs ipc call sidebar toggle`) with clock, calendar, weather, media/lyrics, vitals/resources, battery tank, GitHub contributions and image cards (including Nothing, End4, iNiR and NiHiL card faces).
+- **Desktop Widgets** (`modules/widgets/`) — pinnable widget sidebar (`dynamic-you ipc call sidebar toggle`) with clock, calendar, weather, media/lyrics, vitals/resources, battery tank, GitHub contributions and image cards (including Nothing, End4, iNiR and NiHiL card faces).
 
 ### Pocket windows
 
@@ -248,7 +300,7 @@ Pocket skips pinned, grouped, fullscreen and other special-workspace windows. Ex
 
 ## Phone Link
 
-Open **More Tools → System → Phone link**, search for `>phone link` in the launcher, or run `qs ipc call notch switchMode phone`. The panel uses [KDE Connect](https://kdeconnect.kde.org/) for discovery, device trust and file transport. Dynamic You supplies the island controls, right-edge drop target and receipt animation.
+Open **More Tools → System → Phone link**, search for `>phone link` in the launcher, or run `dynamic-you ipc call notch switchMode phone`. The panel uses [KDE Connect](https://kdeconnect.kde.org/) for discovery, device trust and file transport. Dynamic You supplies the island controls, right-edge drop target and receipt animation.
 
 ### Pair a phone
 
@@ -298,7 +350,7 @@ Run these checks in the logged-in desktop session. The Python check starts KDE C
 ```bash
 ip -br -4 addr
 ss -lntu | grep ':1716'
-python3 -B "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/scripts/phone_bridge.py" </dev/null |
+dynamic-you script phone_bridge.py </dev/null |
   python3 -c 'import json,sys
 for line in sys.stdin:
     msg = json.loads(line)
@@ -480,20 +532,20 @@ These `GlobalShortcut` names are registered in `quickshell/shell.qml` and can be
 
 `toggleBatteryNotch` · `toggleWifiNotch` · `toggleBluetoothNotch` · `toggleRecorderNotch` · `toggleDndNotch` · `toggleHoverNotch` · `togglePomo` · `toggleSettings` · `toggleWidgetSidebar`
 
-Shell IPC targets available via `qs ipc call <target> ...`:
+Shell IPC targets available via `dynamic-you ipc call <target> ...`:
 
 `notch` · `workspaces` · `sidebar` · `widgets` · `translate` · `lock`
 
 ## Recovery
 
-To update an existing installation, see [Update](#update). Backups live under `${XDG_STATE_HOME:-$HOME/.local/state}/dynamic-you/install-backups/`. Each successful install or update prints a rollback command with its snapshot ID.
+To update an existing installation, see [Update](#update). Backups live under `${XDG_STATE_HOME:-$HOME/.local/state}/dynamic-you/install-backups/`. Each new snapshot has a rollback ID. A repeated shell-only installation with no changes needs no new snapshot.
 
 ```bash
 ./install.sh --dry-run --rollback
 ./install.sh --rollback
 ```
 
-Rollback saves a recovery copy of the current files, then restores the selected paths. It can remove directories created during installation, including a newly installed wallpaper library. Save any additions first. System packages and service changes are separate from file rollback.
+Rollback restores the external release selector and other backed-up paths. Every Quickshell release remains on disk. The installer refuses legacy snapshots that would replace a Quickshell tree. Rolling back a first install can remove its launcher and selector. It can remove directories created during installation, including a newly installed wallpaper library. Save any additions first. System packages and service changes are separate from file rollback.
 
 If the bar is missing, check `qs list` and `qs log -n` inside Hyprland. If the hotspot panel reports unavailable hardware, check `nmcli device status` and `nmcli -f WIFI-PROPERTIES.AP device show`.
 

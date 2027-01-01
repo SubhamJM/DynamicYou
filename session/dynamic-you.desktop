@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Dynamic You
+Comment=Hyprland with the Dynamic You shell
+Exec=/usr/local/bin/dynamic-you-session
+TryExec=/usr/local/bin/dynamic-you-session
+Type=Application

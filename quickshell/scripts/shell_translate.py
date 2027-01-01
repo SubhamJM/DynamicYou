@@ -104,8 +104,8 @@ def request_translation_curl(url, text):
     return parse_google_payload(body)
 
 
-def translate(source, target):
-    text = sys.stdin.read(MAX_CHARS + 1).strip()
+def translate(source, target, text=None):
+    text = (sys.stdin.read(MAX_CHARS + 1) if text is None else text).strip()
     if not text or len(text) > MAX_CHARS:
         return {"error": "Enter between 1 and 12,000 characters."}
 

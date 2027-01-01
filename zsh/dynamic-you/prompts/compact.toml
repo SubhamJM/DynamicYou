@@ -1,0 +1,20 @@
+add_newline = false
+format = "$hostname$directory$status$character"
+
+[hostname]
+ssh_only = true
+format = "[ssh · $hostname](bold yellow) "
+
+[directory]
+truncation_length = 1
+fish_style_pwd_dir_length = 0
+read_only = " 󰌾"
+format = "[$path](bold 153)[$read_only](yellow) "
+
+[status]
+disabled = false
+format = "[×$status](bold red) "
+
+[character]
+success_symbol = "[›](bold 153)"
+error_symbol = "[›](bold red)"

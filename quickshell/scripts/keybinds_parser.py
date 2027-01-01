@@ -6,6 +6,7 @@ import json
 import shutil
 import tempfile
 import argparse
+from pathlib import Path
 import subprocess
 
 SPECIAL_KEYS = {
@@ -145,7 +146,19 @@ def describe_action(action, key, cat, desc):
     return cat, desc
 
 
+def shortcut_labels():
+    catalog = Path(__file__).resolve().parents[1] / "core/features.json"
+    if not catalog.is_file():
+        return {}
+    return {
+        action: (item.get("category", "System"), item.get("shortcutLabels", {}).get(action, item["title"]))
+        for item in json.loads(catalog.read_text())
+        for action in item.get("shortcuts", [])
+    }
+
+
 def parse_hypr_lua(path):
+    labels = shortcut_labels()
     if not os.path.exists(path):
         return []
 
@@ -255,51 +268,9 @@ def parse_hypr_lua(path):
 
         if not custom_desc or not custom_cat:
             # Smart category & description detection
-            if "quickshell:toggleNotchLauncher" in clean_dsp:
-                desc = "App launcher"
-                cat = "Launchers"
-            elif "quickshell:toggleThemeNotch" in clean_dsp:
-                desc = "Theme picker"
-                cat = "Launchers"
-            elif "quickshell:toggleWallpaperNotch" in clean_dsp:
-                desc = "Wallpaper picker"
-                cat = "Launchers"
-            elif "quickshell:toggleTransitionNotch" in clean_dsp:
-                desc = "Transition picker"
-                cat = "Launchers"
-            elif "quickshell:toggleMusicInfoNotch" in clean_dsp:
-                desc = "Media player"
-                cat = "Media"
-            elif "quickshell:resetNotchToIdle" in clean_dsp:
-                desc = "Collapse Notch to Idle"
-                cat = "System"
-            elif "quickshell:toggleNotificationsNotch" in clean_dsp:
-                desc = "Open Notification Center"
-                cat = "System"
-            elif "quickshell:toggleUtilityNotch" in clean_dsp:
-                desc = "Control Center"
-                cat = "System"
-            elif "quickshell:cycleWindowNext" in clean_dsp:
-                desc = "Alt-Tab: Cycle Next Window"
-                cat = "Window"
-            elif "quickshell:cycleWindowPrev" in clean_dsp:
-                desc = "Alt-Tab: Cycle Previous Window"
-                cat = "Window"
-            elif "quickshell:toggleClipboardNotch" in clean_dsp:
-                desc = "Clipboard history"
-                cat = "Launchers"
-            elif "quickshell:togglePowerMenuNotch" in clean_dsp:
-                desc = "Power menu"
-                cat = "System"
-            elif "quickshell:toggleNotesNotch" in clean_dsp:
-                desc = "Scratchpad and tasks"
-                cat = "Launchers"
-            elif "quickshell:toggleCheatsheetNotch" in clean_dsp:
-                desc = "Keyboard shortcuts"
-                cat = "Launchers"
-            elif "quickshell:toggleTaskManagerNotch" in clean_dsp:
-                desc = "Task Manager"
-                cat = "System"
+            action = re.search(r"quickshell:(\w+)", clean_dsp)
+            if action and action[1] in labels:
+                cat, desc = labels[action[1]]
             elif "exec_cmd" in clean_dsp:
                 cat = "Launchers"
                 if vars_map.get("browser", "zen-browser") in clean_dsp:

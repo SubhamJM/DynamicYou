@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 import re
 import subprocess
+import tempfile
+import shutil
 
 
 def projects(home):
@@ -166,6 +168,40 @@ def inspect(request):
     if request.get("file"):
         return preview(path, oid, request["file"])
     return commit(path, oid) if oid else history(path)
+
+
+def open_terminal(mode, directory):
+    path = Path(directory)
+    if not path.is_absolute() or not path.is_dir():
+        raise ValueError("Project moved. Refresh the list.")
+    if mode == "quick":
+        args = ["kitten", "quick-access-terminal", "--instance-group", "dynamic-you",
+                "-o", "lines=16", "-o", "hide_on_focus_loss=yes"]
+    elif mode in ("terminal", "workspace", "extra"):
+        args = ["kitty", "--directory", str(path)]
+    else:
+        raise ValueError("Unknown terminal action")
+    # Paths are passed as arguments, never interpolated into session directives.
+    with tempfile.TemporaryFile() as stream:
+        if mode in ("workspace", "extra"):
+            if not shutil.which("nvim"):
+                raise ValueError("Neovim is unavailable")
+            args += ["--session", "-"]
+            stream.write(b"layout splits\nlaunch nvim .\nlaunch --location=hsplit --bias=32\n")
+            if mode == "extra":
+                stream.write(b"launch --location=vsplit\n")
+            stream.seek(0)
+        subprocess.Popen(args, cwd=path, stdin=stream, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["open"]:
+    try:
+        open_terminal(*sys.argv[2:])
+    except (ValueError, OSError, TypeError) as exc:
+        print(str(exc) if isinstance(exc, ValueError) else "Terminal unavailable")
+        sys.exit(1)
+    sys.exit(0)
 
 
 if __name__ == "__main__":

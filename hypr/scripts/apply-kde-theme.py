@@ -182,7 +182,11 @@ def main():
     settings_path = config / "dynamic-you/install.json"
     settings = json.loads(settings_path.read_text()) if settings_path.is_file() else {}
     choices = settings.get("integrations", {})
-    if choices.get("kde") is False:
+    managed = bool(os.getenv("DYNAMIC_YOU_ROOT"))
+    kde = choices.get("kde", not managed)
+    qt = choices.get("qt6ct", not managed and (
+        os.environ.get("QT_QPA_PLATFORMTHEME") == "qt6ct" or (config / "qt6ct/qt6ct.conf").is_file()))
+    if not kde and not qt:
         return
 
     active = config / "active-theme"
@@ -194,25 +198,26 @@ def main():
         "bg", "card_bg", "hover_bg", "text_primary", "text_secondary",
         "accent", "secondary_accent",
     )]
-    scheme_name = "DynamicYou"
-    groups = kde_palette(colors)
-    scheme = {"General": {"Name": "Dynamic You"}, **groups}
-    write(data_dir / "color-schemes" / f"{scheme_name}.colors",
-          "\n".join(ini_group(group, values) for group, values in scheme.items()))
-    icons = papirus_variant(data_dir, FOLDER_COLORS.get(theme.lower(), "blue"))
-    set_dolphin_scale(data_dir)
-    config_groups = {
-        **groups,
-        "General": {"ColorScheme": scheme_name, "ColorSchemeHash": "@Invalid()", "AccentColor": "0,0,0,0"},
-        "UiSettings": {"ColorScheme": scheme_name},
-    }
-    if icons:
-        config_groups["Icons"] = {"Theme": icons}
-    update_groups(config / "kdeglobals", config_groups, replace_groups=groups)
+    icons = None
+    if kde:
+        scheme_name = "DynamicYou"
+        groups = kde_palette(colors)
+        scheme = {"General": {"Name": "Dynamic You"}, **groups}
+        write(data_dir / "color-schemes" / f"{scheme_name}.colors",
+              "\n".join(ini_group(group, values) for group, values in scheme.items()))
+        icons = papirus_variant(data_dir, FOLDER_COLORS.get(theme.lower(), "blue"))
+        set_dolphin_scale(data_dir)
+        config_groups = {
+            **groups,
+            "General": {"ColorScheme": scheme_name, "ColorSchemeHash": "@Invalid()", "AccentColor": "0,0,0,0"},
+            "UiSettings": {"ColorScheme": scheme_name},
+        }
+        if icons:
+            config_groups["Icons"] = {"Theme": icons}
+        update_groups(config / "kdeglobals", config_groups, replace_groups=groups)
 
     qt_config = config / "qt6ct/qt6ct.conf"
-    if (choices.get("qt6ct") or os.environ.get("QT_QPA_PLATFORMTHEME") == "qt6ct"
-            or (choices.get("qt6ct") is not False and qt_config.is_file())):
+    if qt:
         palette = config / "qt6ct/colors/DynamicYou.conf"
         palette_changed = write(palette, ini_group("ColorScheme", qt_palette(colors)["ColorScheme"]))
         appearance = {"custom_palette": "true", "color_scheme_path": str(palette)}
@@ -224,7 +229,8 @@ def main():
             with tempfile.NamedTemporaryFile(dir=qt_config.parent, prefix=".theme-change-"):
                 pass
 
-    notify("org.kde.KGlobalSettings", "/KGlobalSettings", "notifyChange", 0, 0)
+    if kde:
+        notify("org.kde.KGlobalSettings", "/KGlobalSettings", "notifyChange", 0, 0)
     if icons:
         for group in range(6):
             notify("org.kde.KIconLoader", "/KIconLoader", "iconChanged", group)

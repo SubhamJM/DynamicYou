@@ -29,13 +29,7 @@ PanelWindow {
     readonly property real dragThreshold: 4
 
     // Persisted placement across reloads ("free" | "left" | "right" | "top" | "bottom")
-    PersistentProperties {
-        id: props
-        reloadableId: "pocket"
-        property string edge: "right"
-        property real xFrac: 1.0
-        property real yFrac: 0.42
-    }
+    required property var props
 
     readonly property bool horizontal: props.edge === "top" || props.edge === "bottom"
     readonly property int capacity: Math.max(1, Math.floor(((pocket.horizontal ? screen.width : screen.height) - 128) / 56))

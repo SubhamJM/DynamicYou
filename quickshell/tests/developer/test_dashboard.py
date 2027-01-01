@@ -75,3 +75,28 @@ LISTEN 0 128 127.0.0.1:6463 0.0.0.0:* users:(("discord",pid=23456789,fd=23))
             diff = dashboard.preview(repo, "", name)["lines"]
             self.assertIn("+three", diff)
             self.assertIn("+four", diff)
+
+    def test_workspace(self):
+        from unittest.mock import patch
+        launches = []
+
+        def capture(args, **opts):
+            launches.append((args, opts["cwd"], opts["stdin"].read().decode()))
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(dashboard.subprocess, "Popen", capture), \
+                patch.object(dashboard.shutil, "which", return_value="/usr/bin/nvim"):
+            for name, mode, count in [("app with spaces", "workspace", 2), ("project $HOME", "extra", 3)]:
+                folder = Path(tmp) / name
+                folder.mkdir()
+                dashboard.open_terminal(mode, folder)
+                args, cwd, session = launches[-1]
+                self.assertEqual(cwd, folder)
+                self.assertEqual(args, ["kitty", "--directory", str(folder), "--session", "-"])
+                self.assertNotIn(name, session)
+                self.assertEqual(session.count("launch "), count)
+                self.assertIn("launch nvim .", session)
+            dashboard.open_terminal("quick", folder)
+            self.assertIn("quick-access-terminal", launches[-1][0])
+            with self.assertRaises(ValueError):
+                dashboard.open_terminal("workspace", folder / "gone")
+            self.assertEqual(len(launches), 3)

@@ -1,98 +1,13 @@
-HISTFILE="$HOME/.zsh_history"
-HISTSIZE=100000
-SAVEHIST=100000
-setopt EXTENDED_HISTORY SHARE_HISTORY HIST_IGNORE_SPACE INTERACTIVE_COMMENTS
-
-[[ -d "${XDG_CONFIG_HOME:-$HOME/.config}/zsh/completions" ]] &&
-    fpath=("${XDG_CONFIG_HOME:-$HOME/.config}/zsh/completions" $fpath)
-autoload -Uz compinit add-zsh-hook
-compinit
-bindkey -e
-history-search-to-buffer-end() {
-    local -i cursor=$CURSOR mark=$MARK
-    # Keep using the original search position while browsing history.
-    if [[ $LASTWIDGET == history-beginning-search-*-end ]]; then
-        CURSOR=$MARK
-    else
-        MARK=$CURSOR
-    fi
-
-    if zle .${WIDGET%-end}; then
-        CURSOR=${#BUFFER}
-    else
-        CURSOR=$cursor
-        MARK=$mark
-        return 1
-    fi
-}
-zle -N history-beginning-search-backward-end history-search-to-buffer-end
-zle -N history-beginning-search-forward-end history-search-to-buffer-end
-bindkey '^[[A' history-beginning-search-backward-end
-bindkey '^[OA' history-beginning-search-backward-end
-bindkey '^[[B' history-beginning-search-forward-end
-bindkey '^[OB' history-beginning-search-forward-end
-
-export STARSHIP_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/active-theme/starship.toml"
-export EZA_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/eza"
-(( $+commands[eza] )) && alias ls='eza --icons --group-directories-first -1'
-alias lg=lazygit
-alias gd='git diff'
-alias ga='git add .'
-alias gc='git commit -am'
-alias gl='git log'
-alias gs='git status'
-alias gst='git stash'
-alias gsp='git stash pop'
-alias gp='git push'
-alias gpl='git pull'
-alias gsw='git switch'
-alias gsm='git switch main'
-alias gb='git branch'
-alias gbd='git branch -d'
-alias gco='git checkout'
-alias gsh='git show'
-alias l=ls
-alias ll='ls -l'
-alias la='ls -a'
-alias lla='ls -la'
-alias lt='eza --tree --level=2 --icons'
-alias tree='eza --tree --icons'
-alias update='sudo pacman -Syu'
-alias install='sudo pacman -S'
-alias remove='sudo pacman -Rns'
-alias search='pacman -Ss'
-alias clean='sudo pacman -Sc'
-
-yy() {
-    local tmp cwd
-    tmp=$(mktemp -t yazi-cwd.XXXXXX) || return
-    {
-        yazi "$@" --cwd-file="$tmp"
-        cwd=$(<"$tmp")
-        [[ -n "$cwd" && "$cwd" != "$PWD" ]] && builtin cd -- "$cwd"
-    } always {
-        rm -f -- "$tmp"
-    }
-}
-(( $+commands[starship] )) && eval "$(starship init zsh)"
-(( $+commands[direnv] )) && eval "$(direnv hook zsh)"
-(( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
-
-if [[ $TERM_PROGRAM != kitty && $TERM == foot* ]]; then
-    _foot_prompt_mark() { printf '\033]133;A\033\\'; }
-    add-zsh-hook precmd _foot_prompt_mark
+# Dynamic You interactive shell. Keep personal settings in zsh/local.zsh.
+[[ -o interactive ]] || return 0
+_dy_config=${XDG_CONFIG_HOME:-$HOME/.config}
+_dy_modules=$_dy_config/zsh/dynamic-you
+if [[ -r $_dy_modules/editing.zsh ]]; then
+    source "$_dy_modules/editing.zsh"
+    source "$_dy_modules/commands.zsh"
+    source "$_dy_modules/prompt.zsh"
+    [[ ! -r $_dy_config/zsh/local.zsh ]] || source "$_dy_config/zsh/local.zsh"
+    source "$_dy_modules/greeting.zsh"
+    source "$_dy_modules/plugins.zsh"
 fi
-TRAPUSR1() { zle reset-prompt 2>/dev/null || true; }
-
-if [[ -t 1 ]] && (( $+commands[fastfetch] )); then
-    if (( $+commands[krabby] )); then
-        krabby random --no-title | fastfetch --logo-type file-raw --logo -
-    else
-        fastfetch
-    fi
-fi
-
-for plugin in zsh-autosuggestions zsh-syntax-highlighting; do
-    [[ -r /usr/share/zsh/plugins/$plugin/$plugin.zsh ]] && source "/usr/share/zsh/plugins/$plugin/$plugin.zsh"
-done
-unset plugin
+unset _dy_config _dy_modules

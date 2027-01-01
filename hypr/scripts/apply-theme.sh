@@ -6,6 +6,12 @@ CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 THEMES_DIR="$CONFIG_DIR/themes"
 ACTIVE_DIR="$CONFIG_DIR/active-theme"
 
+# A standalone release only updates the integrations chosen at install time.
+app_enabled() {
+    [[ -z "$DYNAMIC_YOU_ROOT" ]] || jq -e --arg app "$1" '.integrations[$app] == true' \
+        "$CONFIG_DIR/dynamic-you/install.json" >/dev/null 2>&1
+}
+
 # Ensure target active directory exists
 mkdir -p "$ACTIVE_DIR" || exit 1
 
@@ -31,8 +37,10 @@ if [[ -d "$THEMES_DIR/$TARGET_THEME" ]]; then
     ln -sf "$palette_dir/starship-colors.toml" "$ACTIVE_DIR/starship-colors.toml"
     python3 "$CONFIG_DIR/quickshell/scripts/theme_palette.py" \
         "$palette_dir/quickshell-colors.json" "$ACTIVE_DIR/material.json" || exit 1
-    python3 "$CONFIG_DIR/hypr/scripts/apply-pixel-cursor.py" || echo "Could not update pixel cursor" >&2
-    if [[ -f "$CONFIG_DIR/quickshell/scripts/fastfetch_theme.py" ]]; then
+    if app_enabled gtk; then
+        python3 "$CONFIG_DIR/hypr/scripts/apply-pixel-cursor.py" || echo "Could not update pixel cursor" >&2
+    fi
+    if [[ -z "$DYNAMIC_YOU_ROOT" && -f "$CONFIG_DIR/quickshell/scripts/fastfetch_theme.py" ]]; then
         python3 "$CONFIG_DIR/quickshell/scripts/fastfetch_theme.py" \
             "$palette_dir/quickshell-colors.json" \
             "$ACTIVE_DIR/fastfetch.jsonc" || true
@@ -44,7 +52,7 @@ if [[ -d "$THEMES_DIR/$TARGET_THEME" ]]; then
     if ! python3 "$CONFIG_DIR/hypr/scripts/apply-kde-theme.py"; then
         printf 'Could not update the KDE theme.\n' >&2
     fi
-    if [[ -f "$palette_dir/gtk-colors.css" ]]; then
+    if app_enabled gtk && [[ -f "$palette_dir/gtk-colors.css" ]]; then
         mkdir -p "$CONFIG_DIR/gtk-3.0" "$CONFIG_DIR/gtk-4.0"
         cp "$palette_dir/gtk-colors.css" "$CONFIG_DIR/gtk-3.0/gtk.css"
         cp "$palette_dir/gtk-colors.css" "$CONFIG_DIR/gtk-4.0/gtk.css"
@@ -56,7 +64,7 @@ if [[ -d "$THEMES_DIR/$TARGET_THEME" ]]; then
         cat "$CONFIG_DIR/fish/base.toml" "$ACTIVE_DIR/starship-colors.toml" > "$starship_temp" || exit 1
         mv -f "$starship_temp" "$ACTIVE_DIR/starship.toml" || exit 1
     fi
-    if command -v kitty >/dev/null && [[ -f "$CONFIG_DIR/kitty/kitty.conf" ]]; then
+    if app_enabled kitty && command -v kitty >/dev/null && [[ -f "$CONFIG_DIR/kitty/kitty.conf" ]]; then
         for kitty_socket in /tmp/mykitty-*; do
             [[ -S "$kitty_socket" && -O "$kitty_socket" ]] || continue
             kitty @ --to "unix:$kitty_socket" load-config "$CONFIG_DIR/kitty/kitty.conf" >/dev/null 2>&1 || true
@@ -90,8 +98,10 @@ EOF
         verdant) NVIM_THEME="everforest" ;;
         *) NVIM_THEME="tokyonight-night" ;;
     esac
-    mkdir -p "$HOME/.local/state/nvim"
-    printf '%s\n' "$NVIM_THEME" > "$HOME/.local/state/nvim/active_colorscheme"
+    if [[ -z "$DYNAMIC_YOU_ROOT" ]]; then
+        mkdir -p "$HOME/.local/state/nvim"
+        printf '%s\n' "$NVIM_THEME" > "$HOME/.local/state/nvim/active_colorscheme"
+    fi
 
     # Keep the desktop and picker on the same preset folder.
     if [[ "$previous_theme" != "$TARGET_THEME" ]]; then

@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Dynamic You launcher. Select exactly one release, including for IPC and stop."""
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+
+def main():
+    config = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
+    current = config / "dynamic-you/current"
+    if not config.is_absolute() or current.is_symlink() or current.parent.is_symlink():
+        raise ValueError("Untrusted Dynamic You selector")
+    name = current.read_text().strip()
+    if not re.fullmatch(r"dynamic-you(?:-[0-9]+)?/releases/[0-9a-f]{20}(?:-[0-9]+)?", name):
+        raise ValueError("Invalid Dynamic You selector")
+    history = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state") / "dynamic-you/install-history/ownership.json"
+    if history.resolve(strict=True) != history:
+        raise ValueError("Redirected installation history")
+    owned = json.loads(history.read_text())
+    if name not in owned.get("releases", {}):
+        raise ValueError("Selected release is not in the installer history")
+    release = config / "quickshell" / name
+    entry = release / "shell.qml"
+    if entry.resolve(strict=True) != entry:
+        raise ValueError("The selected shell path contains a link")
+    os.environ.update(DYNAMIC_YOU_ROOT=str(release), PYTHONDONTWRITEBYTECODE="1")
+    for var in ("QS_CONFIG_PATH", "QS_CONFIG_NAME", "QS_MANIFEST"):
+        os.environ.pop(var, None)
+    action, *args = sys.argv[1:] or ["start"]
+    if action == "path" and not args:
+        print(release)
+        return
+    if action == "session" and not args:
+        prefs = json.loads((config / "dynamic-you/install.json").read_text())
+        layout = prefs.get("sessionLayout")
+        if layout not in ("standard", "separate"):
+            raise ValueError("Install the full desktop before starting a session")
+        directory = config / ("dynamic-you/hypr" if layout == "separate" else "hypr")
+        path = directory / "hyprland.lua"
+        if path.resolve(strict=True) != path:
+            raise ValueError("Refusing a redirected session configuration")
+        os.environ["DYNAMIC_YOU_HYPR_DIR"] = str(directory)
+        os.environ["XDG_CURRENT_DESKTOP"] = "Hyprland"
+        os.environ["PATH"] = str(Path(__file__).parent) + os.pathsep + os.environ.get("PATH", "/usr/bin")
+        cmd = ["start-hyprland", "--", "-c", path]
+    elif action == "start" and not args:
+        if os.getenv("WAYLAND_DISPLAY") and owned.get("trial", {}).get("release") == name:
+            cmd = [sys.executable, "-B", release / "scripts/session_health.py"]
+        else:
+            cmd = [sys.executable, "-B", release / "scripts/launch-quickshell.py", "-p", entry, "-n"]
+    elif action in ("reload", "restart") and not args:
+        cmd = ["bash", release / "reload.sh"] + (["--restart"] if action == "restart" else [])
+    elif action == "stop" and not args:
+        cmd = ["qs", "kill", "-p", entry]
+    elif action == "ipc" and args and args[0] in ("call", "show"):
+        cmd = ["qs", "ipc", "-p", entry, *args]
+    elif action == "script" and args and re.fullmatch(r"[a-zA-Z0-9_-]+\.(py|sh)", args[0]):
+        script = release / "scripts" / args[0]
+        if script.resolve(strict=True) != script:
+            raise ValueError("Refusing to follow a linked helper")
+        cmd = [sys.executable if script.suffix == ".py" else "bash", script, *args[1:]]
+    else:
+        raise ValueError("Use session, start, path, reload, restart, stop, ipc call/show or script NAME")
+    if Path(cmd[0]).name == "bash" or cmd[0] == sys.executable:
+        for arg in cmd:
+            if isinstance(arg, Path) and arg.resolve(strict=True) != arg:
+                raise ValueError("Unexpected helper link")
+    os.execvp(cmd[0], list(map(str, cmd)))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError) as exc:
+        sys.exit(f"Dynamic You: {exc}")

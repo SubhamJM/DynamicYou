@@ -18,6 +18,8 @@ class InstallerTests(unittest.TestCase):
         ]:
             with (
                 self.subTest(missing=missing),
+                patch.object(install.bootstrap, "preflight"),
+                patch.object(install.bootstrap, "validate_runtime"),
                 patch.object(install, "skwd_missing", side_effect=[missing, []]),
                 patch.object(install, "runtime_version", return_value=(0, 3, 2)),
                 patch.object(install, "build_hyprglass"),
@@ -42,3 +44,34 @@ class InstallerTests(unittest.TestCase):
                 install.configure_services()
                 flags = ["enable", "--now"] if online else ["--no-reload", "enable"]
                 run.assert_any_call(["systemctl", "--user", *flags, "skwd-walld.service"], check=True)
+
+    def test_hyprglass_rebuilds_on_missing_soname(self):
+        with (
+            patch.object(Path, "is_file", return_value=True),
+            patch.object(Path, "read_text", return_value='{"hyprlandVersion": "0.57.2", "hyprgraphicsVersion": "0.9.0"}'),
+            patch.object(install, "installed_pkg_version", return_value="0.9.0"),
+            patch.object(install.shutil, "which", return_value="/usr/bin/ldd"),
+            patch.object(
+                subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess(
+                    ["ldd"], 0, stdout="\tlibhyprgraphics.so.7 => not found\n", stderr=""
+                ),
+            ),
+        ):
+            self.assertFalse(install.hyprglass_ready("0.57.2"))
+
+        with (
+            patch.object(Path, "is_file", return_value=True),
+            patch.object(Path, "read_text", return_value='{"hyprlandVersion": "0.57.2", "hyprgraphicsVersion": "0.9.0"}'),
+            patch.object(install, "installed_pkg_version", return_value="0.9.0"),
+            patch.object(install.shutil, "which", return_value="/usr/bin/ldd"),
+            patch.object(
+                subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess(
+                    ["ldd"], 0, stdout="\tlibhyprgraphics.so.8 => /usr/lib/libhyprgraphics.so.8\n", stderr=""
+                ),
+            ),
+        ):
+            self.assertTrue(install.hyprglass_ready("0.57.2"))

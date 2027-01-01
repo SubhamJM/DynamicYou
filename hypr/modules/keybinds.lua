@@ -42,6 +42,7 @@ local function cycleWindow(direction)
     end
 end
 hl.bind(mainMod .. " + Tab", hl.dsp.global("quickshell:workspaceOverview"))
+hl.bind(mainMod .. " + ALT + R", hl.dsp.global("quickshell:screenRuler"))
 hl.bind(mainMod .. " + C", hl.dsp.global("quickshell:selectLiveCrop"))
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.global("quickshell:peekLiveCrop"))
 hl.bind("ALT + TAB", cycleWindow("Next"))
@@ -59,6 +60,8 @@ hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("~/.config/hypr/scripts/lock-screen.s
 
 -- Example binds, see https://wiki.hypr.land/Configuring/Basics/Binds/ for more
 hl.bind(mainMod .. " + RETURN", hl.dsp.exec_cmd(terminal))
+-- Recovery from a failed shell must work without IPC.
+hl.bind(mainMod .. " + SHIFT + Escape", hl.dsp.exit())
 local closeWindowBind = hl.bind(mainMod .. " + Q", hl.dsp.window.close())
 -- closeWindowBind:set_enabled(false)
 -- hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"))
@@ -149,7 +152,20 @@ for _, step in ipairs(resizeSteps) do
     hl.bind(mainMod .. " + " .. alternative, resize, { repeating = true })
 end
 
-hl.bind(mainMod .. " + S", hl.dsp.workspace.toggle_special("magic"))
+local function toggle_special_no_warp(name)
+    return function()
+        local action = hl.dsp.workspace.toggle_special(name)
+        local previous = hl.get_config("cursor.no_warps")
+        hl.config({ cursor = { no_warps = true } })
+        local ok, err = pcall(hl.dispatch, action)
+        hl.config({ cursor = { no_warps = previous } })
+        if not ok then
+            error(err)
+        end
+    end
+end
+
+hl.bind(mainMod .. " + S", toggle_special_no_warp("magic"))
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/hypr/scripts/screenshot.sh snip"))
 hl.bind(mainMod .. " + ALT + S", hl.dsp.global("quickshell:scrollingScreenshot"))
 hl.bind(mainMod .. " + CTRL + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
@@ -182,11 +198,11 @@ hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/hy
 -- 3. Active Window
 hl.bind(mainMod .. " + CTRL + Print", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/hypr/scripts/screenshot.sh active"))
 
-hl.bind("SUPER + M", hl.dsp.workspace.toggle_special("music"))
-hl.bind("SUPER + X", hl.dsp.workspace.toggle_special("comms"))
-hl.bind("SUPER + CTRL + X", hl.dsp.workspace.toggle_special("extra"))
-hl.bind("SUPER + O", hl.dsp.workspace.toggle_special("todo"))
-hl.bind("CTRL + SHIFT + Escape", hl.dsp.workspace.toggle_special("sysmon"))
+hl.bind("SUPER + M", toggle_special_no_warp("music"))
+hl.bind("SUPER + X", toggle_special_no_warp("comms"))
+hl.bind("SUPER + CTRL + X", toggle_special_no_warp("extra"))
+hl.bind("SUPER + O", toggle_special_no_warp("todo"))
+hl.bind("CTRL + SHIFT + Escape", toggle_special_no_warp("sysmon"))
 hl.bind("SUPER + CTRL + SHIFT + M", hl.dsp.window.move({ workspace = "special:music" }))
 hl.bind("SUPER + CTRL + SHIFT + D", hl.dsp.window.move({ workspace = "special:comms" }))
 hl.bind("SUPER + CTRL + SHIFT + T", hl.dsp.window.move({ workspace = "special:todo" }))
